@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7">
+<title>키움 AIR</title>
+<link rel="stylesheet" href="app.css?v=7">
+<script src="/mascot/air-mascot.js"></script>
+<script src="/mascot/air-orb.js"></script>
+</head>
+<body>
+<div class="device"><div class="screen">
+  <div class="island"></div>
+  <div class="statusbar" id="statusbar"><span id="clock">9:41</span><svg data-i="status" style="width:72px;height:14px"></svg></div>
+
+
+  <!-- AIR 헤더 (영웅문 안의 서브 서비스) -->
+  <header class="airhead">
+    <button id="toMts" aria-label="영웅문으로"><svg data-i="back"></svg></button>
+    <b>AIR <em>음성</em></b>
+    <button data-live aria-label="라이브 대화"><svg data-i="mic" style="color:var(--pink)"></svg></button>
+    <button id="airMenu" aria-label="전체 메뉴"><svg data-i="menu"></svg></button>
+  </header>
+
+  <!-- 영웅문S# 메인 -->
+  <section class="mts on" id="mts">
+    <div class="mts-head">
+      <div class="mts-top"><div class="logo"><b>키움</b><span>영웅문S#</span></div>
+        <button aria-label="검색"><svg data-i="search"></svg></button><button aria-label="알림"><svg data-i="bell"></svg></button><button aria-label="전체 메뉴"><svg data-i="menu"></svg></button></div>
+      <div class="mts-tabs"><button class="on">주식</button><button>커뮤니티</button><button>상품</button><button>혜택</button></div>
+    </div>
+    <div class="mts-body">
+      <div class="acct"><small>위탁종합 ··· 계좌 · 평가금액</small><div class="big" id="mtsTotal">–</div><span id="mtsToday" style="font-size:14px;font-weight:600"></span></div>
+      <button class="air-banner" id="openAir">
+        <air-mascot size="74" state="greet" id="bannerMascot"></air-mascot>
+        <span style="flex:1"><b>AIR 음성 비서<span class="new">NEW</span></b><small>화면 안 봐도 OK. 키워바라가 내 투자를 말로 알려드려요</small></span><span class="chev" style="color:#fff">›</span>
+      </button>
+      <div class="menu-grid">
+        <button class="mts-dummy"><span><svg data-i="won"></svg></span>주식주문</button>
+        <button class="mts-dummy"><span><svg data-i="pulse"></svg></span>현재가</button>
+        <button class="mts-dummy"><span><svg data-i="star"></svg></span>관심종목</button>
+        <button class="mts-dummy"><span><svg data-i="news"></svg></span>잔고</button>
+        <button class="air" id="openAir2"><span><svg data-i="live"></svg></span>AIR</button>
+        <button class="mts-dummy"><span><svg data-i="spark"></svg></span>이벤트</button>
+        <button class="mts-dummy"><span><svg data-i="chat"></svg></span>커뮤니티</button>
+        <button class="mts-dummy"><span><svg data-i="menu"></svg></span>전체</button>
+      </div>
+      <h2 style="margin-top:22px">보유종목</h2>
+      <div class="acct" id="mtsHold"><div class="loading">불러오는 중…</div></div>
+    </div>
+    <nav class="mts-nav"><button class="on"><svg data-i="home"></svg>홈</button><button class="mts-dummy"><svg data-i="star"></svg>관심종목</button>
+      <button class="mts-dummy"><svg data-i="pulse"></svg>현재가</button><button class="mts-dummy"><svg data-i="won"></svg>주문</button><button class="mts-dummy"><svg data-i="menu"></svg>메뉴</button></nav>
+  </section>
+
+  <!-- 키워바라 플로팅 버튼 -->
+  <button class="fab" id="fab" aria-label="키워바라에게 말하기"><span class="say" id="fabSay">물어보세요!</span><air-mascot size="64" state="idle" id="fabMascot"></air-mascot><air-orb size="58" state="idle" id="fabOrb" hidden></air-orb></button>
+
+  <!-- 홈 -->
+  <section class="page on" id="p-home">
+    <div class="topbar topbar-home">
+      <button class="circle" data-go="brief" aria-label="브리핑 기록"><svg data-i="news"></svg></button>
+      <div class="pillbar"><span class="badge">영웅문S#</span><button aria-label="기능 제안" id="ideaBtn"><svg data-i="bulb" style="width:26px;height:26px;color:#f5b400"></svg></button></div>
+    </div>
+    <h1>홈</h1>
+    <div class="hero">
+      <h3>AIR에 오신 것을 환영합니다</h3>
+      <p>애플워치나 이어폰으로 내 투자를 듣고 물어보세요</p>
+    </div>
+    <div class="devices">
+      <div><div class="mini-watch"><div><b>키워바라</b><air-mascot size="70" state="listening" id="homeWatchMascot"></air-mascot><small>듣는 중…</small></div></div><div class="dev-cap">워치</div></div>
+      <div><div class="mini-phone"><div><i class="me">내 종목 어때?</i><i class="ai">보유 종목 평가금액은 1,240만 원, 오늘 0.8% 올랐어요.</i><i class="me">공시 있어?</i></div></div><div class="dev-cap">iPhone</div></div>
+    </div>
+
+    <div class="card" style="margin-top:22px"><button class="live-card" data-live>
+      <span class="live-ic"><svg data-i="live"></svg></span>
+      <span style="flex:1"><b>라이브 대화</b><small>키워바라에게 말로 물어보세요 — 바로 음성으로 답해요.</small></span><span class="chev">›</span>
+    </button></div>
+    <div class="card next-card" style="margin-top:14px" role="button" id="nextCard">
+      <span class="ic"><svg data-i="clock" style="width:24px;height:24px"></svg></span>
+      <span style="flex:1"><b id="nextTitle">다음 브리핑</b><small class="muted" id="nextSub" style="display:block;margin-top:3px"></small></span><span class="chev">›</span>
+    </div>
+
+    <h2><svg data-i="won"></svg>내 자산</h2>
+    <div class="card" id="assetCard"><div class="loading">불러오는 중…</div></div>
+
+    <h2><svg data-i="spark" style="color:var(--blue)"></svg>제안</h2>
+    <div class="chips" id="chips"></div>
+
+    <h2><svg data-i="twin"></svg>두 가지 사용 방법</h2>
+    <div class="how"><span class="ic"><svg data-i="watch" style="color:var(--blue)"></svg></span><div><b>애플워치·이어폰에서 음성</b>
+      <p>설정한 시간에 전화처럼 브리핑이 울려요. 듣다가 궁금한 건 바로 물어보고, "그만"이라고 하면 끝나요.</p></div></div>
+    <div class="how"><span class="ic"><svg data-i="phone" style="color:var(--green)"></svg></span><div><b>영웅문에서 설정·기록</b>
+      <p>알람 시간, 관심 종목, 설명 방식을 정하고 지난 브리핑과 대화를 다시 볼 수 있어요.</p></div></div>
+
+    <h2><svg data-i="bolt"></svg>빠른 시작</h2>
+    <div class="step"><i>1</i><div><b>영웅문 계좌 연결</b><small>보유 종목과 수익률을 불러와요</small></div></div>
+    <div class="step"><i>2</i><div><b>브리핑 시간 설정</b><small>평일·주말 따로 · 설정 탭</small></div></div>
+    <div class="step"><i>3</i><div><b>애플워치에 AIR 추가</b><small>시계 페이스 또는 동작 버튼으로 바로 시작</small></div></div>
+
+    <div class="note" style="margin-top:18px"><svg data-i="info" style="width:26px;height:26px;color:#ff9f43;flex:none"></svg><div>
+      <b>AIR는 정보만 알려드려요</b><p>음성 주문·자동매매는 지원하지 않아요. 매매는 영웅문에서 직접 해주세요. 특정 종목 추천이나 주가 예측도 하지 않아요.</p></div></div>
+
+    <h2><svg data-i="shield"></svg>알아두면 좋은 것</h2>
+    <div class="know"><svg data-i="lock" style="color:var(--green)"></svg>계좌 정보는 영웅문 안에서만 쓰여요</div>
+    <div class="know"><svg data-i="filter" style="color:var(--blue)"></svg>내 자산에 영향 큰 소식부터 먼저 말해요</div>
+    <div class="know"><svg data-i="repeat" style="color:var(--purple)"></svg>이미 들은 소식은 반복하지 않아요</div>
+  </section>
+
+  <!-- 대화 -->
+  <section class="page" id="p-chat">
+    <div id="chatList">
+      <h1>대화</h1>
+      <div class="seg" id="chatSeg"><button class="on" data-v="list">대화</button><button data-v="watch">Watch에서</button></div>
+      <div id="chatListBody">
+        <div class="card"><button class="live-card" data-live>
+          <span class="live-ic"><svg data-i="live"></svg></span>
+          <span style="flex:1"><b>라이브 대화</b><small>실시간으로 대화하세요 — 말하고 즉시 답변을 들어요.</small></span><span class="chev">›</span>
+        </button></div>
+        <p class="muted" style="margin:16px 4px;font-size:15px;line-height:1.5">키워바라와 주고받은 대화는 이 기기에만 저장돼요.<br>＋를 눌러 새 대화를 시작하세요.</p>
+        <div id="histBox"></div>
+      </div>
+      <div id="chatWatchBody" style="display:none">
+        <div class="watch-big"><div class="case"><div class="wscr">
+          <div class="wtop"><b>AIR</b><span id="wclock">9:41</span></div>
+          <air-mascot size="118" state="idle" id="watchMascot"></air-mascot>
+          <div class="wcap" id="watchCap">무엇이 궁금하세요?</div><div class="wbtn">■ 중지</div>
+        </div></div></div>
+        <p class="muted" style="text-align:center;font-size:14px">워치에서 탭하거나 동작 버튼을 누르면 바로 들어요</p>
+        <div class="seg small" id="watchDemo"><button class="on" data-s="idle">대기</button><button data-s="listening">듣기</button><button data-s="thinking">생각</button><button data-s="speaking">말하기</button><button data-s="alert">알림</button></div>
+        <div class="group"><div class="row"><span class="ic"><svg data-i="watch" style="color:var(--blue)"></svg></span><span class="tx"><b>워치에서 한 대화</b><small>워치 대화도 여기에 함께 기록돼요</small></span></div></div>
+      </div>
+      <button class="circle" id="newChat" style="position:absolute;top:62px;right:18px" aria-label="새 대화"><svg data-i="plus"></svg></button>
+    </div>
+    <div id="chatThread" style="display:none">
+      <div class="topbar">
+        <button class="circle" id="chatBack" aria-label="뒤로"><svg data-i="back"></svg></button>
+        <button class="pillbar" id="modePill" style="color:var(--blue);font-weight:600;padding:0 16px"><span id="modeLabel">설명: 일반</span> ▾</button>
+        <button class="circle" id="chatNew2" aria-label="새 대화"><svg data-i="plus"></svg></button>
+      </div>
+      <div class="card"><button class="live-card" data-live>
+        <span class="live-ic" style="width:48px;height:48px"><svg data-i="live"></svg></span>
+        <span style="flex:1"><b style="font-size:17px">라이브 대화</b><small>말하고 즉시 답변을 들어요.</small></span><span class="chev">›</span>
+      </button></div>
+      <div class="thread" id="thread"></div>
+      <div class="infobar" id="infobar"></div>
+    </div>
+  </section>
+  <form class="composer" id="composer" autocomplete="off">
+    <button type="button" class="round mic" data-live aria-label="음성으로"><svg data-i="mic"></svg></button>
+    <input id="msg" placeholder="메시지…" enterkeyhint="send">
+    <button class="round send" id="sendBtn" aria-label="보내기"><svg data-i="arrow"></svg></button>
+  </form>
+
+  <!-- 브리핑 -->
+  <section class="page" id="p-brief">
+    <h1>브리핑</h1>
+    <div class="seg" id="daySeg"><button class="on" data-d="weekday">평일</button><button data-d="weekend">주말</button></div>
+    <div class="group" id="slotList"></div>
+    <div style="display:flex;gap:10px;margin-top:14px">
+      <button class="btn primary" id="briefNow" style="white-space:nowrap"><svg data-i="play"></svg>지금 브리핑 듣기</button>
+      <button class="btn gray" id="callPreview" style="width:auto;padding:0 16px;white-space:nowrap;flex:none"><svg data-i="phone2"></svg>알람 미리보기</button>
+    </div>
+    <h2><svg data-i="news"></svg><span id="briefHead">최근 브리핑</span></h2>
+    <div class="card" id="briefItems"><div class="loading">‘지금 브리핑 듣기’를 누르면 내용이 여기에 나와요</div></div>
+  </section>
+
+  <!-- 알림 -->
+  <section class="page" id="p-alert">
+    <h1>알림</h1>
+    <div class="group"><div class="row"><span class="ic"><svg data-i="bell" style="color:var(--pink)"></svg></span>
+      <span class="tx"><b>중요 변화 알림</b><small>이상 변동·주요 공시가 생기면 워치로 진동</small></span>
+      <button class="toggle on" id="alertToggle" aria-label="중요 변화 알림"></button></div></div>
+    <h2><svg data-i="pulse"></svg>지금 확인된 변화</h2>
+    <div class="card" id="alertItems"><div class="loading">불러오는 중…</div></div>
+    <p class="muted" style="font-size:13px;margin:12px 4px;line-height:1.5">평소 움직임과 비교해 크게 움직인 종목, 내 자산에 영향을 주는 뉴스·공시만 골라요. 근무 시간에는 소리 없이 진동으로 알려요.</p>
+  </section>
+
+  <!-- 설정 -->
+  <section class="page" id="p-set">
+    <h1 style="text-align:center;font-size:20px;margin-top:10px">설정</h1>
+    <div class="card"><b style="font-size:17px">AIR는 이런 기기에서 들을 수 있어요</b>
+      <div class="devs"><svg data-i="phone"></svg><svg data-i="watch"></svg><svg data-i="buds"></svg></div>
+      <small class="muted">영웅문S# 로그인만 하면 워치·이어폰에서 바로 이어져요.</small></div>
+    <div class="card member" style="margin-top:14px"><svg class="ic" data-i="check"></svg><span style="flex:1"><b>영웅문 계좌 연결됨</b><small class="muted" style="display:block" id="srcInfo">데모 데이터</small></span><span class="chev">›</span></div>
+
+    <div class="sec-title">빠른 접근</div>
+    <div class="group">
+      <button class="row"><span class="ic"><svg data-i="watch" style="color:var(--blue)"></svg></span><span class="tx"><b>시계 페이스에 추가</b><small>시계 화면에서 바로 대화 시작</small></span><span class="chev">›</span></button>
+      <button class="row"><span class="ic"><svg data-i="bolt" style="color:#ff9f43"></svg></span><span class="tx"><b>Apple Watch Ultra 동작 버튼</b><small>한 번 눌러 키워바라 부르기</small></span><span class="chev">›</span></button>
+      <button class="row"><span class="ic" style="color:#b03adf;font-weight:700;font-size:16px;white-space:nowrap">가가</span><span class="tx"><b>워치 글자 크기</b><small>특대, 크게, 중간, 작게</small></span><span class="chev">›</span></button>
+      <button class="row"><span class="ic"><svg data-i="bubble" style="color:#30b0c7"></svg></span><span class="tx"><b>워치 대화 시작 방식</b><small>항상 새로 시작, 이어서, 바로 질문</small></span><span class="chev">›</span></button>
+    </div>
+
+    <div class="sec-title">브리핑 알람</div>
+    <div class="group">
+      <div class="field"><label>평일</label><div class="times" id="wdTimes"></div></div>
+      <div class="field"><label>주말</label><div class="times" id="weTimes"></div></div>
+    </div>
+
+    <div class="sec-title">듣는 방식</div>
+    <div class="group">
+      <div class="field" style="display:block"><label>비서 모습</label>
+        <div class="seg small" id="avatarSeg" style="margin:10px 0 2px"><button data-a="mascot">키워바라</button><button data-a="orb">기본 (음성 오브)</button></div>
+        <small class="muted">기본은 캐릭터 없이 빛 덩어리가 듣고 말해요</small></div>
+      <div class="field" style="display:block"><label>설명 방식</label>
+        <div class="seg small" id="modeSeg" style="margin:10px 0 2px"><button data-m="easy">쉬움</button><button data-m="normal">일반</button><button data-m="investor">투자자</button></div>
+        <small class="muted" id="modeDesc"></small></div>
+      <div class="field"><label>목소리</label><select id="voiceSel"></select></div>
+      <div class="field"><label>말하기 속도 <span id="rateVal" class="muted"></span></label><input type="range" id="rate" min="0.7" max="1.5" step="0.1"></div>
+      <div class="field"><label>미리 듣기</label><button class="add" id="voiceTest">▶ 들어보기</button></div>
+    </div>
+
+    <div class="sec-title">관심 종목</div>
+    <div class="card"><div id="watchTags"></div>
+      <form id="addStock" style="display:flex;gap:8px;margin-top:12px"><input id="stockIn" placeholder="종목명 또는 코드" style="flex:1;height:40px;border:0;background:#eeeef3;border-radius:12px;padding:0 12px"><button class="add">추가</button></form></div>
+
+    <div class="sec-title">도움말</div>
+    <div class="group">
+      <button class="row"><span class="ic"><svg data-i="bulb" style="color:#f5b400"></svg></span><span class="tx"><b>필요한 기능이 있나요?</b><small>알려주세요!</small></span><span class="chev">›</span></button>
+      <button class="row"><span class="ic"><svg data-i="help" style="color:var(--blue)"></svg></span><span class="tx"><b>자주 묻는 질문</b><small>음성 인식이 잘 안 될 때</small></span><span class="chev">›</span></button>
+    </div>
+    <p class="muted" style="text-align:center;font-size:12px;margin-top:22px">KIWOOM AIR · 프로토타입</p>
+  </section>
+
+  <nav class="tabbar" id="tabbar">
+    <button class="on" data-go="home"><svg data-i="home"></svg>홈</button>
+    <button data-go="chat"><svg data-i="chat"></svg>대화</button>
+    <button data-go="brief"><svg data-i="sun"></svg>브리핑</button>
+    <button data-go="alert"><svg data-i="bell"></svg>알림</button>
+    <button data-go="set"><svg data-i="gear"></svg>설정</button>
+  </nav>
+
+  <!-- 라이브 대화 -->
+  <div class="live" id="live">
+    <div class="live-top"><button id="liveSet" aria-label="설정"><svg data-i="gear" style="color:#bbb"></svg></button>
+      <button class="x" id="liveClose" aria-label="닫기"><svg data-i="x" style="width:20px;height:20px"></svg></button></div>
+    <div class="live-status"><span id="liveStatus">연결 중</span><i id="liveBar"></i></div>
+    <div class="live-mascot"><air-mascot size="132" state="greet" id="liveMascot"></air-mascot><air-orb size="150" state="greet" id="liveOrb" hidden></air-orb></div>
+    <div class="live-log" id="liveLog"></div>
+    <div class="live-timer" id="liveTimer">00:00</div>
+    <form class="live-input" id="liveInput" autocomplete="off"><input id="liveText" placeholder="말 대신 입력해도 돼요"><button class="round" aria-label="보내기"><svg data-i="arrow"></svg></button></form>
+    <div class="live-actions">
+      <button class="btn gray" id="liveMain"><svg data-i="skip"></svg><span>답변 건너뛰기</span></button>
+      <button class="btn stop" id="liveStop"><svg data-i="stop"></svg>정지</button>
+    </div>
+  </div>
+
+  <!-- 전화형 알람 -->
+  <div class="call" id="call">
+    <small>AIR 브리핑</small><h3 id="callTitle">아침 브리핑</h3><p>키워바라가 전화했어요</p>
+    <air-mascot size="150" state="alert" id="callMascot" style="margin-top:40px"></air-mascot>
+    <div class="acts"><button class="no" id="callNo"><span><svg data-i="phone2" style="transform:rotate(135deg)"></svg></span>나중에</button>
+      <button class="yes" id="callYes"><span><svg data-i="phone2"></svg></span>받기</button></div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div></div>
+
+<aside class="side">
+  <h4>KIWOOM AIR 프로토타입</h4>
+  <p>영웅문S# 안의 음성 비서 화면이에요. 질문하면 이 백엔드 서버(<code>/v1/chat</code>)가 실제로 데이터를 조회해 답하고, 브라우저 음성으로 읽어 줘요.</p>
+  <p>마이크는 Chrome·Safari에서 동작해요. 마이크가 없으면 라이브 대화 아래 입력창에 쳐도 돼요.</p>
+  <p>브리핑 탭의 ‘알람 미리보기’로 전화형 알람을 볼 수 있어요.</p>
+</aside>
+<script src="app.js?v=7"></script>
+</body>
+</html>

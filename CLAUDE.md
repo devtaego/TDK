@@ -1,0 +1,34 @@
+# KIWOOM AIR 백엔드 — Claude Code 작업 메모
+
+영웅문 내 음성 기반 증권 인터페이스 'AIR'의 FastAPI 서버. 자세한 설명은 README.md.
+
+## 실행 (Windows)
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+pytest -q
+```
+
+## 구조
+- app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio)
+- app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 clients/mock_data.py로 대체
+- app/clients/: kiwoom.py(키움 REST), dart.py(OpenDART), news.py(네이버 뉴스)
+- app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도)
+- app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
+- app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
+- app/speech.py: TTS용 숫자 표현
+
+## 규칙
+- 답변 문장은 귀로 듣는 용도: 짧게, 마크다운 없이, 숫자는 speech.py 함수로.
+- 음성 주문·자동매매는 구현하지 않는다 (기획 제외 범위). 투자 추천·주가 예측 문장 금지.
+- API 키는 .env에만. 코드·커밋에 넣지 않는다.
+- 키움 응답 필드명은 공식 문서(openapi.kiwoom.com)로 확인 후 수정.
+- 변경 후 pytest -q 통과 확인.
+
+## 남은 일 (TODO)
+- 해외 지수·경제 일정 실데이터 연결 (services/market.py)
+- 종목명→코드 매핑을 키움 종목 마스터 전체로 교체
+- 알림 푸시(APNs) 및 사용자별 인증

@@ -1,0 +1,158 @@
+"""키움 REST API 클라이언트.
+
+- 토큰: POST /oauth2/token (au10001), 응답 token / expires_dt → 캐싱해서 재사용
+- 잔고: kt00018 계좌평가잔고내역요청, POST /api/dostk/acnt
+- 시세: ka10001 주식기본정보요청, POST /api/dostk/stkinfo
+- 일봉: ka10081 주식일봉차트조회요청, POST /api/dostk/chart
+- 미국 종목 시세: usa20100 미국주식 현재가 종목정보, POST /api/us/mrkcond (지수 추종 ETF 조회용)
+
+주의: 응답 필드명은 키움 공식 문서(openapi.kiwoom.com) 기준으로 꼭 다시 확인할 것.
+종목코드는 'A005930'처럼 접두어가 붙고, 숫자는 '+00071300' 같은 문자열로 온다.
+"""
+import asyncio
+import logging
+from datetime import date, datetime, timedelta
+
+import httpx
+
+from ..schemas import Holding, IndexQuote, Quote
+
+log = logging.getLogger("air.kiwoom")
+
+REAL = "https://api.kiwoom.com"
+MOCK = "https://mockapi.kiwoom.com"  # 모의투자 (KRX만 지원)
+
+
+def _num(v) -> float:
+    """'+00071300', '-3.90', '1,234' 같은 값을 숫자로."""
+    if v is None:
+        return 0.0
+    s = str(v).strip().replace(",", "")
+    if not s:
+        return 0.0
+    sign = -1 if s.startswith("-") else 1
+    s = s.lstrip("+-").lstrip("0") or "0"
+    if s.startswith("."):
+        s = "0" + s
+    try:
+        return sign * float(s)
+    except ValueError:
+        return 0.0
+
+
+def _code(v: str) -> str:
+    v = (v or "").strip()
+    return v[1:] if v[:1].isalpha() else v
+
+
+class KiwoomError(RuntimeError):
+    pass
+
+
+class KiwoomClient:
+    def __init__(self, appkey: str, secretkey: str, use_mock_server: bool = True):
+        self.appkey = appkey
+        self.secretkey = secretkey
+        self.base = MOCK if use_mock_server else REAL
+        self._token: str | None = None
+        self._token_exp: datetime | None = None
+        self._lock = asyncio.Lock()
+        self._call_sem = asyncio.Semaphore(1)  # 모의서버는 동시 요청에 429를 주므로 모든 호출을 한 번에 하나씩
+        self._http = httpx.AsyncClient(timeout=10)
+
+    async def _get_token(self) -> str:
+        async with self._lock:
+            if self._token and self._token_exp and datetime.now() < self._token_exp:
+                return self._token
+            r = await self._http.post(
+                f"{self.base}/oauth2/token",
+                headers={"Content-Type": "application/json;charset=UTF-8"},
+                json={"grant_type": "client_credentials", "appkey": self.appkey, "secretkey": self.secretkey},
+            )
+            r.raise_for_status()
+            data = r.json()
+            if not data.get("token"):
+                raise KiwoomError(f"토큰 발급 실패: {data.get('return_msg', data)}")
+            self._token = data["token"]
+            try:  # 만료 1분 전에 갱신되도록
+                exp = datetime.strptime(data.get("expires_dt", ""), "%Y%m%d%H%M%S")
+                self._token_exp = exp - timedelta(minutes=1)
+            except ValueError:
+                self._token_exp = datetime.now() + timedelta(hours=1)
+            return self._token
+
+    async def _post(self, path: str, api_id: str, body: dict) -> dict:
+        token = await self._get_token()
+        async with self._call_sem:
+            for attempt in range(3):  # 429(요청 과다)면 잠시 쉬고 재시도
+                r = await self._http.post(
+                    f"{self.base}{path}",
+                    headers={
+                        "Content-Type": "application/json;charset=UTF-8",
+                        "authorization": f"Bearer {token}",
+                        "api-id": api_id,
+                    },
+                    json=body,
+                )
+                if r.status_code != 429 or attempt == 2:
+                    break
+                await asyncio.sleep(0.5 * (attempt + 1))
+        r.raise_for_status()
+        data = r.json()
+        if str(data.get("return_code", "0")) != "0":
+            raise KiwoomError(f"{api_id} 실패: {data.get('return_msg')}")
+        return data
+
+    async def stock_info(self, code: str) -> Quote:
+        d = await self._post("/api/dostk/stkinfo", "ka10001", {"stk_cd": code})
+        return Quote(
+            code=code,
+            name=d.get("stk_nm", code),
+            price=abs(_num(d.get("cur_prc"))),
+            change_rate=_num(d.get("flu_rt")),
+        )
+
+    async def us_quote(self, code: str, exchange: str) -> IndexQuote:
+        """미국 종목 현재가. exchange: ND=NASDAQ, NY=NYSE, NA=AMEX (QQQ=ND, SPY/DIA=NY로 확인됨)."""
+        d = await self._post("/api/us/mrkcond", "usa20100", {"stex_tp": exchange, "stk_cd": code})
+        return IndexQuote(name=d.get("stk_nm", code), value=abs(_num(d.get("cur_prc"))), change_rate=_num(d.get("flu_rt")))
+
+    async def balance(self) -> list[Holding]:
+        d = await self._post("/api/dostk/acnt", "kt00018", {"qry_tp": "1", "dmst_stex_tp": "KRX"})
+        rows = d.get("acnt_evlt_remn_indv_tot", []) or []
+        holdings = []
+        for row in rows:
+            code = _code(row.get("stk_cd", ""))
+            holdings.append(
+                Holding(
+                    code=code,
+                    name=row.get("stk_nm", code),
+                    qty=int(_num(row.get("rmnd_qty"))),
+                    avg_price=abs(_num(row.get("pur_pric"))),
+                    price=abs(_num(row.get("cur_prc"))),
+                    change_rate=0.0,  # 잔고 응답엔 당일 등락률이 없어 ka10001로 채운다
+                )
+            )
+        # 당일 등락률 채우기 (호출은 _post에서 한 번에 하나씩 처리됨)
+        quotes = await asyncio.gather(*(self.stock_info(h.code) for h in holdings), return_exceptions=True)
+        for h, q in zip(holdings, quotes):
+            if isinstance(q, Quote):
+                h.change_rate = q.change_rate
+            else:  # 실패를 조용히 0.0으로 두지 않고 로그로 남김
+                log.warning("%s 등락률 조회 실패: %s", h.code, q)
+        return holdings
+
+    async def daily_closes(self, code: str, days: int = 20) -> list[float]:
+        """오늘을 제외한 과거 종가 (오래된 것 → 최근)."""
+        d = await self._post(
+            "/api/dostk/chart",
+            "ka10081",
+            {"stk_cd": code, "base_dt": date.today().strftime("%Y%m%d"), "upd_stkpc_tp": "1"},
+        )
+        rows = d.get("stk_dt_pole_chart_qry", []) or []  # 최신 → 과거 순
+        today = date.today().strftime("%Y%m%d")
+        closes = [abs(_num(r.get("cur_prc"))) for r in rows if r.get("dt") != today]
+        return list(reversed(closes[:days]))
+
+    async def aclose(self):
+        await self._http.aclose()
