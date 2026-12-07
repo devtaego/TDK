@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # 팀 AIR 데이터베이스 (Supabase Postgres, 스키마 air). 서버 측 연결 문자열. 읽기 전용으로만 연다
     # 예정 경제 일정 × 내 종목 업종 반응(별점), 기준금리, 이상치 판정을 여기서 읽는다
     air_database_url: str = ""
+    # 위 연결 문자열이 없을 때: Supabase REST(PostgREST)로 같은 표를 GET으로만 읽는다. 서버용 secret 키 필요
+    supabase_url: str = ""
+    supabase_key: str = ""
 
     # 앱 → 서버 인증 토큰. 비워두면 인증 없이 열림(로컬 개발용)
     api_token: str = ""
@@ -70,7 +73,7 @@ class Settings(BaseSettings):
 
     @property
     def air_db_enabled(self) -> bool:
-        return bool(self.air_database_url)
+        return bool(self.air_database_url) or bool(self.supabase_url and self.supabase_key)
 
     @property
     def llm_enabled(self) -> bool:

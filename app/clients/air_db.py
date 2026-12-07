@@ -6,13 +6,22 @@
 - 기준금리: air.economic_observations (BOK_BASE_RATE)
 - 이상치 판정: air.anomaly_signals (흐름 5가 적재. 2026-12-07 현재 0건)
 
-air 스키마는 RLS로 anon 접근이 막혀 있어 서버 측 DB 연결(AIR_DATABASE_URL)로만 읽는다.
-연결은 읽기 전용 트랜잭션으로 연다. 쓰기는 하지 않는다.
+air 스키마는 RLS로 anon 접근이 막혀 있어 서버 측 자격으로만 읽는다. 두 가지 길이 있다.
+- AIR_DATABASE_URL(Postgres 연결 문자열)이 있으면 읽기 전용 트랜잭션으로 SQL 조회
+- 없으면 SUPABASE_URL + SUPABASE_KEY(서버용 secret 키)로 PostgREST GET 조회 (backend 브랜치 방식)
+어느 쪽이든 쓰기는 하지 않는다. REST 쪽은 GET만 부른다.
 """
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import date
+
+import httpx
+
+from ..config import settings
+
+log = logging.getLogger("air.air_db")
 
 # 일정 키(KR:<기관>:<지표>:...)의 3번째 칸 → 음성에 읽을 이름. 정본은 flows/02-calendar-sync/schedule_family.py
 INDICATOR_NAME = {
@@ -113,12 +122,14 @@ def group_events(rows: list[dict]) -> list[dict]:
 
 
 async def upcoming_events(dsn: str, codes: list[str], start: date, end: date) -> list[dict]:
+    if not dsn:
+        return group_events(await _rest_upcoming_rows(codes, start, end))
     rows = await _fetch(dsn, UPCOMING_SQL, start, end, codes)
     return group_events(rows)
 
 
 async def base_rate(dsn: str) -> dict | None:
-    rows = await _fetch(dsn, BASE_RATE_SQL)
+    rows = await _fetch(dsn, BASE_RATE_SQL) if dsn else [await _rest_base_rate_row()]
     if not rows or rows[0]["now"] is None:
         return None
     r = rows[0]
@@ -126,6 +137,138 @@ async def base_rate(dsn: str) -> dict | None:
 
 
 async def anomalies(dsn: str, codes: list[str], since: date) -> list[dict]:
-    rows = await _fetch(dsn, ANOMALY_SQL, codes, since)
+    rows = await _fetch(dsn, ANOMALY_SQL, codes, since) if dsn else await _rest_anomaly_rows(codes, since)
     return [{**r, "z_score": _f(r["z_score"]), "stock_return": _f(r["stock_return"]),
              "excess_return": _f(r["excess_return"])} for r in rows]
+
+
+# ----- Supabase REST (PostgREST) 읽기: AIR_DATABASE_URL이 없을 때. 위 SQL과 같은 행 모양을 만든다 -----
+
+class _Rest:
+    def __init__(self, http: httpx.AsyncClient):
+        self.http = http
+
+    async def get(self, table: str, params: list[tuple[str, str]]) -> list[dict]:
+        r = await self.http.get("/" + table, params=params)
+        r.raise_for_status()
+        return r.json()
+
+
+def _rest_client() -> httpx.AsyncClient:
+    key = settings.supabase_key
+    return httpx.AsyncClient(
+        base_url=settings.supabase_url.rstrip("/") + "/rest/v1", timeout=10,
+        headers={"apikey": key, "Authorization": "Bearer " + key, "Accept-Profile": "air"},
+    )
+
+
+def _in(values) -> str:
+    return "in.(" + ",".join(f'"{v}"' for v in values) + ")"
+
+
+def _d(v) -> date | None:
+    return date.fromisoformat(v[:10]) if v else None
+
+
+async def _rest_upcoming_rows(codes: list[str], start: date, end: date) -> list[dict]:
+    async with _rest_client() as http:
+        db = _Rest(http)
+        vers = await db.get("event_versions", [
+            ("select", "event_version_id,event_id,revision_no,title,type_code,scheduled_date,announced_date"),
+            ("stage", "eq.scheduled"), ("scheduled_date", f"gte.{start}"), ("scheduled_date", f"lte.{end}")])
+        if not vers:
+            return []
+        ev_ids = sorted({v["event_id"] for v in vers})
+        # 사건마다 가장 최근 버전만 (기간 밖 버전까지 포함해 비교: SQL의 max(revision_no)와 같게)
+        latest: dict[str, int] = {}
+        for v in await db.get("event_versions", [("select", "event_id,revision_no"), ("event_id", _in(ev_ids))]):
+            latest[v["event_id"]] = max(latest.get(v["event_id"], 0), v["revision_no"])
+        events = {e["event_id"]: e for e in await db.get("events", [
+            ("select", "event_id,case_key,merged_into_event_id"), ("event_id", _in(ev_ids))])}
+        vers = [v for v in vers if v["revision_no"] == latest.get(v["event_id"])
+                and (e := events.get(v["event_id"])) and e["merged_into_event_id"] is None
+                and (e["case_key"] or "").startswith("KR:")]
+        if not vers:
+            return []
+
+        impacts, sym, sector, prof = {}, {}, {}, {}
+        if codes:
+            sym = {i["instrument_id"]: i["symbol"] for i in await db.get("instruments", [
+                ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
+        if sym:
+            for x in await db.get("event_instrument_impacts", [
+                    ("select", "event_version_id,instrument_id,impact_score,impact_basis,profile_id"),
+                    ("horizon", "eq.1d"), ("event_version_id", _in([v["event_version_id"] for v in vers])),
+                    ("instrument_id", _in(sym))]):
+                impacts.setdefault(x["event_version_id"], []).append(x)
+            cls = await db.get("instrument_classifications", [
+                ("select", "instrument_id,entity_id"), ("scheme", "eq.KRX_SECTOR_INDEX"),
+                ("valid_to", "is.null"), ("known_to", "is.null"), ("instrument_id", _in(sym))])
+            if cls:
+                names = {e["entity_id"]: e["name"] for e in await db.get("entities", [
+                    ("select", "entity_id,name"), ("entity_id", _in({c["entity_id"] for c in cls}))])}
+                sector = {c["instrument_id"]: names.get(c["entity_id"]) for c in cls}
+            pids = {x["profile_id"] for xs in impacts.values() for x in xs if x.get("profile_id")}
+            if pids:
+                prof = {p["profile_id"]: p for p in await db.get("event_sector_impact_profiles", [
+                    ("select", "profile_id,estimate_status,sample_count,relative_reaction,mean_signed_car_bps"),
+                    ("profile_id", _in(pids))])}
+
+    rows = []
+    for v in vers:
+        base = {"d": _d(v["scheduled_date"]) or _d(v["announced_date"]), "case_key": events[v["event_id"]]["case_key"],
+                "title": v["title"], "type_code": v["type_code"]}
+        xs = impacts.get(v["event_version_id"]) or [None]
+        for x in xs:
+            p = prof.get(x["profile_id"], {}) if x else {}
+            rows.append({**base, "symbol": sym.get(x["instrument_id"]) if x else None,
+                         "sector": sector.get(x["instrument_id"]) if x else None,
+                         "impact_score": x["impact_score"] if x else None, "impact_basis": x["impact_basis"] if x else None,
+                         "estimate_status": p.get("estimate_status"), "sample_count": p.get("sample_count"),
+                         "relative_reaction": p.get("relative_reaction"), "mean_signed_car_bps": p.get("mean_signed_car_bps")})
+    rows.sort(key=lambda r: (r["d"], r["case_key"], r["symbol"] or ""))
+    return rows
+
+
+async def _rest_base_rate_row() -> dict:
+    """BASE_RATE_SQL과 같은 계산: 지금 값, 기준일, 직전에 다른 값, 지금 값이 시작된 날."""
+    async with _rest_client() as http:
+        obs = await _Rest(http).get("economic_observations", [
+            ("select", "period_end,value"), ("series_id", "eq.BOK_BASE_RATE"),
+            ("order", "period_end.desc"), ("limit", "400")])
+    if not obs:
+        return {"now": None}
+    now, asof = obs[0]["value"], _d(obs[0]["period_end"])
+    changed = next((o for o in obs if o["value"] != now), None)
+    after = [_d(o["period_end"]) for o in obs if changed is None or _d(o["period_end"]) > _d(changed["period_end"])]
+    return {"now": now, "asof": asof, "before": changed["value"] if changed else None, "since": min(after) if after else None}
+
+
+_anomaly_denied = False
+
+
+async def _rest_anomaly_rows(codes: list[str], since: date) -> list[dict]:
+    global _anomaly_denied
+    if _anomaly_denied or not codes:
+        return []
+    async with _rest_client() as http:
+        db = _Rest(http)
+        sym = {i["instrument_id"]: i["symbol"] for i in await db.get("instruments", [
+            ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
+        if not sym:
+            return []
+        try:
+            rows = await db.get("anomaly_signals", [
+                ("select", "instrument_id,trade_date,direction,z_score,stock_return,excess_return,index_code"),
+                ("instrument_id", _in(sym)), ("trade_date", f"gte.{since}"), ("order", "trade_date.desc")])
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403):  # 표 권한이 아직 없음 (GRANT 전). 반복 경고 대신 한 번만 남긴다
+                _anomaly_denied = True
+                log.info("air.anomaly_signals 읽기 권한 없음 (%s). 이상치 판정은 빈 값으로 둔다", e.response.status_code)
+                return []
+            raise
+    out = [{"symbol": sym[r["instrument_id"]], "trade_date": _d(r["trade_date"]), "direction": r["direction"],
+            "z_score": r["z_score"], "stock_return": r["stock_return"], "excess_return": r["excess_return"],
+            "index_code": r["index_code"]} for r in rows]
+    out.sort(key=lambda r: (r["trade_date"], abs(r["z_score"] or 0)), reverse=True)
+    return out
