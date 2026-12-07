@@ -14,7 +14,7 @@ pytest -q
 
 ## 구조
 - app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio)
-- app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 clients/mock_data.py로 대체
+- app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
 - app/clients/: kiwoom.py(키움 REST), dart.py(OpenDART), news.py(네이버 뉴스)
 - app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도)
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
@@ -29,6 +29,5 @@ pytest -q
 - 변경 후 pytest -q 통과 확인.
 
 ## 남은 일 (TODO)
-- 해외 지수·경제 일정 실데이터 연결 (services/market.py)
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체
 - 알림 푸시(APNs) 및 사용자별 인증
