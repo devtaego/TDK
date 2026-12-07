@@ -18,6 +18,8 @@ from tests.fixtures import install
     ("내이버 몇 주", "네이버 몇 주"),
     ("수익율 어때", "수익률 어때"),
     ("헤이 키바 삼성 전자 얼마야", "삼성전자 얼마야"),
+    ("키바야 삼성 전자 얼마야", "삼성전자 얼마야"),
+    ("기바야, 오늘 수익률 어때", "오늘 수익률 어때"),
 ])
 def test_fix_transcript(heard, fixed):
     assert fix_transcript(heard) == fixed

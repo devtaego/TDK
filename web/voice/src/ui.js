@@ -281,12 +281,12 @@ function wireDict() {
   DICT.onFinal(({ text }) => { pulse(); if (!S.listening) { if (S.wakeOn) wakeHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
   DICT.onState(({ state, reason }) => { if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
 }
-// ---------- 호출어 "헤이 키바"
-const WAKE = /(?:(?:헤|해|에|헬)\s*이|h\s*[ae]\s*y|하이)\s*[,.!~]?\s*(?:키|기|끼)\s*(?:바|파|와|봐|빠)(?:\s*야)?|(?:키|기)\s*(?:바|파|빠)(?:\s*야)?|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a/i;
+// ---------- 호출어 "키바야"
+const WAKE = /(?:키|기|끼)\s*(?:바|파|빠)\s*(?:야|아)(?![가-힣])|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*y\s*a/i;  // 호출어 "키바야" (받아쓰기가 흔히 틀리는 기바야·키 바 야·키파야도 받음)
 let wbuf = '', wT = null, awT = null, wrec = null;
 const wakeRest = t => { const m = t.match(WAKE); return m ? t.slice(m.index + m[0].length).replace(/^[\s,.!?~]+/, '') : null; };
 function chime() { if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(988, t, .12, .08); tone(1319, t + .11, .16, .08); } catch (e) { } }
-function sleepWake(quiet) { clearTimeout(awT); clearTimeout(wT); S.awake = false; wbuf = ''; S.interim = ''; if (!quiet && S.talk && !S.speaking) { S.talk.cap = '필요하면 언제든 “헤이 키바”라고 불러 주세요.'; } render(); }
+function sleepWake(quiet) { clearTimeout(awT); clearTimeout(wT); S.awake = false; wbuf = ''; S.interim = ''; if (!quiet && S.talk && !S.speaking) { S.talk.cap = '필요하면 언제든 “키바야”라고 불러 주세요.'; } render(); }
 function wakeHit(rest) {
   bargeIn(); chime(); S.awake = true; wbuf = rest || ''; S.noti = null; utterStart();
   if (S.ring) { const k = S.ring; stopRing(); S.ring = null; logHist(k, '놓침'); }
@@ -323,7 +323,7 @@ function wakeOn() {
   S.autoMiss = 0;
   if (DICT) {
     let p; try { p = DICT.start(); } catch (e) { p = Promise.reject(e); }
-    S.wakeOn = true; S.note = '“헤이 키바”라고 부르면 바로 들어요. 키바가 말하는 동안에는 듣지 않아요.'; render();
+    S.wakeOn = true; S.note = '“키바야”라고 부르면 바로 들어요. 키바가 말하는 동안에는 듣지 않아요.'; render();
     Promise.resolve(p).catch(e => { S.wakeOn = false; S.note = /not_granted/.test(String(e && (e.code || e.message || e))) ? '마이크 사용이 거절돼서 호출어를 켤 수 없어요.' : '호출어 대기를 시작하지 못했어요. 다시 눌러 주세요.'; render(); });
     return;
   }
@@ -333,7 +333,7 @@ function wakeOn() {
       wrec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) wakeHear(e.results[i][0].transcript, e.results[i].isFinal); };
       wrec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) wakeOff('이 화면에서는 마이크를 쓸 수 없어서 호출어를 켤 수 없어요.'); };
       wrec.onend = () => { if (S.wakeOn) { try { wrec.start(); } catch (x) { } } };
-      wrec.start(); S.wakeOn = true; S.note = '“헤이 키바”라고 부르면 바로 들어요.';
+      wrec.start(); S.wakeOn = true; S.note = '“키바야”라고 부르면 바로 들어요.';
     } catch (e) { S.note = '호출어 대기를 시작하지 못했어요.'; }
     render(); return;
   }
@@ -546,7 +546,7 @@ function nextBrief() {
 }
 
 // ---------- 화면
-function sb() { return `<div class="sb"><span>${esc(S.clock.time)}</span><span class="isl"></span><span>${S.wakeOn ? '<span class="wk"><i></i>' + (S.awake ? '듣는 중' : '헤이 키바') + '</span>' : (S.clock.day === '평일' ? '월' : esc(S.clock.day)) + ' · 5G'}</span></div>`; }
+function sb() { return `<div class="sb"><span>${esc(S.clock.time)}</span><span class="isl"></span><span>${S.wakeOn ? '<span class="wk"><i></i>' + (S.awake ? '듣는 중' : '키바야') + '</span>' : (S.clock.day === '평일' ? '월' : esc(S.clock.day)) + ' · 5G'}</span></div>`; }
 function stockRows(list, sn) {
   return list.map(s => { const c = A.chgAt(s, sn); return `<div class="row"><span><b>${esc(s.name)}</b>${s.qty ? `<br><span class="k">${s.qty}주 · 평균 ${A.won(s.avg)}</span>` : ''}</span><span class="r"><span class="px${s.rt && s.rt.prev != null && S.flash[s.code] ? (s.rt.cur > s.rt.prev ? ' fu' : s.rt.cur < s.rt.prev ? ' fd' : '') : ''}">${A.won(A.priceAt(s, sn))}</span><br><span class="${cls(c)}" style="font-size:13px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>`; }).join('');
 }
@@ -578,7 +578,7 @@ function scrHome() {
   ${ywTop(false)}
   <div style="display:flex;justify-content:flex-end;margin-top:-4px"><span class="pill">${A.HOLD.some(x => x.live) ? (API.on ? (LIVE.on ? '실시간 체결 · ' : '실시간 · ') : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>
   <div class="card"><div class="k">총 평가금액</div><div class="big">${A.won(P.val)}</div><div style="font-size:14px">오늘 <b class="${cls(P.d)}">${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</b> · 수익률 <b class="${cls(P.ret)}">${sign(P.ret, v => v.toFixed(2) + '%')}</b></div></div>
-  <button class="airban" data-go="air"><img src="kiba-face.png" alt="키바" class="av " width="56" height="56"><span style="flex:1"><b style="font-size:17px">키바</b> <span style="font-size:12px;color:#b9b4c2">음성 투자 비서</span><br><span style="font-size:13px;color:#cfc9d6">“헤이 키바”라고 부르면 바로 들어요</span><br><span style="font-size:12px;color:#ff8cc6">다음 브리핑 · ${esc(nextBrief())}</span></span><span style="font-size:20px">›</span></button>
+  <button class="airban" data-go="air"><img src="kiba-face.png" alt="키바" class="av " width="56" height="56"><span style="flex:1"><b style="font-size:17px">키바</b> <span style="font-size:12px;color:#b9b4c2">음성 투자 비서</span><br><span style="font-size:13px;color:#cfc9d6">“키바야”라고 부르면 바로 들어요</span><br><span style="font-size:12px;color:#ff8cc6">다음 브리핑 · ${esc(nextBrief())}</span></span><span style="font-size:20px">›</span></button>
   <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${stockRows(A.HOLD, sn)}</div>
   <div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>
   </div><nav class="nav"><button class="on"><i></i>홈</button><button><i></i>관심</button><button><i></i>주식</button><button data-go="air"><i></i>키바</button><button data-go="menu"><i></i>메뉴</button></nav>`;
@@ -646,7 +646,7 @@ function scrAir() {
   return sb() + `<div class="body">
   <div class="hd"><button class="back" data-go="home" aria-label="영웅문 홈으로">‹</button><h2>키바</h2><button class="btn g" style="height:36px;font-size:13px" data-go="setup">이용 설정</button></div>
   <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 4px;text-align:center"><span class="airhero" style="display:block;border-radius:26px;padding:6px"><img src="kiba.png" alt="키바" width="150" style="border-radius:26px;display:block" class="${S.speaking ? 'bob' : ''}"></span><b style="font-size:19px">키바에게 무엇이든 물어보세요</b><span class="k">시세 · 수익률 · 뉴스·공시 · 미국 증시 · 일정</span><button class="btn" data-act="talknow" style="width:100%">${MICSVG.replace('28', '20').replace('28', '20')} 지금 대화하기</button></div>
-  <div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><b>“헤이 키바”로 부르기</b><div class="k">켜 두면 시리처럼 부르는 말만 듣고 바로 대화를 시작해요</div></div>${tg(!!S.wakeOn, 'act', 'wake')}</div>
+  <div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><b>“키바야”로 부르기</b><div class="k">켜 두면 시리처럼 부르는 말만 듣고 바로 대화를 시작해요</div></div>${tg(!!S.wakeOn, 'act', 'wake')}</div>
   <div class="card"><div class="k">이번 주 중요 일정</div>${A.SCHED.week.concat(A.SCHED.today).sort((a, b) => b.imp - a.imp).map(x => `<div class="row"><span>${esc(x.n)}<br><span class="k">${esc(x.t)}</span></span><span class="r" style="color:var(--acc);letter-spacing:1px" aria-label="중요도 ${x.imp}">${'★'.repeat(x.imp)}<span style="color:#d6d3db">${'★'.repeat(3 - x.imp)}</span></span></div>`).join('')}</div>
   <div class="card"><div class="k">다음 브리핑</div><b style="font-size:18px">${esc(nextBrief())}</b></div>
   ${(() => { const ch = A.sinceChanges(snap(), S.delivered); return S.delivered._last ? `<div class="card"><div class="k">지난번에 알려드린 뒤 달라진 것</div>${ch.length ? ch.slice(0, 4).map(x => `<div class="row"><span>${esc(x.s.name)}</span><span class="r ${cls(x.d)}">${sign(x.d, v => v.toFixed(1) + '%')}</span></div>`).join('') : '<div style="font-size:14px">1% 넘게 움직인 종목이 없어요.</div>'}</div>` : ''; })()}
@@ -700,7 +700,7 @@ function stockCard() {
 }
 function scrTalk() {
   const T = S.talk, on = S.speaking || S.listening || S.awake;
-  const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“헤이 키바”를 기다려요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중' : T.pendingResume ? '대답을 기다려요' : '마이크를 눌러 말하세요';
+  const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“키바야”를 기다려요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중' : T.pendingResume ? '대답을 기다려요' : '마이크를 눌러 말하세요';
   return sb() + `<div class="body" style="gap:14px">
   <div class="hd"><img src="kiba-face.png" alt="키바" class="av ${S.speaking ? 'bob' : ''}" width="38" height="38"><h2 style="font-size:17px">${esc(T.title)}</h2><span class="pill" style="background:#3a1428;color:#ff8cc6">${ML[S.mode]} 모드</span></div>
   ${T.segs.length ? `<div class="prog">${T.segs.map((g, i) => `<span class="${i === T.i && T.playing ? 'on' : i < T.i || (T.resumeAt != null && i < T.resumeAt) ? 'done' : ''}">${esc(g.k)}</span>`).join('')}</div>` : ''}
@@ -745,7 +745,7 @@ function renderWatch() {
   if (S.ring) h = `<div class="t"><span>키바 · 전화</span><span>${esc(S.clock.time)}</span></div><div style="display:flex;gap:8px;align-items:center"><img src="kiba-face.png" alt="" class="av" width="34" height="34"><b>${esc(SL[S.ring].label)}</b></div><div class="s">손목 진동 중</div><div class="wb"><button style="background:#e5333c;color:#fff" data-act="decline">나중에</button><button style="background:#2fbf5b;color:#fff" data-act="accept">받기</button></div>`;
   else if (S.noti) h = `<div class="t"><span>키바 · 알림</span><span>${esc(S.clock.time)}</span></div><b>SK하이닉스 +5.2%</b><div class="s">평소의 2.2배 · 공시 발생<br>톡 진동 두 번</div><div class="wb"><button style="background:#d4006e;color:#fff" data-act="notilisten">듣기</button></div>`;
   else if (S.talk) { const T = S.talk, done = T.slot && T.segs.length && T.i >= T.segs.length && !S.speaking && !S.listening, one = done ? oneLine(T.slot) : (S.interim || T.cap || '').split(/(?<=[.?!])\s/)[0], g = T.segs[T.i], pr = T.segs.length ? Math.min(1, (T.i + (T.playing ? .5 : 0)) / T.segs.length) : 0; h = `<div class="t"><span>키바 ${S.listening ? '· 듣는 중' : S.speaking ? '· 말하는 중' : ''}</span><span>${esc(S.clock.time)}</span></div>${T.segs.length && T.playing && g ? `<div class="s" style="color:#ff8cc6">${esc(g.k)} · ${T.i + 1}/${T.segs.length}</div><div style="height:3px;border-radius:2px;background:#2c2b30"><div style="height:100%;width:${Math.round(pr * 100)}%;background:#d4006e;border-radius:2px"></div></div>` : ''}<b style="font-size:15px">${esc(one.length > 44 ? one.slice(0, 43) + '…' : one)}</b><div class="wb"><button style="background:#2c2b30;color:#fff" data-act="end">끝</button><button style="background:#d4006e;color:#fff" data-act="mic">${S.listening ? '보내기' : T.playing ? '끼어들기' : '말하기'}</button></div>`; }
-  else { const sn = snap(), P = A.portfolio(sn), top = A.HOLD.map(s => ({ s, c: A.chgAt(s, sn) })).sort((a, b) => Math.abs(b.c) - Math.abs(a.c))[0], ring = Math.min(1, Math.abs(P.dp) / 3); h = `<div class="t"><span>${S.wakeOn ? '헤이 키바 대기' : '키바'}</span><span>${esc(S.clock.time)}</span></div><div style="display:flex;gap:10px;align-items:center"><svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="19" fill="none" stroke="#2c2b30" stroke-width="5"/><circle cx="23" cy="23" r="19" fill="none" stroke="${P.d >= 0 ? '#ff5a63' : '#5b8cff'}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(ring * 119.4).toFixed(1)} 119.4" transform="rotate(-90 23 23)"/></svg><div><div class="s">오늘</div><b style="font-size:15px;color:${P.d >= 0 ? '#ff6970' : '#6ea0ff'}">${sign(P.dp, v => v.toFixed(2) + '%')}</b></div></div><div class="s">${esc(top.s.name)} ${sign(top.c, v => v.toFixed(1) + '%')}<br>다음 · ${esc(nextBrief())}</div><div class="wb"><button style="background:#d4006e;color:#fff" data-act="talknow">물어보기</button></div>`; }
+  else { const sn = snap(), P = A.portfolio(sn), top = A.HOLD.map(s => ({ s, c: A.chgAt(s, sn) })).sort((a, b) => Math.abs(b.c) - Math.abs(a.c))[0], ring = Math.min(1, Math.abs(P.dp) / 3); h = `<div class="t"><span>${S.wakeOn ? '키바야 대기' : '키바'}</span><span>${esc(S.clock.time)}</span></div><div style="display:flex;gap:10px;align-items:center"><svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="19" fill="none" stroke="#2c2b30" stroke-width="5"/><circle cx="23" cy="23" r="19" fill="none" stroke="${P.d >= 0 ? '#ff5a63' : '#5b8cff'}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(ring * 119.4).toFixed(1)} 119.4" transform="rotate(-90 23 23)"/></svg><div><div class="s">오늘</div><b style="font-size:15px;color:${P.d >= 0 ? '#ff6970' : '#6ea0ff'}">${sign(P.dp, v => v.toFixed(2) + '%')}</b></div></div><div class="s">${esc(top.s.name)} ${sign(top.c, v => v.toFixed(1) + '%')}<br>다음 · ${esc(nextBrief())}</div><div class="wb"><button style="background:#d4006e;color:#fff" data-act="talknow">물어보기</button></div>`; }
   w.innerHTML = h;
 }
 function renderDay() {
@@ -758,7 +758,7 @@ function renderRank() {
 }
 function renderEng() {
   const vs = kvoices().length;
-  $('eng').innerHTML = `${API.on ? `<span>데이터 <b style="color:var(--acc)">키바 서버</b> · 키움 ${esc(API.src.kiwoom || '-')} · 공시 ${esc(API.src.dart || '-')} · 뉴스 ${esc(API.src.naver_news || '-')} · 대화 ${esc(API.src.llm || '-')} · 목소리 ${esc(API.src.tts || '-')}</span>` : '<span>데이터 <b>가상 데이터(이 화면 안 엔진)</b></span>'}<span>음성 인식 <b>${DICT ? 'Claude 받아쓰기' : SR ? '브라우저 Web Speech' : '글자 입력으로 대체'}</b></span><span>호출어 <button class="pill" style="border:0" data-act="wake">${S.wakeOn ? '“헤이 키바” 대기 중 · 끄기' : '“헤이 키바” 켜기'}</button></span>${S.wakeOn ? `<span>최근 들은 말 <b>${S.heard ? '“' + esc(S.heard) + '”' : '아직 없음'}</b></span>` : ''}${REC.ids ? `<span>키바 목소리 <b style="color:var(--acc)">클로바 녹음 ${REC.ids.size}문장${REC.speaker ? ' · ' + esc(REC.speaker) : ''}</b> (목록 밖 문장은 아래 음성으로 읽어요)</span>` : ''}<span>음성 합성 <b>${useC() ? 'Claude 음성 · ' + (CV.find(c => 'c:' + c[0] === S.set.voice) || ['', ''])[1] : 'speechSynthesis' in window ? (pickV() ? esc(pickV().name) : '기기 기본 음성') : '자막만'}</b></span>${!REC.ids && !useC() && !(pickV() && vscore(pickV()) >= 30) ? '<span style="color:var(--mut)">더 사람 같은 목소리: 마이크로소프트 엣지로 열면 SunHi 자연 음성, 맥은 시스템 설정 › 손쉬운 사용 › 음성 콘텐츠에서 유나(프리미엄)를 내려받으면 자동으로 골라요.</span>' : ''}<span>답변 <b>${SAMPLE ? '규칙 엔진 + Claude(정해진 질문 밖)' : '규칙 엔진'}</b></span><span>주변 소음 <span id="noise">${noiseHtml()}</span> <button class="pill" style="border:0" data-act="noise">${MIC.on ? '다시 재기' : '소음 재기'}</button></span><span>인식 보정 <b>켜짐</b> <span style="color:var(--mut)">종목 줄임말·비슷한 발음(삼천→삼전, 하이닉쓰→하이닉스)을 맞춰 읽고, 인식 후보 여러 개 중 알아듣는 문장을 골라요.</span></span><span>소리 <button class="pill" style="border:0" data-act="sound">${S.sound ? '켜짐' : '꺼짐'}</button></span>`;
+  $('eng').innerHTML = `${API.on ? `<span>데이터 <b style="color:var(--acc)">키바 서버</b> · 키움 ${esc(API.src.kiwoom || '-')} · 공시 ${esc(API.src.dart || '-')} · 뉴스 ${esc(API.src.naver_news || '-')} · 대화 ${esc(API.src.llm || '-')} · 목소리 ${esc(API.src.tts || '-')}</span>` : '<span>데이터 <b>가상 데이터(이 화면 안 엔진)</b></span>'}<span>음성 인식 <b>${DICT ? 'Claude 받아쓰기' : SR ? '브라우저 Web Speech' : '글자 입력으로 대체'}</b></span><span>호출어 <button class="pill" style="border:0" data-act="wake">${S.wakeOn ? '“키바야” 대기 중 · 끄기' : '“키바야” 켜기'}</button></span>${S.wakeOn ? `<span>최근 들은 말 <b>${S.heard ? '“' + esc(S.heard) + '”' : '아직 없음'}</b></span>` : ''}${REC.ids ? `<span>키바 목소리 <b style="color:var(--acc)">클로바 녹음 ${REC.ids.size}문장${REC.speaker ? ' · ' + esc(REC.speaker) : ''}</b> (목록 밖 문장은 아래 음성으로 읽어요)</span>` : ''}<span>음성 합성 <b>${useC() ? 'Claude 음성 · ' + (CV.find(c => 'c:' + c[0] === S.set.voice) || ['', ''])[1] : 'speechSynthesis' in window ? (pickV() ? esc(pickV().name) : '기기 기본 음성') : '자막만'}</b></span>${!REC.ids && !useC() && !(pickV() && vscore(pickV()) >= 30) ? '<span style="color:var(--mut)">더 사람 같은 목소리: 마이크로소프트 엣지로 열면 SunHi 자연 음성, 맥은 시스템 설정 › 손쉬운 사용 › 음성 콘텐츠에서 유나(프리미엄)를 내려받으면 자동으로 골라요.</span>' : ''}<span>답변 <b>${SAMPLE ? '규칙 엔진 + Claude(정해진 질문 밖)' : '규칙 엔진'}</b></span><span>주변 소음 <span id="noise">${noiseHtml()}</span> <button class="pill" style="border:0" data-act="noise">${MIC.on ? '다시 재기' : '소음 재기'}</button></span><span>인식 보정 <b>켜짐</b> <span style="color:var(--mut)">종목 줄임말·비슷한 발음(삼천→삼전, 하이닉쓰→하이닉스)을 맞춰 읽고, 인식 후보 여러 개 중 알아듣는 문장을 골라요.</span></span><span>소리 <button class="pill" style="border:0" data-act="sound">${S.sound ? '켜짐' : '꺼짐'}</button></span>`;
 }
 function snapStatus() {
   const n = A.HOLD.concat(A.WATCH).filter(x => x.live).length;
