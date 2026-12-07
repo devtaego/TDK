@@ -1,7 +1,66 @@
 import unittest
-from collect_disclosure_schedule import (DATE_RE, ExtractionFailed, decode,
-                                         extract_schedule, resolve_body_url,
+import datetime as dt
+
+from collect_disclosure_schedule import (DATE_RE, PAGE_SIZE, ExtractionFailed, decode,
+                                         extract_schedule, list_preannouncements,
+                                         parse_list_rows, resolve_body_url,
                                          resolve_doc_no, table_cells)
+
+# 2026-11-09 KIND 상세검색(유형 0205) 실제 응답의 한 행
+LIST_ROW = """<tr >
+    <td class="first txc">22</td>
+    <td class="txc">2026-11-09 16:07</td>
+    <td><img src='/images/common/icn_t_yu.gif' class='vmiddle legend' alt='유가증권'> <a id="companysum" href="#companysum" onclick="companysummary_open('02472'); return false;" title='콜마홀딩스'> 콜마홀딩스</a> </td>
+    <td><a href="#viewer" onclick="openDisclsViewer('20261109000551','')" title='결산실적공시 예고(안내공시)'>결산실적공시 예고(안내공시)</a></td>
+    <td>콜마홀딩스</td>
+    <td class="txc"><a href="#" title="공시차트" onclick="openDisclsChart('02472');return false;"><span>공시차트</span></a></td>
+</tr>"""
+
+
+def _row(acptno, title, time="2026-11-09 10:00"):
+    return LIST_ROW.replace("20261109000551", acptno).replace("결산실적공시 예고(안내공시)", title).replace(
+        "2026-11-09 16:07", time)
+
+
+class TestPreannouncementList(unittest.TestCase):
+    def test_목록_행을_읽는다(self):
+        (r,) = parse_list_rows("<table>" + LIST_ROW + "</table>")
+        self.assertEqual(r, {"acptno": "20261109000551", "time": "2026-11-09 16:07", "kind_code": "02472",
+                             "name": "콜마홀딩스", "title": "결산실적공시 예고(안내공시)"})
+
+    def test_유형_0205_를_공정공시_파라미터로_보낸다(self):
+        sess = _Session(["<table>" + _row("20261109000001", "결산실적공시 예고") + "</table>"])
+        list_preannouncements(sess, dt.date(2026, 11, 1), dt.date(2026, 11, 14), sleep=0)
+        f = sess.forms[0]
+        self.assertEqual((f["disclosureType03"], f["disclosureType01"], f["disclosureType04"]), ("0205", "", ""))
+        self.assertEqual((f["fromDate"], f["toDate"]), ("2026-11-01", "2026-11-14"))
+
+    def test_쪽을_넘기고_중복과_다른_제목은_뺀다(self):
+        full = "".join(_row(f"2026110900{i:04d}", "결산실적공시 예고", f"2026-11-09 {i % 24:02d}:00")
+                       for i in range(PAGE_SIZE - 1)) + _row("20261109009999", "영업실적 등에 대한 전망")
+        last = _row("20261110000001", "결산실적공시 예고(안내공시)", "2026-11-10 09:00") + _row("2026110900" + "0000", "결산실적공시 예고")
+        sess = _Session(["<table>" + full + "</table>", "<table>" + last + "</table>"])
+        rows = list_preannouncements(sess, dt.date(2026, 11, 1), dt.date(2026, 11, 14), sleep=0)
+        self.assertEqual(len(sess.forms), 2)                       # 첫 쪽이 꽉 차서 다음 쪽을 받는다
+        self.assertEqual(len(rows), PAGE_SIZE)                     # 99 + 1, 다른 제목 1건과 중복 1건 제외
+        self.assertEqual(rows[0]["acptno"], "20261110000001")      # 최신 순
+
+    def test_결과가_없으면_빈_목록(self):
+        self.assertEqual(list_preannouncements(_Session(["조회된 결과값이 없습니다"]),
+                                               dt.date(2026, 11, 20), dt.date(2026, 12, 4), sleep=0), [])
+
+
+class _Resp:
+    def __init__(self, text): self.content = text.encode("utf-8")
+
+
+class _Session:
+    """쪽마다 정해 둔 응답을 돌려주고, 보낸 폼을 기록한다."""
+    def __init__(self, pages): self.pages, self.forms = pages, []
+    def post(self, url, data, timeout, headers):
+        self.forms.append(data)
+        return _Resp(self.pages[int(data["pageIndex"]) - 1] if int(data["pageIndex"]) <= len(self.pages) else "")
+
 
 # 2026-11-09 콜마홀딩스 실제 응답을 줄인 것
 VIEWER = """<select id="mainDoc"><option value="">본문선택</option>

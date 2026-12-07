@@ -3,7 +3,7 @@
 ## 실행
 ```powershell
 python collect_dart_all.py        # DART 전체 공시 목록 (날짜만)
-python collect_kind_timed.py      # KIND 분 단위 공시
+python collect_disclosure_schedule.py   # KIND 결산실적공시 예고 → 공시 예정일 (기본: 최근 30일)
 python kind_full_mapping.py       # KIND 회사코드 → 종목코드 매핑
 ```
 인증은 `opendart_config.py`를 거친다. 실제 키를 출력하지 않는다.
@@ -12,7 +12,7 @@ python kind_full_mapping.py       # KIND 회사코드 → 종목코드 매핑
 | 원천 | 건수 | 기간 | 시각 |
 |---|---:|---|---|
 | DART 전체 공시 목록 | 913,067 | - | **날짜만** |
-| KIND (실적, 배당, 유상증자·감자, 공급계약, 자기주식, 결산실적공시예고, **주주총회관련, 정정공시 요구, 기업설명회(IR)**) | 79,172 | 2023-12-01~2026-12-07 | **분 단위** |
+| KIND (실적, 배당, 유상증자·감자, 공급계약, 자기주식, 결산실적공시예고, **주주총회관련, 정정공시 요구, 기업설명회(IR)**) | 79,172 | 2023-12-01~2026-12-07 | **분 단위** (수집기 삭제, 기존 데이터) |
 | KIND 회사코드 매핑 | 4,024 | - | - |
 
 **DART 목록에 접수일만 있는 행은 분 단위 이벤트 스터디에 쓰지 않는다.** 확인 가능한 날짜만 있는 자료에 임의의 분 단위 공개시각을 붙이지 않는다.
@@ -105,12 +105,8 @@ DB를 직접 읽지 않고 공시 목록 CSV(`rcept_no, stock_code, report_nm, r
 - KIND 표시도 **어느 건의 정정인지는 알려주지 않는다.** 원공시 연결은 여전히
   `link_corrections.py` 의 몫이고, 자동 연결률 한계도 그대로다
 
-유형을 늘린 뒤 과거를 다시 받을 때는 `--refresh` 를 쓴다. 적재는 `insert or replace` 라
-같은 접수번호를 다시 받아도 안전하고, 새 열만 채워진다.
-
-```powershell
-python collect_kind_timed.py --start 2023-12-01 --end 2026-12-07 --refresh
-```
+**KIND 시각 수집기(`collect_kind_timed.py`)는 2026-12-07 삭제했다.** 공시 시각은 DART 웹 목록으로 옮긴다.
+`kind_timed_v2.duckdb` 는 `link_v3` 를 DART 웹 시각으로 다시 돌릴 때까지 기존 데이터로만 쓴다.
 
 **DuckDB 가 연결 폴더 안에서 `.wal` 을 지우지 못하면 열리지 않는다.** 공유 폴더는 삭제가
 막혀 있어, 중단된 실행이 `.wal` 을 남기면 다음 실행이 `IO Error: Could not remove file ...wal`
@@ -156,6 +152,8 @@ DART에는 2022-06~2023-11의 18개월이 빠져 있어 317,177건을 추가했�
 ## 공시 예정일 수집 — **구현 완료** (2026-12-06)
 
 `collect_disclosure_schedule.py`. 회사가 **공표한** 결산실적 공시예정일을 그대로 받아 온다.
+예고 공시 목록도 이 파일이 KIND 상세검색(유형 0205)에서 직접 받는다 (2026-12-07. 예전에는 `kind_timed` DB 에서 골랐다).
+`python collect_disclosure_schedule.py --start 2026-11-01 --end 2026-11-14` 처럼 기간을 준다. 기본은 최근 30일.
 **날짜를 계산하거나 예측하지 않는다.**
 
 ### KIND 본문을 받는 3단계 (실측 확인)

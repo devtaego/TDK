@@ -82,7 +82,7 @@ def main():
             disclosure[path.name]=entry
     result=dict(verified_at=datetime.now(timezone.utc).isoformat(),economic_indicators=economic,disclosures=disclosure,
         local_only=True,empirical_stars_and_source_payloads_preserved=True,
-        schema_evidence=['dev-handoff/shared/disclosure/collect_dart_all.py','dev-handoff/shared/disclosure/collect_kind_timed.py'])
+        schema_evidence=['dev-handoff/shared/disclosure/collect_dart_all.py','analysis-data/duckdb/kind_timed_v2.duckdb'])
     dump(root/'evidence/importance/verification.json',result)
     print(json.dumps(dict(series=economic['series'],files=economic['files'],rows=economic['rows'],
         dart_rows=disclosure['dart_all.duckdb']['tables']['dart_list']['rows'],

@@ -235,7 +235,6 @@ python parse_release_vintages.py                     # 원문에서 수치 추�
 cd ..\disclosure
 pip install -r requirements.txt
 python collect_dart_all.py --start 2026-01-01 --end 2026-12-06
-python collect_kind_timed.py --start 2026-01-01 --end 2026-12-06
 ```
 
 ### 매일 운영 순서 (흐름 5)
