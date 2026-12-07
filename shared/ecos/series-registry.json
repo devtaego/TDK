@@ -1,0 +1,1415 @@
+{
+  "schema_version": 1,
+  "definitions": [
+    {
+      "series_id": "BOK_BASE_RATE",
+      "metric_code": "BOK_BASE_RATE",
+      "table_code": "722Y001",
+      "cycle": "D",
+      "items": [
+        "0101000"
+      ],
+      "item_names": [
+        "한국은행 기준금리"
+      ],
+      "table_name": "1.3.1. 한국은행 기준금리 및 여수신금리",
+      "unit": "연%",
+      "type_code": "MONETARY_POLICY.RATE_DECISION",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "not_applicable",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_CPI_INDEX",
+      "metric_code": "KR_CPI_INDEX",
+      "table_code": "901Y009",
+      "cycle": "M",
+      "items": [
+        "0"
+      ],
+      "item_names": [
+        "총지수"
+      ],
+      "table_name": "4.2.1. 소비자물가지수",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.INFLATION",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_PPI_INDEX",
+      "metric_code": "KR_PPI_INDEX",
+      "table_code": "404Y014",
+      "cycle": "M",
+      "items": [
+        "*AA"
+      ],
+      "item_names": [
+        "총지수"
+      ],
+      "table_name": "4.1.1.1. 생산자물가지수(기본분류)",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.INFLATION",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_EMPLOYED_NSA",
+      "metric_code": "KR_EMPLOYED_NSA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61BA",
+        "I28A"
+      ],
+      "item_names": [
+        "취업자",
+        "원계열"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "천명",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_EMPLOYED_SA",
+      "metric_code": "KR_EMPLOYED_SA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61BA",
+        "I28B"
+      ],
+      "item_names": [
+        "취업자",
+        "계절조정"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "천명",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_UNEMPLOYED_NSA",
+      "metric_code": "KR_UNEMPLOYED_NSA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61BB",
+        "I28A"
+      ],
+      "item_names": [
+        "실업자",
+        "원계열"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "천명",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_UNEMPLOYED_SA",
+      "metric_code": "KR_UNEMPLOYED_SA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61BB",
+        "I28B"
+      ],
+      "item_names": [
+        "실업자",
+        "계절조정"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "천명",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_UNEMPLOYMENT_RATE_NSA",
+      "metric_code": "KR_UNEMPLOYMENT_RATE_NSA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61BC",
+        "I28A"
+      ],
+      "item_names": [
+        "실업률",
+        "원계열"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_UNEMPLOYMENT_RATE_SA",
+      "metric_code": "KR_UNEMPLOYMENT_RATE_SA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61BC",
+        "I28B"
+      ],
+      "item_names": [
+        "실업률",
+        "계절조정"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_EMPLOYMENT_RATE_NSA",
+      "metric_code": "KR_EMPLOYMENT_RATE_NSA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61E",
+        "I28A"
+      ],
+      "item_names": [
+        "고용률",
+        "원계열"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_EMPLOYMENT_RATE_SA",
+      "metric_code": "KR_EMPLOYMENT_RATE_SA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61E",
+        "I28B"
+      ],
+      "item_names": [
+        "고용률",
+        "계절조정"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_PARTICIPATION_RATE_NSA",
+      "metric_code": "KR_PARTICIPATION_RATE_NSA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61D",
+        "I28A"
+      ],
+      "item_names": [
+        "경제활동참가율",
+        "원계열"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_PARTICIPATION_RATE_SA",
+      "metric_code": "KR_PARTICIPATION_RATE_SA",
+      "table_code": "901Y027",
+      "cycle": "M",
+      "items": [
+        "I61D",
+        "I28B"
+      ],
+      "item_names": [
+        "경제활동참가율",
+        "계절조정"
+      ],
+      "table_name": "8.6.2. 경제활동인구",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.LABOR",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "not_applicable",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_GDP_REAL_SA",
+      "metric_code": "KR_GDP_REAL_SA",
+      "table_code": "200Y104",
+      "cycle": "Q",
+      "items": [
+        "1400"
+      ],
+      "item_names": [
+        "국내총생산(시장가격, GDP)"
+      ],
+      "table_name": "2.1.2.1.2. 경제활동별 GDP 및 GNI(계절조정, 실질, 분기)",
+      "unit": "십억원",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "real",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_GNI_REAL_SA",
+      "metric_code": "KR_GNI_REAL_SA",
+      "table_code": "200Y104",
+      "cycle": "Q",
+      "items": [
+        "1800"
+      ],
+      "item_names": [
+        "국민총소득(GNI)"
+      ],
+      "table_name": "2.1.2.1.2. 경제활동별 GDP 및 GNI(계절조정, 실질, 분기)",
+      "unit": "십억원",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "real",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "trailing_null_unreleased",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_GDP_REAL_NSA",
+      "metric_code": "KR_GDP_REAL_NSA",
+      "table_code": "200Y106",
+      "cycle": "Q",
+      "items": [
+        "1400"
+      ],
+      "item_names": [
+        "국내총생산(시장가격, GDP)"
+      ],
+      "table_name": "2.1.2.1.4. 경제활동별 GDP 및 GNI(원계열, 실질, 분기 및 연간)",
+      "unit": "십억원",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "real",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_GNI_REAL_NSA",
+      "metric_code": "KR_GNI_REAL_NSA",
+      "table_code": "200Y106",
+      "cycle": "Q",
+      "items": [
+        "1800"
+      ],
+      "item_names": [
+        "국민총소득(GNI)"
+      ],
+      "table_name": "2.1.2.1.4. 경제활동별 GDP 및 GNI(원계열, 실질, 분기 및 연간)",
+      "unit": "십억원",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "real",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "trailing_null_unreleased",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_GDP_NOMINAL_NSA",
+      "metric_code": "KR_GDP_NOMINAL_NSA",
+      "table_code": "200Y105",
+      "cycle": "Q",
+      "items": [
+        "1400"
+      ],
+      "item_names": [
+        "국내총생산(시장가격, GDP)"
+      ],
+      "table_name": "2.1.2.1.3. 경제활동별 GDP 및 GNI(원계열, 명목, 분기 및 연간)",
+      "unit": "십억원",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "nominal",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_GDP_QOQ",
+      "metric_code": "KR_GDP_QOQ",
+      "table_code": "200Y102",
+      "cycle": "Q",
+      "items": [
+        "10111"
+      ],
+      "item_names": [
+        "국내총생산(GDP)(실질, 계절조정, 전기비)"
+      ],
+      "table_name": "2.1.1.2. 주요지표(분기지표)",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "real",
+      "comparison": "qoq",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_GDP_YOY",
+      "metric_code": "KR_GDP_YOY",
+      "table_code": "200Y102",
+      "cycle": "Q",
+      "items": [
+        "10211"
+      ],
+      "item_names": [
+        "국내총생산(GDP)(실질, 원계열, 전년동기비)"
+      ],
+      "table_name": "2.1.1.2. 주요지표(분기지표)",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "real",
+      "comparison": "yoy",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_GNI_QOQ",
+      "metric_code": "KR_GNI_QOQ",
+      "table_code": "200Y102",
+      "cycle": "Q",
+      "items": [
+        "20112"
+      ],
+      "item_names": [
+        "실질 GNI(전기비)"
+      ],
+      "table_name": "2.1.1.2. 주요지표(분기지표)",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "real",
+      "comparison": "qoq",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "trailing_null_unreleased",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_GNI_YOY",
+      "metric_code": "KR_GNI_YOY",
+      "table_code": "200Y102",
+      "cycle": "Q",
+      "items": [
+        "20122"
+      ],
+      "item_names": [
+        "실질 GNI(전년동기비)"
+      ],
+      "table_name": "2.1.1.2. 주요지표(분기지표)",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.GROWTH",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "real",
+      "comparison": "yoy",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "trailing_null_unreleased",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_PRIVATE_CONSUMPTION_REAL_SA",
+      "metric_code": "KR_PRIVATE_CONSUMPTION_REAL_SA",
+      "table_code": "200Y108",
+      "cycle": "Q",
+      "items": [
+        "1010110"
+      ],
+      "item_names": [
+        "민간"
+      ],
+      "table_name": "2.1.2.2.2. 국내총생산에 대한 지출(계절조정, 실질, 분기)",
+      "unit": "십억원",
+      "type_code": "MACRO_RELEASE.CONSUMPTION",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "real",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_PRIVATE_CONSUMPTION_QOQ",
+      "metric_code": "KR_PRIVATE_CONSUMPTION_QOQ",
+      "table_code": "200Y102",
+      "cycle": "Q",
+      "items": [
+        "10122"
+      ],
+      "item_names": [
+        "민간소비"
+      ],
+      "table_name": "2.1.1.2. 주요지표(분기지표)",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.CONSUMPTION",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "real",
+      "comparison": "qoq",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_PRIVATE_CONSUMPTION_YOY",
+      "metric_code": "KR_PRIVATE_CONSUMPTION_YOY",
+      "table_code": "200Y102",
+      "cycle": "Q",
+      "items": [
+        "10222"
+      ],
+      "item_names": [
+        "민간소비"
+      ],
+      "table_name": "2.1.1.2. 주요지표(분기지표)",
+      "unit": "%",
+      "type_code": "MACRO_RELEASE.CONSUMPTION",
+      "release_type_code": null,
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "real",
+      "comparison": "yoy",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_RETAIL_SALES_NOMINAL_NSA",
+      "metric_code": "KR_RETAIL_SALES_NOMINAL_NSA",
+      "table_code": "901Y100",
+      "cycle": "M",
+      "items": [
+        "G0",
+        "T1"
+      ],
+      "item_names": [
+        "총지수",
+        "경상지수"
+      ],
+      "table_name": "8.5.2. 재별 및 상품군별 소매판매액지수",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.CONSUMPTION",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "nominal",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_RETAIL_SALES_REAL_NSA",
+      "metric_code": "KR_RETAIL_SALES_REAL_NSA",
+      "table_code": "901Y100",
+      "cycle": "M",
+      "items": [
+        "G0",
+        "T2"
+      ],
+      "item_names": [
+        "총지수",
+        "불변지수"
+      ],
+      "table_name": "8.5.2. 재별 및 상품군별 소매판매액지수",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.CONSUMPTION",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "real",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_RETAIL_SALES_REAL_SA",
+      "metric_code": "KR_RETAIL_SALES_REAL_SA",
+      "table_code": "901Y100",
+      "cycle": "M",
+      "items": [
+        "G0",
+        "T3"
+      ],
+      "item_names": [
+        "총지수",
+        "계절조정지수"
+      ],
+      "table_name": "8.5.2. 재별 및 상품군별 소매판매액지수",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.CONSUMPTION",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "real",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_ALL_INDUSTRY_PRODUCTION_NSA",
+      "metric_code": "KR_ALL_INDUSTRY_PRODUCTION_NSA",
+      "table_code": "901Y033",
+      "cycle": "M",
+      "items": [
+        "A00",
+        "1"
+      ],
+      "item_names": [
+        "전산업생산지수(농림어업 제외)",
+        "원계열"
+      ],
+      "table_name": "8.1.4. 전산업생산지수(농림어업제외)",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.PRODUCTION_TRADE",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_MANUFACTURING_PRODUCTION_NSA",
+      "metric_code": "KR_MANUFACTURING_PRODUCTION_NSA",
+      "table_code": "901Y032",
+      "cycle": "M",
+      "items": [
+        "I11AC",
+        "1"
+      ],
+      "item_names": [
+        "제조업",
+        "생산지수(원지수)"
+      ],
+      "table_name": "8.3.1. 산업별 생산/출하/재고 지수",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.PRODUCTION_TRADE",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_ALL_INDUSTRY_PRODUCTION_SA",
+      "metric_code": "KR_ALL_INDUSTRY_PRODUCTION_SA",
+      "table_code": "901Y033",
+      "cycle": "M",
+      "items": [
+        "A00",
+        "2"
+      ],
+      "item_names": [
+        "전산업생산지수(농림어업 제외)",
+        "계절조정"
+      ],
+      "table_name": "8.1.4. 전산업생산지수(농림어업제외)",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.PRODUCTION_TRADE",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_MANUFACTURING_PRODUCTION_SA",
+      "metric_code": "KR_MANUFACTURING_PRODUCTION_SA",
+      "table_code": "901Y032",
+      "cycle": "M",
+      "items": [
+        "I11AC",
+        "2"
+      ],
+      "item_names": [
+        "제조업",
+        "생산지수(계절조정)"
+      ],
+      "table_name": "8.3.1. 산업별 생산/출하/재고 지수",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.PRODUCTION_TRADE",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_EXPORTS",
+      "metric_code": "KR_EXPORTS",
+      "table_code": "901Y118",
+      "cycle": "M",
+      "items": [
+        "T002"
+      ],
+      "item_names": [
+        "수출금액"
+      ],
+      "table_name": "3.2.1. 수출입 총괄",
+      "unit": "천불",
+      "type_code": "MACRO_RELEASE.PRODUCTION_TRADE",
+      "release_type_code": null,
+      "origin_institution": "KR:CUSTOMS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "nominal",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.customs.go.kr/"
+    },
+    {
+      "series_id": "KR_IMPORTS",
+      "metric_code": "KR_IMPORTS",
+      "table_code": "901Y118",
+      "cycle": "M",
+      "items": [
+        "T004"
+      ],
+      "item_names": [
+        "수입금액"
+      ],
+      "table_name": "3.2.1. 수출입 총괄",
+      "unit": "천불",
+      "type_code": "MACRO_RELEASE.PRODUCTION_TRADE",
+      "release_type_code": null,
+      "origin_institution": "KR:CUSTOMS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "nominal",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.customs.go.kr/"
+    },
+    {
+      "series_id": "KR_CURRENT_ACCOUNT",
+      "metric_code": "KR_CURRENT_ACCOUNT",
+      "table_code": "301Y013",
+      "cycle": "M",
+      "items": [
+        "000000"
+      ],
+      "item_names": [
+        "경상수지"
+      ],
+      "table_name": "2.5.1.1. 국제수지",
+      "unit": "백만달러",
+      "type_code": "MACRO_RELEASE.PRODUCTION_TRADE",
+      "release_type_code": "MACRO_RELEASE.BALANCE_OF_PAYMENTS",
+      "origin_institution": "KR:BOK",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "nominal",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.bok.or.kr/"
+    },
+    {
+      "series_id": "KR_HOUSE_PRICE_ALL_NATIONAL",
+      "metric_code": "KR_HOUSE_PRICE_ALL_NATIONAL",
+      "table_code": "901Y149",
+      "cycle": "M",
+      "items": [
+        "00",
+        "a0"
+      ],
+      "item_names": [
+        "종합",
+        "전국"
+      ],
+      "table_name": "4.4.3.1.1. 유형별 주택매매가격지수(기준월: 2026.06)",
+      "unit": "2026.06=100",
+      "type_code": "MACRO_RELEASE.HOUSING",
+      "release_type_code": null,
+      "origin_institution": "KR:REB",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.reb.or.kr/"
+    },
+    {
+      "series_id": "KR_HOUSE_PRICE_APARTMENTS_NATIONAL",
+      "metric_code": "KR_HOUSE_PRICE_APARTMENTS_NATIONAL",
+      "table_code": "901Y149",
+      "cycle": "M",
+      "items": [
+        "01",
+        "a0"
+      ],
+      "item_names": [
+        "아파트",
+        "전국"
+      ],
+      "table_name": "4.4.3.1.1. 유형별 주택매매가격지수(기준월: 2026.06)",
+      "unit": "2026.06=100",
+      "type_code": "MACRO_RELEASE.HOUSING",
+      "release_type_code": null,
+      "origin_institution": "KR:REB",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.reb.or.kr/"
+    },
+    {
+      "series_id": "KR_MANUFACTURING_INVENTORIES_NSA",
+      "metric_code": "KR_MANUFACTURING_INVENTORIES_NSA",
+      "table_code": "901Y032",
+      "cycle": "M",
+      "items": [
+        "I11AC",
+        "5"
+      ],
+      "item_names": [
+        "제조업",
+        "생산자제품 재고지수(원지수)"
+      ],
+      "table_name": "8.3.1. 산업별 생산/출하/재고 지수",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.INVENTORIES",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "NSA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    },
+    {
+      "series_id": "KR_MANUFACTURING_INVENTORIES_SA",
+      "metric_code": "KR_MANUFACTURING_INVENTORIES_SA",
+      "table_code": "901Y032",
+      "cycle": "M",
+      "items": [
+        "I11AC",
+        "6"
+      ],
+      "item_names": [
+        "제조업",
+        "생산자제품 재고지수(계절조정)"
+      ],
+      "table_name": "8.3.1. 산업별 생산/출하/재고 지수",
+      "unit": "2020=100",
+      "type_code": "MACRO_RELEASE.INVENTORIES",
+      "release_type_code": null,
+      "origin_institution": "KR:MODS",
+      "provider": "KR:BOK:ECOS",
+      "seasonal_adjustment": "SA",
+      "price_basis": "index",
+      "comparison": "level",
+      "release_stage": "latest_snapshot",
+      "publication_time": null,
+      "missing_policy": "strict",
+      "official_release_source": "https://www.mods.go.kr/"
+    }
+  ],
+  "importance_rule_version": "calendar-importance-v1",
+  "importance_by_series": {
+    "BOK_BASE_RATE": {
+      "importance_stars": 3,
+      "importance_basis": "calendar_indicator",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "473",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "금통위 기준금리 결정",
+      "importance_is_proxy": false
+    },
+    "KR_CPI_INDEX": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "467,744",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_PPI_INDEX": {
+      "importance_stars": 1,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "648,747",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_EMPLOYED_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_EMPLOYED_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_UNEMPLOYED_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_UNEMPLOYED_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_UNEMPLOYMENT_RATE_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_UNEMPLOYMENT_RATE_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_EMPLOYMENT_RATE_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_EMPLOYMENT_RATE_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_PARTICIPATION_RATE_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_PARTICIPATION_RATE_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "469",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "고용동향 묶음의 대표 계절조정 실업률 중요도; NSA와 동일 수치라는 뜻이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_GDP_REAL_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_GNI_REAL_SA": {
+      "importance_stars": 3,
+      "importance_basis": "related_indicator_proxy",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "GNI 전용 별점 없음; 관련 GDP 발표 중요도를 대용",
+      "importance_is_proxy": true
+    },
+    "KR_GDP_REAL_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_GNI_REAL_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "related_indicator_proxy",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "GNI 전용 별점 없음; 관련 GDP 발표 중요도를 대용",
+      "importance_is_proxy": true
+    },
+    "KR_GDP_NOMINAL_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_GDP_QOQ": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_GDP_YOY": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_GNI_QOQ": {
+      "importance_stars": 3,
+      "importance_basis": "related_indicator_proxy",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "GNI 전용 별점 없음; 관련 GDP 발표 중요도를 대용",
+      "importance_is_proxy": true
+    },
+    "KR_GNI_YOY": {
+      "importance_stars": 3,
+      "importance_basis": "related_indicator_proxy",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "GNI 전용 별점 없음; 관련 GDP 발표 중요도를 대용",
+      "importance_is_proxy": true
+    },
+    "KR_PRIVATE_CONSUMPTION_REAL_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "GDP 지출항목인 민간소비; GDP 발표 중요도 상속",
+      "importance_is_proxy": false
+    },
+    "KR_PRIVATE_CONSUMPTION_QOQ": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "GDP 지출항목인 민간소비; GDP 발표 중요도 상속",
+      "importance_is_proxy": false
+    },
+    "KR_PRIVATE_CONSUMPTION_YOY": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "471,745",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "GDP 지출항목인 민간소비; GDP 발표 중요도 상속",
+      "importance_is_proxy": false
+    },
+    "KR_RETAIL_SALES_NOMINAL_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "474",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_RETAIL_SALES_REAL_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "474",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_RETAIL_SALES_REAL_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "474",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_ALL_INDUSTRY_PRODUCTION_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "472,746",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "산업활동 발표의 대표 광공업생산 중요도",
+      "importance_is_proxy": false
+    },
+    "KR_MANUFACTURING_PRODUCTION_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "472,746",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "산업활동 발표의 대표 광공업생산 중요도",
+      "importance_is_proxy": false
+    },
+    "KR_ALL_INDUSTRY_PRODUCTION_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "472,746",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "산업활동 발표의 대표 광공업생산 중요도",
+      "importance_is_proxy": false
+    },
+    "KR_MANUFACTURING_PRODUCTION_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "472,746",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "산업활동 발표의 대표 광공업생산 중요도",
+      "importance_is_proxy": false
+    },
+    "KR_EXPORTS": {
+      "importance_stars": 2,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "1316",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_IMPORTS": {
+      "importance_stars": 2,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "1291",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "발표 묶음 중요도; 세부 지표의 독립 별점이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_CURRENT_ACCOUNT": {
+      "importance_stars": 2,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "789",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "경상수지 발표 중요도; 원천 표기는 계절조정, ECOS 수치는 원계열이므로 수치 동일성 매핑이 아님",
+      "importance_is_proxy": false
+    },
+    "KR_HOUSE_PRICE_ALL_NATIONAL": {
+      "importance_stars": 1,
+      "importance_basis": "cross_country_proxy",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "1287,897,327",
+      "importance_source_country": "us",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "한국 원천 별점 없음. 사용자 선택으로 미국 FHFA 주택가격지수 별 1개를 임시 대용; 국가/기관/방법론이 다름",
+      "importance_is_proxy": true
+    },
+    "KR_HOUSE_PRICE_APARTMENTS_NATIONAL": {
+      "importance_stars": 1,
+      "importance_basis": "cross_country_proxy",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "1287,897,327",
+      "importance_source_country": "us",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "한국 원천 별점 없음. 사용자 선택으로 미국 FHFA 주택가격지수 별 1개를 임시 대용; 국가/기관/방법론이 다름",
+      "importance_is_proxy": true
+    },
+    "KR_MANUFACTURING_INVENTORIES_NSA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "472,746",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "산업활동 발표의 대표 광공업생산 중요도",
+      "importance_is_proxy": false
+    },
+    "KR_MANUFACTURING_INVENTORIES_SA": {
+      "importance_stars": 3,
+      "importance_basis": "release_group",
+      "importance_source": "https://globalmonitor.einfomax.co.kr/eco/master",
+      "importance_event_ids": "472,746",
+      "importance_source_country": "kr",
+      "importance_rule_version": "calendar-importance-v1",
+      "importance_note": "산업활동 발표의 대표 광공업생산 중요도",
+      "importance_is_proxy": false
+    }
+  }
+}

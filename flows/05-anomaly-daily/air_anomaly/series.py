@@ -1,0 +1,38 @@
+"""분석용 시계열 구성 (분석용_데이터_규칙 기준).
+
+- 수익률은 달력 전체(종목 행 전체)에서 먼저 계산한다. 행을 지우지 않는다.
+- 규칙 1: 거래량 vol_min주 이하인 날은 판정과 기준선 모두에서 제외(NaN).
+- 규칙 2: 점프일(|일간수익률| > jump)과 그 후 win거래일은 기준선에서만 제외.
+  판정에는 남긴다. 점프 전 이력은 기준선에 그대로 쓴다.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+
+def build_series(stock_close: pd.Series, stock_volume: pd.Series, index_close: pd.Series,
+                 vol_min: float = 10, jump: float = 0.305, win: int = 5) -> pd.DataFrame:
+    s, i = stock_close.align(index_close, join="inner")
+    v = stock_volume.reindex(s.index).to_numpy(dtype=float)
+    eps = (np.log(s) - np.log(s).shift(1) - (np.log(i) - np.log(i).shift(1))).to_numpy(dtype=float)
+    simple = s.pct_change().to_numpy(dtype=float)
+    vol_ok = v > vol_min
+    jump_days = np.abs(simple) > jump  # NaN은 False
+    n = len(eps)
+    jump_win = np.zeros(n, dtype=bool)
+    for j in np.flatnonzero(jump_days):
+        jump_win[j: min(n, j + win + 1)] = True
+    eps_j = np.where(vol_ok, eps, np.nan)
+    eps_b = np.where(jump_win, np.nan, eps_j)
+    stock_ret = (np.log(s) - np.log(s).shift(1)).to_numpy(dtype=float)
+    index_ret = (np.log(i) - np.log(i).shift(1)).to_numpy(dtype=float)
+    return pd.DataFrame({
+        "eps_j": eps_j,
+        "eps_b": eps_b,
+        "raw_simple": np.where(vol_ok, simple, np.nan),
+        "stock_ret": np.where(vol_ok, stock_ret, np.nan),
+        "index_ret": index_ret,
+        "jump": jump_days,
+        "vol_ok": vol_ok,
+    }, index=s.index)

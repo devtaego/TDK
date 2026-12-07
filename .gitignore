@@ -1,0 +1,39 @@
+# 자격 증명
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# 데이터와 데이터베이스 (analysis-data 폴더로 분리, 드라이브 공유)
+# docs/02-data-placement.md 참조
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.zip
+data/
+
+# 실행 산출물
+out/
+!flows/05-anomaly-daily/results/
+*.log
+
+# 캐시
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.vendor/
+.venv/
+venv/
+
+# 바이너리 산출물
+*.png
+*.jpg
+*.docx
+*.pdf
+rendered/
+
+# OS
+.DS_Store
+Thumbs.db

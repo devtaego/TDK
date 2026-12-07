@@ -1,0 +1,51 @@
+{
+  "rule_version": "daily-priority-reaction-v1",
+  "release_file": "${AIR_EVIDENCE_ROOT}/ecos/release-times/priority-release-times.json",
+  "index_directory": "${AIR_DATA_ROOT}/index_daily",
+  "archive_start": "2021-12-05",
+  "archive_end": "2026-12-04",
+  "validation_start": "2024-12-05",
+  "families": [
+    "CPI",
+    "GDP",
+    "TRADE",
+    "RATE"
+  ],
+  "expected_release_counts": {
+    "CPI": 60,
+    "GDP": 20,
+    "TRADE": 59,
+    "RATE": 40
+  },
+  "indices": {
+    "001": {
+      "name": "코스피",
+      "level": "market"
+    },
+    "101": {
+      "name": "코스닥",
+      "level": "market"
+    }
+  },
+  "horizons": [
+    1,
+    2
+  ],
+  "primary_horizon": 1,
+  "control_lookback_sessions": 504,
+  "control_maximum": 40,
+  "control_minimum": 20,
+  "pre_event_volatility_sessions": 20,
+  "control_volatility_ratio_bounds": [
+    0.5,
+    2.0
+  ],
+  "bootstrap_replicates": 4000,
+  "bootstrap_block_events": 3,
+  "interval_minimum_events": 10,
+  "seed": 20261206,
+  "missing_initial_trade_periods": [
+    "202607"
+  ],
+  "output_directory": "data/pilot-v1"
+}

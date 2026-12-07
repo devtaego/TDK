@@ -1,0 +1,105 @@
+{
+  "data_dir": "${AIR_DATA_ROOT}",
+  "stocks": [
+    {
+      "code": "005930",
+      "name": "삼성전자",
+      "index": "001"
+    },
+    {
+      "code": "005380",
+      "name": "현대차",
+      "index": "001"
+    },
+    {
+      "code": "055550",
+      "name": "신한지주",
+      "index": "001"
+    },
+    {
+      "code": "033780",
+      "name": "KT&G",
+      "index": "001"
+    },
+    {
+      "code": "012450",
+      "name": "한화에어로스페이스",
+      "index": "001"
+    },
+    {
+      "code": "139480",
+      "name": "이마트",
+      "index": "001"
+    },
+    {
+      "code": "247540",
+      "name": "에코프로비엠",
+      "index": "101"
+    },
+    {
+      "code": "196170",
+      "name": "알테오젠",
+      "index": "101"
+    },
+    {
+      "code": "028300",
+      "name": "HLB",
+      "index": "101"
+    },
+    {
+      "code": "263750",
+      "name": "펄어비스",
+      "index": "101"
+    }
+  ],
+  "selection": [
+    "2021-12-06",
+    "2024-12-05"
+  ],
+  "evaluation": [
+    "2024-12-06",
+    "2026-12-04"
+  ],
+  "grid": {
+    "N": [
+      20,
+      40,
+      60,
+      120
+    ],
+    "k_on": [
+      2.0,
+      2.5,
+      3.0,
+      3.5
+    ],
+    "k_off": [
+      1.0,
+      1.5,
+      2.0
+    ],
+    "cooldown": [
+      0,
+      5
+    ]
+  },
+  "selection_rule": {
+    "median_monthly_alerts_min": 0.5,
+    "median_monthly_alerts_max": 2.0
+  },
+  "hantu_threshold": 0.05,
+  "placebo_draws": 500,
+  "seed": 20261206,
+  "params": {
+    "N": 60,
+    "k_on": 3.0,
+    "k_off": 1.5,
+    "cooldown": 0
+  },
+  "clean_path": "${AIR_DATA_ROOT}/daily_clean.parquet",
+  "vol_min": 10,
+  "jump": 0.305,
+  "after_jump_window": 5,
+  "min_history_ratio": 0.8,
+  "params_source": "out/report.json chosen (선택 구간 2021-12-06~2024-12-05, 클린 데이터 기준). AIR_DATA_ROOT는 analysis-data/parquet/prices 를 가리킨다."
+}

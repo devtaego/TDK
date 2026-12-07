@@ -1,0 +1,5 @@
+numpy
+pandas
+duckdb
+pyarrow
+requests      # 업종명 메타데이터 조회에만 쓴다

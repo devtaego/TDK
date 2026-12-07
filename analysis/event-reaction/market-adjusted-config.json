@@ -1,0 +1,12 @@
+{
+  "rule_version": "daily-sector-market-model-v4",
+  "estimation_sessions": 252,
+  "estimation_gap_sessions": 20,
+  "minimum_estimation_observations": 120,
+  "minimum_market_variance": 1e-14,
+  "minimum_control_baseline": 1e-12,
+  "market_by_official_market_code": {"0": "001", "1": "101"},
+  "control_selection": "retain_v3_matched_days_then_require_each_days_own_pre_window_model",
+  "two_day_measure": "sum_daily_abnormal_returns_with_start_window_coefficients_frozen",
+  "output_directory": "data/market-adjusted-v4"
+}

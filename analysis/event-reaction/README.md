@@ -1,0 +1,268 @@
+# analysis/event-reaction — 발표일 시장 반응과 사건 중요도
+
+발표일 주변의 지수 반응을 측정해 사건 유형별 중요도를 만든다. **현재 지수 단위 반응까지 끝났고, 0~100 점수 발행은 안 했다.**
+
+## 버전 흐름
+| 버전 | 범위 | 스크립트 |
+|---|---|---|
+| v1 (pilot) | CPI, GDP 속보, 월간 수출입 최초, 기준금리 — 시장지수 2개 | `analyze_daily.py` → `verify_outputs.py` |
+| v2 (full-ecos) | 전체 ECOS 발표 562개, 중복 판정 포함 | `analyze_all_ecos.py` → `verify_full_ecos.py` |
+| v3 (sectors) | 업종·그룹 지수 45개 추가 (총 47개) | `analyze_sectors.py` → `verify_sectors.py` |
+| v4 (market-adjusted) | 시장조정 AR/CAR 추가 | `analyze_market_adjusted.py` → `verify_market_adjusted.py` |
+| 적재 | Supabase 발행 | `prepare_storage.py` → `complete_storage.py` → `verify_storage.py` |
+
+```powershell
+python analyze_daily.py && python verify_outputs.py
+python analyze_all_ecos.py && python verify_full_ecos.py
+python analyze_sectors.py && python verify_sectors.py
+python analyze_market_adjusted.py && python verify_market_adjusted.py
+python -m unittest discover -p 'test_*.py' -v
+```
+필요 패키지: `numpy`, `pandas`, `duckdb`. 입력 경로·비교일 규칙·분석 기간은 `config.json`에 있다.
+**로컬 입력만 읽는다.** 네트워크·키움 인증·운영 DB 적재가 필요하지 않다 (업종명 메타데이터만 공식 API에서 조회).
+원본 DuckDB는 다른 프로세스가 쓸 수 있어 열지 않고 **Parquet만 읽는다.**
+
+## 측정 방법
+**시장조정 모형**
+```
+업종 일별 수익률 = α + β × 소속 시장 일별 수익률 + 잔차
+```
+- 공식 `ka10101` 시장구분으로 코스피 업종은 001, 코스닥 업종은 101에 연결한다. 시장 수익률을 1대1로 빼지 않는다
+- 발표 거래일 T에서 **T−21까지** 끝나는 과거 최대 252거래일로 OLS 추정. 최소 120개 필요
+- 추정 구간은 발표 전 20거래일을 비운다. 발표 당일 이후 자료는 적합에 쓰지 않는다
+- 1일 = AR, 2일 = 시작일 계수를 고정한 CAR
+- **각 비교일도 그 비교일 자신의 사전 자료로 별도 추정한다.** 발표 시점 모형을 과거 비교일에 소급 적용하지 않는다
+
+**반응 배율**
+```
+배율 = |발표 구간 AR 또는 CAR| ÷ 비교 구간 |AR 또는 CAR| 중앙값
+```
+- 유효 비교일 20개 미만이거나 기준 잔차가 0이면 **보류**
+- 비교일은 발표 전 자료만 쓴다. 같은 시작 요일, 같은 달력 간격, 유사한 직전 변동성, 알려진 발표일 회피
+- 95% 구간은 연속 3개 발표일 블록 부트스트랩 4,000회. 10개 미만은 보류
+
+## 결과 (요약)
+로컬: 지수 47, 발표 563, 관측 122,544, 프로필 19,872, 시장모형 95,805
+Supabase: 지수 47, 발표 112, 프로필 6,624, 관측 22,816 (최근 1년 범위, 프로필은 5년 이력 사용)
+
+테스트 30개, 시장조정 독립 검산 14항목 통과. SQL 회귀로 전체 α·β를 재추정해 대조했다.
+
+## 해석의 한계 (보고서에 반드시 함께 쓴다)
+- 업종 추가 반응은 **선택한 단일 시장모형의 잔차**다. 거시 발표의 인과효과가 아니다
+- 시장지수에 해당 업종이 포함된다. 비중이 큰 업종은 공통 반응이 함께 제거될 수 있으므로 **자체 반응을 반드시 같이 본다**
+- 일봉이라 장중 발표 전 움직임, 전날 밤 미국 뉴스, 기업 뉴스가 섞인다. 단독일도 "다른 뉴스가 없는 날"이 아니다
+- 252일 고정 베타는 국면 변화에 늦다. 20일 공백·120개 최소 표본은 파일럿 규칙이며 최적값으로 검증한 것이 아니다
+- 같은 발표일에 여러 업종이 움직였다고 표본 수가 늘어난 것으로 세지 않는다
+- 업종명은 `ka10101` 현재 명칭이다. **과거 분류·편입 이력을 복원한 것이 아니다**
+- 5개 지수는 2024-12-09부터만 자료가 있다. 관측 이전을 채우지 않는다
+- 종목 4,223개를 임의로 묶어 공식 업종지수로 취급하지 않는다
+- 날짜만 확인된 발표는 후보별 잔차를 따로 저장하고 점추정에 넣지 않는다
+- **별점은 산출·적재했다** (2026-12-06, 운영 DB 1,402행: ★3 104 / ★2 476 / ★1 822, 보류 5,222). 다중검정 보정은 아직 하지 않았고 임계값은 잠정이다
+
+## 발표 중복
+네 지표(CPI·GDP속보·수출입·금리) 사이의 중복만 확인했다.
+- 1거래일: 발표 179회가 170거래일에 연결. CPI와 수출입이 9거래일에 함께 걸린다
+- 2거래일: **수출입 59회 중 47회**의 구간에 다른 대상 발표가 들어간다. CPI 9회, 금리 1회. GDP 속보는 중복 없음
+- **전체 배율을 지표 고유 영향도로 쓰면 안 된다.** `without_other_priority_in_window` 결과를 따로 확인한다
+- 다른 국내 지표와 주요 미국 발표까지 중복 캘린더를 확장해야 한다. 같은 날짜뿐 아니라 **직전 국내 종가부터 분석 종료 종가까지의 구간**으로 중복을 판단한다
+
+## family → `type_code` 매핑 — **확정** (2026-12-06, A안)
+
+두 계층의 키가 다르다. 반응 분석(`air.index_reaction_profiles`)은 **family**로, 서비스
+테이블(`air.event_sector_impact_profiles`)은 **`type_code`**로 키를 잡는다.
+family 12종이 `type_code` 7종으로 접히므로 그냥 바꿔 넣으면 **CPI 반응과 PPI 반응이 한 칸에 섞인다.**
+
+**그래서 별점의 키는 family 로 두고, 서비스에 올릴 때 family 를 `variant_key` 에 담는다.**
+`variant_key` 는 유니크 키에 들어 있어 family 가 다르면 별개 행이 된다.
+
+| 파일 | 역할 |
+|---|---|
+| `family_type_map.json` | 매핑 12종 + 충돌·horizon·estimate_status 변환 규칙 |
+| `family_map.py` | 매핑을 읽는다. **모르는 family 가 오면 추측하지 않고 멈춘다** |
+| `verify_family_map.py` | DB 상태와 대조. 네트워크 없이도 커밋된 스냅샷으로 돈다 |
+| `family_map_db_snapshot.json` | 2026-12-06 DB 조회값 |
+| `../../db/queries/verify_family_map.sql` | 스냅샷을 다시 뽑는 쿼리 |
+
+다대일로 접히는 곳은 셋이다.
+
+| `type_code` | 접히는 family |
+|---|---|
+| `MACRO_RELEASE.INFLATION` | CPI, PPI |
+| `MACRO_RELEASE.GROWTH` | GDP, GNI, NATIONAL_ACCOUNTS |
+| `MACRO_RELEASE.PRODUCTION_TRADE` | TRADE, TRADE_FINAL, INDUSTRY |
+
+`RATE` 는 거시 발표가 아니라 `MONETARY_POLICY.RATE_DECISION` 으로 간다.
+`MACRO_RELEASE.CONSUMPTION`·`INVENTORIES`·`MONEY_SUPPLY` 는 매핑하지 않았다 — ECOS 계열은
+있으나 원문 발표 문서로 잡히지 않아 연결할 근거가 없다.
+
+`variant_key` 는 `<FAMILY>|<cohort>` 형식이다. family 만으로는 부족하다 — 반응 분석이
+cohort 3종(`all_exact_clock`, `with_other_ecos_in_window`, `without_other_ecos_in_window`)으로
+나뉘어 있어 함께 담아야 행이 겹치지 않는다. `split` 은 현재 `pooled` 하나뿐이라 넣지 않았다.
+
+### 두 계층의 컬럼 차이 — 처리 방법
+
+| 문제 | 조치 |
+|---|---|
+| ~~`horizon_days=2` 를 받을 값이 없다~~ | **해결.** 마이그레이션 14 로 `'2d'` 를 CHECK 에 추가했다. `1d`=AR(1거래일), `2d`=CAR(2거래일). 분석이 내는 두 구간을 모두 발행할 수 있다 |
+| `estimate_status` 값이 다르다 | 분석 3종 → 서비스 3종(`ready`/`low_sample`/`research_prior`) 변환을 `estimate_status_for()` 에 넣었다. 별점이 보류면 `ready` 로 못 보낸다 (CHECK 가 `importance_score` NOT NULL 을 요구) |
+| `importance_score` 가 0~100 CHECK | 별점 1~3 을 넣으면 통과하지만 눈금이 다르다. `impact_model_runs.method` 에 `stars-1-3` 이라고 적어 둔다 |
+
+### 남은 전제 — 업종 엔티티
+
+`sector_id` 는 `air.entities(entity_id, entity_kind)` 복합 외래키이고, `sector_kind` 는
+**`'sector'` 로 고정된 생성 컬럼**이다. 그래서 `entity_kind='sector'` 인 엔티티만 참조할 수 있다 —
+DB 가 발행인(issuer) 엔티티를 가리키는 것을 물리적으로 막는다. 업종 45개는 `entity_kind='sector'`, `namespace='KRX_SECTOR_INDEX'` 로 **적재 완료**다 (2026-12-06).
+
+### 확인한 것
+
+2026-12-06, 운영 DB에서 트랜잭션 안에 넣고 전부 롤백해 8개를 확인했다.
+
+| 시험 | 결과 |
+|---|---|
+| 업종 엔티티 → `horizon='2d'` 프로필 삽입 | OK (마이그레이션 14 작동) |
+| 같은 `type_code` + 다른 family → 별개 행 | **OK — CPI★3 과 PPI★2 가 안 섞인다** |
+| 같은 family 의 `1d` 와 `2d` 공존 | OK |
+| 같은 `(family, horizon)` 중복 | 차단 |
+| 모르는 horizon (`4d`) | 차단 |
+| 별점 보류를 `ready` 로 | 차단 → `low_sample` 로 내려야 한다 |
+| 종목 영향 `horizon='2d'` (복합 외래키) | OK |
+
+## 두 별점의 결합 — **평균** (2026-12-06 결정)
+
+별점이 두 종류다. 다른 것을 재고 있다.
+
+| | 키 | 성질 |
+|---|---|---|
+| 실증 `stars-v1` | family × 지수 | 측정된 반응 배율. **업종마다 다르다** |
+| 달력 `calendar-importance-v1` | family | 발표 자체의 정적 우선순위. **family 하나에 값 하나** |
+
+달력 별점은 `shared/ecos/apply_calendar_importance.py` 가 프로필 parquet에 컬럼으로 붙여 둔다
+(`importance_stars`, `importance_basis`, `importance_is_proxy` 등). 행 단위 결합은 이미 돼 있다.
+
+### 규칙
+
+`combine_importance.py` 가 `combine(실증, 달력, 대용여부)` 로 계산한다.
+
+| 상황 | 결과 | `combined_basis` | 서비스 `estimate_status` |
+|---|---|---|---|
+| 둘 다 있다 | **평균** (0.5 단위 그대로) | `blended` | `ready` |
+| 실증 보류 | 달력 단독 | `calendar_only` | `research_prior` |
+| 달력이 대용 | 실증 단독 (달력 제외) | `empirical_only` | `ready` |
+| 대용 + 실증 보류 | **점수 없음 (NULL)** | `unscored` | `low_sample` |
+
+- **반올림하지 않는다.** `importance_score` 가 numeric 이라 2.5 를 그대로 담는다.
+- **대용은 평균에 넣지 않는다.** HOUSING 은 한국 원천이 없어 **미국 FHFA 주택가격지수**의 별 1개를
+  빌려 왔고 (국가·기관·방법론이 다르다), GNI 는 GDP 별점을 차용했다. 다른 것을 재는 값이라 섞지 않는다.
+- **점수 없음은 0 이 아니다.** NULL 이다.
+
+### 실데이터 결과 (9,720행, 시장조정)
+
+| 근거 | 행 | 비율 |
+|---|---:|---:|
+| `calendar_only` | 6,549 | **67%** |
+| `unscored` | 1,589 | 16% |
+| `blended` | 1,551 | 16% |
+| `empirical_only` | 31 | 0.3% |
+
+결합 별점 분포: 1.0 → 745 / 1.5 → 303 / 2.0 → 2,632 / 2.5 → 348 / 3.0 → 4,103 / 없음 → 1,589
+
+family 별 (1거래일, 단독 구간 135행씩):
+
+| family | 달력 | 대용 | 실증 별점 있는 행 | 결합 평균 |
+|---|---:|---|---:|---:|
+| RATE | 3 | | 45 | 2.73 |
+| CPI | 3 | | 109 | 2.52 |
+| LABOR | 3 | | 80 | 2.53 |
+| GDP | 3 | | 39 | 2.79 |
+| INDUSTRY | 3 | | 107 | 2.38 |
+| NATIONAL_ACCOUNTS | 3 | | **0** | 3.00 (달력뿐) |
+| TRADE | 2 | | 112 | 1.87 |
+| TRADE_FINAL | 2 | | **0** | 2.00 (달력뿐) |
+| BOP | 2 | | 111 | 1.80 |
+| PPI | 1 | | 114 | 1.21 |
+| GNI | 3 | 대용 | 0 | **없음** |
+| HOUSING | 1 | 대용 | 0 | **없음** |
+
+### 알아 둘 것 — 결합 결과의 67%는 달력뿐이다
+
+실증 별점은 표본이 모이는 조합에만 있다. 그래서 전체의 **67%가 `calendar_only`** 로 나온다.
+달력 별점은 family 하나에 값 하나이므로, 그 행들은 **47개 업종이 모두 같은 점수**를 갖는다.
+즉 결합 점수만으로는 업종을 줄 세울 수 없다 — 업종 구분은 `blended` 16%에서만 생긴다.
+
+평균을 쓰면 `blended` 행에서도 업종 간 간격이 절반으로 줄어든다. 실증이 3 과 1 로 갈린 두 업종이
+평균 후 2.5 와 1.5 가 된다 (간격 2 → 1).
+
+이것은 평균이라는 선택의 결과이고 버그가 아니다. 업종 줄 세우기가 더 중요해지면
+실증에 가중치를 더 주거나, 달력을 상한·동점 가르기로만 쓰는 쪽을 검토한다.
+
+`GNI`·`HOUSING` 두 family 는 중요도가 아예 없다. 달력이 대용이고 실증 표본이 0이다.
+
+## 발행 완료 (2026-12-06)
+
+`air.event_sector_impact_profiles` 에 **3,240행**을 올렸다 (`impact_model_runs.model_version='combined-stars-v1'`).
+
+| `estimate_status` | 행 | 점수 | 뜻 |
+|---|---:|---|---|
+| `ready` | 684 | 1.0~3.0 | 실증 + 달력의 평균 (`blended`) |
+| `research_prior` | 2,047 | 1~3 | 실증 보류 → 달력 단독 (`calendar_only`) |
+| `low_sample` | 509 | 없음 | 대용 달력 + 실증 보류 (`unscored`) |
+
+**원본 분석 실행 셋 중 `daily-sector-market-model-v4`(시장조정) 하나만 발행했다.**
+`daily-full-ecos-sector-v3`(시장조정 전)와 `daily-full-ecos-reaction-v2`(시장지수 전용)는
+같은 `(업종, family, cohort, horizon)` 키를 또 만들어 유니크 제약과 충돌한다. 발행 실행을
+구분하려면 `impact_model_runs` 를 나누거나 `variant_key` 에 원본 실행을 넣어야 한다.
+
+시장지수(001·101) 144행은 **발행하지 않는다.** `sector_kind` 가 `'sector'` 로 고정된
+생성 컬럼이라 시장 엔티티를 가리킬 수 없다.
+
+### 대조 확인
+
+발행값이 기존 분석과 맞는지 확인했다. 가장 강한 조합이 **증권(거래소) × `RATE|without_other_ecos_in_window`
+1일, 표본 12건, 배율 2.83, 결합 별점 3.0** 으로 나왔다 — 시장조정 보고서의 2.83배와 일치한다.
+
+## 종목까지 내려가는 사슬 — 완성 (2026-12-06)
+
+```
+event_versions.type_code + family ─┐
+instrument_classifications (현재)  ─┼→ event_sector_impact_profiles
+instruments                        ─┘        └→ event_instrument_impacts
+```
+
+질의: [`../../db/queries/instrument_impact.sql`](../../db/queries/instrument_impact.sql)
+
+고정한 변형: `cohort='without_other_ecos_in_window'`(단독), `horizon='1d'`,
+`model_version='combined-stars-v1'`, `rule_version='sector-profile-v1'`.
+단독 구간을 쓰는 이유는 전체 구간 배율을 지표 고유 영향도로 쓸 수 없기 때문이다.
+
+### 시범 적재 — 예정 금통위 (2027-01-14)
+
+2,680종목 전부 점수를 받았다 (`unscored` 0건).
+
+| 결합 별점 | 종목 | 어디서 왔나 |
+|---:|---:|---|
+| 3.0 | 608 | 실증 ★3 + 달력 3 (286) / 실증 없음 → 달력 3 단독 (322) |
+| 2.5 | 432 | 실증 ★2 + 달력 3 |
+| 2.0 | 1,640 | 실증 ★1 + 달력 3 |
+
+증권(거래소)은 표본 12·`ready`·3.0 으로 나왔다 — 배율 2.83 의 실측과 이어진다.
+
+### **읽을 때 주의** — 같은 3.0 이 같은 근거가 아니다
+
+| 업종 | 종목 | 별점 | 근거 |
+|---|---:|---:|---|
+| IT 서비스 (코스닥) | 233 | 3.0 | `research_prior`, **표본 0** — 달력 별점뿐 |
+| 유통 (코스닥) | 102 | 3.0 | `ready`, 표본 15 |
+| 증권 (거래소) | 29 | 3.0 | `ready`, 표본 12 |
+
+**금통위에 반응한 측정 근거가 없는 233종목이, 근거가 있는 증권 29종목과 같은 최상위 등급을 받는다.**
+평균 결합의 구조적 결과다 (달력 별점은 업종을 구분하지 않는다).
+발송에서 `estimate_status` 를 함께 보지 않으면 근거 없는 알림이 상위를 채운다 →
+[`../../docs/07-open-items.md`](../../docs/07-open-items.md) A11
+
+## 중요도 발행까지 남은 일
+현재는 **지수 반응**이고, 흐름 4가 필요한 것은 **종목 중요도**다. 사이에 두 단계가 비어 있다.
+
+1. ~~지수 반응 → `(type_code, sector_id)` 매핑~~ **완료** (위 A안). 남은 것은 위 세 가지 컬럼 불일치
+2. ~~섹터 점수 → 종목 점수~~ **완료.** `instrument_classifications` 2,680건 적재, `event_instrument_impacts` 8,040건 (위 '종목까지 내려가는 사슬' 참조)
+
+발행은 `impact_model_runs`와 결과 행을 **같은 트랜잭션**에서 채운 뒤 `published_at`을 설정한다. 실시간 작업은 호환되는 발행 버전 하나를 고정하고, 점수를 찾지 못하면 `impact_basis='unscored'`, `impact_score=NULL`로 기록한다.

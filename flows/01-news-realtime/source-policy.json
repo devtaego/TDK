@@ -1,0 +1,13 @@
+{
+  "source_code": "bok_policy_rss",
+  "provider": "bok_policy_release",
+  "publisher": "한국은행",
+  "source_kind": "official_release",
+  "collection_method": "rss",
+  "endpoint_url": "https://www.bok.or.kr/portal/bbs/P0000559/news.rss?menuNo=200690&searchCnd=1&searchWrd=%ED%86%B5%ED%99%94%EC%A0%95%EC%B1%85%EB%B0%A9%ED%96%A5",
+  "terms_url": "https://www.bok.or.kr/portal/main/contents.do?menuNo=200228",
+  "rss_documentation_url": "https://www.bok.or.kr/static/guide/portal/popup/rss_popup.html",
+  "checked_on": "2026-12-05",
+  "storage_scope": "metadata_only",
+  "usage_notes": "한국은행 공식 RSS. 저작권보호방침 2항의 직접·심층 링크 방식으로 제목, 링크, RSS 공개시각만 보관한다. description/content/첨부/이미지/본문은 분석하거나 저장하지 않는다. 출처를 표시한다. 외부 언론 기사가 아닌 공식 보도자료이며 RSS 공개시각은 실제 최초 시장 공개시각으로 간주하지 않는다."
+}

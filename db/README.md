@@ -1,0 +1,55 @@
+# db — Supabase 스키마
+
+스키마 `air`. 현재 상태는 [docs/03-supabase-schema.md](../docs/03-supabase-schema.md)에 있다.
+
+## migrations/
+**이미 운영 DB에 적용되어 있다. 다시 실행하지 않는다.** 새 환경을 만들 때만 순서대로 적용한다.
+
+| 파일 | 내용 |
+|---|---|
+| `00_air_schema_v1.sql` | 최초 18개 테이블, 사건 유형 51개, 소유자 정책 3개 |
+| `01_ingestion_reconstructed.sql` | 수집·운영 테이블 6개 (`source_registry`, `collection_runs`, `collection_checkpoints`, `processing_queue`, `processing_errors`, `event_review_queue`). **원본이 아니다.** 원본 `air-supabase-v2-ingestion.sql`을 찾지 못해 2026-12-06에 운영 DB 정의에서 역생성했다 |
+| `02_schedule_sync.sql` | `air.sync_bok_schedule()` |
+| `03_schedule_bop_m2.sql` | 국제수지·통화유동성 유형 추가 |
+| `04_schedule_cpi.sql` | CPI 일정 확장 |
+| `05_economic_storage.sql` | `economic_series`, `economic_observations`, `sync_ecos_observations()` |
+| `06_harden_service.sql` | 계약 검증·접근 제한 강화 |
+| `07_link_rate_events.sql` | 기존 금리 사건에 ECOS 관측 연결 |
+| `08_official_release_storage.sql` | `economic_release_rounds`, `economic_release_values` |
+| `09_priority_release_times.sql` | `economic_release_times` |
+| `10_yonhap_release_times.sql` | 연합뉴스 1보 시각 반영 |
+| `11_index_reaction_storage.sql` | `index_reaction_*` 5개 + 뷰 2개 |
+| `12_watchlists.sql` | **관심 종목** `watchlists`, `watchlist_items` + 소유자 RLS. 2026-12-06 운영 DB 적용 완료 |
+
+**번호는 추정 순서다.** 실제 적용 순서를 보장하지 않는다. 운영 DB의 현재 스키마를 기준으로 대조한다.
+
+`01`에 들어 있는 장치 하나는 기억할 만하다. `collection_checkpoints.last_run_status`는 항상 `'succeeded'`인 **생성 컬럼**이고, 이것이 `collection_runs(run_id, source_id, stream_key, mode, status)`를 가리키는 복합 외래키에 들어간다. 그래서 "체크포인트는 성공한 실행만 참조할 수 있다"를 DB가 강제한다. 실패한 실행으로는 체크포인트가 전진하지 못한다.
+
+알림 테이블 5개(이상치 신호·히스테리시스 상태·사용자 설정·설정 이력·발송 이력)는 **마이그레이션 13으로 적용 완료**다 (2026-12-06).
+
+이후 마이그레이션 (전부 적용 완료):
+
+| # | 내용 |
+|---|---|
+| 14 | `horizon` 에 `'2d'` 추가 (CAR 2거래일). 프로필·종목영향·노출 세 테이블 |
+| 15 | `index_reaction_profiles.stars` 잠금 해제. `CHECK (stars IS NULL)` → `1~3 또는 NULL` |
+| 16 | `'ready'` 요건에서 `median_abs_car_bps` 제거 — **잘못된 집계에 근거했다** |
+| 17 | **16을 되돌림.** 발행한 v4 실행은 별점 행 전부에 CAR 이 있어 완화가 필요 없었다 | `docs/07-open-items.md` D1~D3은 아직 미정이지만, `param_version` 이 키에 들어 있어 기준값이 바뀌어도 기존 행과 섞이지 않는다.
+
+## queries/
+운영 점검용 조회다. 쓰기를 하지 않는다.
+
+| 파일 | 용도 |
+|---|---|
+| `verify_news_service.sql` | 뉴스 적재 상태 |
+| `verify_news_external_service.sql` | 외부 뉴스(참세상·GDELT) 적재 상태 |
+| `verify_yonhap_service.sql` | 연합뉴스 시각 적재 상태 |
+
+## 적재 방식
+모든 적재는 `sync_*(jsonb)` 함수를 거친다. 같은 키·같은 내용이면 중복을 만들지 않고, 값이 바뀌면 새 버전을 만든다. 같은 실행을 재적용하면 `already_applied=true`를 돌려준다.
+
+## 주의
+- `collection_checkpoints.last_run_status`는 **생성 컬럼**이다. INSERT/UPDATE 대상에 포함하지 않는다
+- 전 테이블 RLS가 켜져 있다. 일반 클라이언트 접근은 막혀 있다
+- 옛 캘린더 데이터는 `air_legacy_calendar`, `air_legacy_public` 스키마로 옮겼다. 신규 집계에서 제외한다
+- DB 변수: 뉴스 `AIR_DATABASE_URL`, 일정 `AIR_SCHEDULE_DATABASE_URL`. 바꿔 쓰지 않는다

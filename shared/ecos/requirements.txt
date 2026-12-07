@@ -1,0 +1,7 @@
+requests
+beautifulsoup4
+duckdb
+pandas
+pyarrow
+pypdf
+olefile      # 한글(hwp) 첨부 파싱에만 쓴다. 없어도 나머지는 돈다

@@ -1,0 +1,6 @@
+{
+  "_note": "미래 거래일 판정용 휴장일 목록. 과거 거래일은 지수 일봉에서 직접 읽으므로 여기 없어도 된다. 거래소 휴장일 공고로 갱신한다. covered_through 이후 날짜는 TradingCalendar가 모른다고 답한다.",
+  "_source": "한국거래소 휴장일 공고 (수동 갱신 필요)",
+  "covered_through": null,
+  "holidays": []
+}

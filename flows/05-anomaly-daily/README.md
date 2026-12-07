@@ -1,0 +1,118 @@
+# 흐름 5 — 장마감 후 이상치 판정
+
+일봉 종가로 종목별 초과수익률 이상치를 판정한다. 판정 규칙은 [docs/06-anomaly-rules.md](../../docs/06-anomaly-rules.md)에 있다.
+
+## 두 가지 역할이 한 폴더에 있다
+| 파일 | 역할 | 주기 |
+|---|---|---|
+| `daily_check.py` | **운영.** 기준일 종가로 알림 후보를 만든다 | 매 거래일 장마감 후 |
+| `run_validation.py` | **오프라인.** 격자 탐색으로 파라미터를 고르고 평가한다 | 파라미터를 바꿀 때만 |
+
+`daily_check.py`가 `run_validation.py`의 `load_universe`·`prepare`를 import한다. **두 파일을 함께 배포해야 한다.**
+
+## 실행
+```powershell
+pip install -r requirements.txt
+python test_detect.py                                    # 단위 테스트 6개
+
+# 운영
+python daily_check.py --config config.json               # 최신 거래일, 장부 미기록
+python daily_check.py --config config.json --date 2026-12-04
+python daily_check.py --config config.json --date 2026-12-04 --commit   # 장부 기록
+python daily_check.py --config config.json --verify-eval --sample 40    # run_validation 산출물과 대조 (먼저 돌려야 한다)
+
+# 파라미터 재선택
+python run_validation.py --config config.json            # 약 3초 (파일럿 10종목)
+```
+
+## 입력 계약
+| 경로 | 컬럼 |
+|---|---|
+| `<data_dir>/hist_daily/<종목코드>.parquet` | `date`, `close` (수정주가) |
+| `<data_dir>/index_daily/<001\|101>.parquet` | `date`, `close` (원본은 100배 정수) |
+| `<clean_path>` | 클린 플래그 포함 |
+
+**데이터는 이 저장소에 없다.** 드라이브에서 `analysis-data`를 받고 `config.json`의 두 줄을 고친다.
+
+```json
+"data_dir":   "<받은 위치>/analysis-data/parquet/prices",
+"clean_path": "<받은 위치>/analysis-data/parquet/prices/daily_clean.parquet"
+```
+
+저장소에 들어 있는 `config.json`의 값(`../data/raw`)은 원래 작업 폴더 기준이라 **여기서는 맞지 않는다.** 받는 법은 [docs/02-data-placement.md](../../docs/02-data-placement.md).
+
+## 앞단 의존 (순서를 지킨다)
+```
+shared/market-data/11_kiwoom_daily_update.py   일봉 갱신 (15:40 이후)
+  → shared/market-data/10_build_clean_daily.py  클린 플래그 재생성
+    → daily_check.py --commit                    판정 + 장부 기록
+```
+수정주가가 바뀐 종목(권리락·액면분할)은 **전체 재수집**이 필요하다. `data/raw/daily_update_restated.csv`에 쌓인다.
+일봉 갱신 후 클린 파일을 다시 만들지 않으면 판정이 옛 데이터로 돌아간다.
+
+## 기준선을 미리 계산할 필요가 있는가
+사용자 구상은 "장마감 후 기준선 산출 → **다음 날** 전날 기준으로 판정"이었다.
+현재 코드는 판정 시점에 기준선을 그 자리에서 계산하되, **기준선에 쓰는 데이터는 판정일 이전 것만**이다. 그래서 **결과가 동일하다.**
+
+기준선을 미리 저장하는 방식의 이득은 성능뿐이다. 전 종목(4,326개)으로 확장하면 매일 전 종목의 60일 창을 다시 계산하는 비용이 커지므로, 그때 기준선 테이블을 분리한다. 파일럿 10종목에서는 약 3초라 나눌 이유가 없다.
+
+## 출력
+| 파일 | 내용 |
+|---|---|
+| `out/daily/<날짜>_candidates.csv` | 알림 후보 (종목, 방향, z, 초과수익률) |
+| `out/daily/<날짜>_status.csv` | 전 종목 상태 (`alert` / `normal` / `hold` / `no_data`) |
+| `out/alert_ledger.csv` | 발송 장부. `--commit`일 때만 기록 |
+| `results/report.json` | 선택된 파라미터와 평가 결과 (저장소 포함) |
+| `results/grid_selection.csv` | 격자 탐색 결과 |
+| `results/eval_per_stock.csv` | 종목별 평가 구간 알림 수 (우리 규칙 vs 한투식) |
+
+`results/`의 두 보고서 중 **`report.json`(클린 데이터 적용 후)이 현재 기준**이다. `report_before_clean.json`은 비교용이다.
+
+`out/`과 `results/`는 역할이 다르다. `out/`은 실행할 때마다 덮어쓰는 작업 폴더로 **커밋하지 않고**, `results/`는 2026-12-06 전달 시점 고정본으로 깃에 들어간다. 전달 시점에는 내용이 같지만 한 번 실행하면 `out/`만 갱신된다. 자세한 설명은 [`results/README.md`](results/README.md)에 있다.
+
+## 파일럿 설정
+코스피 6: 삼성전자 005930, 현대차 005380, 신한지주 055550, KT&G 033780, 한화에어로스페이스 012450, 이마트 139480
+코스닥 4: 에코프로비엠 247540, 알테오젠 196170, HLB 028300, 펄어비스 263750
+
+커버리지: 9종목 2018-04-02~2026-12-04 (2,129행). 에코프로비엠만 2019-03-05부터 (2019년 3월 코스닥 신규상장, 정상).
+
+## 판정 근거를 함께 출력한다
+
+알림 후보와 전 종목 상태 행에 판정 근거가 같이 실린다. 앱이 시세를 다시 읽지 않고도 "왜 알림이 왔는지"를 설명할 수 있다.
+
+| 컬럼 | 뜻 |
+|---|---|
+| `excess_return` | 초과수익률 (판정 대상) |
+| `raw_return`, `stock_return` | 단순 수익률, log 수익률 |
+| `index_code`, `index_return` | 기준 지수와 그날 지수 수익률 |
+| `z_score` | 정규화 값 |
+| `baseline_window` | 기준선 창 길이 N |
+| `baseline_median`, `baseline_scale` | 기준선 중앙값, 1.4826 × MAD |
+| `baseline_count`, `baseline_min_valid` | 기준선 유효 표본 수와 최소 요구치 |
+| `threshold_on`, `threshold_off`, `cooldown` | 판정 설정값 |
+| `param_version` | 설정값을 굳힌 문자열. 신호 테이블의 같은 이름 컬럼과 대응 |
+
+이 컬럼들이 운영 DB의 `air.anomaly_signals` 근거 15컬럼과 1:1로 맞는다 (마이그레이션 13).
+
+## 원본과의 차이
+
+같은 코드가 `데이터분석\pipeline`에도 있다. **판정 근거 출력은 양쪽 모두에 넣었고, 차이는 경로 처리 하나뿐이다.**
+
+| | 이 저장소 | 원본 |
+|---|---|---|
+| 경로 | `${AIR_DATA_ROOT}` 환경변수 | `../data/raw` 상대경로 |
+| 판정 로직·근거 출력 | 같다 | 같다 |
+
+2026-12-04을 양쪽에서 판정해 z값과 `param_version`이 정확히 일치하는 것을 확인했다.
+
+## 최근 실행 결과
+- 2026-12-04 판정: 10종목 전부 `normal`, 알림 후보 0건. 발송 장부는 아직 없다
+- `--verify-eval --sample 30`: 일별 판정 10건 = 검증 결과 10건, **일치**
+- `run_validation.py` 재실행: 선택 파라미터와 평가 결과가 수정 전과 같다 (164건, 상승비 1.3252)
+
+## 미완료
+- 파라미터 최종 확정 전 → [docs/07-open-items.md](../../docs/07-open-items.md) B절
+- 발송 장부를 로컬 CSV에서 DB로 옮겨야 한다
+- 보유·관심종목 필터 미연결 (흐름 4)
+- 전 종목 확장 시 종목군별 재검증. 파이썬 루프가 느려지면 벡터화 또는 numba 검토
+- 상장폐지 종목 미포함 (생존 편향)
