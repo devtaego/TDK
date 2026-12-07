@@ -17,6 +17,7 @@ from collections import OrderedDict
 import httpx
 
 from .config import settings
+from . import budget
 
 URL = "https://naveropenapi.apigw.ntruss.com/tts-premium/v1/tts"
 EMOTION_OK = {"nara", "vara", "vmikyung", "vdain", "vyuna", "vgoeun", "vdaeseong"}
@@ -52,6 +53,8 @@ def _macos(text: str, rate: float) -> bytes:
 
 
 async def synthesize(text: str, rate: float = 1.0, speaker: str | None = None) -> bytes:
+    if settings.tts_kind == "clova" and not budget.take_tts(len(_spoken(text))):
+        raise RuntimeError("하루 클로바 음성 글자 상한을 넘었어요")  # /v1/tts가 503 → 앱은 기기 음성으로
     if settings.tts_kind == "macos":
         key = hashlib.sha1(f"macos|{settings.macos_voice}|{rate:.2f}|{_spoken(text)}".encode()).hexdigest()
         if key in _cache:

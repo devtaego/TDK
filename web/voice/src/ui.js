@@ -199,8 +199,8 @@ function liveStream() {
   es.addEventListener('status', e => { try { LIVE.on = JSON.parse(e.data).status === 'live'; } catch (x) { } liveDraw(); });
   es.addEventListener('quote', e => {
     let q; try { q = JSON.parse(e.data); } catch (x) { return; }
-    if (A.tick(q.code, q.price, q.change_rate)) { S.flash[q.code] = Date.now(); }
-    LIVE.on = true; S.snapAt = q.time || S.snapAt; liveDraw();
+    LIVE.on = true;  // 금액은 새로고침 버튼으로만 바꿈 (숫자가 혼자 움직이지 않게). 스트림은 장중 이상 변동 알림용
+    void q;
   });
   es.addEventListener('alert', e => { let a; try { a = JSON.parse(e.data); } catch (x) { return; } liveAlert(a); });
   es.onerror = () => { LIVE.on = false; };
@@ -217,18 +217,16 @@ function liveAlert(a) {
   S.live = a; S.liveLog = [a].concat((S.liveLog || []).filter(x => x.code !== a.code)).slice(0, 5); buzz(); try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch (e) { }
   if (S.screen !== 'talk' && S.screen !== 'call') renderPhone();
 }
-let liveT = 0;
-function livePoll() {
-  clearTimeout(liveT);
-  if (document.visibilityState !== 'visible') { liveT = setTimeout(livePoll, LIVE_MS); return; }
+// 잔고·금액은 자동으로 계속 받지 않음: 앱을 열 때·다시 볼 때 한 번, 그리고 ↻ 버튼을 누를 때만 (키움 호출·데이터 절약)
+function livePoll(force) {
+  if (API.pfBusy || (!force && API.pfAt && Date.now() - API.pfAt < 10000) || (force && API.pfAt && Date.now() - API.pfAt < 10000 && !API.pfErr)) { if (force) { API.pfBusy = true; renderPhone(); setTimeout(() => { API.pfBusy = false; renderPhone(); }, 400); } return; }
+  API.pfBusy = true; if (S.screen !== 'talk') renderPhone();
   if (!API.schedAt || Date.now() - API.schedAt > 600000) { API.schedAt = Date.now(); fetch('/v1/schedule', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.events) { API.sched = j.events; if (S.screen !== 'talk') renderPhone(); } }).catch(() => { }); }
   fetch('/v1/portfolio', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => {
-    if (j && Array.isArray(j.holdings) && j.holdings.length) { API.pf = true; try { localStorage.setItem('kiba-hold', JSON.stringify(j.holdings)); } catch (e) { } }
-    if (j && A.setHoldings(j.holdings)) {
-      S.snapAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-      if (S.screen !== 'talk') renderPhone(); else renderWatch();
-    }
-  }).catch(() => { }).finally(() => { liveT = setTimeout(livePoll, LIVE.on ? 30000 : LIVE_MS); });
+    API.pfErr = !(j && Array.isArray(j.holdings) && j.holdings.length);
+    if (!API.pfErr) { API.pf = true; API.pfAt = Date.now(); try { localStorage.setItem('kiba-hold', JSON.stringify(j.holdings)); } catch (e) { } }
+    if (j && A.setHoldings(j.holdings)) { S.snapAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); S.rows = null; }
+  }).catch(() => { API.pfErr = true; }).finally(() => { API.pfBusy = false; if (S.screen !== 'talk') renderPhone(); else renderWatch(); });
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && API.on && API.src.kiwoom === 'real') livePoll(); });
 // 홈 화면 앱(아이폰)은 사파리와 저장소가 달라 토큰이 없을 수 있음 → 401이면 접속 코드를 한 번 물어 저장
@@ -875,6 +873,7 @@ const KI = {
   ar: '<path d="M5 12h14M12 5l7 7-7 7"/>', skip: '<path d="M6 4l10 8-10 8z"/><path d="M19 5v14"/>',
   alarm: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/>',
   callin: '<path d="M16 2v6h6M22 2l-6 6"/><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  ref: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
   plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', play: '<path d="M7 4.5v15l12-7.5z"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
   msg: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>', doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5M8 13h8M8 17h8M8 9h2"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/>',
@@ -1054,7 +1053,7 @@ function scrAir() {
     main = `<div class="kwel"><h1>키바에 오신 것을 환영합니다</h1><p>휴대폰·워치·이어폰으로 내 투자를 듣고 물어보세요</p></div>
   <div class="klive"><b>라이브 대화</b><p>${S.talk ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${S.talk ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
   <button class="card knext" data-go="air" data-ktab="brief"><span class="kchip">${ki('cal', 21)}</span><span style="flex:1"><b>${esc(nextBrief())} 브리핑</b><span>해외 증시 · 보유 종목 · 오늘 일정</span></span>${ki('cr')}</button>
-  <div class="card kasset s"><div class="klbl">내 자산${API.on && A.HOLD.some(x => x.live) && S.snapAt ? ` <small class="ksrc">키움 ${OMOCK() ? '모의계좌' : '계좌'} · ${esc(S.snapAt.slice(0, 5))} 기준</small>` : ''}</div><div class="kv">${pfWait() ? '<b class="kwait">불러오는 중…</b>' : `<b>${eok(P.val)}</b><span class="${cls(P.dp)}">오늘 ${sign(P.dp, v => v.toFixed(2) + '%')}</span>`}</div></div>`;
+  <div class="card kasset s"><div class="klbl kpfh"><span>내 자산${API.on && A.HOLD.some(x => x.live) && S.snapAt ? ` <small class="ksrc">${API.pfErr ? '갱신 실패 · ' : ''}키움 ${OMOCK() ? '모의계좌' : '계좌'} · ${esc(S.snapAt.slice(0, 5))} 기준</small>` : ''}</span>${API.on && API.src.kiwoom === 'real' ? `<button class="kref${API.pfBusy ? ' spin' : ''}" data-act="pfref" aria-label="자산 새로고침">${ki('ref', 18)}</button>` : ''}</div><div class="kv">${pfWait() ? '<b class="kwait">불러오는 중…</b>' : `<b>${eok(P.val)}</b><span class="${cls(P.dp)}">오늘 ${sign(P.dp, v => v.toFixed(2) + '%')}</span>`}</div></div>`;
   }
   return sb() + `<div class="body kpad">${kbHead(tab, 'home')}${main}</div>${fab ? kfab() : ''}`;
 }
@@ -1199,7 +1198,7 @@ async function oSend() {
     const r = await apiFetch('/v1/order', { method: 'POST', body: JSON.stringify({ code: o.code, side: o.side, qty: o.qty, price: o.type === 'market' ? null : o.price }) });
     const j = await r.json().catch(() => ({}));
     if (S.order !== o) return;
-    if (r.ok) { o.ordNo = j.ord_no; o.msg = j.msg || '주문이 접수됐어요'; o.sheet = 'done'; livePoll && setTimeout(livePoll, 1500); }
+    if (r.ok) { o.ordNo = j.ord_no; o.msg = j.msg || '주문이 접수됐어요'; o.sheet = 'done'; setTimeout(() => { API.pfAt = 0; livePoll(); }, 1500); }
     else { o.msg = (j && j.detail) || ('주문 실패 ' + r.status); if (/장\s?종료|장마감|장 마감/.test(o.msg)) o.msg = '지금은 장이 끝나 주문을 받지 않아요. 모의투자는 평일 9시부터 오후 3시 30분까지 주문할 수 있어요. (' + o.msg + ')'; o.sheet = 'fail'; }
   } catch (e) { if (S.order === o) { o.msg = '서버에 연결하지 못했어요'; o.sheet = 'fail'; } }
   renderPhone();
@@ -1391,6 +1390,7 @@ document.addEventListener('click', e => {
   else if (a === 'vpdel') vpDel();
   else if (a === 'kstop') { if (S.speaking || (S.talk && S.talk.playing)) { bargeIn(); if (S.talk) S.talk.cap = S.talk.cap; render(); } else { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); } }
   else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) $('txt').focus(); }
+  else if (a === 'pfref') livePoll(true);
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
   else if (a === 'threadx') { S.thread = null; render(); }
   else if (a === 'kfold') { S.screen = 'air'; S.ktab = 'home'; render(); }

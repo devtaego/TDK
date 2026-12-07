@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     # LLM (없으면 규칙 기반 응답으로 동작)
     anthropic_api_key: str = ""
     llm_model: str = "claude-haiku-5-5"  # 음성은 응답 속도가 중요해서 가벼운 모델 기본
+    daily_llm_limit: int = 300  # 하루 LLM 호출 상한 (비용 관리). 넘으면 규칙 기반. 0이면 무제한
 
     # 네이버 클로바 보이스 Premium (console.ncloud.com) - 서버 음성 합성. 없으면 앱이 기기 TTS 사용
     ncp_clova_id: str = ""
@@ -36,6 +37,7 @@ class Settings(BaseSettings):
     tts_engine: str = "auto"  # auto: 클로바 키가 있으면 클로바, 없고 맥이면 맥 내장 목소리 / clova / macos / off
     macos_voice: str = "Yuna"  # 맥 say 목소리 (한국어: Yuna)
     clova_speaker: str = "vyuna"  # vyuna 유나, vara 아라, vgoeun 고은, vdaeseong 대성 등
+    daily_tts_chars: int = 20000  # 하루 클로바 합성 글자 상한 (비용 관리). 넘으면 맥 목소리·기기 음성. 0이면 무제한
 
     # 팀 AIR 데이터베이스 (Supabase Postgres, 스키마 air). 서버 측 연결 문자열. 읽기 전용으로만 연다
     # 예정 경제 일정 × 내 종목 업종 반응(별점), 기준금리, 이상치 판정을 여기서 읽는다

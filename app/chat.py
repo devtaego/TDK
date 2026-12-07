@@ -18,6 +18,7 @@ from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import is_us as market_is_us, market
 from .speech import gain, headline, krw, krw_approx, move, pct, price_text
 from .stt_fix import fix_transcript
+from . import budget
 from .insight import move_reason, upcoming
 from .analysis.event_impact import base_rate_speech
 
@@ -297,13 +298,14 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
     if _wants_order(text):
         return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[], heard=heard)
 
-    # 단순 시세 질문("삼성전자 얼마야")은 LLM 없이 바로 답함: 1~2초 빨라지고 LLM 비용도 안 듦
-    if settings.llm_enabled and _simple_price(text):
+    # 단순 시세 질문("삼성전자 얼마야")이나 하루 LLM 상한을 넘은 경우는 규칙 기반으로 바로 답함 (빠르고 비용 없음)
+    use_llm = settings.llm_enabled and not _simple_price(text) and budget.take_llm()
+    if settings.llm_enabled and not use_llm:
         reply, used = await rule_based(text, mode)
         _sessions[session_id] = _trim(_sessions[session_id] + [{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
         return ChatResponse(session_id=session_id, reply=reply, end_conversation=False, tools_used=used, heard=heard)
 
-    if settings.llm_enabled:
+    if use_llm:
         history = _sessions[session_id]
         before = len(history)
         history.append({"role": "user", "content": text})
