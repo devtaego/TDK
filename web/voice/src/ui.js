@@ -448,20 +448,21 @@ function contStart() {
     try {
       brec = new SR(); brec.lang = 'ko-KR'; brec.continuous = true; brec.interimResults = true;
       brec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) contHear(e.results[i][0].transcript, e.results[i].isFinal); };
-      brec.onstart = () => { const re = (S.contFails || 0) >= 2; S.contLive = true; S.contFails = 0; if (re && S.listening) renderPhone(); };
+      brec.onstart = () => { const re = (S.contFails || 0) >= 2; S.contLive = true; S.contFails = 0; if ((re && S.listening) || S.speaking) renderPhone(); };
       brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) contStop(); };
       // 아이폰 사파리는 받아쓰기가 수시로 끝나고(키바 목소리 재생, 한 문장 확정 뒤) 바로 다시 켜면 실패할 때가 많아서, 잠깐 쉬었다가 될 때까지 다시 켠다
-      brec.onend = () => { S.contLive = false; S.contEndAt = Date.now(); if (S.contOn === 'sr' && brec) contRestart(); };
+      brec.onend = () => { S.contLive = false; S.contEndAt = Date.now(); if (S.speaking) renderPhone(); if (S.contOn === 'sr' && brec) contRestart(); };
       brec.start(); S.contOn = 'sr';
     } catch (e) { S.contOn = false; }
   }
 }
 function contRestart() {
   clearTimeout(S.contRT);
-  const wait = Math.min(2000, 150 * Math.pow(2, S.contFails || 0));
+  const talking = S.speaking || (S.talk && S.talk.playing);  // 키바가 말하는 중엔 '키바야'를 놓치지 않게 짧게 쉬고 계속 다시 켬
+  const wait = talking ? Math.min(600, 150 * (1 + (S.contFails || 0))) : Math.min(2000, 150 * Math.pow(2, S.contFails || 0));
   S.contRT = setTimeout(() => {
     if (S.contOn !== 'sr' || !brec || S.contLive) return;
-    try { brec.start(); } catch (x) { S.contFails = (S.contFails || 0) + 1; if (S.contFails === 2 && S.listening) renderPhone(); if (S.contFails > 4) { contStop(); contStart(); } else contRestart(); }  // 계속 안 되면 새로 만들기
+    try { brec.start(); } catch (x) { S.contFails = (S.contFails || 0) + 1; if (S.contFails === 2 && S.listening) renderPhone(); if (S.contFails > (talking ? 8 : 4)) { S.contFails = 0; contStop(); contStart(); } else contRestart(); }  // 계속 안 되면 새로 만들기
   }, wait);
 }
 // 키바가 말을 시작할 때마다 '키바야' 듣기가 살아 있는지 확인 (두 번째·세 번째 답변 중에도 끊을 수 있게)
@@ -1178,10 +1179,16 @@ function chartToggle(code) {
     renderPhone();
   }).catch(() => { if (S.chart === C) { C.busy = false; C.err = '차트를 가져오지 못했어요'; renderPhone(); } });
 }
+/* 키바가 말하는 동안 '키바야'를 듣고 있는지: 초록 점 = 듣는 중, 회색 = 마이크가 잠깐 꺼짐 (화면을 누르면 끊을 수 있음) */
+function micDot() {
+  if (!S.set.voiceBarge && !S.wakeOn) return '';
+  const on = S.contOn === 'sr' ? S.contLive : !!(S.contOn || S.wakeOn);
+  return `<i class="kmicdot${on ? ' on' : ''}" title="${on ? '키바야 듣는 중' : '마이크 잠깐 꺼짐'}" aria-label="${on ? '키바야 듣는 중' : '마이크 잠깐 꺼짐'}"></i>`;
+}
 function scrTalk() {
   const T = S.talk, hear = S.listening || S.awake, brief = T.playing && T.segs.length;
   const think = (/^생각하는 중/.test(T.cap || '') || HOLD_LINES.includes(T.cap)) && !S.speaking;
-  const stat = think ? `${ki('dots', 23)}생각하는 중` : hear ? `<span class="wave">${'<i></i>'.repeat(7)}</span>듣는 중` : brief ? `${ki('audio', 21)}${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? `${ki('dots', 23)}말하는 중` : S.wakeOn ? `${ki('audio', 21)}“키바야” 대기` : `${ki('audio', 21)}키바`;
+  const stat = think ? `${ki('dots', 23)}생각하는 중` : hear ? `<span class="wave">${'<i></i>'.repeat(7)}</span>듣는 중` : brief ? `${ki('audio', 21)}${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? `${ki('dots', 23)}말하는 중${micDot()}` : S.wakeOn ? `${ki('audio', 21)}“키바야” 대기` : `${ki('audio', 21)}키바`;
   const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“키바야”라고 부르면 들어요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중 · 화면을 누르면 멈추고 들어요' : T.pendingResume ? '대답을 기다려요' : S.contOn ? '“키바야”라고 부르면 바로 들어요' : '아래 버튼을 눌러 말하세요';
   const asked = T.me && !hear && !brief;
   const act = hear ? `<button class="kact on" data-act="mic"><span class="kchip s">${ki('mic', 20)}</span><span class="txt"><b>말하기 끝</b><small>탭하면 바로 답해요</small></span>${ki('cr')}</button>`
@@ -1415,7 +1422,10 @@ function render() { document.documentElement.classList.toggle('scr-order', S.scr
 
 // ---------- 이벤트
 document.addEventListener('click', e => {
-  const b = e.target.closest('button,[data-act]'); if (!b) return;
+  const b = e.target.closest('button,[data-act]');
+  // 키바가 말하는 중에 대화 화면 빈 곳을 톡 누르면 바로 멈추고 듣기 (아이폰은 재생 중 '키바야'를 못 들을 때가 있어 확실한 대체 수단)
+  if (!b && S.screen === 'talk' && S.talk && (S.speaking || S.talk.playing) && e.target.closest('.ktalk')) { bargeIn(); chime(); listen(); return; }
+  if (!b) return;
   const d = b.dataset;
   if (d.say && qkEnd.skipClick && Date.now() - qkEnd.skipClick < 400) return;
   if (d.mode && segEnd.skipClick && Date.now() - segEnd.skipClick < 400) return;
