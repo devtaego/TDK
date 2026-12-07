@@ -425,13 +425,30 @@ function contStart() {
     try {
       brec = new SR(); brec.lang = 'ko-KR'; brec.continuous = true; brec.interimResults = true;
       brec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) contHear(e.results[i][0].transcript, e.results[i].isFinal); };
+      brec.onstart = () => { S.contLive = true; S.contFails = 0; };
       brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) contStop(); };
-      brec.onend = () => { if (S.contOn === 'sr' && brec) { try { brec.start(); } catch (x) { } } };
+      // 아이폰 사파리는 받아쓰기가 수시로 끝나고(키바 목소리 재생, 한 문장 확정 뒤) 바로 다시 켜면 실패할 때가 많아서, 잠깐 쉬었다가 될 때까지 다시 켠다
+      brec.onend = () => { S.contLive = false; S.contEndAt = Date.now(); if (S.contOn === 'sr' && brec) contRestart(); };
       brec.start(); S.contOn = 'sr';
     } catch (e) { S.contOn = false; }
   }
 }
+function contRestart() {
+  clearTimeout(S.contRT);
+  const wait = Math.min(2000, 150 * Math.pow(2, S.contFails || 0));
+  S.contRT = setTimeout(() => {
+    if (S.contOn !== 'sr' || !brec || S.contLive) return;
+    try { brec.start(); } catch (x) { S.contFails = (S.contFails || 0) + 1; if (S.contFails > 4) { contStop(); contStart(); } else contRestart(); }  // 계속 안 되면 새로 만들기
+  }, wait);
+}
+// 키바가 말을 시작할 때마다 '키바야' 듣기가 살아 있는지 확인 (두 번째·세 번째 답변 중에도 끊을 수 있게)
+function contEnsure() {
+  if (!S.set.voiceBarge || !S.sound || S.wakeOn) return;
+  if (!S.contOn) { contStart(); return; }
+  if (S.contOn === 'sr' && !S.contLive && Date.now() - (S.contEndAt || 0) > 600) { S.contFails = 0; contRestart(); }
+}
 function contStop() {
+  clearTimeout(S.contRT); S.contLive = false;
   const m = S.contOn; S.contOn = false; clearTimeout(S.contT);
   if (m === 'dict') { try { DICT.stop().catch(() => { }); } catch (e) { } }
   if (m === 'sr' && brec) { const r = brec; brec = null; r.onend = null; try { r.stop(); } catch (e) { } }
@@ -443,10 +460,16 @@ function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기 (
 function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function contHear(text, fin) {
   if (S.listening) { text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = (buf + ' ' + text).trim(); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
-  const T = S.talk; if (!T || !(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) return;
+  const T = S.talk; if (!T) return;
+  if (!(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) {  // 답이 끝난 뒤 조용할 때·끊고 8초 지난 뒤에도 '키바야'는 받음
+    const q = strongWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
+    contShow(text); if (!voiceOk()) { if (fin) vpReject(); return; }
+    S.wakeAt = Date.now(); kibaBarge(q, fin); return;
+  }
   contShow(text);
   const rest = speechWake(text); if (rest == null) return;   // 브리핑 중에는 "키바야"라고 불렀을 때만 멈춤
   if (!voiceOk()) { if (fin) vpReject(); return; }
+  if (!fin && Date.now() - (S.wakeAt || 0) < 1500) return; S.wakeAt = Date.now();
   kibaBarge(rest, fin);
 }
 // 브리핑·답변 중 "키바야" → 바로 멈추고 듣기. "키바야, 삼성전자는?"처럼 이어 말하면 그 질문을 바로 받음
@@ -515,8 +538,8 @@ function wakeHit(rest) {
 }
 function wakeHear(text, fin) {
   S.heard = String(text).slice(-40); renderEng(); const hv = document.getElementById('wkheard'); if (hv) hv.textContent = '들은 말: “' + S.heard + '”';
-  if (S.speaking || (S.talk && S.talk.playing)) { const r = speechWake(text); if (r != null && !S.awake) { if (!voiceOk()) { if (fin) vpReject(); return; } bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
-  if (Date.now() - (S.spokeAt || 0) < 1200 || (!S.awake && selfHeard(text))) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
+  if (S.speaking || (S.talk && S.talk.playing)) { const r = speechWake(text); if (r != null && Date.now() - (S.wakeAt || 0) > 1500) { if (!voiceOk()) { if (fin) vpReject(); return; } S.wakeAt = Date.now(); bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
+  if ((Date.now() - (S.spokeAt || 0) < 1200 || (!S.awake && selfHeard(text))) && strongWake(text) == null) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
   const cur = ((S.awake ? wbuf : wbuf) + ' ' + text).trim();
   if (!S.awake) {
     const r = wakeRest(cur);
@@ -535,10 +558,16 @@ function wakeHear(text, fin) {
 }
 let lastRearm = 0;
 function rearmWake(reason) {
-  if (reason === 'viewer_stopped' || reason === 'not_granted' || Date.now() - lastRearm < 2500) { wakeOff('호출어 대기가 멈췄어요. 다시 켜 주세요.'); return; }
-  lastRearm = Date.now();
-  let p; try { p = DICT.start(); } catch (e) { p = Promise.reject(e); }
-  Promise.resolve(p).catch(() => wakeOff('호출어 대기가 멈췄어요' + (reason === 'hidden' ? '(화면이 가려졌어요)' : '') + '. 다시 켜 주세요.'));
+  if (reason === 'viewer_stopped' || reason === 'not_granted') { wakeOff('호출어 대기가 멈췄어요. 다시 켜 주세요.'); return; }
+  // 아이폰은 키바 목소리 재생·끼어들기 때 받아쓰기가 자주 끊김: 끄지 말고 점점 길게 쉬었다가 다시 켬 (연속 6번 실패할 때만 끔)
+  const quick = Date.now() - lastRearm < 2500; lastRearm = Date.now();
+  S.rearmN = quick ? (S.rearmN || 0) + 1 : 0;
+  if (S.rearmN > 6) { S.rearmN = 0; wakeOff('호출어 대기가 멈췄어요' + (reason === 'hidden' ? '(화면이 가려졌어요)' : '') + '. 다시 켜 주세요.'); return; }
+  setTimeout(() => {
+    if (!S.wakeOn) return;
+    let p; try { p = DICT.start(); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(() => rearmWake('retry'));
+  }, quick ? Math.min(3000, 300 * S.rearmN) : 0);
 }
 function wakeOn() {
   S.autoMiss = 0; contStop(); if (S.set.voiceOnly && VP.tpl) micStart(false);
@@ -645,6 +674,7 @@ function logHist(slot, st) { if (!slot) return; S.history = S.history.filter(h =
 function endTalk() { hush(); contStop(); const T = S.talk; if (T && T.slot && T.segs.length) logHist(T.slot, T.i >= T.segs.length ? '들음' : '중간 종료'); S.talk = null; S.listening = false; S.screen = 'air'; render(); }
 function answer(t, after) {
   const T = S.talk; let full = t;
+  contEnsure();
   if (!after && T.resumeAt != null && T.resumeAt < T.segs.length) { full += ' 브리핑 이어서 들을까요?'; T.pendingResume = true; }
   T.cap = full; T.lastSay = t; T.log.push({ a: full }); render();
   say(full, () => { render(); if (after) after(); else maybeAuto(); });
