@@ -23,6 +23,7 @@ from .config import settings
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
 from .services.market import market
 from .services.realtime import realtime
+from .analysis import alert_budget
 from . import tts
 
 @asynccontextmanager
@@ -135,7 +136,8 @@ async def stream(request: Request, user_id: str = "demo", token: str = ""):
 
     def allowed(a: dict) -> bool:  # 실시간 이상 변동도 같은 하루 알림 예산(기본 2개)을 쓴다
         return storage.get_settings(user_id).alerts_enabled and storage.claim_push(
-            user_id, f"live:{a['code']}:{a['date']}:{'up' if a['change_rate'] > 0 else 'down'}", cap)
+            user_id, f"live:{a['code']}:{a['date']}:{'up' if a['change_rate'] > 0 else 'down'}", cap,
+            alert_budget.anomaly_score(a.get("z", 0)))
 
     def sse(event: str, data: dict) -> str:
         return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"

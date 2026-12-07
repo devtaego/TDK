@@ -79,10 +79,11 @@ def test_modes_change_wording():
 
 def test_alerts():
     a = client.get("/v1/alerts").json()["alerts"]
-    assert any(x["kind"] == "anomaly" for x in a)
-    assert any(x["kind"] == "disclosure" for x in a)
+    assert [x["kind"] for x in a] == ["anomaly"]
+    # 마지막 칸은 더 큰 변동을 위해 아껴 둬서, 덜 중요한 공시는 알림 대신 다음 브리핑으로 간다
     assert client.get("/v1/alerts").json()["alerts"] == []  # 한 번 알린 건 다시 안 알림
-    assert len(a) <= 2  # 하루 알림은 기본 최대 2개
+    b = client.get("/v1/briefing", params={"slot": "lunch"}).json()
+    assert any(i["kind"] == "disclosure" and "NAVER" in i["speech"] for i in b["items"])
 
 
 def test_alerts_daily_cap():

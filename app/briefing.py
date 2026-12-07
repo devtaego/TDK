@@ -122,6 +122,23 @@ def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta
     return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
 
 
+def bundle_anomalies(items: list[BriefingItem], mode: Mode, today: str) -> BriefingItem:
+    """여러 종목 이상 변동을 알림 하나로. 점수는 가장 큰 것 + 종목 수만큼 조금 더."""
+    items = sorted(items, key=lambda x: x.score, reverse=True)
+    n = len(items)
+    word = {2: "두", 3: "세", 4: "네"}.get(n, str(n))
+    ups = sum(1 for i in items if i.data["change_rate"] > 0)
+    same = ups in (0, n)
+    head = f"보유 종목 {word} 개가 평소보다 크게 움직이고 있어요."
+    if same:
+        head += " 같은 방향이라 시장 전체 흐름일 수 있어요."
+    parts = [f"{i.data.get('name', i.data['code'])} {move(i.data['change_rate'])}" for i in items[:3]]
+    speech = head + " " + ". ".join(parts) + "."
+    return BriefingItem(key=f"anomaly-bundle:{today}:" + ",".join(sorted(i.data["code"] for i in items)), kind="anomaly",
+                        title=f"보유 종목 {n}개 큰 움직임", score=items[0].score + 5 * (n - 1), speech=speech,
+                        data={"codes": [i.data["code"] for i in items], "items": [i.data for i in items]})
+
+
 def disclosure_speech(mode: Mode, name: str, title: str) -> str:
     t = _clean_title(title)
     if mode == "easy":
@@ -356,7 +373,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
                 key=f"anomaly:{h.code}:{today}", kind="anomaly",
                 title=f"{h.name} {h.change_rate:+.1f}% 평소보다 큰 움직임", score=50 + abs(a.z) * 5,
                 speech=anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False),
-                data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2)},
+                data={"code": h.code, "name": h.name, "change_rate": h.change_rate, "z": round(a.z, 2)},
             ))
     names = {h.code: h.name for h in holdings}
     for d in discs:
@@ -369,11 +386,17 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
                                        data={"code": d.code, "title": d.title, "url": d.url}))
     seen = storage.already_delivered(user_id, [a.key for a in alerts])
     alerts = sorted([a for a in alerts if a.key not in seen], key=lambda x: x.score, reverse=True)
-    # 하루 알림은 최대 alerts_daily_max개 (기본 2). 중요도 순으로 남은 칸만큼만 보내고,
+    # 같은 때 여러 종목이 크게 움직이면 알림 하나로 묶는다 (하루 알림 칸 아끼기)
+    anoms = [a for a in alerts if a.kind == "anomaly"]
+    if len(anoms) >= 2:
+        alerts = [a for a in alerts if a.kind != "anomaly"]
+        alerts.append(bundle_anomalies(anoms, mode, today))
+        alerts.sort(key=lambda x: x.score, reverse=True)
+    # 하루 알림은 최대 alerts_daily_max개 (기본 2). 마지막 칸은 더 큰 변동을 위해 아껴 둔다 (alert_budget).
     # 못 보낸 건 전달 표시를 하지 않아 다음 브리핑에서 들려준다
-    room = max(0, s.alerts_daily_max - storage.pushes_today(user_id))
-    alerts = alerts[:room]
     if mark:
-        alerts = [a for a in alerts if storage.claim_push(user_id, a.key, s.alerts_daily_max)]
+        alerts = [a for a in alerts if storage.claim_push(user_id, a.key, s.alerts_daily_max, a.score)]
         storage.mark_delivered(user_id, [a.key for a in alerts])
+    else:
+        alerts = alerts[:max(0, s.alerts_daily_max - storage.pushes_today(user_id))]
     return alerts
