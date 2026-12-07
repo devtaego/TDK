@@ -62,6 +62,7 @@ async def health():
             "tts": f"clova:{settings.clova_speaker}" if settings.tts_enabled else "device",
             "air_db": "real" if settings.air_db_enabled else "off",
             "realtime": realtime.status if settings.kiwoom_enabled else "off",
+            "order": "mock" if settings.order_ready else "off",
         },
     }
 
@@ -117,6 +118,74 @@ async def portfolio():
             {**h.model_dump(), "value": round(h.value), "profit_rate": round(h.profit_rate, 2)} for h in hs
         ],
     }
+
+
+@app.get("/v1/schedule", dependencies=[Depends(auth)])
+async def schedule():
+    """키바 화면 '이번 주 중요 일정' 카드용. 국내(팀 DB, 내 종목 업종 반응 별점) + 미국 일정, 7일 안."""
+    from datetime import date as _date
+    from .analysis.event_impact import spoken_date
+    hs = await market.holdings()
+    kr, us = await asyncio.gather(market.kr_schedule([h.code for h in hs]), market.schedule())
+    out = []
+    for e in kr:
+        if (e["date"] - _date.today()).days > 7:
+            continue
+        stars = max((i["stars"] or 0 for i in e["impacts"] if i.get("status") == "ready"), default=0)
+        out.append({"n": e["title"], "t": spoken_date(e["date"]), "imp": max(1, min(3, round(stars)))})
+    for e in us:
+        out.append({"n": e.title, "t": e.date, "imp": 3 if "연준" in e.title else 2})
+    return {"events": out[:6]}
+
+
+class OrderReq(BaseModel):
+    code: str = Field(pattern=r"^\d{6}$")
+    side: str = Field(pattern="^(buy|sell)$")
+    qty: int = Field(ge=1, le=10000)
+    price: float | None = Field(default=None, gt=0)  # 없으면 시장가
+
+
+class CancelReq(BaseModel):
+    code: str = Field(pattern=r"^\d{6}$")
+    ord_no: str = Field(pattern=r"^\d{1,10}$")
+
+
+def _order_guard():
+    if not settings.order_ready:
+        raise HTTPException(status_code=403, detail="모의계좌 주문이 꺼져 있어요 (모의투자 서버 + ORDER_ENABLED + API_TOKEN 필요)")
+
+
+@app.get("/v1/orderbook/{code}", dependencies=[Depends(auth)])
+async def orderbook(code: str):
+    if not (market.kiwoom and code.isdigit() and len(code) == 6):
+        raise HTTPException(status_code=404, detail="호가를 가져올 수 없어요")
+    try:
+        return await market.kiwoom.orderbook(code)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"호가 조회 실패: {e}")
+
+
+@app.post("/v1/order", dependencies=[Depends(auth)])
+async def order(req: OrderReq):
+    """모의계좌 현금 주문. 주문 화면의 확인 창에서만 부른다 (음성 대화는 이 경로를 쓰지 않는다)."""
+    _order_guard()
+    try:
+        r = await market.kiwoom.place_order(req.side, req.code, req.qty, req.price)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    market.cache.drop("holdings")  # 잔고를 다시 받게
+    return r
+
+
+@app.post("/v1/order/cancel", dependencies=[Depends(auth)])
+async def order_cancel(req: CancelReq):
+    _order_guard()
+    try:
+        r = await market.kiwoom.cancel_order(req.code, req.ord_no)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    market.cache.drop("holdings")
+    return r
 
 
 @app.get("/v1/stream")

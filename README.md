@@ -198,3 +198,12 @@ app/
   analysis/          impact.py · anomaly.py · importance.py
 tests/               pytest
 ```
+
+
+## 모의계좌 주문 (선택)
+
+키바는 말로 주문하지 않아요. 키바가 열어 준 영웅문식 주문 화면에서 손으로 수량·가격을 정하고 확인 창에서 한 번 더 누르면, 키움 **모의투자** 계좌로 주문이 나가요.
+
+- `.env`에 `ORDER_ENABLED=true`. `KIWOOM_USE_MOCK_SERVER`가 true이고 `API_TOKEN`이 있을 때만 열려요. 실전 서버 설정이면 항상 거절해요.
+- API: `POST /v1/order` (kt10000 매수 / kt10001 매도, 지정가·시장가), `POST /v1/order/cancel` (kt10003, 미체결 잔량 전부), `GET /v1/orderbook/{code}` (ka10004 10단 호가)
+- 접수(주문번호)는 체결과 달라요. 체결되면 보유 종목(kt00018)에 반영돼요.

@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_key: str = ""
 
+    # 모의계좌 주문 (기본 꺼짐). 모의투자 서버(KIWOOM_USE_MOCK_SERVER=true)이고 API_TOKEN이 있을 때만 열린다.
+    # 주문 화면에서 손으로 누르고 확인 창에서 한 번 더 눌러야 나간다. 음성으로는 주문하지 않는다
+    order_enabled: bool = False
+
     # 앱 → 서버 인증 토큰. 비워두면 인증 없이 열림(로컬 개발용)
     api_token: str = ""
 
@@ -74,6 +78,11 @@ class Settings(BaseSettings):
     @property
     def air_db_enabled(self) -> bool:
         return bool(self.air_database_url) or bool(self.supabase_url and self.supabase_key)
+
+    @property
+    def order_ready(self) -> bool:
+        """실전 서버에서는 어떤 설정이어도 주문하지 않는다."""
+        return bool(self.order_enabled and self.kiwoom_enabled and self.kiwoom_use_mock_server and self.api_token)
 
     @property
     def llm_enabled(self) -> bool:

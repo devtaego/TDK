@@ -5,6 +5,8 @@
 - 시세: ka10001 주식기본정보요청, POST /api/dostk/stkinfo
 - 일봉: ka10081 주식일봉차트조회요청, POST /api/dostk/chart
 - 투자자별 순매수: ka10059 종목별투자자기관별요청, POST /api/dostk/stkinfo (금액 백만원, 부호 포함)
+- 호가: ka10004 주식호가요청, POST /api/dostk/mrkcond (1단계 sel_fpr_bid/buy_fpr_bid, 2~10단계 sel_Nth_pre_bid)
+- 모의계좌 주문: kt10000 매수 / kt10001 매도 / kt10003 취소, POST /api/dostk/ordr (응답 ord_no). 모의투자 서버에서만 호출한다
 - 미국 종목 시세: usa20100 미국주식 현재가 종목정보, POST /api/us/mrkcond (지수 추종 ETF 조회용)
 
 주의: 응답 필드명은 키움 공식 문서(openapi.kiwoom.com) 기준으로 꼭 다시 확인할 것.
@@ -189,6 +191,37 @@ class KiwoomClient:
             out.append({"dt": str(r["dt"]), "ind": _num(r.get("ind_invsr")),
                         "frgn": _num(r.get("frgnr_invsr")), "orgn": _num(r.get("orgn"))})
         return sorted(out, key=lambda x: x["dt"], reverse=True)
+
+    async def orderbook(self, code: str) -> dict:
+        """10단계 호가. {'ask': [(가격, 잔량)...] 1단계부터, 'bid': [...], 'time': 기준시각}"""
+        d = await self._post("/api/dostk/mrkcond", "ka10004", {"stk_cd": code})
+
+        def side(pre: str) -> list[tuple[float, float]]:
+            out = []
+            for n in range(1, 11):
+                p, q = (f"{pre}_fpr_bid", f"{pre}_fpr_req") if n == 1 else (f"{pre}_{n}th_pre_bid", f"{pre}_{n}th_pre_req")
+                price = abs(_num(d.get(p)))
+                if price > 0:
+                    out.append((price, abs(_num(d.get(q)))))
+            return out
+        return {"ask": side("sel"), "bid": side("buy"), "time": d.get("bid_req_base_tm", "")}
+
+    async def place_order(self, side: str, code: str, qty: int, price: float | None) -> dict:
+        """모의계좌 현금 주문. price=None이면 시장가. 접수만 확인한다(체결 아님)."""
+        if self.base != MOCK:
+            raise KiwoomError("실전 서버에서는 주문하지 않아요")
+        body = {"dmst_stex_tp": "KRX", "stk_cd": code, "ord_qty": str(int(qty)),
+                "ord_uv": "" if price is None else str(int(price)), "trde_tp": "3" if price is None else "0", "cond_uv": ""}
+        d = await self._post("/api/dostk/ordr", "kt10000" if side == "buy" else "kt10001", body)
+        return {"ord_no": d.get("ord_no", ""), "msg": d.get("return_msg", "")}
+
+    async def cancel_order(self, code: str, ord_no: str) -> dict:
+        """모의계좌 미체결 잔량 전부 취소 (cncl_qty '0')."""
+        if self.base != MOCK:
+            raise KiwoomError("실전 서버에서는 주문하지 않아요")
+        d = await self._post("/api/dostk/ordr", "kt10003",
+                             {"dmst_stex_tp": "KRX", "orig_ord_no": ord_no, "stk_cd": code, "cncl_qty": "0"})
+        return {"ord_no": d.get("ord_no", ""), "msg": d.get("return_msg", "")}
 
     async def aclose(self):
         await self._http.aclose()

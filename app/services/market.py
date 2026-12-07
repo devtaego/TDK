@@ -118,6 +118,9 @@ class _TTLCache:
     def set(self, key, value, ttl: float):
         self._d[key] = (time.time() + ttl, value)
 
+    def drop(self, key):
+        self._d.pop(key, None)
+
 
 def _find(t: str, names: dict[str, str]) -> str | None:
     """긴 이름부터 찾되, 이름 바로 뒤에 '우'가 붙으면(우선주 '삼성전자우') 보통주로 잘못 잡지 않는다."""

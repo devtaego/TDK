@@ -218,6 +218,7 @@ let liveT = 0;
 function livePoll() {
   clearTimeout(liveT);
   if (document.visibilityState !== 'visible') { liveT = setTimeout(livePoll, LIVE_MS); return; }
+  if (!API.schedAt || Date.now() - API.schedAt > 600000) { API.schedAt = Date.now(); fetch('/v1/schedule', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.events) { API.sched = j.events; if (S.screen !== 'talk') renderPhone(); } }).catch(() => { }); }
   fetch('/v1/portfolio', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => {
     if (j && A.setHoldings(j.holdings)) {
       S.snapAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
@@ -603,10 +604,11 @@ function listen() {
 function openTalk(slot) { S.talk = { slot: slot, title: slot ? SL[slot].label : '키바와 대화', segs: [], i: 0, log: [], cap: '무엇이든 물어보세요.', playing: false, resumeAt: null, pendingResume: false, last: null, lastSay: '', before: null }; S.screen = 'talk'; }
 function startBrief(slot) {
   hush(); stopRing();
+  const API_TITLE = { morning: '아침 브리핑', lunch: '점심 브리핑', close: '장마감 브리핑', night: '저녁 브리핑', weekend: '주말 브리핑' };
   if (S.set.voiceBarge && S.sound) { contStart(); if (!IOS) micStart(false); }  // 말로 끼어들기: 브리핑 동안 계속 받아쓰며 사용자 말이 섞이면 멈춤
   openTalk(slot);
   if (API.on) {
-    const T = S.talk; T.cap = '브리핑을 준비하고 있어요…'; render();
+    const T = S.talk; T.title = API_TITLE[API_SLOT[slot]] || '키바 브리핑'; T.cap = '브리핑을 준비하고 있어요…'; render();
     apiBrief(slot).then(segs => { if (S.talk !== T) return; if (!segs.length) segs = [{ k: '안내', t: '지금은 전해 드릴 새 소식이 없어요.' }]; T.segs = segs; T.playing = true; playFrom(); })
       .catch(() => { if (S.talk !== T) return; T.segs = [{ k: '오류', t: '서버에서 브리핑을 받지 못했어요. 잠시 뒤 다시 시도해 주세요.' }]; T.playing = true; playFrom(); });
     return;
@@ -805,7 +807,7 @@ function scrHome() {
   <div class="card"><div class="k">총 평가금액</div><div class="big">${A.won(P.val)}</div><div style="font-size:14px">오늘 <b class="${cls(P.d)}">${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</b> · 수익률 <b class="${cls(P.ret)}">${sign(P.ret, v => v.toFixed(2) + '%')}</b></div></div>
   <button class="airban" data-go="air"><img src="kiba-face.png" alt="키바" class="av " width="56" height="56"><span style="flex:1"><b style="font-size:17px">키바</b> <span style="font-size:12px;color:#b9b4c2">음성 투자 비서</span><br><span style="font-size:13px;color:#cfc9d6">“키바야”라고 부르면 바로 들어요</span><br><span style="font-size:12px;color:#ff8cc6">다음 브리핑 · ${esc(nextBrief())}</span></span><span style="font-size:20px">›</span></button>
   <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${stockRows(A.HOLD, sn)}</div>
-  <div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>
+  ${API.on ? '' : `<div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>`}
   </div><nav class="nav"><button class="on"><i></i>홈</button><button><i></i>관심</button><button><i></i>주식</button><button data-go="air"><i></i>키바</button><button data-go="menu"><i></i>메뉴</button></nav>`;
 }
 // 설명 수준 바: 눌러도 되고, 손잡이를 끌어서 골라도 됨
@@ -872,10 +874,10 @@ function scrAir() {
   <div class="hd"><button class="back" data-go="home" aria-label="영웅문 홈으로">‹</button><h2>키바</h2><button class="btn g" style="height:36px;font-size:13px" data-go="setup">이용 설정</button></div>
   <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 4px;text-align:center"><span class="airhero" style="display:block;border-radius:26px;padding:6px"><img src="kiba.png" alt="키바" width="150" style="border-radius:26px;display:block" class="${S.speaking ? 'bob' : ''}"></span><b style="font-size:19px">키바에게 무엇이든 물어보세요</b><span class="k">시세 · 수익률 · 뉴스·공시 · 미국 증시 · 일정</span><button class="btn" data-act="talknow" style="width:100%">${MICSVG.replace('28', '20').replace('28', '20')} 지금 대화하기</button></div>
   <div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><b>“키바야”로 부르기</b><div class="k">켜 두면 시리처럼 부르는 말만 듣고 바로 대화를 시작해요</div>${S.wakeOn ? `<div class="k" id="wkheard" style="margin-top:4px;color:#ff8cc6">${S.heard ? '들은 말: “' + esc(S.heard) + '”' : '“키바야”라고 불러 보세요'}</div>` : ''}</div>${tg(!!S.wakeOn, 'act', 'wake')}</div>
-  <div class="card"><div class="k">이번 주 중요 일정</div>${A.SCHED.week.concat(A.SCHED.today).sort((a, b) => b.imp - a.imp).map(x => `<div class="row"><span>${esc(x.n)}<br><span class="k">${esc(x.t)}</span></span><span class="r" style="color:var(--acc);letter-spacing:1px" aria-label="중요도 ${x.imp}">${'★'.repeat(x.imp)}<span style="color:#d6d3db">${'★'.repeat(3 - x.imp)}</span></span></div>`).join('')}</div>
+  <div class="card"><div class="k">이번 주 중요 일정</div>${(API.on ? (API.sched || []) : A.SCHED.week.concat(A.SCHED.today).sort((a, b) => b.imp - a.imp)).map(x => `<div class="row"><span>${esc(x.n)}<br><span class="k">${esc(x.t)}</span></span><span class="r" style="color:var(--acc);letter-spacing:1px" aria-label="중요도 ${x.imp}">${'★'.repeat(x.imp)}<span style="color:#d6d3db">${'★'.repeat(3 - x.imp)}</span></span></div>`).join('') || (API.on ? '<div class="k">이번 주 예정된 일정이 없어요.</div>' : '')}</div>
   <div class="card"><div class="k">다음 브리핑</div><b style="font-size:18px">${esc(nextBrief())}</b></div>
   ${(() => { const ch = A.sinceChanges(snap(), S.delivered); return S.delivered._last ? `<div class="card"><div class="k">지난번에 알려드린 뒤 달라진 것</div>${ch.length ? ch.slice(0, 4).map(x => `<div class="row"><span>${esc(x.s.name)}</span><span class="r ${cls(x.d)}">${sign(x.d, v => v.toFixed(1) + '%')}</span></div>`).join('') : '<div style="font-size:14px">1% 넘게 움직인 종목이 없어요.</div>'}</div>` : ''; })()}
-  ${(() => { const wk = A.HOLD.map(s => ({ s, w: s.w })), P = A.portfolio('week'), mx = Math.max(...wk.map(x => Math.abs(x.w))); return `<div class="card"><div class="k">이번 주 내 종목 · 주간 브리핑 미리 보기</div><div style="font-size:14px;margin:2px 0 8px">이번 주 <b class="${cls(P.d)}">${sign(Math.round(P.d), A.kmoney)}</b></div>${wk.map(x => `<div style="display:grid;grid-template-columns:76px 1fr 54px;gap:8px;align-items:center;font-size:13px;padding:3px 0"><span>${esc(x.s.name)}</span><span style="position:relative;height:10px;background:#e9e7ed;border-radius:5px"><span style="position:absolute;top:0;bottom:0;${x.w >= 0 ? 'left:50%' : 'right:50%'};width:${(Math.abs(x.w) / mx * 50).toFixed(1)}%;background:${x.w >= 0 ? 'var(--up)' : 'var(--dn)'};border-radius:5px"></span></span><span class="r ${cls(x.w)}">${sign(x.w, v => v.toFixed(1) + '%')}</span></div>`).join('')}</div>`; })()}
+  ${API.on ? '' : (() => { const wk = A.HOLD.map(s => ({ s, w: s.w })), P = A.portfolio('week'), mx = Math.max(...wk.map(x => Math.abs(x.w))); return `<div class="card"><div class="k">이번 주 내 종목 · 주간 브리핑 미리 보기</div><div style="font-size:14px;margin:2px 0 8px">이번 주 <b class="${cls(P.d)}">${sign(Math.round(P.d), A.kmoney)}</b></div>${wk.map(x => `<div style="display:grid;grid-template-columns:76px 1fr 54px;gap:8px;align-items:center;font-size:13px;padding:3px 0"><span>${esc(x.s.name)}</span><span style="position:relative;height:10px;background:#e9e7ed;border-radius:5px"><span style="position:absolute;top:0;bottom:0;${x.w >= 0 ? 'left:50%' : 'right:50%'};width:${(Math.abs(x.w) / mx * 50).toFixed(1)}%;background:${x.w >= 0 ? 'var(--up)' : 'var(--dn)'};border-radius:5px"></span></span><span class="r ${cls(x.w)}">${sign(x.w, v => v.toFixed(1) + '%')}</span></div>`).join('')}</div>`; })()}
   <div class="card"><div class="k" style="margin-bottom:6px">설명 방식</div>${seg(S.mode, 'mode')}</div>
   <div class="card"><div class="k">예약 브리핑</div>${rowsA}</div>
   <div class="card"><div class="k">최근 브리핑</div>${hist}</div>
@@ -942,7 +944,7 @@ function stockCard() {
   if (!st && !T.playing && T.last && T.last.ref) { const h = A.findStock(T.last.ref); st = h && !h.us ? h.s : null; }
   if (!st && apiH) st = apiH.s;
   if (!st) return '';
-  const sn = snap(), px = A.priceAt(st, sn), c = A.chgAt(st, sn), n = A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];
+  const sn = snap(), px = A.priceAt(st, sn), c = A.chgAt(st, sn), n = API.on ? null : A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];  // 서버 연결 시 가상 뉴스·수급 문구는 숨김
   return `<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>${esc(st.name)}</b><span><b>${A.won(px)}</b> <span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${st.qty ? `<div class="k">${st.qty}주 · 평가손익 <span class="${cls(px - st.avg)}">${sign(Math.round(st.qty * (px - st.avg)), A.won)}</span></div>` : '<div class="k">관심 종목</div>'}${n ? `<div style="font-size:13px;margin-top:4px;color:#d9d6de">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}<button class="ogo" data-order="${st.code}">영웅문 주문 화면 열기 <span>›</span></button></div>`;
 }
 function scrTalk() {
@@ -977,9 +979,41 @@ function openOrder(code, side) {
   const px = A.priceAt(s, snap());
   S.order = { code, side: side || 'buy', type: 'limit', price: px, qty: 0, sheet: null, taps: 1, typed: false, back: S.screen === 'order' ? (S.order && S.order.back) : S.screen };
   S.screen = 'order'; render();
+  if (API.on && API.src.kiwoom === 'real') {  // 서버 연결 시 실제 10단 호가
+    const o = S.order;
+    apiFetch('/v1/orderbook/' + code, {}).then(r => r.ok ? r.json() : null).then(b => { if (b && S.order === o && (b.ask.length || b.bid.length)) { o.book = b; if (!o.typed && b.ask.length && b.bid.length) o.price = o.side === 'buy' ? b.ask[0][0] : b.bid[0][0]; renderPhone(); } }).catch(() => { });
+  }
+}
+const OMOCK = () => API.on && API.src.order === 'mock';  // 모의계좌 주문이 켜져 있으면 확인 창에서 실제로 모의 주문을 넣음
+async function oSend() {
+  const o = S.order; o.sheet = 'sending'; renderPhone();
+  try {
+    const r = await apiFetch('/v1/order', { method: 'POST', body: JSON.stringify({ code: o.code, side: o.side, qty: o.qty, price: o.type === 'market' ? null : o.price }) });
+    const j = await r.json().catch(() => ({}));
+    if (S.order !== o) return;
+    if (r.ok) { o.ordNo = j.ord_no; o.msg = j.msg || '주문이 접수됐어요'; o.sheet = 'done'; livePoll && setTimeout(livePoll, 1500); }
+    else { o.msg = (j && j.detail) || ('주문 실패 ' + r.status); o.sheet = 'fail'; }
+  } catch (e) { if (S.order === o) { o.msg = '서버에 연결하지 못했어요'; o.sheet = 'fail'; } }
+  renderPhone();
+}
+async function oCancel() {
+  const o = S.order; if (!o || !o.ordNo) return; o.sheet = 'sending'; renderPhone();
+  try {
+    const r = await apiFetch('/v1/order/cancel', { method: 'POST', body: JSON.stringify({ code: o.code, ord_no: o.ordNo }) });
+    const j = await r.json().catch(() => ({}));
+    if (S.order !== o) return;
+    o.msg = r.ok ? '미체결 수량을 취소했어요' + (j.ord_no ? ' (취소 주문번호 ' + j.ord_no + ')' : '') : ((j && j.detail) || '취소 실패 ' + r.status);
+    o.cancelled = r.ok; o.sheet = r.ok ? 'done' : 'fail';
+  } catch (e) { if (S.order === o) { o.msg = '서버에 연결하지 못했어요'; o.sheet = 'fail'; } }
+  renderPhone();
 }
 function oMax(o, s) { if (o.side === 'sell') return s.qty || 0; const p = o.type === 'market' ? A.priceAt(s, snap()) : o.price; return p > 0 ? Math.floor(OCASH / p) : 0; }
 function oBook(s) {
+  const bk = S.order && S.order.book;
+  if (bk && bk.ask.length && bk.bid.length) {  // 키움 실제 호가 (위 5단·아래 5단)
+    const ask = bk.ask.slice(0, 5).reverse().map(([p, v]) => ({ p, v })), bid = bk.bid.slice(0, 5).map(([p, v]) => ({ p, v }));
+    return { px: A.priceAt(s, snap()), ask, bid, max: Math.max(1, ...ask.concat(bid).map(x => x.v)) };
+  }
   const px = A.priceAt(s, snap()), t = otick(px), v = k => 300 + ((parseInt(s.code, 10) * 7 + k * 131) % 97) * 41;
   const ask = [4, 3, 2, 1, 0].map(k => ({ p: px + t * k, v: v(k + 1) })), bid = [1, 2, 3, 4, 5].map(k => ({ p: px - t * k, v: v(k + 9) }));
   return { px, ask, bid, max: Math.max.apply(null, ask.concat(bid).map(x => x.v)) };
@@ -1006,11 +1040,15 @@ function scrOrder() {
       <button class="obtn ${o.side}" data-act="oconfirm" ${o.qty > 0 ? '' : 'disabled'}>${buy ? '현금매수' : '현금매도'}</button>
     </div>
   </div>
-  <div class="k" style="text-align:center">호가를 누르면 그 가격이 들어가요 · 시연 화면이라 실제 주문은 나가지 않아요</div>
+  <div class="k" style="text-align:center">호가를 누르면 그 가격이 들어가요 · ${OMOCK() ? '<b style="color:var(--p-ink)">모의투자 계좌</b>로 실제 주문이 들어가요 (실전 계좌 아님)' : '시연 화면이라 실제 주문은 나가지 않아요'}${API.on && o.book ? ' · 호가는 키움 실시세' : ''}</div>
   ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수' : '매도'} 주문 확인</h3>
     <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수' : '매도'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>
-    <div class="obtns"><button data-act="osheetx">취소</button><button class="obtn ${o.side}" data-act="osend">확인</button></div></div></div>` : ''}
-  ${o.sheet === 'done' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문 확인까지 끝났어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">시연 화면이라 실제 주문은 나가지 않았어요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.<br>메뉴에서 들어오면 종목 검색부터 시작해야 해요.</p>
+    ${OMOCK() ? '<p class="k" style="margin:8px 0 0">모의투자 계좌로 주문이 나가요.</p>' : ''}<div class="obtns"><button data-act="osheetx">취소</button><button class="obtn ${o.side}" data-act="osend">확인</button></div></div></div>` : ''}
+  ${o.sheet === 'sending' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>키움 모의계좌로 보내는 중…</h3></div></div>` : ''}
+  ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}
+  ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>${o.cancelled ? '주문을 취소했어요' : '모의계좌에 주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.</p>
+    <div class="obtns">${o.cancelled || o.type === 'market' ? '<button data-act="osheetx">주문 화면</button>' : '<button data-act="ocancel">미체결 취소</button>'}<button class="obtn" style="background:var(--p-acc)" data-act="oback">키바로 돌아가기</button></div></div></div>` : ''}
+  ${o.sheet === 'done' && !o.ordNo ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문 확인까지 끝났어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">시연 화면이라 실제 주문은 나가지 않았어요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.<br>메뉴에서 들어오면 종목 검색부터 시작해야 해요.</p>
     <div class="obtns"><button data-act="osheetx">주문 화면</button><button class="obtn" style="background:var(--p-acc)" data-act="oback">키바로 돌아가기</button></div></div></div>` : ''}
   </div>`;
 }
@@ -1071,7 +1109,7 @@ function useSnap(raw, save) {
   if (save) { try { localStorage.setItem('kiba-snap', JSON.stringify(o)); } catch (e) { } }
   render();
 }
-function render() { renderPhone(); renderWatch(); renderDay(); renderRank(); renderEng(); snapStatus(); }
+function render() { document.documentElement.classList.toggle('scr-order', S.screen === 'order'); renderPhone(); renderWatch(); renderDay(); renderRank(); renderEng(); snapStatus(); }
 
 // ---------- 이벤트
 document.addEventListener('click', e => {
@@ -1112,7 +1150,8 @@ document.addEventListener('click', e => {
   else if (a === 'oback') { const b = S.order && S.order.back; S.order = null; S.screen = b === 'talk' && S.talk ? 'talk' : b && b !== 'order' ? b : 'air'; render(); }
   else if (a === 'oconfirm') { if (S.order.qty > 0) { S.order.sheet = 'confirm'; renderPhone(); } }
   else if (a === 'osheetx') { S.order.sheet = null; renderPhone(); }
-  else if (a === 'osend') { S.order.sheet = 'done'; renderPhone(); }
+  else if (a === 'osend') { if (OMOCK()) oSend(); else { S.order.sheet = 'done'; renderPhone(); } }
+  else if (a === 'ocancel') oCancel();
   else if (a === 'vpenroll') { if (!VP.enroll) vpEnroll(); }
   else if (a === 'vptest') { if (!(VP.test && VP.test.rec)) vpTest(); }
   else if (a === 'vpdel') vpDel();
