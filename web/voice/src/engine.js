@@ -357,7 +357,11 @@
       // 주문은 대신 하지 않음. 종목을 알면 영웅문 주문 화면을 그 종목으로 열어 단계만 줄여 줌
       if (/자동\s?매매/.test(t)) return { say: '자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
       var oh = findStock(t) || (st.last && st.last.ref ? findStock(st.last.ref) : null);
-      if (oh && !oh.us) return { say: '주문은 키바가 대신 하지 않아요. ' + oh.s.name + ' 주문 화면을 열어 둘게요. 수량과 가격은 직접 확인해 주세요.', intent: 'order', act: 'order', ref: oh.s.al[0], q: t, code: oh.s.code, side: /(팔|매도)/.test(t) ? 'sell' : 'buy' };
+      if (oh && !oh.us) {
+        var oc = orderCmd(t, { side: /(팔|매도)/.test(t) ? 'sell' : 'buy', type: 'limit', qty: 0, price: 0, hold: oh.s.qty || 0, tick: 1 });
+        var fill = oc.patch.qty > 0;
+        return { say: oh.s.name + ' 주문 화면을 열게요. ' + (fill ? '말씀하신 대로 채워 둘 테니 확인 버튼은 직접 눌러 주세요.' : '수량과 가격을 말로 하거나 눌러서 정해 주세요. 마지막 확인은 직접 눌러 주세요.'), intent: 'order', act: 'order', ref: oh.s.al[0], q: t, code: oh.s.code, side: /(팔|매도)/.test(t) ? 'sell' : 'buy', fill: oc.patch, confirm: fill };
+      }
       return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
     }
     if (/(다시|한\s?번\s?더|뭐라고)/.test(t) && st.lastSay) return { say: st.lastSay, intent: 'repeat' };
@@ -478,7 +482,72 @@
     return n;
   }
   function resetSnapshot() { var o = JSON.parse(ORIG); all().forEach(function (x, i) { x.p = o[i]; x.live = false; }); }
+
+  // ---------- 주문 화면 음성 입력: 말로 종목·매수/매도·수량·가격을 채우고 조절. 주문 전송은 하지 않음(마지막 확인은 사람이 화면에서 누름)
+  var KDIG = { '영': 0, '공': 0, '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6, '륙': 6, '칠': 7, '팔': 8, '구': 9 };
+  var KNAT = [['스무', 20], ['스물', 20], ['열', 10], ['아홉', 9], ['여덟', 8], ['일곱', 7], ['여섯', 6], ['다섯', 5], ['네', 4], ['넷', 4], ['세', 3], ['셋', 3], ['두', 2], ['둘', 2], ['한', 1], ['하나', 1]];
+  function sinoNum(w) {  // '십팔만오천' → 185000, '18만5천' → 185000
+    w = w.replace(/[\s,]/g, ''); if (!w) return null;
+    if (/^\d+(\.\d+)?$/.test(w)) return +w;
+    var total = 0, sec = 0, cur = 0, ok = false, m, U = { '십': 10, '백': 100, '천': 1000 };
+    var re = /(\d+(?:\.\d+)?)|([영공일이삼사오육륙칠팔구])|([십백천])|(만|억)/g;
+    while ((m = re.exec(w))) {
+      ok = true;
+      if (m[1]) cur = +m[1];
+      else if (m[2]) cur = KDIG[m[2]];
+      else if (m[3]) { sec += (cur || 1) * U[m[3]]; cur = 0; }
+      else { total += (sec + cur || 1) * (m[4] === '만' ? 1e4 : 1e8); sec = 0; cur = 0; }
+    }
+    return ok ? total + sec + cur : null;
+  }
+  function qtyNum(w) {  // '열 주', '다섯', '20', '스물다섯'
+    w = w.replace(/\s/g, '');
+    if (/^[\d,]+$/.test(w)) return +w.replace(/,/g, '');
+    var n = 0, rest = w, hit = true;
+    while (rest && hit) { hit = false; for (var i = 0; i < KNAT.length; i++) if (rest.indexOf(KNAT[i][0]) === 0) { n += KNAT[i][1]; rest = rest.slice(KNAT[i][0].length); hit = true; break; } }
+    if (n && !rest) return n;
+    var v = sinoNum(w); return v != null && v > 0 ? Math.round(v) : null;
+  }
+  var NUMW = '[\\d,.]+|[영공일이삼사오육륙칠팔구십백천만억\\d,.\\s]+|(?:스무|스물|열|아홉|여덟|일곱|여섯|다섯|네|넷|세|셋|두|둘|한|하나)+';
+  function orderCmd(text, o) {
+    // o: {side, type, qty, price, hold(보유 수량), buyMax, tick, px}. 반환 {patch, say, act}  act: 'confirm'(확인 창 열기) | 'close' | 'back' | 'nosend' | null
+    var t = String(text || '').replace(/키바야?\s*,?\s*/g, '').trim(), patch = {}, says = [], m;
+    if (!t) return { patch: patch, say: '', act: null };
+    var n = t.replace(/\s/g, '');
+    if (/(뒤로|나가|그만|닫아|안\s?할래|취소해|취소)/.test(t) && !/(주문\s?취소|미체결)/.test(t)) return { patch: patch, say: '', act: /(뒤로|나가|그만|안\s?할래)/.test(t) ? 'back' : 'close' };
+    if (/(매도|팔)/.test(t)) patch.side = 'sell'; else if (/(매수|사\s?줘|살래|사자|사\b|살게)/.test(t)) patch.side = 'buy';
+    if (/시장가/.test(n)) patch.type = 'market';
+    else if (/(지정가|현재가)/.test(n)) { patch.type = 'limit'; if (/현재가/.test(n) && o.px) patch.price = o.px; }
+    var side = patch.side || o.side, max = side === 'sell' ? (o.hold || 0) : (o.buyMax || 9999);
+    // 수량
+    if ((m = t.match(new RegExp('(' + NUMW + ')\\s*주\\s*(더|추가|늘려)'))) && qtyNum(m[1])) patch.qty = (o.qty || 0) + qtyNum(m[1]);
+    else if ((m = t.match(new RegExp('(' + NUMW + ')\\s*주\\s*(빼|줄여|덜)'))) && qtyNum(m[1])) patch.qty = Math.max(0, (o.qty || 0) - qtyNum(m[1]));
+    else if ((m = t.match(new RegExp('(' + NUMW + ')\\s*주(?![가-힣]*식)'))) && qtyNum(m[1])) patch.qty = qtyNum(m[1]);
+    else if (/(최대|전부|전량|다\s?(팔|사))/.test(t)) patch.qty = max;
+    else if (/(절반|반만|반\s?(팔|사))/.test(t)) patch.qty = Math.floor(max / 2);
+    if (patch.qty != null && max != null && patch.qty > max) { patch.qty = max; says.push(side === 'sell' ? '보유 수량까지만 넣었어요' : '넣을 수 있는 만큼만 넣었어요'); }
+    // 가격
+    var tk = o.tick || 1;
+    if ((m = t.match(new RegExp('(' + NUMW + ')\\s*원'))) && sinoNum(m[1]) > 0) { patch.price = Math.round(sinoNum(m[1]) / tk) * tk; patch.type = 'limit'; }
+    else if ((m = t.match(/(한|두|세|네|다섯|\d+)?\s*(?:호가|칸|틱)\s*(올려|위로|높여|내려|아래로|낮춰)/))) {
+      var k = m[1] ? qtyNum(m[1]) || 1 : 1, up = /(올려|위로|높여)/.test(m[2]);
+      patch.price = Math.max(tk, (o.price || o.px || 0) + (up ? k : -k) * tk); patch.type = 'limit';
+    }
+    var changed = Object.keys(patch).length > 0;
+    var wantSend = /(주문|확인|넣어|보내|진행|체결|해\s?줘|사\s?줘|팔아\s?줘|ㄱㄱ)/.test(t) && !/(얼마|뭐|어떻게)/.test(t);
+    if (!changed && !wantSend) return { patch: patch, say: '주문 화면에서는 "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로"처럼 말해 주세요.', act: null };
+    var f = Object.assign({}, o, patch), parts = [];
+    if (patch.side) parts.push(f.side === 'sell' ? '매도' : '매수');
+    if (patch.type || patch.price != null) parts.push(f.type === 'market' ? '시장가' : won(f.price) + ' 지정가');
+    if (patch.qty != null) parts.push(f.qty + '주');
+    var say = (parts.length ? parts.join(', ') + '로 맞췄어요. ' : '') + (says.length ? says.join('. ') + '. ' : '');
+    if (wantSend) {
+      if (!(f.qty > 0)) return { patch: patch, say: say + '수량을 먼저 말씀해 주세요.', act: null };
+      return { patch: patch, say: say + '확인 창을 열었어요. 내용을 보고 확인 버튼을 직접 눌러 주세요.', act: 'confirm' };
+    }
+    return { patch: patch, say: say.trim(), act: null };
+  }
   var api = { tick: tick, setHoldings: setHoldings, KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
-    won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, fix: fix, newsFor: newsFor };
+    won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, fix: fix, newsFor: newsFor, orderCmd: orderCmd, qtyNum: qtyNum, sinoNum: sinoNum };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Air = api;
 })(this);

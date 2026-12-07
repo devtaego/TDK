@@ -289,6 +289,11 @@ html.app.kbd .bar{transform:none}
 .vprec{display:inline-flex;align-items:center;gap:6px;margin-left:8px;color:#ff8cc6;font-size:12px}.vprec i{width:8px;height:8px;border-radius:50%;background:#f0434f;animation:hdot 1s ease-in-out infinite}
 .qk button.fav{border-color:var(--p-acc,#e0157f)}.qk button.fav i{color:#ff8cc6;font-style:normal;font-size:11px}
 html.scr-order .kbdbtn{display:none}
+.od .omic{display:flex;align-items:center;gap:4px;border:1px solid #4a4652;background:#1d1b22;border-radius:16px;padding:5px 11px;font-size:13px;color:#e9e6ee}
+.od .omic svg{width:14px;height:14px}
+.od .omic.on{background:#e8338a;color:#fff;border-color:transparent}
+.od .ovoice{font-size:13px;line-height:1.45;background:#1d1b22;color:#d9d6de;border-radius:10px;padding:8px 10px}
+.od .ovoice b{color:#fff;font-weight:600}
 </style>
 </head>
 <body>
@@ -689,7 +694,11 @@ html.scr-order .kbdbtn{display:none}
       // 주문은 대신 하지 않음. 종목을 알면 영웅문 주문 화면을 그 종목으로 열어 단계만 줄여 줌
       if (/자동\s?매매/.test(t)) return { say: '자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
       var oh = findStock(t) || (st.last && st.last.ref ? findStock(st.last.ref) : null);
-      if (oh && !oh.us) return { say: '주문은 키바가 대신 하지 않아요. ' + oh.s.name + ' 주문 화면을 열어 둘게요. 수량과 가격은 직접 확인해 주세요.', intent: 'order', act: 'order', ref: oh.s.al[0], q: t, code: oh.s.code, side: /(팔|매도)/.test(t) ? 'sell' : 'buy' };
+      if (oh && !oh.us) {
+        var oc = orderCmd(t, { side: /(팔|매도)/.test(t) ? 'sell' : 'buy', type: 'limit', qty: 0, price: 0, hold: oh.s.qty || 0, tick: 1 });
+        var fill = oc.patch.qty > 0;
+        return { say: oh.s.name + ' 주문 화면을 열게요. ' + (fill ? '말씀하신 대로 채워 둘 테니 확인 버튼은 직접 눌러 주세요.' : '수량과 가격을 말로 하거나 눌러서 정해 주세요. 마지막 확인은 직접 눌러 주세요.'), intent: 'order', act: 'order', ref: oh.s.al[0], q: t, code: oh.s.code, side: /(팔|매도)/.test(t) ? 'sell' : 'buy', fill: oc.patch, confirm: fill };
+      }
       return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
     }
     if (/(다시|한\s?번\s?더|뭐라고)/.test(t) && st.lastSay) return { say: st.lastSay, intent: 'repeat' };
@@ -810,8 +819,73 @@ html.scr-order .kbdbtn{display:none}
     return n;
   }
   function resetSnapshot() { var o = JSON.parse(ORIG); all().forEach(function (x, i) { x.p = o[i]; x.live = false; }); }
+
+  // ---------- 주문 화면 음성 입력: 말로 종목·매수/매도·수량·가격을 채우고 조절. 주문 전송은 하지 않음(마지막 확인은 사람이 화면에서 누름)
+  var KDIG = { '영': 0, '공': 0, '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6, '륙': 6, '칠': 7, '팔': 8, '구': 9 };
+  var KNAT = [['스무', 20], ['스물', 20], ['열', 10], ['아홉', 9], ['여덟', 8], ['일곱', 7], ['여섯', 6], ['다섯', 5], ['네', 4], ['넷', 4], ['세', 3], ['셋', 3], ['두', 2], ['둘', 2], ['한', 1], ['하나', 1]];
+  function sinoNum(w) {  // '십팔만오천' → 185000, '18만5천' → 185000
+    w = w.replace(/[\s,]/g, ''); if (!w) return null;
+    if (/^\d+(\.\d+)?$/.test(w)) return +w;
+    var total = 0, sec = 0, cur = 0, ok = false, m, U = { '십': 10, '백': 100, '천': 1000 };
+    var re = /(\d+(?:\.\d+)?)|([영공일이삼사오육륙칠팔구])|([십백천])|(만|억)/g;
+    while ((m = re.exec(w))) {
+      ok = true;
+      if (m[1]) cur = +m[1];
+      else if (m[2]) cur = KDIG[m[2]];
+      else if (m[3]) { sec += (cur || 1) * U[m[3]]; cur = 0; }
+      else { total += (sec + cur || 1) * (m[4] === '만' ? 1e4 : 1e8); sec = 0; cur = 0; }
+    }
+    return ok ? total + sec + cur : null;
+  }
+  function qtyNum(w) {  // '열 주', '다섯', '20', '스물다섯'
+    w = w.replace(/\s/g, '');
+    if (/^[\d,]+$/.test(w)) return +w.replace(/,/g, '');
+    var n = 0, rest = w, hit = true;
+    while (rest && hit) { hit = false; for (var i = 0; i < KNAT.length; i++) if (rest.indexOf(KNAT[i][0]) === 0) { n += KNAT[i][1]; rest = rest.slice(KNAT[i][0].length); hit = true; break; } }
+    if (n && !rest) return n;
+    var v = sinoNum(w); return v != null && v > 0 ? Math.round(v) : null;
+  }
+  var NUMW = '[\\d,.]+|[영공일이삼사오육륙칠팔구십백천만억\\d,.\\s]+|(?:스무|스물|열|아홉|여덟|일곱|여섯|다섯|네|넷|세|셋|두|둘|한|하나)+';
+  function orderCmd(text, o) {
+    // o: {side, type, qty, price, hold(보유 수량), buyMax, tick, px}. 반환 {patch, say, act}  act: 'confirm'(확인 창 열기) | 'close' | 'back' | 'nosend' | null
+    var t = String(text || '').replace(/키바야?\s*,?\s*/g, '').trim(), patch = {}, says = [], m;
+    if (!t) return { patch: patch, say: '', act: null };
+    var n = t.replace(/\s/g, '');
+    if (/(뒤로|나가|그만|닫아|안\s?할래|취소해|취소)/.test(t) && !/(주문\s?취소|미체결)/.test(t)) return { patch: patch, say: '', act: /(뒤로|나가|그만|안\s?할래)/.test(t) ? 'back' : 'close' };
+    if (/(매도|팔)/.test(t)) patch.side = 'sell'; else if (/(매수|사\s?줘|살래|사자|사\b|살게)/.test(t)) patch.side = 'buy';
+    if (/시장가/.test(n)) patch.type = 'market';
+    else if (/(지정가|현재가)/.test(n)) { patch.type = 'limit'; if (/현재가/.test(n) && o.px) patch.price = o.px; }
+    var side = patch.side || o.side, max = side === 'sell' ? (o.hold || 0) : (o.buyMax || 9999);
+    // 수량
+    if ((m = t.match(new RegExp('(' + NUMW + ')\\s*주\\s*(더|추가|늘려)'))) && qtyNum(m[1])) patch.qty = (o.qty || 0) + qtyNum(m[1]);
+    else if ((m = t.match(new RegExp('(' + NUMW + ')\\s*주\\s*(빼|줄여|덜)'))) && qtyNum(m[1])) patch.qty = Math.max(0, (o.qty || 0) - qtyNum(m[1]));
+    else if ((m = t.match(new RegExp('(' + NUMW + ')\\s*주(?![가-힣]*식)'))) && qtyNum(m[1])) patch.qty = qtyNum(m[1]);
+    else if (/(최대|전부|전량|다\s?(팔|사))/.test(t)) patch.qty = max;
+    else if (/(절반|반만|반\s?(팔|사))/.test(t)) patch.qty = Math.floor(max / 2);
+    if (patch.qty != null && max != null && patch.qty > max) { patch.qty = max; says.push(side === 'sell' ? '보유 수량까지만 넣었어요' : '넣을 수 있는 만큼만 넣었어요'); }
+    // 가격
+    var tk = o.tick || 1;
+    if ((m = t.match(new RegExp('(' + NUMW + ')\\s*원'))) && sinoNum(m[1]) > 0) { patch.price = Math.round(sinoNum(m[1]) / tk) * tk; patch.type = 'limit'; }
+    else if ((m = t.match(/(한|두|세|네|다섯|\d+)?\s*(?:호가|칸|틱)\s*(올려|위로|높여|내려|아래로|낮춰)/))) {
+      var k = m[1] ? qtyNum(m[1]) || 1 : 1, up = /(올려|위로|높여)/.test(m[2]);
+      patch.price = Math.max(tk, (o.price || o.px || 0) + (up ? k : -k) * tk); patch.type = 'limit';
+    }
+    var changed = Object.keys(patch).length > 0;
+    var wantSend = /(주문|확인|넣어|보내|진행|체결|해\s?줘|사\s?줘|팔아\s?줘|ㄱㄱ)/.test(t) && !/(얼마|뭐|어떻게)/.test(t);
+    if (!changed && !wantSend) return { patch: patch, say: '주문 화면에서는 "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로"처럼 말해 주세요.', act: null };
+    var f = Object.assign({}, o, patch), parts = [];
+    if (patch.side) parts.push(f.side === 'sell' ? '매도' : '매수');
+    if (patch.type || patch.price != null) parts.push(f.type === 'market' ? '시장가' : won(f.price) + ' 지정가');
+    if (patch.qty != null) parts.push(f.qty + '주');
+    var say = (parts.length ? parts.join(', ') + '로 맞췄어요. ' : '') + (says.length ? says.join('. ') + '. ' : '');
+    if (wantSend) {
+      if (!(f.qty > 0)) return { patch: patch, say: say + '수량을 먼저 말씀해 주세요.', act: null };
+      return { patch: patch, say: say + '확인 창을 열었어요. 내용을 보고 확인 버튼을 직접 눌러 주세요.', act: 'confirm' };
+    }
+    return { patch: patch, say: say.trim(), act: null };
+  }
   var api = { tick: tick, setHoldings: setHoldings, KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
-    won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, fix: fix, newsFor: newsFor };
+    won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, fix: fix, newsFor: newsFor, orderCmd: orderCmd, qtyNum: qtyNum, sinoNum: sinoNum };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Air = api;
 })(this);
 </script>
@@ -1394,10 +1468,10 @@ function listen() {
   const auto = S.auto; S.auto = false;
   if (S.wakeOn) { if (!auto) wakeHit(''); return; }
   if (S.listening) { if (S.contOn === 'sr') contFlush(); else if (DICT) flushDict(); else { try { rec && rec.stop(); } catch (e) { } } return; }
-  if (S.set.voiceBarge) { contStart(); if (S.contOn) { micStart(false); utterStart(); if (!S.talk) openTalk(null); if (S.screen !== 'talk') S.screen = 'talk'; contListen(); return; } }
+  const ov = S.screen === 'order' && S.order;  // 주문 화면에서 말로 수량·가격 조절: 화면을 그대로 두고 들음
+  if (S.set.voiceBarge && !ov) { contStart(); if (S.contOn) { micStart(false); utterStart(); if (!S.talk) openTalk(null); if (S.screen !== 'talk') S.screen = 'talk'; contListen(); return; } }
   bargeIn(); micStart(false); utterStart();
-  if (!S.talk) openTalk(null);
-  if (S.screen !== 'talk') S.screen = 'talk';
+  if (!ov) { if (!S.talk) openTalk(null); if (S.screen !== 'talk') S.screen = 'talk'; }
   if (DICT) {
     buf = ''; let p;
     try { p = DICT.start(); } catch (e) { p = Promise.reject(e); }
@@ -1489,6 +1563,7 @@ function bestAlt(r) {
 }
 async function submit(text, conf) {
   text = String(text || '').trim(); if (!text) return;
+  if (S.screen === 'order' && S.order && !/(왜|뉴스|공시|수익률|브리핑)/.test(text)) { orderVoice(text); return; }
   if (S.ring) accept();
   if (!S.talk) openTalk(null);
   S.screen = 'talk'; S.noti = null;
@@ -1519,7 +1594,7 @@ async function submit(text, conf) {
   if (r.act === 'mode') setMode(r.mode, true);
   if (r.q && r.intent !== 'mode') T.last = { q: r.q, ref: r.ref };
   if (r.act === 'end') { T.resumeAt = null; answer(r.say, () => setTimeout(endTalk, 300)); return; }
-  if (r.act === 'order') { T.resumeAt = null; T.miss = 0; answer(r.say, () => { if (S.talk === T) openOrder(r.code, r.side); }); return; }
+  if (r.act === 'order') { T.resumeAt = null; T.miss = 0; answer(r.say, () => { if (S.talk === T) openOrder(r.code, r.side, r.fill, r.confirm); }); return; }
   if (r.intent === 'unknown') {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
@@ -1791,16 +1866,36 @@ const OCASH = 3000000; // 가상 주문가능 현금
 const otick = p => p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000;
 const ojosa = w => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 ? ((c - 0xac00) % 28 ? '을' : '를') : /([aeiouy]|er)$/i.test(w) ? '를' : '을'; };
 const owon = n => Math.round(n).toLocaleString('ko-KR');
-function openOrder(code, side) {
+function openOrder(code, side, fill, confirm) {
   const s = A.find(code); if (!s) return;
   hush(); if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } }
   const px = A.priceAt(s, snap());
   S.order = { code, side: side || 'buy', type: 'limit', price: px, qty: 0, sheet: null, taps: 1, typed: false, back: S.screen === 'order' ? (S.order && S.order.back) : S.screen };
+  if (fill) oFill(S.order, fill, s);
+  if (confirm && S.order.qty > 0) S.order.sheet = 'confirm';  // 확인 창까지만. 보내기는 사람이 확인 버튼을 눌러야 함
   S.screen = 'order'; render();
   if (API.on && API.src.kiwoom === 'real') {  // 서버 연결 시 실제 10단 호가
     const o = S.order;
     apiFetch('/v1/orderbook/' + code, {}).then(r => r.ok ? r.json() : null).then(b => { if (b && S.order === o && (b.ask.length || b.bid.length)) { o.book = b; if (!o.typed && b.ask.length && b.bid.length) o.price = o.side === 'buy' ? b.ask[0][0] : b.bid[0][0]; renderPhone(); } }).catch(() => { });
   }
+}
+function oFill(o, patch, s) {
+  if (patch.side) o.side = patch.side;
+  if (patch.type) o.type = patch.type;
+  if (patch.price != null) { const t = otick(patch.price); o.price = Math.max(t, Math.round(patch.price / t) * t); o.typed = true; }
+  if (patch.qty != null) o.qty = Math.max(0, Math.min(patch.qty, oMax(o, s)));
+}
+// 주문 화면 음성 명령: "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로", "주문 넣어"(확인 창만 열기)
+function orderVoice(text) {
+  const o = S.order, s = A.find(o.code); if (!s) return;
+  S.interim = ''; o.heard = text;
+  const r = A.orderCmd(text, { side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()) });
+  if (r.act === 'back') { o.say = ''; document.querySelector('[data-act=oback]') && document.querySelector('[data-act=oback]').click(); return; }
+  if (r.act === 'close') { o.sheet = null; o.say = '확인 창을 닫았어요.'; renderPhone(); say(o.say); return; }
+  if (o.sheet === 'confirm' && r.act === 'confirm' && !Object.keys(r.patch).length) { o.say = '마지막 확인은 화면의 확인 버튼을 직접 눌러 주세요.'; renderPhone(); say(o.say); return; }
+  oFill(o, r.patch, s); o.taps++;
+  if (r.act === 'confirm' && o.qty > 0) o.sheet = 'confirm'; else if (Object.keys(r.patch).length) o.sheet = null;
+  o.say = r.say; renderPhone(); if (r.say) say(r.say);
 }
 const OMOCK = () => API.on && API.src.order === 'mock';  // 모의계좌 주문이 켜져 있으면 확인 창에서 실제로 모의 주문을 넣음
 async function oSend() {
@@ -1842,7 +1937,8 @@ function scrOrder() {
   const mx = oMax(o, s), p = o.type === 'market' ? px : o.price, amt = p * o.qty;
   const row = (x, kind) => `<button class="obk ${kind}${o.type === 'limit' && x.p === o.price ? ' sel' : ''}${x.p === px ? ' cur' : ''}" data-oprice="${x.p}"><i style="width:${Math.round(x.v / B.max * 100)}%"></i><span class="${cls(x.p - (px / (1 + c / 100)))}">${owon(x.p)}</span><em>${owon(x.v)}</em></button>`;
   return sb() + `<div class="body od" style="gap:10px">
-  <div class="hd"><button class="ywic" data-act="oback" aria-label="뒤로">‹</button><h2 style="font-size:17px;flex:1">주식주문</h2></div>
+  <div class="hd"><button class="ywic" data-act="oback" aria-label="뒤로">‹</button><h2 style="font-size:17px;flex:1">주식주문</h2><button class="omic ${S.listening ? 'on' : ''}" data-act="mic" aria-label="${S.listening ? '말하기 끝' : '말로 수량·가격 정하기'}">${MICSVG}<span>${S.listening ? '듣는 중' : '말로 입력'}</span></button></div>
+  ${S.listening || o.heard ? `<div class="ovoice">${S.listening ? `<span class="k">듣는 중…</span> ${esc(S.interim || '')}` : `<span class="k">들은 말</span> ${esc(o.heard)}${o.say ? `<br><b>${esc(o.say)}</b>` : ''}`}</div>` : `<div class="ovoice k">“10주”, “5주 더”, “18만 5천 원”, “한 호가 올려”, “시장가로”, “매도로”처럼 말해도 돼요. 주문은 확인 버튼을 직접 눌러야 나가요.</div>`}
   <div class="ofrom"><img src="kiba-face.png" alt="" width="22" height="22"><span>키바에서 <b>${esc(s.name)}</b>${ojosa(s.name)} 불러왔어요 · 종목 검색 없이 바로 주문</span></div>
   <div class="ohead"><b>${esc(s.name)}</b><span class="k">${s.code} · 코스피</span><span style="margin-left:auto;text-align:right"><b class="${cls(c)}">${owon(px)}</b> <span class="${cls(c)}" style="font-size:12px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>
   <div class="otabs">${[['buy', '매수'], ['sell', '매도']].map(([k, n]) => `<button data-oside="${k}" class="${o.side === k ? 'on ' + k : ''}">${n}</button>`).join('')}<button class="off" disabled>정정·취소</button><button class="off" disabled>잔고</button></div>
