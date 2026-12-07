@@ -229,8 +229,6 @@ class MarketService:
             # 잔고에 들어 있는 현재가로 시세 캐시를 채워 둠 → "삼성전자 얼마야"가 키움을 다시 부르지 않고 바로 답함
             if h.price and not is_us(h.code) and self.cache.get(f"quote:{h.code}") is None:
                 self.cache.set(f"quote:{h.code}", Quote(code=h.code, name=h.name, price=h.price, change_rate=h.change_rate), 10)
-            elif h.price and is_us(h.code) and self.cache.get(f"usq:{h.code}") is None:  # 미국 보유 종목도 (첫 질문 10초 → 즉시)
-                self.cache.set(f"usq:{h.code}", IndexQuote(name=h.name, value=h.price, change_rate=h.change_rate), 60)
         return hs
 
     async def quote(self, code: str) -> Quote | None:
