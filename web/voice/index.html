@@ -1224,6 +1224,7 @@ function listen() {
 function openTalk(slot) { S.talk = { slot: slot, title: slot ? SL[slot].label : '키바와 대화', segs: [], i: 0, log: [], cap: '무엇이든 물어보세요.', playing: false, resumeAt: null, pendingResume: false, last: null, lastSay: '', before: null }; S.screen = 'talk'; }
 function startBrief(slot) {
   hush(); stopRing();
+  if (S.set.voiceBarge && S.sound) micStart(false);  // 말로 끼어들기를 켠 경우에만 마이크 레벨을 미리 켬
   openTalk(slot);
   if (API.on) {
     const T = S.talk; T.cap = '브리핑을 준비하고 있어요…'; render();
