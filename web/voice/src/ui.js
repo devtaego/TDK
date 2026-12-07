@@ -533,8 +533,11 @@ function dropWake(t) {
     break;
   }
   const r = s.length > 3 ? strongWake(s) : null;  // 키바 목소리가 앞에 섞여 적힌 경우("…올랐어요 키바야 삼성전자는"): 마지막 "키바야" 뒤만
-  return r != null && r !== s ? dropWake(r) : s;
+  if (r != null && r !== s && isEcho(s.slice(0, s.length - r.length))) return dropWake(r);
+  // 문장 가운데에 따로 떨어져 적힌 "키바야"도 뺌 ("삼성전자 키바야 얼마야" → "삼성전자 얼마야"). "키바가·키바는"처럼 조사가 붙은 말은 그대로
+  return s.replace(WAKEG, ' ').replace(/\s{2,}/g, ' ').trim();
 }
+const WAKEG = /(^|[\s,.!?~"'“”])(?:키|기|끼|퀴)\s?(?:바|봐|빠)\s?(?:야|아|여)(?![가-힣])|(^|[\s,.!?~])k\s?[iy]\s?bb?a\s?ya(?![a-z가-힣])/gi;
 function wakeStrip(t) { const r = wakeRest(t); if (r == null) return t; return hangul(t.slice(0, t.length - r.length)).length <= 4 ? r : t; }
 
 // ---------- 호출어 "키바야"
