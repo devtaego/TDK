@@ -1,0 +1,72 @@
+{
+  "prompt_version": "briefing-v1",
+  "quote_max_age_hours": 96,
+  "rag_top_k_per_holding": 3,
+  "rag_top_k_market": 4,
+  "max_events_per_holding": 5,
+  "max_facts_per_event": 4,
+  "slots": {
+    "morning": {
+      "label": "아침 브리핑",
+      "default_time": "07:30",
+      "events_since": "prev_kr_close",
+      "schedule_until": "today_end",
+      "live_fresh_minutes": 30,
+      "market_subjects": [
+        ["index", "SPX"], ["index", "NDX"], ["index", "DJI"], ["index", "SOX"],
+        ["future", "ES"], ["future", "NQ"],
+        ["rate", "UST10Y"], ["rate", "UST2Y"],
+        ["fx", "USDKRW"], ["fx", "DXY"],
+        ["commodity", "WTI"], ["commodity", "GOLD"]
+      ],
+      "market_flows": [],
+      "holding_flows": false,
+      "focus": "밤사이 미국장 마감 결과와 오늘 국내장 전에 알아야 할 변수. 종목별로 밤사이 공시·사건, 직전 가격, 오늘 확인할 위험과 촉매."
+    },
+    "midday": {
+      "label": "점심 장중 브리핑",
+      "default_time": "12:30",
+      "events_since": "today_0800",
+      "schedule_until": "today_end",
+      "live_fresh_minutes": 30,
+      "market_subjects": [
+        ["index", "KOSPI"], ["index", "KOSDAQ"],
+        ["fx", "USDKRW"], ["rate", "KTB3Y"],
+        ["future", "NQ"]
+      ],
+      "market_flows": ["KOSPI", "KOSDAQ"],
+      "holding_flows": true,
+      "focus": "오전 국내장 흐름과 수급. 종목별 현재가·등락률, 거래량·수급이 평소와 다른지, 오전 공시, 오후에 이어질 조건과 반전 위험."
+    },
+    "close": {
+      "label": "국내장 마감 브리핑",
+      "default_time": "16:10",
+      "events_since": "today_0800",
+      "schedule_until": "tomorrow_0900",
+      "live_fresh_minutes": 30,
+      "market_subjects": [
+        ["index", "KOSPI"], ["index", "KOSDAQ"],
+        ["fx", "USDKRW"], ["rate", "KTB3Y"]
+      ],
+      "market_flows": ["KOSPI", "KOSDAQ"],
+      "holding_flows": true,
+      "focus": "국내장 확정 종가와 수급. 국내 종목 종가·등락률·거래량·수급과 확인된 사건, 오늘 밤 미국장에서 볼 것."
+    },
+    "night": {
+      "label": "취침 전 미국장 브리핑",
+      "default_time": "22:30",
+      "events_since": "today_1530",
+      "schedule_until": "tomorrow_1800",
+      "live_fresh_minutes": 30,
+      "market_subjects": [
+        ["index", "SPX"], ["index", "NDX"], ["index", "SOX"],
+        ["future", "ES"], ["future", "NQ"],
+        ["rate", "UST10Y"], ["fx", "DXY"], ["fx", "USDKRW"],
+        ["commodity", "WTI"]
+      ],
+      "market_flows": [],
+      "holding_flows": false,
+      "focus": "미국장 초반(또는 프리마켓) 흐름. 미국 종목 현재가·등락률, 장마감 후 나온 국내 공시, 내일 일정과 국내 종목에 다음 거래일 확인할 조건."
+    }
+  }
+}

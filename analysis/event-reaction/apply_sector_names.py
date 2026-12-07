@@ -2,10 +2,11 @@
 import json
 import duckdb
 from analyze_daily import HERE,file_hash,save_parquet,write_json
+from reaction_paths import reaction_root
 
 
 def apply():
-    out=HERE/'data/sectors-v3'
+    out=reaction_root()/'sectors-v3'
     names=json.loads((HERE/'sector_names.json').read_text(encoding='utf-8'))
     evidence=json.loads((HERE/'sector-name-evidence.json').read_text(encoding='utf-8'))
     verified={str(r['code']).strip().zfill(3):str(r['name']).strip() for q in evidence['requests'] for r in q['rows']}

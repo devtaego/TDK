@@ -6,6 +6,7 @@ from pathlib import Path
 import duckdb
 
 from analyze_daily import HERE,file_hash,write_json
+from reaction_paths import reaction_root
 
 
 def digest(records):
@@ -13,7 +14,7 @@ def digest(records):
 
 
 def verify():
-    root=HERE/'data/storage'
+    root=reaction_root()/'storage'
     m=json.loads((root/'load-manifest.json').read_text(encoding='utf-8'))
     expected=json.loads((root/'expected-record-hashes.json').read_text(encoding='utf-8'))
     checks={}
@@ -37,7 +38,8 @@ def verify():
         methods=c.execute('select method,artifact_ref from model_runs').fetchall()
         for text,ref in methods:
             method=json.loads(text)
-            folder=HERE.parent/ref.removeprefix('local:')
+            # artifact_ref 는 'local:air-reaction/data/<버전 폴더>' (옛 배치 이름). 폴더 이름만 AIR_REACTION_ROOT 에서 찾는다.
+            folder=reaction_root()/ref.removeprefix('local:').rstrip('/').split('/')[-1]
             for filename,sha in method['source_hashes'].items():
                 if file_hash(folder/filename)!=sha:raise ValueError('Analysis source changed')
         checks['unique_keys_and_paired_view']={'passed':True,'paired_view_rows':wide}

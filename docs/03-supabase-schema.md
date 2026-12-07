@@ -47,10 +47,10 @@ RLS는 `air` 스키마 전 테이블에서 켜져 있다. 일반 클라이언트
 |---|---:|---|
 | `index_reaction_indices` | 47 | 지수 정의 (시장지수 2개 + 업종·그룹 45개) |
 | `index_reaction_releases` | 112 | 분석 대상 발표 (`calendar_key`, `release_date`, `mapping_certainty`) |
-| `index_reaction_observations` | 22,816 | 발표별·지수별 반응값 (수익률, CAR, 시장조정 배율, 추정 상태) |
-| `index_reaction_profiles` | 6,624 | 집계 프로필 (`sample_count`, `reaction_multiple`, `ci95`, `stars`) |
-| `index_reaction_batches` | 246 | 적재 배치 영수증 (`import_kind`, `expected_rows`) |
-| `impact_model_runs` | 3 | 분석 실행 버전 (`model_version`, `artifact_ref`, `published_at`) |
+| `index_reaction_observations` | 45,632 (12-06 실행 22,816 + 12-07 실행 22,816) | 발표별·지수별 반응값 (수익률, CAR, 시장조정 배율, 추정 상태) |
+| `index_reaction_profiles` | 15,456 (12-06 실행 6,624 + 12-07 실행 8,832, 코호트 4종) | 집계 프로필 (`sample_count`, `reaction_multiple`, `ci95`, `stars`) |
+| `index_reaction_batches` | 508 | 적재 배치 영수증 (`import_kind`, `expected_rows`) |
+| `impact_model_runs` | 7 (반응 분석 12-06 3 + 12-07 3, 발행 1) | 분석 실행 버전 (`model_version`, `artifact_ref`, `published_at`) |
 
 `stars`는 현재 전부 NULL이다. 별점 보정은 아직 하지 않았다.
 
@@ -60,7 +60,7 @@ RLS는 `air` 스키마 전 테이블에서 켜져 있다. 일반 클라이언트
 
 | 계층 | 테이블 | 키 | 건수 |
 |---|---|---|---:|
-| 분석 | `index_reaction_profiles` | `(model_run_id, index_code, **family**, horizon_days, cohort, split)` | 6,624 |
+| 분석 | `index_reaction_profiles` | `(model_run_id, index_code, **family**, horizon_days, cohort, split)` | 15,456 |
 | 발행 | `event_sector_impact_profiles` | `(model_run_id, **type_code**, sector_id, variant_key, reaction_scope, horizon, benchmark_code)` | 0 |
 
 family 12종이 `type_code` 7종으로 접히므로, 발행할 때 family 를 `variant_key` 에 담아 행을 나눈다.
@@ -82,6 +82,11 @@ family 12종이 `type_code` 7종으로 접히므로, 발행할 때 family 를 `v
 | `watchlists` / `watchlist_items` | 0 / 0 | 관심 종목 |
 
 `anomaly_signals`·`alert_states` 는 RLS 를 켜고 정책을 두지 않았다 (서버 측 연결만 접근).
+
+**장중 이상치 (마이그레이션 21, 2026-12-07 적용 · 0건).** `intraday_thresholds` (param_version × 규모군 × 시간대 구간 → k, 24행/판),
+`intraday_baselines` (종목 × data_asof × param_version, β·σ·슬롯 77개 `slot_center`/`slot_scale` 배열, 30일 보관),
+`anomaly_signals` 에 `signal_scope`('close'|'intraday')·`bar_time`·`time_bucket`·`baseline_asof` 추가. 장중 알림은 param_version 이 `intraday-v4b-…` 라
+기존 unique 키가 하루 종목당 방향별 1회를 지킨다. 쓰는 코드: `flows/06-anomaly-intraday/supabase_io.py`. 18(`anomaly_signals.beta`)도 같은 날 함께 적용했다.
 나머지 셋은 본인 것만 읽는 SELECT 정책이 있다.
 
 ### 유니버스·중요도 (2026-12-06 적재)
@@ -91,7 +96,7 @@ family 12종이 `type_code` 7종으로 접히므로, 발행할 때 family 를 `v
 | `entities` | 148 | 발행인 103 + **업종 45** (`entity_kind='sector'`, `namespace='KRX_SECTOR_INDEX'`) |
 | `instruments` | 2,782 | 보통주 2,757 + 리츠·인프라 25. **ETF 1,554건은 알림 정책 결정 전이라 미적재** |
 | `instrument_classifications` | 2,680 | 종목 → 업종. 44업종, `scheme='KRX_SECTOR_INDEX'`, `valid_from=2026-12-06` |
-| `impact_model_runs` | 4 | 반응 분석 3 + **발행 1** (`combined-stars-v1`) |
+| `impact_model_runs` | 7 | 반응 분석 12-06 3 + 12-07 3 + **발행 1** (`combined-stars-v1`). 조회 뷰는 분석 시점이 가장 늦은 실행(12-07)을 쓴다 |
 | `event_sector_impact_profiles` | 3,240 | 결합 중요도. ready 684 / research_prior 2,047 / low_sample 509 |
 | `index_reaction_profiles.stars` | 1,402 | 실증 별점 (★3 104 / ★2 476 / ★1 822, 보류 5,222) |
 

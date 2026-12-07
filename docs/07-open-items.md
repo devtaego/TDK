@@ -36,7 +36,7 @@
 | 시장조정 잔차 해석 | 단일 시장모형의 잔차다. 지수가 해당 업종을 포함해 공통 반응 일부가 제거된다 | 자체 반응과 항상 같이 본다 |
 | 충격 지속성 (LP·SVAR), 규제 효과 (RDD) | 추후 항목 | 표본 확보 후 |
 | 컨센서스·서프라이즈 | 범위에서 제외 | 수집 난이도 검토 후 재결정 |
-| 장중 변동성 곡선 | 미산출 | 코스피 5분봉으로 시간대별 분산 먼저 확인 |
+| ~~장중 변동성 곡선~~ | **산출 완료 (2026-12-07).** 흐름 6 완성본 `flows/06-anomaly-intraday/prototype/` (`per_bar.csv`, `thresholds.json`) | 5분봉이 1년 더 쌓이면 기준값 재보정 |
 | 생존 편향 | 상장폐지 종목 미포함. `ka10099`가 현재 상장분만 준다고 판단 | 폐지 종목 코드 하나로 최종 확인 |
 
 ## C. 데이터 품질 미확정
@@ -51,10 +51,9 @@
 | 5분봉 시각 라벨 | 봉 시작/종료 시각 중 무엇인지 미확정. 현재 증거는 시작 시각에 더 맞음 |
 | 15:35 라벨 봉 | 거래 성격 미확인 |
 | 코스닥 5분봉 | 2026-09-14 이후 정규장 종가 소스. 없어서 코스닥 2,107종목이 그 뒤 판정 보류. 키움 약 1년치 소급 가능 |
+| DART 웹 공시 시각 | 최근 1년 수집 중 (사용자 PC). 끝나면 `analysis-data/duckdb/dart_web_time.duckdb` 를 교체한다 (지금은 KIND 시드 + 웹 시험 11일 임시본). 교체 후 섹터 반응(`analyze_sectors.py`) 재분석. 3년·5년 확장 여부 미정. 정본은 DuckDB 2.0.1 형식 |
 | 일봉 vs 5분봉 합계 | 거래량이 약 0.6% 차이 (약 15만 주) |
-| `market.duckdb` 버전 | DuckDB 1.6.0.dev214 에서 열리는 것을 확인했다. 안정판에서는 안 열린다. **전달하지 않는다** (3.1GB, 판정 파이프라인이 읽지 않음) → `docs/02-data-placement.md` |
-| DART에 없는 KIND 공시 286건 | 증자 242, 자기주식 44. 원인 미확인 |
-| KIND↔DART 묶음 불일치 445개 | DART 많음 403, KIND 많음 42. 원인 미확인 |
+| `market.duckdb` 버전 | DuckDB 1.6.0.dev214 에서 열리는 것을 확인했다. 안정판에서는 안 열린다. **전달하지 않는다.** 2026-12-07 부터 아무 코드도 읽지 않는다 (시세 원천은 `parquet/prices` 하나, `06` 점검도 parquet 직접 조회, `05`·`09` 의 DB 적재는 `KIWOOM_DUCKDB=1` 선택) → `docs/02-data-placement.md` |
 | 2026년 7월 월간 수출입 최초 발표 | 자료 미확보 |
 | 2022 확정·2023 잠정 분기 당시값 | 국민계정 기준년 개편으로 복원 불가 |
 | `source_documents` 308 vs `event_evidence` 140 | 연결되지 않은 문서가 있다. 검토 필요 |
@@ -104,7 +103,7 @@
 | `newstore_api` | 유료라 비활성이지만 `air_news_collect.py` 가 최상위에서 import 한다. 파일을 빼면 흐름 1 전체가 안 돈다 |
 | `psycopg` | 흐름 1·2 에서 DB 직접 적재에만 쓴다. 함수 안에서 import 하므로 설치 안 해도 수집은 돈다 |
 | 네이버 키 | `.env` 에 항목은 있으나 **값이 비어 있다**(원본부터). 조회 전용이라 다른 기능에 영향 없다 |
-| 경로는 전부 환경변수 | `AIR_DATA_ROOT`, `AIR_EVIDENCE_ROOT`. 설정 안 하면 조용히 넘어가지 않고 메시지와 함께 멈춘다 |
+| 경로는 대부분 환경변수 | `AIR_DATA_ROOT`, `AIR_EVIDENCE_ROOT`, `AIR_DUCKDB_ROOT`. 설정 안 하면 조용히 넘어가지 않고 메시지와 함께 멈춘다. **예외는 F-2** |
 
 ## F-1. 2026-12-06 점검에서 고친 것
 
@@ -124,15 +123,30 @@ README만 보고 돌려 보는 검증을 하다가 찾은 것들이다. **대부
 | 참조 CSV 3개가 드라이브에 없었다 | 클린 파일 재생성 불가 | `analysis-data/parquet/prices/` 로 복사 |
 | `--verify-eval` 이 선행 단계 없이 실패했다 | 무엇을 먼저 돌려야 하는지 알 수 없었다 | `run_validation.py` 를 먼저 돌리라는 안내 추가 |
 
+## F-2. 2026-12-07 README 검토에서 찾은 것
+
+README 를 코드·`analysis-data` 와 대조하다가 찾은 것들이다.
+
+| 문제 | 영향 | 조치 |
+|---|---|---|
+| `test_full_ecos` 테스트 1개 에러 (`macro_and_disclosure_isolated 열이 없다`) | 섹터 공시 반영 커밋 이후 테스트가 손으로 만든 관측치에 새 열이 없었다. README 의 "전부 통과"가 거짓이었다 | 테스트 관측치에 열 추가 (시장지수라 `ecos_isolated` 와 같은 값). 6개 폴더 256개 전부 통과 확인 |
+| 테스트 수 221 → 실제 256 | README 숫자가 낡았고 `ops` 15개는 실행 명령에서 빠져 있었다 | README 숫자와 명령 수정 |
+| ~~`prepare_storage.py` 를 받는 쪽에서 돌릴 수 없다~~ **해결 (가안)** | 저장소 안 `analysis/event-reaction/data/`(git 제외)를 `__file__` 기준으로 읽었고, `analysis-data` 에는 json 이 없었다. 게다가 `analysis-data` 사본(12-06, 별점 열 있음)과 로컬 사본(12-07 재분석, 별점 열 없음)이 서로 다른 쪽으로 갈라져 있었다 | 반응 분석 스크립트 15개가 `AIR_REACTION_ROOT` 를 읽도록 바꿨다 (`reaction_paths.py`. `air_paths` 이름은 `shared/ecos` 것과 겹쳐서 피했다). 12-07 재분석본 전체(json·보고서·임계치 csv 포함 496개)를 `analysis-data/parquet/reaction/data` 로 옮기고 별점 열을 다시 적용했다. 새 코호트(`without_macro_and_disclosure_in_window`)는 최종 결과 묶음으로 확정됐으므로 발행에 넣는다 — 관측 122,544 / 프로필 26,496 / 서비스 프로필 8,832 로 고정 검사 값을 바꿨다. 운영 DB 코호트 제약은 `db/migrations/19_cohort_disclosure.sql` 로 넓혔다 (2026-12-07 적용). `load_storage.py` 로 운영 DB 적재·서버 검증 완료 (2026-12-07 18:20, 배치 262 / 검증 9항목 통과). 결합 별점 발행은 `publish_sector_impact.py` 로 자동화했다 (12-06 수동 발행 3,240행 재현 확인, 테스트 4개). 운영 발행 완료 (2026-12-07 19:11, 발행 실행 `701f871d…`, 4,320행 / 새 코호트 1일 540행 중 점수 450). 기존 종목 영향은 `instrument_impact.sql` 을 갱신 방식(`do update`, 바뀐 행만)으로 바꾸고 `publish_sector_impact.py` 4단계에서 이미 계산된 사건 전부에 다시 돌리게 했다. 운영 반영 완료 (2026-12-07 19:22, 8,040행 / 사건 3건, `stale_profile`=0) |
+| ~~`05_kiwoom_history_duckdb.py` 적재가 `min5_bars` 를 비운다~~ **해결** | `DELETE FROM min5_bars` 뒤 `shared/data/raw/hist_min5`(`__file__` 기준, `AIR_DATA_ROOT` 아님) 파일로만 다시 채웠다. 일부 종목만 받은 상태에서 원본 DB를 가리키면 5분봉이 그 종목만 남았다. 또 05만 `AIR_DATA_ROOT` 를 안 봐서 05로 받은 신규 종목이 11·10·흐름 5·6 에 보이지 않았다 | 05 가 09·10·11 과 같은 `data_root()` 를 쓴다. 5분봉 적재를 (종목, venue) 단위 교체로 바꿨다 (한 트랜잭션). 옛 스키마 테이블에 행이 있으면 `DROP` 하지 않고 멈춘다. 3종목 DB + 1종목 파일로 시험: 1종목만 교체, 2종목 유지 |
+| DART 건수 913,067 → 1,230,244 | 2022-06~2023-11 보충분(317,177건)이 README·docs 에 반영되지 않았다 | README, `docs/02`, `shared/disclosure/README.md` 수정 |
+| "나머지 4개"라면서 표는 3개 | `news.duckdb` 가 빠져 있었다. 뉴스 흐름은 범위에서 빠져 이 저장소에 읽는 코드가 없다 | README 표에 추가 |
+| 흐름 2 "공시 일정 미구현" vs "수집기 커버리지 100%" | 수집기는 있고 `events` 적재만 없다. README·`flows/02`·`docs/01` 문구가 서로 달랐다 | 세 곳 문구 통일 |
+| `universe` "명세만, 미구현" / 흐름 6 "코드 없음" | 둘 다 코드가 있다 (`universe` 는 테스트 24개, 흐름 6 은 `prototype/` 이 완성본) | README 수정 |
+
 ## F. 코드 정리 필요 (경로 처리)
 
 경로 지정 방식이 세 가지로 섞여 있고, 구조 개편으로 일부가 깨졌다.
 
 | 방식 | 어디 | 상태 |
 |---|---|---|
-| **절대경로 (하드코딩)** | `analysis/event-reaction/collect_sector_names.py:17` → `Path('C:/Users/KDA/Desktop/데이터분석')`<br>`analysis/event-reaction/config.json:4` → `"index_directory": "C:/Users/KDA/Desktop/데이터분석/data/raw/index_daily"` | **다른 PC에서 안 돌아간다.** 받는 사람이 반드시 고쳐야 한다 |
-| **`__file__` 기준** | 대부분의 스크립트 (`HERE = Path(__file__).resolve().parent`) | 스크립트 자기 위치 기준으로 옆의 `data/`를 찾는다. 구조를 옮기면 깨진다 |
-| **config 파일 기준 상대경로** | `flows/05-anomaly-daily/config.json` → `"../data/raw"`<br>`analysis/event-reaction/config.json:3` → `"../air-ecos/data/release-times/..."` | **구조 개편으로 둘 다 안 맞는다.** 05는 README에 적어 두었고, event-reaction은 `air-ecos`가 `shared/ecos-indicators`로 이동해 경로가 끊겼다 |
+| **절대경로 (하드코딩)** | `analysis/event-reaction/collect_sector_names.py:17` → `Path('C:/Users/KDA/Desktop/데이터분석')`<br>`analysis/event-reaction/config.json:4` → `"index_directory": "C:/Users/KDA/Desktop/데이터분석/data/raw/index_daily"` | **해결 (2026-12-07 확인).** `collect_sector_names.py` 는 `AIR_KIWOOM_ENV`, `config.json` 은 `${AIR_DATA_ROOT}` 를 쓴다 |
+| **`__file__` 기준** | 대부분의 스크립트 (`HERE = Path(__file__).resolve().parent`) | 스크립트 자기 위치 기준으로 옆의 `data/`를 찾는다. 구조를 옮기면 깨진다. 반응 분석은 `AIR_REACTION_ROOT`, `05_kiwoom_history_duckdb.py` 는 `AIR_DATA_ROOT` 로 옮겼다 (→ F-2) |
+| **config 파일 기준 상대경로** | `flows/05-anomaly-daily/config.json` → `"../data/raw"`<br>`analysis/event-reaction/config.json:3` → `"../air-ecos/data/release-times/..."` | **해결 (2026-12-07 확인).** 05 는 `${AIR_DATA_ROOT}`, event-reaction 은 `${AIR_EVIDENCE_ROOT}`·`${AIR_DATA_ROOT}` 를 쓴다 |
 
 ### 권고: 데이터 루트를 한 곳으로
 
@@ -152,7 +166,8 @@ DATA_ROOT = Path(os.environ.get("AIR_DATA_ROOT", "./data"))
 
 | 호스트 | 클라우드 세션 | PC 연결 셸 | 쓰는 곳 |
 |---|---|---|---|
-| `kind.krx.co.kr` | 403 (프록시 거부) | **200 (된다)** | 공시 수집, 공시 일정 |
+| `kind.krx.co.kr` | 403 (프록시 거부) | **200 (된다)** | 공시 예정일 |
+| `dart.fss.or.kr` (웹 목록) | 200 (많이 보내면 IP 단위로 막힘) | **200** | 공시 시각 |
 | `ecos.bok.or.kr` | 403 | 403 | 흐름 3, ECOS 수집 |
 | `opendart.fss.or.kr` | 403 | 403 | 공시 수집 |
 | `api.kiwoom.com` | 403 | 403 | 시세 수집 |
@@ -165,6 +180,6 @@ DATA_ROOT = Path(os.environ.get("AIR_DATA_ROOT", "./data"))
 **여는 방법**: Team·Enterprise 조직 소유자는 claude.ai 의 Admin settings → Capabilities 에서
 네트워크 접근을 조정한다. 개인 플랜에는 해당 설정이 없을 수 있다.
 
-**지금 할 수 있는 것**: KIND 는 PC 연결 셸에서 열린다. 공시 수집과 공시 일정(흐름 2·5)의
-KIND 쪽은 바로 돌릴 수 있다. 나머지는 키를 가진 PC에서 사람이 직접 돌린다 —
+**지금 할 수 있는 것**: KIND·DART 웹 목록은 PC 연결 셸에서 열린다. 공시 예정일(KIND)과
+공시 시각(DART 웹)은 바로 돌릴 수 있다. DART 웹은 오래 돌리므로 사용자 PC 에서 직접 돌린다. 나머지는 키를 가진 PC에서 사람이 직접 돌린다 —
 저장소 코드는 그대로 쓰면 된다.

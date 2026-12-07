@@ -3,7 +3,7 @@
 | 폴더 | 무엇을 받나 | 누가 쓰나 |
 |---|---|---|
 | `ecos-indicators/` | 한국은행 ECOS 거시지표 값 | 흐름 3 (발표값 대조), `analysis/event-reaction` |
-| `disclosure/` | DART 공시 목록, KIND 분 단위 공시, 둘의 연결 | 흐름 2 (공시 일정), 흐름 3 (공시 사건) |
+| `disclosure/` | DART 공시 목록, DART 웹 공시 시각(분 단위, KIND 시드 포함), KIND 공시 예정일 | 흐름 2 (공시 일정), 흐름 3 (공시 사건) |
 | `market-data/` | 키움 일봉·분봉·업종지수·종목 목록 | 흐름 5, 흐름 6, `analysis/event-reaction` |
 | `universe/` | 종목 마스터, 거래일 캘린더 | **미구현.** 사실상 모든 흐름의 전제 |
 

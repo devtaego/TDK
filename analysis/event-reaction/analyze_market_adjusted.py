@@ -12,12 +12,11 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analyze_daily import HERE,KST,block_interval,file_hash,forward_return,save_parquet,write_json
+from analyze_daily import HERE,KST,block_interval,file_hash,forward_return,resolve_path,save_parquet,write_json
+from reaction_paths import reaction_root
 from analyze_all_ecos import COHORTS, cohort_rows
 from full_ecos_calendar import NAMES
 
-SECTORS=HERE/'data/sectors-v3'
-MARKET=HERE/'data/full-ecos-v2'
 
 
 def rolling_models(sector_returns,market_returns,config):
@@ -235,12 +234,13 @@ def render_report(profiles,manifest):
 
 def run():
     adjustment=json.loads((HERE/'market-adjusted-config.json').read_text(encoding='utf-8'))
+    SECTORS=reaction_root()/'sectors-v3';MARKET=reaction_root()/'full-ecos-v2'
     previous=json.loads((SECTORS/'manifest.json').read_text(encoding='utf-8'))
     config={**previous['config'],**adjustment}
     evidence=json.loads((HERE/'sector-name-evidence.json').read_text(encoding='utf-8'))
     parents=official_parent_markets(evidence,config)
     for code in config['indices']:config['indices'][code]['market_index_code']=parents[code]
-    out=HERE/config['output_directory'];out.mkdir(parents=True,exist_ok=True)
+    out=resolve_path(config['output_directory'],HERE);out.mkdir(parents=True,exist_ok=True)
     parts=out/'parts';parts.mkdir(exist_ok=True)
     input_paths={'market_prices':MARKET/'input_index_daily.parquet','sector_prices':SECTORS/'input_sector_indices.parquet',
         'exact':SECTORS/'exact_clock_reactions.parquet','date_only':SECTORS/'date_only_sensitivity.parquet',

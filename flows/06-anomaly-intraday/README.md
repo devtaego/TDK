@@ -1,7 +1,82 @@
-# 흐름 6 — 장중 이상치 (프로토타입)
+# 흐름 6 — 장중 이상치
 
-**운영 코드는 미구현.** 판정 규칙과 기준값은 [`prototype/`](prototype/)에서 과거 5분봉으로 검증했다.
-현재 채택안은 **v4b** (2026-12-07): 시장모형 β + 시간대 척도 직접 측정. 흐름 5(종가 판정) 규칙은 [docs/06-anomaly-rules.md](../../docs/06-anomaly-rules.md).
+판정 규칙과 기준값은 [`prototype/`](prototype/)에서 과거 5분봉으로 검증했다. 채택안은 **v4b** (2026-12-07): 시장모형 β + 시간대 척도 직접 측정.
+**운영 코드 (2026-12-07):** 새벽에 로컬 5분봉으로 종목별 기준을 다시 계산해 Supabase 에 올리고, 장중에는 키움 5분봉을 봉마다 받아 판정한다 (아래 "운영").
+흐름 5(종가 판정) 규칙은 [docs/06-anomaly-rules.md](../../docs/06-anomaly-rules.md).
+
+## 운영
+
+```
+[매일 20:10 이후]  shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 이어 붙이기 (기존 작업)
+[05:30]  run_intraday.ps1 -Mode baseline
+           10_build_clean_daily.py → 13_build_beta.py (beta_next.parquet = 다음 거래일 β)
+           → nightly_baseline.py --publish   종목별 β·σ·슬롯 77개 center/scale → air.intraday_baselines
+                                             기준값 k (6구간 × 규모군) → air.intraday_thresholds
+[08:45]  run_intraday.ps1 -Mode realtime
+           realtime_judge.py   오늘 이전 가장 최근 기준을 읽고, 봉이 끝날 때마다(+20초) 키움 ka10080 으로 오늘 5분봉을 받아
+                               z = (ε − center) / scale, |z| ≥ k 면 알림 → air.anomaly_signals (signal_scope='intraday')
+                               15:30 봉까지 보고 스스로 끝난다
+```
+
+| 파일 | 역할 |
+|---|---|
+| `intraday_core.py` | 공통 산식 (기준 계산, 장중 z, 기준값 k, 하루 판정 상태). `prototype/build_z.py` 와 같은 값을 낸다 |
+| `nightly_baseline.py` | 새벽 기준 계산 → `out/baselines/baseline_asof_<날짜>.parquet` (+ `--publish` Supabase) |
+| `realtime_judge.py` | 장중 판정. 키움 수집·회차 관리·알림 기록. `--replay` 로 과거 하루 재생 |
+| `supabase_io.py` | Supabase 읽기·쓰기 (`AIR_ANOMALY_DATABASE_URL`) |
+| `check_equivalence.py` | 실데이터 대조: 새벽 기준 + 장중 z = 검증판 z |
+| `test_intraday.py` | 단위 테스트 16개 (네트워크·DB 없이) |
+| `register_intraday_tasks.ps1`, `run_intraday.ps1` | Windows 작업 스케줄러 등록·실행 |
+| `../../db/migrations/21_intraday_anomaly.sql` | 테이블 2개 + `anomaly_signals` 장중 컬럼. **18 → 21 순서로 적용** |
+
+### 처음 켜기
+1. ~~Supabase 에 `db/migrations/18_anomaly_beta.sql`, `21_intraday_anomaly.sql` 적용~~ **완료 (2026-12-07 저녁)**
+2. `powershell -ExecutionPolicy Bypass -File register_intraday_tasks.ps1` — Session pooler 호스트와 DB 비밀번호를 묻고,
+   13 β → 기준 계산 → Supabase 올리기를 한 번 돌려 본 뒤 두 작업을 등록한다. 연결 문자열은 DPAPI 로 `%LOCALAPPDATA%\AIR\Intraday` 에 둔다
+3. 장 마감 후 점검: `python realtime_judge.py --asof 15:40 --once --dry-run` — 키움에서 오늘 5분봉을 받아 하루 전체를 한 번에 판정한다
+   (키움 페이지·IP 등록·요청 속도 확인용. 알림은 쓰지 않는다)
+
+### 수동 실행
+```powershell
+$env:AIR_DATA_ROOT = "...\analysis-data\parquet\prices"
+python nightly_baseline.py                         # 파일만
+python nightly_baseline.py --publish               # + Supabase
+python realtime_judge.py --dry-run                 # 장중 판정, Supabase 에는 기준만 읽는다
+python realtime_judge.py --codes 005930,000660     # 일부 종목
+python realtime_judge.py --baseline-file out\baselines\baseline_asof_20261204.parquet --dry-run   # Supabase 없이
+python realtime_judge.py --replay 2026-12-04 --baseline-file <asof 12-03 파일> --dry-run          # 과거 하루 재생
+python check_equivalence.py --n 30 --days 3        # 검증판과 대조
+python test_intraday.py
+```
+
+### 정해 둔 것
+- **k 는 매일 다시 고르지 않는다.** 3개월 선택 구간 전체로 보정한 값이라 하루치 데이터로 바꿀 근거가 없다. 새벽에 바뀌는 것은 종목별 β·σ·center·scale 이다.
+  k 를 다시 고르면(`prototype/select_thresholds.py` → `thresholds.json`) `param_version` 의 해시가 바뀌어 이전 기준·알림과 섞이지 않는다
+- **β 는 판정일 값.** `13_build_beta.py` 가 데이터 다음 거래일 β(`beta_next.parquet`, 마지막 날까지 250일)를 같이 만든다. 기존 `beta_daily.parquet` 값은 그대로다 (전 행 비교 일치).
+  `beta_next` 기준일이 5분봉 마지막 거래일과 다르면 기준 계산이 멈춘다
+- **유니버스 = 검증 표본 규칙.** 코스피 보통주에서 ETF·ETN·스팩·리츠·인프라펀드·기본 제외 종목을 빼고 5분봉 파일이 있는 종목 (791개, `prototype/codes.txt` 코스피와 같다).
+  이 중 기준 이력이 부족한 종목은 빠진다 (2026-12-04 기준 757개 생성: 120일 창 부족 22, σ 창 부족 2, 이력 120일 미만 10). 코스닥은 규모 경계가 달라 보정 전까지 뺀다
+- **기준은 data_asof(계산에 쓴 마지막 거래일)로 저장한다.** 거래일 달력이 없어 다음 거래일을 미리 정하지 않는다. 장중 판정이 오늘보다 이전인 가장 최근 기준을 고른다. 4일보다 오래되면 경고
+- **하루 종목당 방향별 1회.** 회차 상태를 `out/intraday/<날짜>/state.json` 에 두어 중간에 다시 띄워도 같은 알림을 다시 내지 않는다. Supabase 쪽도 unique 키가 막는다
+- **회차가 5분보다 길어지면** 다음 회차가 밀린 슬롯을 순서대로 본다. 건너뛰는 슬롯은 없고 알림이 늦어질 뿐이다
+- **판정하지 않는 날·종목:** 휴장일·개장 지연일(09:15 까지 대용 ETF 봉 없음, 또는 첫 봉이 09:00 이 아님), 09:00 봉이 없는 종목(시가 없음).
+  기준 계산도 같은 날을 뺀다. 거래량 미달(하루 10주 이하) 규칙은 장 마감 후에만 알 수 있어 장중에는 적용하지 않는다
+- **알림 행 근거:** `stock_return` 시가 대비 누적 log 수익률, `index_code`·`index_return` 대용 ETF, `excess_return` ε, `baseline_median` center(τ),
+  `baseline_scale` σ·√g(τ), `threshold_on` k, `bar_time` 봉 시작 시각, `time_bucket`, `baseline_asof`. 앱이 시세를 다시 읽지 않고 설명할 수 있다
+
+### 검증 (2026-12-07)
+- **검증판과 같은 값:** `check_equivalence.py` 25종목 × 3거래일(12-02~04) 71건, 분자 최대 차이 4e-9, 척도 상대 6e-8, z 3e-7 (float32 저장 정밀도)
+- **새벽 기준 계산:** 791종목 약 1분 (이 PC VM 기준)
+- **과거 하루 재생 (2026-12-04, 기준 asof 12-03):** 757종목, 알림 12건 (상승 8 · 하락 4), 09:00 봉 없는 종목 20개 보류. 기대치(종목·월 0.41건 → 하루 약 15건)와 비슷하다
+- **Supabase 마이그레이션:** 18 + 21 을 트랜잭션 안에서 시험 삽입·조회 후 롤백해 확인한 뒤 운영 DB 에 적용했다 (2026-12-07 저녁)
+- **키움 실시간 수집은 이 환경에서 시험하지 못했다** (키·IP 등록이 PC에 있다). 위 "처음 켜기" 3번으로 확인한다
+
+### 남은 것
+- **요청 수.** 757종목이면 회차당 약 760회, 하루 약 58,000회 키움 조회다. 요청 간격 0.2초(`--delay`, `KIWOOM_RT_DELAY`)에 응답 0.1초면 회차 약 4분으로 5분 안이다 (응답 시간은 재 보지 못했다).
+  첫날 `out/intraday/<날짜>/summary.json` 의 `max_round_seconds` 를 보고, 5분을 넘거나 키움이 막으면 대상 종목을 줄이거나(`--codes`, 보유·관심 종목 연결 후) 실시간 웹소켓으로 바꾼다
+- 보유·관심 종목 필터 (흐름 4). 지금은 유니버스 전체를 본다
+- 알림 발송 (흐름 4 `notification_deliveries`)
+- 지수 5분봉, 코스닥, 규모군 변경 이력 (아래 "할 일")
 
 ## 결정 사항
 
@@ -12,7 +87,7 @@
 | 시가 갭 (전일 종가 → 당일 시가) | **장중 판정에서 제외.** 5분봉 분석은 시가 이후 장중 움직임만 다룬다 |
 | 초과수익률 | **시장모형** ε = r_종목 − β·r_지수 (흐름 5와 같은 β) |
 | 기준값 | **시간대 6구간 × 규모군 3개**별로 다른 k |
-| 대상 | 보유 종목 (흐름 4 필터 연결 후) |
+| 대상 | 코스피 보통주 유니버스 (운영판). 보유·관심 종목 필터는 흐름 4 연결 후 |
 
 ## 판정 산식 (v4b)
 
@@ -91,7 +166,7 @@ z_t(τ)  = (ε_t(τ) − 중앙값_120(ε(τ))) / (σ_t · √g_t(τ))
 
 | 조건 | 현재 |
 |---|---|
-| 실시간 시세 피드 | **없다.** 현재 분봉은 과거 수집분 |
+| 실시간 시세 피드 | 키움 ka10080 5분봉 폴링 (`realtime_judge.py`, 2026-12-07). 웹소켓은 아님 |
 | 지수 5분봉 | **없다.** ETF 대용 |
 | 코스닥 5분봉 | 파일럿 4종목만 |
 | 5분봉 시각 라벨 | 봉 시작으로 해석 (`05_kiwoom_history_duckdb.py`) |

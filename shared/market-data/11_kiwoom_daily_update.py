@@ -13,8 +13,8 @@
 - 겹치는 날짜의 종가가 기존 값과 다르면 수정주가가 바뀐 것(권리락, 액면분할 등)으로 보고
   덮어쓰지 않는다. 대신 data\\raw\\daily_update_restated.csv에 넣고, 해당 종목은 전체 재수집이 필요하다.
 - 실패와 결과는 data\\raw\\daily_update_log.csv에 누적 기록한다.
-- DuckDB(market.duckdb)는 갱신하지 않는다. 흐름 5 파이프라인은 parquet만 읽는다.
-  (market.duckdb 는 05·09 수집과 06 점검에서만 쓴다)
+- DuckDB(market.duckdb)는 갱신하지 않는다. 시세의 원천은 parquet 하나다 (2026-12-07 결정).
+  (05·09 는 KIWOOM_DUCKDB=1 일 때만 DuckDB 에 적재한다. 읽는 코드는 없다)
 
 사용 (프로젝트 루트의 .env에 키가 있어야 함, 값은 출력하지 않음):
   python scripts\\10_kiwoom_daily_update.py                       # 종목 전체 + 지수

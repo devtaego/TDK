@@ -1,6 +1,6 @@
 """임계치 점검: 섹터 공시 노출도 구간별 시장 대비 초과수익률의 분산.
 
-노출도 0 인 날을 기준으로 각 구간의 분산 배율을 본다. 결과는 data/threshold-check/ 에 저장.
+노출도 0 인 날을 기준으로 각 구간의 분산 배율을 본다. 결과는 $AIR_REACTION_ROOT/threshold-check/ 에 저장.
 2022-01 이후, 노출도와 수익률이 모두 있는 날만 쓴다.
 """
 import json, os
@@ -9,13 +9,14 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from analyze_sectors import sector_members, SECTOR_MAP, load_kind_times
+from analyze_sectors import sector_members, SECTOR_MAP, load_disclosure_times
 from sector_disclosure import build_weights, daily_share, disclosing_matrix, is_price_impact_report
 from air_paths import duckdb_path
+from reaction_paths import reaction_root
 
 HERE = Path(__file__).resolve().parent
 PRICE = Path(os.environ['AIR_PRICE_ROOT'])
-OUT = HERE / 'data' / 'threshold-check'
+OUT = reaction_root() / 'threshold-check'
 START = pd.Timestamp('2022-01-01')
 EDGES = [-0.001, 0.0001, 0.05, 0.10, 0.15, 0.20, 0.30, 0.50, 1.01]
 
@@ -37,10 +38,10 @@ for c in universe:
 weights = build_weights(prices, calendar)
 
 with duckdb.connect(str(duckdb_path('dart_all.duckdb', must_exist=True)), read_only=True) as con:
-    raw = con.execute("select stock_code, rcept_dt, report_nm from dart_list where rcept_dt between ? and ? and stock_code<>''",
+    raw = con.execute("select rcept_no, stock_code, rcept_dt, report_nm from dart_list where rcept_dt between ? and ? and stock_code<>''",
                       ['20211206', '20261231']).df()
 raw = raw[raw.report_nm.map(is_price_impact_report) & raw.stock_code.isin(universe)].copy()
-disclosing, raw = disclosing_matrix(raw, load_kind_times(), calendar, universe)
+disclosing, raw = disclosing_matrix(raw, load_disclosure_times(), calendar, universe)
 
 
 def close(code):

@@ -11,11 +11,10 @@ import pandas as pd
 from analyze_daily import HERE,KST,file_hash,resolve_path,save_parquet,validate_prices,write_json
 from analyze_all_ecos import measure_all,profiles_for
 from air_paths import duckdb_path
+from reaction_paths import reaction_root
 from sector_disclosure import (RULE_VERSION as DISCLOSURE_RULE, SHARE_THRESHOLD, build_weights,
     daily_share, disclosing_matrix, disclosure_masks, is_price_impact_report)
 
-MARKET=HERE/'data/full-ecos-v2'
-OUTPUT=HERE/'data/sectors-v3'
 SECTOR_MAP=HERE.parent.parent/'shared/universe/sector_index_map.json'
 
 
@@ -37,17 +36,13 @@ def sector_members(stock_list, index_codes):
     return members
 
 
-def load_kind_times():
-    """KIND 주가 영향 유형 공시의 종목·시각. 시각은 분 단위다. KIND 회사코드는 matched 매핑으로 종목코드에 잇는다."""
-    rows=json.loads(Path(os.environ['AIR_EVIDENCE_ROOT'],'disclosure','kind_full_map.json').read_text(encoding='utf-8'))
-    kind_to_stock={r['kind_code']:r['stock_code'] for r in rows if r.get('status')=='matched'}
-    with duckdb.connect(str(duckdb_path('kind_timed_v2.duckdb',must_exist=True)),read_only=True) as c:
-        k=c.execute("select kind_code,time,title from kind_timed where time is not null").df()
-    k=k[k.title.map(is_price_impact_report)].copy()
-    k['stock_code']=k.kind_code.map(kind_to_stock)
-    k=k.dropna(subset=['stock_code'])
-    k['time']=pd.to_datetime(k['time'])
-    return k[['stock_code','time']]
+def load_disclosure_times():
+    """DART 웹 시장 공개 시각 (접수번호당 한 행, 분 단위). 웹 수집분이 먼저이고, 못 받은 날짜는 KIND 시드로 채워져 있다.
+    shared/disclosure/collect_dart_web_time.py 가 만드는 dart_web_time.duckdb 의 dart_web_time 뷰를 읽는다."""
+    with duckdb.connect(str(duckdb_path('dart_web_time.duckdb',must_exist=True)),read_only=True) as c:
+        t=c.execute("select rcept_no, market_disclosed_at as disclosed_at, source from dart_web_time").df()
+    t['disclosed_at']=pd.to_datetime(t['disclosed_at'])
+    return t
 
 
 def sector_disclosure_flags(calendar, index_codes, price_root, start, end):
@@ -61,9 +56,9 @@ def sector_disclosure_flags(calendar, index_codes, price_root, start, end):
         if path.exists(): prices[code]=pd.read_parquet(path,columns=['date','amount_mil'])
     weights=build_weights(prices,calendar)
     with duckdb.connect(str(duckdb_path('dart_all.duckdb',must_exist=True)),read_only=True) as c:
-        raw=c.execute("select stock_code,rcept_dt,report_nm from dart_list where rcept_dt between ? and ? and stock_code<>''",[start,end]).df()
+        raw=c.execute("select rcept_no,stock_code,rcept_dt,report_nm from dart_list where rcept_dt between ? and ? and stock_code<>''",[start,end]).df()
     raw=raw[raw.report_nm.map(is_price_impact_report)&raw.stock_code.isin(universe)].copy()
-    disclosing,raw=disclosing_matrix(raw,load_kind_times(),calendar,universe)
+    disclosing,raw=disclosing_matrix(raw,load_disclosure_times(),calendar,universe)
     flags,unknown,stats={},{},{}
     for code in index_codes:
         share=daily_share(members[code],weights,disclosing)
@@ -73,7 +68,8 @@ def sector_disclosure_flags(calendar, index_codes, price_root, start, end):
             'flagged_share':round(float(flags[code].mean()),4),
             'event_unsafe_share':round(float((flags[code]|unknown[code]).mean()),4)}
     return (flags,unknown),stats,{'rule_version':DISCLOSURE_RULE,'threshold':SHARE_THRESHOLD,
-        'disclosure_rows_used':int(len(raw)),'universe_codes':len(universe),'priced_codes':len(prices)}
+        'disclosure_rows_used':int(len(raw)),'disclosure_rows_with_time':int(raw['disclosed_at'].notna().sum()),
+        'universe_codes':len(universe),'priced_codes':len(prices)}
 
 
 def align_index(frame,calendar,code):
@@ -85,6 +81,7 @@ def align_index(frame,calendar,code):
 
 
 def run():
+    MARKET=reaction_root()/'full-ecos-v2';OUTPUT=reaction_root()/'sectors-v3'
     base=json.loads((MARKET/'manifest.json').read_text(encoding='utf-8'))
     config=dict(base['config'])
     directory=resolve_path(config['index_directory'],HERE)

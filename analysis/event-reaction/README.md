@@ -9,7 +9,8 @@
 | v2 (full-ecos) | 전체 ECOS 발표 562개, 중복 판정 포함 | `analyze_all_ecos.py` → `verify_full_ecos.py` |
 | v3 (sectors) | 업종·그룹 지수 45개 추가 (총 47개) | `analyze_sectors.py` → `verify_sectors.py` |
 | v4 (market-adjusted) | 시장조정 AR/CAR 추가 | `analyze_market_adjusted.py` → `verify_market_adjusted.py` |
-| 적재 | Supabase 발행 | `prepare_storage.py` → `complete_storage.py` → `verify_storage.py` |
+| 적재 | Supabase 발행 | `prepare_storage.py` → `verify_storage.py` → `load_storage.py` (운영 DB 적재·서버 검증, `AIR_REACTION_DATABASE_URL`) → `complete_storage.py` |
+| 중요도 발행 | 결합 별점 → 업종 중요도 | `publish_sector_impact.py` (실증 별점 + 달력 별점 → `event_sector_impact_profiles`, `combined-stars-v1`) |
 
 ```powershell
 python analyze_daily.py && python verify_outputs.py
@@ -19,6 +20,11 @@ python analyze_market_adjusted.py && python verify_market_adjusted.py
 python -m unittest discover -p 'test_*.py' -v
 ```
 필요 패키지: `numpy`, `pandas`, `duckdb`. 입력 경로·비교일 규칙·분석 기간은 `config.json`에 있다.
+
+**입력·결과 폴더는 `AIR_REACTION_ROOT`** (= `analysis-data/parquet/reaction/data`)다. 이 폴더 안의 `pilot-v1`, `full-ecos-v2`,
+`sectors-v3`, `market-adjusted-v4`, `threshold-check`, `storage` 를 읽고 쓴다. 저장소 안 `data/` 는 더 이상 보지 않는다
+(설정하지 않으면 멈춘다. 위치 해석은 `reaction_paths.py`). 재분석한 뒤에는 `shared/ecos/apply_calendar_importance.py --data-root <analysis-data>`
+로 별점 열(`importance_*`)을 다시 넣는다.
 **로컬 입력만 읽는다.** 네트워크·키움 인증·운영 DB 적재가 필요하지 않다 (업종명 메타데이터만 공식 API에서 조회).
 원본 DuckDB는 다른 프로세스가 쓸 수 있어 열지 않고 **Parquet만 읽는다.**
 
@@ -69,10 +75,11 @@ python -m unittest discover -p 'test_*.py' -v
 | 사건 판정 | 사건 구간 `[i, i+h-1]`에 겹침일이 하나라도 있으면 공시 겹침 |
 | 대조군 | **노출도 ≥ 임계값인 날만** 대조군 후보에서 뺀다. 노출도를 못 구한 날은 대조군을 건드리지 않는다 (기존 코호트 결과 유지, 대신 그 날 대조군의 공시는 확인하지 않는다) |
 
-### 새 코호트
+### 새 코호트 — 최종 결과 묶음 (2026-12-07 확정)
 
-- `without_macro_and_disclosure_in_window`: 거시 겹침**과** 공시 겹침이 모두 없는 사건.
-- 기존 `without_other_ecos_in_window`는 **그대로 둔다.** 발행(`prepare_storage`, `complete_storage`)과 리포트는 아직 기존 코호트를 쓴다. 중요도 발행에 쓸 코호트를 바꾸는 것은 결과를 본 뒤 따로 정한다.
+- `without_macro_and_disclosure_in_window`: 거시 겹침**과** 공시 겹침이 모두 없는 사건. **최종 결과 묶음이다** → [공시반영_임계치_분석_2026-12-07.md](공시반영_임계치_분석_2026-12-07.md) 2절.
+- 기존 `without_other_ecos_in_window`는 지우지 않고 비교용으로 남긴다. 결과표 4곳(`analyze_all_ecos` 2곳, `analyze_sectors`, `analyze_market_adjusted`)과 종목 중요도 질의(`db/queries/instrument_impact.sql`), 별점 발행(`publish_importance.py --cohort`)은 새 코호트를 쓴다.
+- `prepare_storage.py` 는 코호트 4종을 모두 발행한다 (프로필 26,496, 서비스 8,832). 운영 DB 의 코호트 제약은 `db/migrations/19_cohort_disclosure.sql` 로 4종까지 넓혔다 (2026-12-07 적용). 12-07 재분석본은 `load_storage.py` 로 적재·검증했다 (2026-12-07). 결합 별점은 `publish_sector_impact.py` 로 발행했다 (2026-12-07 19:11, 발행 실행 `701f871d…`, 4,320행, 검증 4,320행 일치). 12-06 발행분(`f1c59040…`, 3,240행)은 기록으로 남는다. 발행할 때 이미 계산된 사건의 종목 영향(`event_instrument_impacts`)도 `db/queries/instrument_impact.sql` 을 그대로 실행해 갱신한다 (점수·근거·프로필이 바뀐 행만, 2026-12-07 추가).
 - 시장지수(001·101)는 공시 플래그를 넣지 않으므로 새 코호트가 기존 단독 코호트와 같다.
 
 ### 실행
@@ -80,6 +87,7 @@ python -m unittest discover -p 'test_*.py' -v
 ```
 set AIR_PRICE_ROOT=<받은 위치>\analysis-data\parquet\prices
 set AIR_DUCKDB_ROOT=<받은 위치>\analysis-data\duckdb
+set AIR_REACTION_ROOT=<받은 위치>\analysis-data\parquet\reaction\data
 python analyze_sectors.py && python verify_sectors.py
 python -m unittest test_sector_disclosure test_disclosure_measure -v
 ```
@@ -90,12 +98,12 @@ python -m unittest test_sector_disclosure test_disclosure_measure -v
 
 - 단위 테스트 16개 통과 (규칙 분류, 휴장일 이동, 과거 자료만 쓰는 가중치, 노출도 계산, 임계값, 사건 구간 겹침, 대조군 제외, 새 코호트).
 - 기존 테스트 91개 중 10개는 `AIR_DATA_ROOT`·`AIR_EVIDENCE_ROOT` 미설정으로 실패한다. 변경 전에도 같은 10개가 실패했다. PC 환경에서 확인해야 한다.
-- **전체 실행은 아직 하지 않았다.** 로컬 parquet 전 종목과 DART 원천이 필요하다. 실행 후 겹침일 비율과 코호트별 표본 수를 먼저 보고 임계값을 정한다.
-- 공시 연결은 종목코드 기준이다. KIND 분단위 시각은 쓰지 않으므로 공시 시각이 장중인지는 구분하지 않는다.
+- **전체 실행 완료** (2026-12-07 15:13 KST 산출물, 임계값 0.20 확정). 결과는 `analysis-data/parquet/reaction/data` 에 있다. 운영 DB 에는 아직 올리지 않았다.
+- 공시 시각은 아래 "공시 반영 시점" 절을 본다 (2026-12-07 부터 DART 웹 게시 시각, 접수번호로 연결).
 
 ## 결과 (요약)
-로컬: 지수 47, 발표 563, 관측 122,544, 프로필 19,872, 시장모형 95,805
-Supabase: 지수 47, 발표 112, 프로필 6,624, 관측 22,816 (최근 1년 범위, 프로필은 5년 이력 사용)
+로컬 (12-07 재분석): 지수 47, 발표 563, 관측 122,544, 프로필 26,496 (코호트 4종), 시장모형 95,805
+Supabase: 12-07 재분석본 적재·검증 완료 (2026-12-07 18:20, 코호트 4종, 프로필 8,832 / 관측 22,816, 실행 `dac02d79…`·`fdcd2043…`·`1e04d2e1…`). 12-06 분석본(코호트 3종, 프로필 6,624)도 남아 있고, 조회 뷰는 최신 실행을 쓴다
 
 테스트 30개, 시장조정 독립 검산 14항목 통과. SQL 회귀로 전체 α·β를 재추정해 대조했다.
 
@@ -148,7 +156,7 @@ family 12종이 `type_code` 7종으로 접히므로 그냥 바꿔 넣으면 **CP
 있으나 원문 발표 문서로 잡히지 않아 연결할 근거가 없다.
 
 `variant_key` 는 `<FAMILY>|<cohort>` 형식이다. family 만으로는 부족하다 — 반응 분석이
-cohort 3종(`all_exact_clock`, `with_other_ecos_in_window`, `without_other_ecos_in_window`)으로
+cohort 4종(`all_exact_clock`, `with_other_ecos_in_window`, `without_other_ecos_in_window`, `without_macro_and_disclosure_in_window`)으로
 나뉘어 있어 함께 담아야 행이 겹치지 않는다. `split` 은 현재 `pooled` 하나뿐이라 넣지 않았다.
 
 ### 두 계층의 컬럼 차이 — 처리 방법
@@ -251,6 +259,12 @@ family 별 (1거래일, 단독 구간 135행씩):
 
 ## 발행 완료 (2026-12-06)
 
+> **2026-12-07: 이 수동 발행을 `publish_sector_impact.py` 로 자동화했다.** 계산은 운영 DB 안에서 SQL 한 번으로 하고
+> (재료가 이미 DB 에 있다), 규칙은 `publish_importance`·`combine_importance`·`family_type_map.json`·달력 `mapping.json` 에서 가져온다.
+> 같은 SQL 로 아래 12-06 발행분 3,240행을 다시 계산해 **모든 열이 일치**하고, 세 실행의 `stars` 도 일치함을 확인했다 (`--reproduce`).
+> 발행 실행 ID 는 원본 실행에서 정해져(uuid5) 다시 돌려도 중복이 생기지 않는다. 12-07 재분석본(`1e04d2e1…`)을 원본으로 하면
+> 발행 실행 `701f871d…` 에 4,320행(코호트 4종)이 들어간다. `instrument_impact.sql` 은 `published_at` 이 가장 늦은 발행 실행을 쓴다.
+
 `air.event_sector_impact_profiles` 에 **3,240행**을 올렸다 (`impact_model_runs.model_version='combined-stars-v1'`).
 
 | `estimate_status` | 행 | 점수 | 뜻 |
@@ -282,7 +296,7 @@ instruments                        ─┘        └→ event_instrument_impacts
 
 질의: [`../../db/queries/instrument_impact.sql`](../../db/queries/instrument_impact.sql)
 
-고정한 변형: `cohort='without_other_ecos_in_window'`(단독), `horizon='1d'`,
+고정한 변형: `cohort='without_macro_and_disclosure_in_window'`(거시 + 섹터 공시 겹침 제외, 2026-12-07 전환. 그 전은 `without_other_ecos_in_window`), `horizon='1d'`,
 `model_version='combined-stars-v1'`, `rule_version='sector-profile-v1'`.
 단독 구간을 쓰는 이유는 전체 구간 배율을 지표 고유 영향도로 쓸 수 없기 때문이다.
 
@@ -322,11 +336,17 @@ instruments                        ─┘        └→ event_instrument_impacts
 ## 공시 반영 시점 (2026-12-07 추가)
 
 - 기본은 **다음 거래일** 반영이다. 공시 시각이 있으면 예외를 둔다.
-- KIND 시각(분 단위, 2023-12 이후만 있음)이 있고 **15:30 전**이면 당일 반영, 15:30 이후면 다음 거래일 반영.
-- 같은 종목·같은 날 KIND 시각이 여럿이면 가장 늦은 시각을 쓴다 (보수적).
-- KIND 시각이 없는 공시(2023-12 이전, 또는 KIND에 없는 공시)는 다음 거래일 반영.
-- 구현: `sector_disclosure.effective_trading_day`, `disclosing_matrix`, `analyze_sectors.load_kind_times`. 테스트 `test_effective_day.py`.
-- 점검 스크립트 `threshold_variance_check.py`(결과는 `data/threshold-check/`)는 새 반영 시점 기준으로 다시 돌렸다. 노출 0 구간 대비 분산 배율: 당일 기준 50% 이상 약 1.96배, 다음날 기준 20–30% 약 1.36배.
+- 시각은 **DART 웹 게시 시각**이다 (`AIR_DUCKDB_ROOT/dart_web_time.duckdb` 의 `dart_web_time` 뷰). 공시마다 **접수번호로** 붙인다.
+  웹으로 아직 못 받은 날짜는 KIND 분 단위 시각(시드, 2023-12 이후)이 들어 있다 → `shared/disclosure/README.md`
+- 게시 시각이 **15:30 전**이면 게시일의 거래일(휴장일이면 다음 거래일), 15:30 이후면 다음 거래일 반영.
+  전날 저녁 접수분은 다음 날 07:30 게시라 그날 반영된다.
+- 시각이 없는 공시(2023-12 이전, 또는 시각을 못 붙인 공시)는 접수일 다음 거래일 반영.
+- 2026-12-07 이전에는 KIND 시각을 **종목·날짜**로 맞추고 그날 가장 늦은 시각을 모든 공시에 썼다. 공시별 접수번호로 바꾼 뒤
+  반영 거래일이 같은 공시 98.2% (2023-12 이후 97.2%, 그 전 100%). 달라진 것은 같은 날 장 마감 뒤 다른 공시가 있어 다음 날로
+  밀렸던 장중 공시(→ 당일)와, 본 공시의 시각을 빌려 쓰던 부수 공시(매매거래정지 등 → 다음 날)다.
+- 구현: `sector_disclosure.effective_trading_day`, `disclosing_matrix`, `analyze_sectors.load_disclosure_times`. 테스트 `test_effective_day.py`.
+- **아래 점검 수치와 `analysis-data/parquet/reaction/data` 의 12-07 결과는 바꾸기 전(KIND 종목·날짜) 기준이다.** DART 웹 1년치를 넣은 뒤 다시 돌린다.
+- 점검 스크립트 `threshold_variance_check.py`(결과는 `$AIR_REACTION_ROOT/threshold-check/`)는 새 반영 시점 기준으로 다시 돌렸다. 노출 0 구간 대비 분산 배율: 당일 기준 50% 이상 약 1.96배, 다음날 기준 20–30% 약 1.36배.
 - 점검 결과 20–30% 구간의 신호는 당일이 아니라 다음날에 나타난다. 시각 정보를 넣어도 이 점은 남아 있으므로, 실제 반영 지연이 더 긴지는 검정으로 확인해야 한다.
 
 ### 후속 검토: 다음날 겹침 규칙

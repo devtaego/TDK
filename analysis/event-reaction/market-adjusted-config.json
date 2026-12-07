@@ -8,5 +8,5 @@
   "market_by_official_market_code": {"0": "001", "1": "101"},
   "control_selection": "retain_v3_matched_days_then_require_each_days_own_pre_window_model",
   "two_day_measure": "sum_daily_abnormal_returns_with_start_window_coefficients_frozen",
-  "output_directory": "data/market-adjusted-v4"
+  "output_directory": "${AIR_REACTION_ROOT}/market-adjusted-v4"
 }

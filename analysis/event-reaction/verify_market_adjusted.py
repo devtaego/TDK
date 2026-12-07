@@ -4,10 +4,11 @@ import json
 import duckdb
 import pandas as pd
 from analyze_daily import HERE,KST,file_hash,write_json
+from reaction_paths import reaction_root
 
 
 def verify():
-    out=HERE/'data/market-adjusted-v4'
+    out=reaction_root()/'market-adjusted-v4'
     manifest=json.loads((out/'manifest.json').read_text(encoding='utf-8'));cfg=manifest['config']
     inputs={f['name']:f['path'] for f in manifest['input_files']}
     for source in manifest['input_files']:

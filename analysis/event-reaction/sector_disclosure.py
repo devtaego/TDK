@@ -8,14 +8,15 @@
     가중치  = 사전 60거래일 평균 거래대금 (d 이전 자료만 씀, 최소 20일)
              시가총액은 과거 시점 값이 로컬에 없어 쓰지 않는다. 현재 시가총액은 민감도 분석용이다.
     구성    = 현재 업종 분류 (ka10099 upName). 과거 편입·편출 이력은 없다.
-    공시    = DART 날짜 목록. 시각이 없으므로 모두 '가능한 겹침'으로 둔다.
-              휴장일 공시는 다음 거래일로 옮긴다 (보수적).
+    공시    = DART 공시 목록 + DART 웹 시장 공개 시각 (접수번호로 연결, dart_web_time).
+              15:30 전에 게시되면 그 거래일, 그 뒤이거나 시각이 없으면 다음 거래일에 반영한다.
+              휴장일 게시는 다음 거래일로 옮긴다.
 
     어떤 날이라도 노출도가 임계값(잠정 10%) 이상이면 그 날은 겹침이다.
     사건 구간 [i, i+h-1] 안에 겹침일이 하나라도 있으면 그 사건은 단독이 아니다.
     대조군 비교일도 같은 날을 피한다.
 
-규칙의 출처: docs/공시_KIND_DART_연결규칙 (정정 제외, 기준일 제외, 유형 키워드)
+유형 키워드(정정 제외, 기준일 제외)는 2026-12-06 KIND↔DART 공시 대조에서 정했다.
 """
 from __future__ import annotations
 
@@ -86,33 +87,33 @@ def next_trading_day(dates: pd.Series, calendar: pd.DatetimeIndex) -> pd.Series:
     return out
 
 
-def effective_trading_day(raw: pd.DataFrame, kind: pd.DataFrame, calendar: pd.DatetimeIndex) -> pd.Series:
+def effective_trading_day(raw: pd.DataFrame, calendar: pd.DatetimeIndex) -> pd.Series:
     """DART 공시 한 건의 주가 반영 거래일.
 
-    raw:  stock_code, disc_date (공시일, Timestamp) 열. 행 순서를 유지한다.
-    kind: stock_code, time (KIND 공시 시각, Timestamp) 열. 주가 영향 유형만 들어 있어야 한다.
-    같은 종목·같은 날 KIND 시각이 여럿이면 가장 늦은 시각을 쓴다 (보수적).
-    시각이 15:30 전이면 당일, 15:30 이후이거나 시각이 없으면 다음 거래일.
+    raw: disc_date (접수일, Timestamp), disclosed_at (DART 웹 시장 공개 시각, Timestamp 또는 NaT) 열.
+    게시 시각이 15:30 전이면 게시일의 거래일(휴장일이면 다음 거래일), 15:30 이후면 게시일 다음 거래일.
+    시각이 없으면 접수일 다음 거래일 (보수적). 전날 저녁 접수분은 다음 날 07:30 게시라 그날 반영된다.
     """
     raw = raw.reset_index(drop=True)
-    k = (kind.assign(disc_date=kind["time"].dt.normalize())
-             .groupby(["stock_code", "disc_date"])["time"].max()
-             .rename("kind_time").reset_index())
-    m = raw[["stock_code", "disc_date"]].merge(k, on=["stock_code", "disc_date"], how="left")
-    before_close = m["kind_time"].notna() & (m["kind_time"].dt.strftime("%H:%M") < MARKET_CLOSE)
-    same_day = map_to_trading_day(m["disc_date"], calendar)
-    next_day = next_trading_day(m["disc_date"], calendar)
+    at = pd.to_datetime(raw["disclosed_at"]) if "disclosed_at" in raw else pd.Series(pd.NaT, index=raw.index)
+    has_time = at.notna()
+    before_close = has_time & (at.dt.strftime("%H:%M") < MARKET_CLOSE)
+    posted = at.dt.normalize().where(has_time, raw["disc_date"])
+    same_day = map_to_trading_day(posted, calendar)
+    next_day = next_trading_day(posted, calendar)
     return same_day.where(before_close, next_day)
 
 
-def disclosing_matrix(raw: pd.DataFrame, kind: pd.DataFrame, calendar: pd.DatetimeIndex, universe: list[str]):
+def disclosing_matrix(raw: pd.DataFrame, times: pd.DataFrame, calendar: pd.DatetimeIndex, universe: list[str]):
     """(행=거래일, 열=종목) 공시 여부 행렬과, 반영 거래일을 붙인 raw 를 돌려준다.
 
-    raw: stock_code, rcept_dt (YYYYMMDD 문자열), report_nm. 주가 영향 유형으로 이미 거른 행.
+    raw:   rcept_no, stock_code, rcept_dt (YYYYMMDD 문자열), report_nm. 주가 영향 유형으로 이미 거른 행.
+    times: rcept_no, disclosed_at (DART 웹 시장 공개 시각). 접수번호로 붙인다.
     """
     raw = raw.copy().reset_index(drop=True)
     raw["disc_date"] = pd.to_datetime(raw["rcept_dt"], format="%Y%m%d")
-    raw["date"] = effective_trading_day(raw, kind, calendar)
+    raw = raw.merge(times[["rcept_no", "disclosed_at"]].drop_duplicates("rcept_no"), on="rcept_no", how="left")
+    raw["date"] = effective_trading_day(raw, calendar)
     raw = raw.dropna(subset=["date"])
     matrix = pd.DataFrame(False, index=calendar, columns=universe)
     for code, date in zip(raw["stock_code"], raw["date"]):

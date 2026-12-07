@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-키움 ka20006(업종일봉조회)으로 지수 일봉을 받아 DuckDB의 index_daily 테이블에 적재한다.
+키움 ka20006(업종일봉조회)으로 지수 일봉을 받아 AIR_DATA_ROOT/index_daily/<코드>.parquet 에 저장한다.
 
 - 대상: 코스피 종합 001, 코스닥 종합 101 (KIWOOM_INDEX_CODES로 변경 가능, 섹터 업종코드도 가능)
-- 저장: AIR_DUCKDB_ROOT/market.duckdb 의 index_daily (INSERT OR REPLACE, 원본 값 그대로)
-- 원본 백업: data\\raw\\index_daily\\<코드>.parquet
+- 저장: AIR_DATA_ROOT/index_daily/<코드>.parquet (**원천**. 흐름 5·반응 분석이 읽는다)
+- DuckDB 적재는 선택: KIWOOM_DUCKDB=1 일 때만 AIR_DUCKDB_ROOT/market.duckdb 의 index_daily (INSERT OR REPLACE, 원본 값 그대로)
 - 가격 스케일: ka20006 가격은 100배 정수로 보인다. 원본 값을 그대로 저장하고 price_scale=100 컬럼에 기록한다.
   수익률 계산은 비율로 하므로 스케일이 상쇄된다.
 - 검증: 2026-12-04 코스피 종가가 524155(=5,241.55×100)인지 출력한다. 코스닥 101은 앱 대조를 별도로 해야 한다.
@@ -65,8 +65,7 @@ def data_root(default_subpath="data/raw"):
 
 
 RAW_DIR = data_root() / "index_daily"
-DB_PATH = duckdb_path("market.duckdb")
-for d in (RAW_DIR, DB_PATH.parent):
+for d in (RAW_DIR,):
     d.mkdir(parents=True, exist_ok=True)
 
 
@@ -174,7 +173,9 @@ def to_frame(code, rows, start, end, source_ts):
 
 
 def save_duckdb(df):
+    """선택 단계 (KIWOOM_DUCKDB=1). 원천은 parquet 이다."""
     import duckdb
+    DB_PATH = duckdb_path("market.duckdb")
     con = duckdb.connect(str(DB_PATH))
     con.execute("""
         CREATE TABLE IF NOT EXISTS index_daily (
@@ -235,7 +236,7 @@ def main():
         df.to_parquet(raw_path, index=False)
         print(f"[{code}] {len(df)}거래일, {df['date'].min().date()} ~ {df['date'].max().date()}")
 
-    # DB 적재: 이번 실행뿐 아니라 이전 실행에서 저장된 parquet까지 모두 합친다
+    # 점검·(선택) DB 적재: 이번 실행뿐 아니라 이전 실행에서 저장된 parquet까지 모두 합친다
     frames = []
     for code in CODES:
         p = RAW_DIR / f"{code}.parquet"
@@ -250,7 +251,10 @@ def main():
         print("적재할 데이터가 없습니다.")
         return
     all_df = pd.concat(frames, ignore_index=True)
-    save_duckdb(all_df)
+    if os.environ.get("KIWOOM_DUCKDB") == "1":
+        save_duckdb(all_df)
+    else:
+        print(f"DuckDB 적재 생략 (원천은 {RAW_DIR} 의 parquet. 필요하면 KIWOOM_DUCKDB=1)")
     check_values(all_df)
 
 

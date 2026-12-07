@@ -27,7 +27,7 @@
 
 알림 테이블 5개(이상치 신호·히스테리시스 상태·사용자 설정·설정 이력·발송 이력)는 **마이그레이션 13으로 적용 완료**다 (2026-12-06).
 
-이후 마이그레이션 (전부 적용 완료):
+이후 마이그레이션 (표에 미적용이라고 적은 것 빼고 적용 완료):
 
 | # | 내용 |
 |---|---|
@@ -35,7 +35,9 @@
 | 15 | `index_reaction_profiles.stars` 잠금 해제. `CHECK (stars IS NULL)` → `1~3 또는 NULL` |
 | 16 | `'ready'` 요건에서 `median_abs_car_bps` 제거 — **잘못된 집계에 근거했다** |
 | 17 | **16을 되돌림.** 발행한 v4 실행은 별점 행 전부에 CAR 이 있어 완화가 필요 없었다 | `docs/07-open-items.md` D1~D3은 아직 미정이지만, `param_version` 이 키에 들어 있어 기준값이 바뀌어도 기존 행과 섞이지 않는다.
-| 18 | `anomaly_signals.beta` 추가 (시장모형 β, 판정 근거 15 → 16개) |
+| 18 | **적용 (2026-12-07 저녁).** 문서에는 적용이라 적혀 있었지만 운영 DB 에 없어서 이때 적용했다. `anomaly_signals.beta` 추가 (시장모형 β, 판정 근거 15 → 16개) |
+| 21 | **적용 (2026-12-07 저녁, 18 다음).** 장중 이상치 (흐름 6): `intraday_thresholds`(시간대×규모군 k), `intraday_baselines`(종목별 새벽 기준, 슬롯 77개 배열), `anomaly_signals` 에 `signal_scope`·`bar_time`·`time_bucket`·`baseline_asof`. 18 다음에 적용 |
+| 19 | **적용 (2026-12-07).** `index_reaction_profiles.cohort` 에 `without_macro_and_disclosure_in_window` 허용 (섹터 공시 코호트, 최종 결과 묶음). 12-07 재분석본 적재 전에 적용 |
 
 ## queries/
 운영 점검용 조회다. 쓰기를 하지 않는다.

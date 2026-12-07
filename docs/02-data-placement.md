@@ -54,16 +54,16 @@
 
 | 데이터 | 현재 위치 | 규모 | 왜 Supabase가 아닌가 |
 |---|---|---|---|
-| 종목 일봉 전체 | `market.duckdb` / parquet | 423만 행 (5년) | 인덱스 포함하면 Postgres에서 수백 MB~1GB대. 사용자는 차트 외에 안 읽는다 |
-| 종목 5분봉 | `market.duckdb` / parquet | **3,316만 행** (약 1년) | 하루 13만 행씩 늘어난다. 넣으면 안 된다 |
+| 종목 일봉 전체 | parquet (`market.duckdb` 는 옛 사본) | 423만 행 (5년) | 인덱스 포함하면 Postgres에서 수백 MB~1GB대. 사용자는 차트 외에 안 읽는다 |
+| 종목 5분봉 | parquet (`market.duckdb` 는 옛 사본) | **3,316만 행** (약 1년) | 하루 13만 행씩 늘어난다. 넣으면 안 된다 |
 | 분석용 클린 일봉 | `daily_clean.parquet` | 424만 행 | 분석 전용 중간 산출물 |
 | 이상치 기준선 (전 종목 중앙값·MAD) | 미생성 | 하루 4,326행 | 판정 직전에 계산한다. 보관할 이유가 약하다 |
 | 이상치 판정 로그 (전 종목 전체) | `out/daily/*.csv` | 하루 4,326행 | 알림으로 이어지지 않은 판정은 서비스가 안 읽는다 |
-| 반응 분석 관측·프로필 전체 | `reactions.duckdb` | 관측 122,544 / 프로필 19,872 | 발행본만 Supabase에 올린다 (현재 관측 22,816 / 프로필 6,624) |
+| 반응 분석 관측·프로필 전체 | `reactions.duckdb` | 관측 122,544 / 프로필 26,496 (12-07 재분석, 코호트 4종) | 발행본만 Supabase에 올린다 (현재 관측 22,816 / 프로필 6,624) |
 | 원문 본문·첨부·PDF | `air-ecos/data/official*` | 원문 522개 | 이용 조건. 메타데이터만 서비스에 |
 | 원시 API 응답 | `data/runs/<run_id>/` | 실행당 수십 파일 | 재현·감사용 |
 | 검증 근거·영수증 | `*-verification.json`, `evidence/` | 수백 파일 | 감사용. 서비스 조회 대상 아님 |
-| 공시 원본 목록 | `dart_all.duckdb` | 913,067건 | 사건으로 변환된 것만 서비스에 |
+| 공시 원본 목록 | `dart_all.duckdb` | 1,230,244건 | 사건으로 변환된 것만 서비스에 |
 
 > 이 저장소에서 빠진 데이터는 `analysis-data` 폴더로 모아 구글 드라이브에 둔다.
 > 링크: https://drive.google.com/drive/folders/16pFRMT8yKqh5ORGJ05c0OiSqYLYBGFH2?usp=drive_link
@@ -164,18 +164,18 @@
 
 ### 남은 구현 2개
 
-1. ~~`anomaly_signals` 테이블 생성~~ — **완료** (마이그레이션 13). `daily_check.py` 의 근거 15컬럼과 1:1로 맞췄다. 다만 적재는 종목 마스터(`instruments` 83건 → 4,326건) 적재 후에 가능하다
+1. ~~`anomaly_signals` 테이블 생성~~ — **완료** (마이그레이션 13, `beta` 는 18). `daily_check.py` 의 근거 16컬럼과 1:1로 맞췄다. 다만 적재는 종목 마스터(`instruments` 83건 → 4,326건) 적재 후에 가능하다
 2. **아카이브 배치 스크립트** — parquet 내보내기 → 행 수·해시 확인 → 삭제 → 영수증. 위 테이블이 생긴 뒤에 만든다
 
-`daily_check.py` 출력 컬럼: `excess_return`, `raw_return`, `stock_return`, `index_code`, `index_return`, `z_score`, `baseline_window`, `baseline_median`, `baseline_scale`, `baseline_count`, `baseline_min_valid`, `threshold_on`, `threshold_off`, `cooldown`, `param_version`
+`daily_check.py` 출력 컬럼: `excess_return`, `raw_return`, `stock_return`, `index_code`, `index_return`, `beta`, `z_score`, `baseline_window`, `baseline_median`, `baseline_scale`, `baseline_count`, `baseline_min_valid`, `threshold_on`, `threshold_off`, `cooldown`, `param_version`
 
 ## 전달하는 DuckDB
 
-로컬 DuckDB 7개 중 **공시 3개만 전달한다** (`dart_all`, `kind_timed_v2`, `link_v3`, 합계 109MB).
+로컬 DuckDB 7개 중 **공시 3개만 전달한다** (`dart_all`, `dart_web_time`, `kind_timed_v2`, 합계 약 142MB). `link_v3`(KIND↔DART 연결)는 2026-12-07 삭제했다. `dart_web_time` 은 지금 임시본(KIND 시드 + 웹 시험 11일)이고, 1년치 수집이 끝나면 교체한다.
 `ecos`·`news`·`reactions` 는 개발 빌드의 불안정 포맷(storage version 999)으로 기록돼 어떤 버전에서도
 열리지 않고, 내용은 parquet에 있거나 적재 코드가 다시 만든다. `market.duckdb`(3.1GB)는
-**판정 파이프라인이 읽지 않는다** (`05`·`09` 적재, `06` 점검에서만 쓴다).
-네 파일 모두 읽고 적재하는 코드 자체는 있다 — 빠져도 되는 이유는 적재 코드가 처음부터 다시 만들기 때문이다.
+**아무 코드도 읽지 않는다** (2026-12-07: 시세 원천은 parquet 하나. `05`·`09` 는 `KIWOOM_DUCKDB=1` 일 때만 적재, `06` 점검도 parquet 직접 조회).
+`news` 를 뺀 세 파일은 읽고 적재하는 코드가 있다 — 빠져도 되는 이유는 적재 코드가 DB 파일이 없으면 새로 만들기 때문이다. `reactions` 는 `prepare_storage.py` 가 `AIR_REACTION_ROOT`(= `analysis-data/parquet/reaction/data`)에서 다시 만든다.
 자세한 표는 [`../README.md`](../README.md) 의 "로컬 데이터와 DuckDB" 를 본다.
 
 위치는 `AIR_DUCKDB_ROOT` 로 정한다. 코드에 경로를 박아 두지 않았다.

@@ -47,5 +47,5 @@
   "missing_initial_trade_periods": [
     "202607"
   ],
-  "output_directory": "data/pilot-v1"
+  "output_directory": "${AIR_REACTION_ROOT}/pilot-v1"
 }

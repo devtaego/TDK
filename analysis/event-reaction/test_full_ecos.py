@@ -70,7 +70,7 @@ class FullEcosTests(unittest.TestCase):
         config=dict(self.config,indices={'001':{'name':'test','level':'market'}},horizons=[1])
         rows=[self.record('a',[25]),self.record('b',[25])]
         obs=[{'calendar_key':r['calendar_key'],'event_date':'2022-01-10','index_code':'001',
-            'family':'CPI','horizon':1,'ecos_isolated':False,'split':'training',
+            'family':'CPI','horizon':1,'ecos_isolated':False,'macro_and_disclosure_isolated':False,'split':'training',
             'reaction_multiple':2.,'return':.02,'definite_overlap_count':1,'possible_overlap_count':0} for r in rows]
         profiles=profiles_for(obs,rows,config)
         point=next(p for p in profiles if p['cohort']=='all_exact_clock' and p['split']=='pooled')

@@ -1,6 +1,6 @@
 """분산 배율의 날짜 묶음 부트스트랩.
 
-threshold_variance_check.py 가 저장한 data/threshold-check/sector_daily.csv 를 쓴다.
+threshold_variance_check.py 가 저장한 $AIR_REACTION_ROOT/threshold-check/sector_daily.csv 를 쓴다.
 날짜 단위로 복원추출해 (같은 날의 섹터들은 함께 뽑힌다, 날짜 상관을 보존) 구간별 분산 배율의 95% 구간을 구한다.
 기준은 노출도 0 구간. 구간이 1을 포함하지 않으면 그 구간의 분산이 기준과 다르다고 본다.
 """
@@ -10,7 +10,8 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / 'data' / 'threshold-check'
+from reaction_paths import reaction_root
+OUT = reaction_root() / 'threshold-check'
 EDGES = [-0.001, 0.0001, 0.05, 0.10, 0.15, 0.20, 0.30, 0.50, 1.01]
 REPS = 4000
 SEED = 20261207

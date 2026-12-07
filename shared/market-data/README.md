@@ -4,13 +4,13 @@
 | 파일 | 역할 |
 |---|---|
 | `05_kiwoom_history_duckdb.py` | 과거 일봉·분봉 → DuckDB 적재 |
-| `06_check_min5.py` | 5분봉 점검 |
+| `06_check_min5.py` | 5분봉 점검 (parquet 직접 조회. `AIR_DATA_ROOT`) |
 | `07_check_kiwoom_listing.py` | 종목 목록 (`ka10099` 전체 필드) |
 | `09_kiwoom_index_daily.py` | 업종·시장 지수 일봉 적재 (`ka20006`) |
 | `10_build_clean_daily.py` | 분석용 클린 일봉 생성 (플래그만 추가, 행 삭제 없음) |
 | `11_kiwoom_daily_update.py` | 일봉·지수·5분봉 일일 갱신. **20:10 이후** 실행 (애프터마켓 종료 후) |
 | `regular_close.py` | 정규장 종가·거래량 계산 (`10`이 쓴다). 테스트 `test_regular_close.py` |
-| `13_build_beta.py` | 전 종목 일별 시장모형 β → `beta_daily.parquet` (약 25초). 계산은 `beta.py`, 테스트 `test_beta.py` |
+| `13_build_beta.py` | 전 종목 일별 시장모형 β → `beta_daily.parquet` (약 25초). 계산은 `beta.py`, 테스트 `test_beta.py`. 데이터 다음 거래일 β → `beta_next.parquet` (흐름 6 새벽 기준용, 2026-12-07 추가. `beta_daily` 값은 그대로) |
 
 **일일 운영 순서**: `11` → `10` → `13` → `flows/05-anomaly-daily/daily_check.py` (모두 20:10 이후)
 
@@ -50,7 +50,7 @@
 | `index_daily` | 91,838행 (지수 47개) |
 | `min5_bars` | 33,156,281행 (2,483종목, 약 1년) |
 
-`market.duckdb`는 **DuckDB 1.6 개발 빌드**로 만들어졌다. 안정 1.5.x에서 열리지 않으면 같은 내용의 parquet을 쓴다.
+`market.duckdb`는 **DuckDB 1.6 개발 빌드**로 만들어졌다. 지금은 어떤 코드도 읽지 않는다 — parquet 이 원천이다.
 
 ## 미해결
 - **5분봉에 코스닥 4종목(028300, 196170, 247540, 263750)과 ETF·ETN이 섞여 있다.** "코스피만" 결정과 다르다. 필터 기준 미정
@@ -64,9 +64,11 @@
 
 ## DuckDB 위치
 
-`market.duckdb` 는 **전달하지 않는다** (3.1GB, 읽는 코드 없음). 일봉 갱신·클린 생성은
-parquet만 읽고 쓴다 (`AIR_DATA_ROOT`).
+**시세의 원천은 parquet 하나다** (2026-12-07 결정). 수집·갱신·클린·점검·판정이 모두 `AIR_DATA_ROOT` 의 parquet 을 읽고 쓴다.
+`market.duckdb` 는 **전달하지 않고, 읽는 코드도 없다** (3.1GB, 옛 사본). `06_check_min5.py` 도 parquet 을 직접 읽는다.
 
-`05_kiwoom_history_duckdb.py`(최초 대량 수집)와 `06_check_min5.py`(점검)만 DuckDB를 쓴다.
-위치는 `AIR_DUCKDB_ROOT` 가 정하고, 설정하지 않으면 `shared/data/duckdb/` 를 본다.
-`06` 은 파일이 없으면 안내하며 멈추고, `05` 는 없으면 새로 만든다.
+`05`·`09` 는 `KIWOOM_DUCKDB=1` 일 때만 DuckDB 에도 적재한다 (05는 `KIWOOM_STAGE=load` 로 적재만 따로 할 수 있다). 기본은 적재하지 않는다.
+`05` 도 parquet 은 `AIR_DATA_ROOT` 아래(`hist_daily/`, `hist_min5/<venue>/`)에 받는다 — 11·10·흐름 5·6 과 같은 폴더다 (2026-12-07 수정 전에는
+`shared/data/raw` 에 받아서 신규 종목이 나머지 단계에 보이지 않았다). 5분봉 적재는 **종목 단위 교체**다.
+`11`(매일 증분)은 DuckDB를 갱신하지 않는다 — 원천이 parquet 이라 갱신할 필요가 없다.
+선택 적재할 때 위치는 `AIR_DUCKDB_ROOT` 가 정하고, 설정하지 않으면 `shared/data/duckdb/` 를 본다. 없으면 새로 만든다.

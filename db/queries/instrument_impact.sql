@@ -19,12 +19,18 @@
 --   수집기가 새 지표를 내면 거기서 멈춘다. 아래 매핑도 같이 고친다.
 --
 -- 고정한 변형 (왜 이것인가)
---   cohort  = 'without_other_ecos_in_window'  단독 구간. 전체 구간 배율을 지표 고유
---             영향도로 쓰면 안 된다 (수출입 2일 구간은 59회 중 47회가 다른 발표와 겹친다).
+--   cohort  = 'without_macro_and_disclosure_in_window'  거시 발표 + 섹터 공시 겹침을 뺀 단독 구간
+--             (2026-12-07 최종 결과 묶음으로 확정). 전체 구간 배율을 지표 고유 영향도로 쓰면
+--             안 된다 (수출입 2일 구간은 59회 중 47회가 다른 발표와 겹친다).
 --   horizon = '1d'                            흐름 5가 장마감 후 일 1회 돈다.
 --   model   = 'combined-stars-v1'             실증+달력 결합 발행본.
 --
 -- 점수가 없으면 impact_basis='unscored', impact_score=NULL. **0 이 아니다.**
+--
+-- 다시 돌리면 갱신한다 (2026-12-07). 같은 (사건 버전, 종목, horizon, rule_version) 행이 있으면
+-- 점수·근거·프로필이 달라졌을 때만 고치고 computed_at 을 새로 찍는다. 같으면 건드리지 않는다.
+-- 결합 별점을 새로 발행하면 publish_sector_impact.py 가 이 파일을 읽어 이미 계산된 사건 전부에 다시 돌린다
+-- (아래 `where ev.event_version_id = :event_version_id` 한 줄만 바꿔서. 그 줄을 고치면 스크립트도 고친다).
 --
 -- 쓰는 법: :event_version_id 하나만 채운다.
 -- ============================================================================
@@ -64,13 +70,18 @@ select t.event_version_id, t.type_code, i.instrument_id, p.profile_id, '1d',
   left join air.event_sector_impact_profiles p
     on p.type_code    = t.type_code
    and p.sector_id    = c.entity_id
-   and p.variant_key  = t.family || '|without_other_ecos_in_window'
+   and p.variant_key  = t.family || '|without_macro_and_disclosure_in_window'
    and p.horizon      = '1d'
    and p.model_run_id = (select model_run_id from air.impact_model_runs
                           where model_version = 'combined-stars-v1'
                             and published_at is not null
                           order by published_at desc limit 1)
-on conflict (event_version_id, instrument_id, horizon, rule_version) do nothing;
+on conflict (event_version_id, instrument_id, horizon, rule_version) do update
+   set type_code = excluded.type_code, profile_id = excluded.profile_id, impact_basis = excluded.impact_basis,
+       impact_score = excluded.impact_score, rationale = excluded.rationale, computed_at = excluded.computed_at
+ where (event_instrument_impacts.profile_id, event_instrument_impacts.impact_basis,
+        event_instrument_impacts.impact_score, event_instrument_impacts.rationale)
+       is distinct from (excluded.profile_id, excluded.impact_basis, excluded.impact_score, excluded.rationale);
 
 -- 확인
 select coalesce(impact_score::text,'점수없음') as 결합별점, impact_basis, count(*) as 종목

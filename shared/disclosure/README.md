@@ -1,8 +1,9 @@
-# shared/disclosure — DART·KIND 공시 수집과 연결
+# shared/disclosure — DART 공시 목록·공시 시각·공시 예정일 수집
 
 ## 실행
 ```powershell
 python collect_dart_all.py        # DART 전체 공시 목록 (날짜만)
+python collect_dart_web_time.py --db <AIR_DUCKDB_ROOT>\dart_web_time.duckdb --start 2025-12-07 --end 2026-12-06 --newest-first   # 공시 시각 (분 단위)
 python collect_disclosure_schedule.py   # KIND 결산실적공시 예고 → 공시 예정일 (기본: 최근 30일)
 python kind_full_mapping.py       # KIND 회사코드 → 종목코드 매핑
 ```
@@ -11,20 +12,42 @@ python kind_full_mapping.py       # KIND 회사코드 → 종목코드 매핑
 ## 수집 범위
 | 원천 | 건수 | 기간 | 시각 |
 |---|---:|---|---|
-| DART 전체 공시 목록 | 913,067 | - | **날짜만** |
-| KIND (실적, 배당, 유상증자·감자, 공급계약, 자기주식, 결산실적공시예고, **주주총회관련, 정정공시 요구, 기업설명회(IR)**) | 79,172 | 2023-12-01~2026-12-07 | **분 단위** (수집기 삭제, 기존 데이터) |
+| DART 전체 공시 목록 | 1,230,244 | 2021-12-06~2026-12-04 (61개월) | **날짜만** |
+| DART 웹 '최근공시' 목록 (`dart_web_time`) | 1년치 수집 중 + KIND 시드 75,846 | 2023-12-06~ | **분 단위** (시장 공개 시각) |
+| KIND (실적, 배당, 유상증자·감자, 공급계약, 자기주식, 결산실적공시예고, 주주총회관련, 정정공시 요구, 기업설명회(IR)) | 79,172 | 2023-12-01~2026-12-07 | 분 단위. **수집기 삭제.** 시각은 DART 웹 시각의 KIND 시드로 옮겼다 |
 | KIND 회사코드 매핑 | 4,024 | - | - |
 
-**DART 목록에 접수일만 있는 행은 분 단위 이벤트 스터디에 쓰지 않는다.** 확인 가능한 날짜만 있는 자료에 임의의 분 단위 공개시각을 붙이지 않는다.
+공시 시각은 `dart_web_time` 에서 **접수번호로** 붙인다. 시각이 없는 공시에 임의의 분 단위 시각을 붙이지 않는다 (반응 분석은 다음 거래일 반영으로 본다).
 
-## 연결 규칙
-[docs/04-event-model.md](../../docs/04-event-model.md)의 "공시 연결 규칙" 절에 있다. 요약:
-- 접수번호로 맞지 않는다. **종목코드 + 공시일 + 유형**으로 묶는다
-- **정정 공시를 빼거나 원공시와 합치지 않는다**
-- 주주명부폐쇄(기준일) 공시는 비교에서 뺀다
-- 결과: 묶음 단위 건수 일치 약 98.7%
+## 공시 시각 — DART 웹 목록 (`collect_dart_web_time.py`)
 
-결과 DB: `link_v3.duckdb` (`kl4` 공시별 연결, `kg5`/`dg5` 묶음). **v1·v2는 옛 버전이라 저장소에 포함하지 않았다.**
+OpenDART API(`list.json`)에는 날짜만 있다. DART 웹 '최근공시' 목록(`dsac001/search.ax`)에는 분 단위 시각과
+접수번호가 같은 줄에 있어 `dart_all.dart_list` 에 접수번호로 바로 붙는다.
+
+- **시각은 게시 시각이다.** 전날 저녁 접수분은 다음 날 07:30 에 올라온다. 반응 분석에는 이 값이 맞다
+- 테이블: `dart_web_list` (기본키 접수번호+목록 날짜, `source` = `dart_web` | `kind`), `dart_web_day` (날짜별 웹 수집 상태),
+  뷰 `dart_web_time` (접수번호당 한 행, **웹 출처 우선**, 그 안에서 가장 이른 시각)
+- 웹으로 하루를 받으면 그 날짜 행을 출처와 상관없이 지우고 넣는다. 같은 접수번호의 `kind` 행은 다른 날짜에 있어도 지운다 (덮어쓰기)
+- 이어받기는 `done` 이 아닌 날짜만 받는다. `kind` 시드는 `dart_web_day` 에 적지 않으므로 시드만 있는 날짜도 받는다
+- 속도 제한: 막히면 302 가 온다. 10/20/40/80/160초 대기 후 재시도, 끝내 안 되면 그 날짜를 `failed` 로 두고 멈춘다. 기본 간격 3초
+- 화면 건수 = 저장 건수일 때만 `done`
+
+### KIND 시드 (`build_kind_time_seed.py` → `analysis-data/parquet/disclosure/kind_time_seed.parquet`)
+
+KIND 분 단위 시각(2023-12~2026-12)을 DART 접수번호에 붙여 `source='kind'` 로 넣는다. DART 웹을 아직 받지 않은 날짜를 채운다.
+```powershell
+python collect_dart_web_time.py --db <AIR_DUCKDB_ROOT>\dart_web_time.duckdb --seed-kind <analysis-data>\parquet\disclosure\kind_time_seed.parquet
+```
+웹에 이미 있는 접수번호는 넣지 않는다. 다시 넣으면 `kind` 행만 갈아끼운다.
+
+**KIND 접수번호 → DART 접수번호 (2026-12-07 실측)**
+- KIND 번호의 9번째 자리 `0` 을 `8`(유가증권)·`9`(코스닥)·`6`(코넥스)으로 바꾸면 DART 번호다. 날짜·제목 핵심어가 같을 때만 인정 — 68,276건
+- 번호를 그대로 맞추면 대부분 **남의 공시**다 (번호 체계가 달라 우연히 겹친다. 4.6만 건 중 회사명 같음 142건)
+- 금감원에 먼저 내는 공시(주요사항보고서 등)는 번호가 따로 매겨진다. 같은 종목·같은 날짜·제목 핵심어, 후보 1건일 때만 — 8,410건
+- 합계 76,686 / 79,172 (96.9%). 모호하거나 없는 2,486건(유상증자결정 1,397 등)은 버린다
+- DART 웹 시험 11일치와 겹친 840건: 같은 분 786, 1분 차이 51, 그 이상 3 (웹 목록에 옛 공시가 다시 실린 경우)
+
+KIND↔DART 묶음 연결 분석(`link_v3.duckdb`)은 2026-12-07 삭제했다. 시각이 접수번호로 바로 붙으므로 필요 없다.
 
 ## 사건으로 만들 때 필요한 것
 뉴스 수집기의 중복 제거·문서 저장·근거 연결·검토 큐·운영 기록은 재사용할 수 있다. 공시에는 다음이 추가로 필요하다.
@@ -36,7 +59,6 @@ python kind_full_mapping.py       # KIND 회사코드 → 종목코드 매핑
 ## 상태
 - 운영 DB에 표본만 있다: 계약 18건, 배당 2건, 거래정지·재개 58건
 - 증자·자기주식 등 나머지 유형은 수집만 하고 사건화하지 않았다
-- 미해결: DART에 없는 KIND 공시 286건, 묶음 불일치 445개
 ### 정정 공시 매칭 (`link_corrections.py`)
 
 2026년 DART 공시 146,194건으로 실제 실행: 정정 4,652건 중 `unique` 1,352 / `ambiguous` 1,984 / `missing` 1,316.
@@ -51,14 +73,15 @@ python link_corrections.py --filings <공시목록.csv> --out ./out
 
 ## DuckDB 위치
 
-`AIR_DUCKDB_ROOT` 를 공유 폴더의 `analysis-data/duckdb` 로 설정한다. 이 폴더가 쓰는 파일은 둘이다.
+`AIR_DUCKDB_ROOT` 를 공유 폴더의 `analysis-data/duckdb` 로 설정한다.
 
 | 파일 | 내용 |
 |---|---|
 | `dart_all.duckdb` | OpenDART 공시 목록 1,230,244건 (2026-12-06 누락 기간 보충 후) |
-| `kind_timed_v2.duckdb` | KIND 분 단위 공시 79,172건 (정정 18,194건 포함, `is_correction` 로 구분) |
+| `dart_web_time.duckdb` | 공시 시장 공개 시각. **지금은 임시본** (KIND 시드 + 웹 시험 11일). 사용자 PC 의 1년치 수집이 끝나면 교체. 정본은 DuckDB 2.0.1 로 쓰여 1.5.x 에서 안 열린다 |
+| `kind_timed_v2.duckdb` | KIND 분 단위 공시 79,172건 (정정 18,194건 포함). 시드를 다시 만들 때만 읽는다 |
 
-두 수집기는 없으면 새로 만들고, 있으면 이어서 받는다. 정정 매칭(`link_corrections.py`)은
+`collect_dart_all.py`·`collect_dart_web_time.py` 는 DB 가 없으면 새로 만들고, 있으면 이어서 받는다. 정정 매칭(`link_corrections.py`)은
 DB를 직접 읽지 않고 공시 목록 CSV(`rcept_no, stock_code, report_nm, rcept_dt`)를 받는다.
 위 DB에서 CSV로 뽑아 넣는다.
 
@@ -105,8 +128,8 @@ DB를 직접 읽지 않고 공시 목록 CSV(`rcept_no, stock_code, report_nm, r
 - KIND 표시도 **어느 건의 정정인지는 알려주지 않는다.** 원공시 연결은 여전히
   `link_corrections.py` 의 몫이고, 자동 연결률 한계도 그대로다
 
-**KIND 시각 수집기(`collect_kind_timed.py`)는 2026-12-07 삭제했다.** 공시 시각은 DART 웹 목록으로 옮긴다.
-`kind_timed_v2.duckdb` 는 `link_v3` 를 DART 웹 시각으로 다시 돌릴 때까지 기존 데이터로만 쓴다.
+**KIND 시각 수집기(`collect_kind_timed.py`)는 2026-12-07 삭제했다.** 공시 시각은 DART 웹 목록이 원천이고,
+KIND 시각은 `dart_web_time` 의 KIND 시드로 옮겼다. `kind_timed_v2.duckdb` 는 시드를 다시 만들 때만 읽는다.
 
 **DuckDB 가 연결 폴더 안에서 `.wal` 을 지우지 못하면 열리지 않는다.** 공유 폴더는 삭제가
 막혀 있어, 중단된 실행이 `.wal` 을 남기면 다음 실행이 `IO Error: Could not remove file ...wal`
@@ -155,7 +178,6 @@ DART에는 2022-06~2023-11의 18개월이 빠져 있어 317,177건을 추가했�
 대조했다. KIND는 2023-12-06~2026-12-04, 42,485건, 37개월이며 해당 범위의 누락 월은 없다.
 (이 확인 이후 2026-12-07 에 유형을 늘려 79,172건으로 다시 받았다. 아래 유형·파라미터 절을 본다.)
 12월 5~6일은 주말이다. KIND 범위 밖의 과거 DART 추가분을 분 단위 공시로 만들지는 않았다.
-`link_v3.duckdb`는 기존 연결 분석 스냅샷이다.
 
 근거: `analysis-data/evidence/importance/verification.json`, `dart-source-schema.json`.
 추가 수집은 `analysis-data/duckdb/dart_all.duckdb`에만 반영했고 원본 `air-events/data`와

@@ -66,23 +66,21 @@ def main():
                 entry['backfilled_period']=['2022-06-01','2023-11-30']
                 entry['backfilled_months']=18
                 entry['month_counts_verified']=True
-            elif path.name=='kind_timed_v2.duckdb':
-                entry['date_range']=list(c.execute('select min(time),max(time) from kind_timed').fetchone())
-                rows=c.execute('select month,rows_saved,status from kind_month order by month').fetchall()
-                entry['months']=[dict(zip(['month','rows_saved','status'],x)) for x in rows]
-                entry['missing_months']=sorted(set(months('2023-12','2026-12'))-{x[0] for x in rows if x[2]=='done'})
-                assert not entry['missing_months']
-                errors=c.execute('''select m.month from kind_month m left join
-                    (select month,count(*) n from kind_timed group by month) d using(month)
-                    where coalesce(d.n,0)<>m.rows_saved or m.status<>'done' ''').fetchall()
+            elif path.name=='dart_web_time.duckdb':
+                entry['date_range']=[str(x) for x in c.execute('select min(list_date),max(list_date) from dart_web_list').fetchone()]
+                entry['time_sources']=dict(c.execute('select source,count(*) from dart_web_time group by 1 order by 1').fetchall())
+                entry['web_days']=dict(c.execute('select status,count(*) from dart_web_day group by 1 order by 1').fetchall())
+                errors=c.execute('''select d.list_date from dart_web_day d left join
+                    (select list_date,count(distinct rcept_no) n from dart_web_list where source='dart_web' group by 1) w using(list_date)
+                    where d.status='done' and (coalesce(w.n,0)<>d.rows_saved or d.rows_saved<>d.expected_count)''').fetchall()
                 assert not errors,errors
-                entry['month_counts_verified']=True
+                entry['done_day_counts_verified']=True
             else:
-                entry['note']='Derived matching snapshot retained; older DART-only backfill is not minute-resolved KIND linkage.'
+                entry['note']='Schema scanned only. kind_timed_v2 is the source of the KIND seed in dart_web_time (source=kind).'
             disclosure[path.name]=entry
     result=dict(verified_at=datetime.now(timezone.utc).isoformat(),economic_indicators=economic,disclosures=disclosure,
         local_only=True,empirical_stars_and_source_payloads_preserved=True,
-        schema_evidence=['dev-handoff/shared/disclosure/collect_dart_all.py','analysis-data/duckdb/kind_timed_v2.duckdb'])
+        schema_evidence=['dev-handoff/shared/disclosure/collect_dart_all.py','dev-handoff/shared/disclosure/collect_dart_web_time.py'])
     dump(root/'evidence/importance/verification.json',result)
     print(json.dumps(dict(series=economic['series'],files=economic['files'],rows=economic['rows'],
         dart_rows=disclosure['dart_all.duckdb']['tables']['dart_list']['rows'],

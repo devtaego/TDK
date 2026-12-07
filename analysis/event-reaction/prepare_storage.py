@@ -17,11 +17,19 @@ import pandas as pd
 
 from analyze_daily import HERE,KST,file_hash,canonical,write_json
 from air_paths import duckdb_path
+from reaction_paths import reaction_root
 
-ROOT=HERE/'data/storage'
+
+def storage_root():
+    return reaction_root()/'storage'
+
+
 DB=duckdb_path("reactions.duckdb")
 LO,HI='2025-12-05','2026-12-04'
 DATASETS=[('market_raw','full-ecos-v2'),('sector_raw','sectors-v3'),('sector_market_adjusted','market-adjusted-v4')]
+# 고정 검사 건수. 2026-12-07 재분석(섹터 공시 코호트 `without_macro_and_disclosure_in_window` 추가)으로
+# 프로필이 19,872 → 26,496 (코호트 3종 → 4종). 운영 DB 의 코호트 제약은 db/migrations/19 로 넓혔다 (2026-12-07 적용).
+EXPECTED_OBSERVATIONS,EXPECTED_PROFILES=122544,26496
 
 
 def clean(value):
@@ -102,7 +110,7 @@ def batches(table,rows,kind,files,max_chars=85000,max_rows=220):
         body=','.join(lines)
         digest=hashlib.sha256((table+body).encode()).hexdigest()
         sql=f"with inserted as (insert into {table} ({','.join(columns)}) values {body} on conflict do nothing returning 1), receipt as (insert into air.index_reaction_batches(batch_hash,import_kind,expected_rows) values ('{digest}','{kind}',{len(lines)}) on conflict do nothing returning 1) select '{kind}' as import_kind,{len(lines)} as attempted,(select count(*) from inserted) as inserted,'{digest}' as batch_hash;\n"
-        path=ROOT/'batches'/f'{len(files):04d}-{kind}.sql'
+        path=storage_root()/'batches'/f'{len(files):04d}-{kind}.sql'
         path.write_text(sql,encoding='utf-8')
         files.append({'path':str(path.resolve()),'kind':kind,'rows':len(lines),'sha256':file_hash(path),'batch_hash':digest,'characters':len(sql)})
 
@@ -116,18 +124,19 @@ def local_rows(c,name,rows):
 
 
 def prepare():
+    ROOT=storage_root();DATA=reaction_root()
     ROOT.mkdir(parents=True,exist_ok=True);(ROOT/'batches').mkdir(exist_ok=True)
     metadata=json.loads((HERE/'sector-name-evidence.json').read_text(encoding='utf-8'))
     names=json.loads((HERE/'sector_names.json').read_text(encoding='utf-8'))
     parents={str(r['code']).strip().zfill(3):{'0':'001','1':'101'}[str(r['marketCode'])]
         for request in metadata['requests'] for r in request['rows'] if str(r['marketCode']) in ('0','1')}
     files=[];runs=[];all_obs=[];all_profiles=[];dataset_info=[]
-    sector_manifest=json.loads((HERE/'data/sectors-v3/manifest.json').read_text(encoding='utf-8'))
-    market_manifest=json.loads((HERE/'data/full-ecos-v2/manifest.json').read_text(encoding='utf-8'))
+    sector_manifest=json.loads((DATA/'sectors-v3/manifest.json').read_text(encoding='utf-8'))
+    market_manifest=json.loads((DATA/'full-ecos-v2/manifest.json').read_text(encoding='utf-8'))
     with duckdb.connect(str(DB)) as c:
         c.execute('begin transaction')
         for kind,folder in DATASETS:
-            path=HERE/'data'/folder
+            path=DATA/folder
             manifest=json.loads((path/'manifest.json').read_text(encoding='utf-8'))
             source_files=[path/name for name in ('profiles.parquet','exact_clock_reactions.parquet','date_only_sensitivity.parquet')]
             fingerprint=hashlib.sha256(canonical({p.name:file_hash(p) for p in source_files}).encode()).hexdigest()
@@ -156,10 +165,10 @@ def prepare():
         local_rows(c,'model_runs',runs)
         local_rows(c,'reaction_observations',all_obs)
         local_rows(c,'reaction_profiles',all_profiles)
-        prices=[str(HERE/'data/full-ecos-v2/input_index_daily.parquet'),str(HERE/'data/sectors-v3/input_sector_indices.parquet')]
+        prices=[str(DATA/'full-ecos-v2/input_index_daily.parquet'),str(DATA/'sectors-v3/input_sector_indices.parquet')]
         c.execute('create or replace table input_index_daily as select * from read_parquet(?)',[prices])
-        c.execute('create or replace table market_models as select * from read_parquet(?)',[str(HERE/'data/market-adjusted-v4/market_models.parquet')])
-        c.execute('create or replace table release_calendar_source as select * from read_parquet(?)',[str(HERE/'data/full-ecos-v2/full_release_calendar.parquet')])
+        c.execute('create or replace table market_models as select * from read_parquet(?)',[str(DATA/'market-adjusted-v4/market_models.parquet')])
+        c.execute('create or replace table release_calendar_source as select * from read_parquet(?)',[str(DATA/'full-ecos-v2/full_release_calendar.parquet')])
         source_map={p['code']:p for p in sector_manifest['sources']+market_manifest['price_sources']}
         indices=[hashed({'index_code':code,'name':'코스피' if code=='001' else '코스닥' if code=='101' else names[code],
             'index_level':'market' if code in ('001','101') else 'sector_or_group',
@@ -182,7 +191,7 @@ def prepare():
         c.execute('create index if not exists reaction_observation_lookup on reaction_observations(index_code,family,event_date)')
         counts={table:c.execute(f'select count(*) from {table}').fetchone()[0] for table in (
             'model_runs','reaction_indices','reaction_releases','reaction_observations','reaction_profiles','market_models','input_index_daily')}
-        if counts['reaction_observations']!=122544 or counts['reaction_profiles']!=19872:
+        if counts['reaction_observations']!=EXPECTED_OBSERVATIONS or counts['reaction_profiles']!=EXPECTED_PROFILES:
             raise ValueError('Unexpected local source coverage')
         if c.execute('select count(*) from reaction_profiles where stars is not null').fetchone()[0]:raise ValueError('Unexpected calibrated stars')
         c.execute('commit')

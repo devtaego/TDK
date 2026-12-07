@@ -28,7 +28,7 @@ def resolve_path(value: str, base: Path) -> Path:
     if "$" in expanded:
         raise SystemExit(
             f"경로에 펼쳐지지 않은 환경변수가 있습니다: {value}\n"
-            f"AIR_DATA_ROOT / AIR_EVIDENCE_ROOT 를 설정하세요.")
+            f"AIR_DATA_ROOT / AIR_EVIDENCE_ROOT / AIR_REACTION_ROOT 를 설정하세요.")
     path = Path(expanded)
     return path.resolve() if path.is_absolute() else (base / path).resolve()
 KST = timezone(timedelta(hours=9))
@@ -354,9 +354,7 @@ def run(config_path):
     config = json.loads(config_path.read_text(encoding="utf-8"))
     release_path = resolve_path(config["release_file"], config_path.parent)
     index_dir = resolve_path(config["index_directory"], config_path.parent)
-    out = (config_path.parent / config["output_directory"]).resolve()
-    if not out.is_relative_to(HERE):
-        raise ValueError("Outputs must stay in the AIR analysis directory")
+    out = resolve_path(config["output_directory"], config_path.parent)
     payload = json.loads(release_path.read_text(encoding="utf-8"))
     releases, excluded = select_releases(payload, config)
     frames, source_info = {}, []

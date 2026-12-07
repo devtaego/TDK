@@ -11,7 +11,7 @@
 어느 변수가 필요한지 알리며 멈춘다.
 
 파일 이름은 공유 폴더 기준이다: ecos.duckdb, dart_all.duckdb,
-kind_timed_v2.duckdb, link_v3.duckdb, market.duckdb, news.duckdb, reactions.duckdb
+dart_web_time.duckdb, kind_timed_v2.duckdb, market.duckdb, news.duckdb, reactions.duckdb
 """
 import os
 from pathlib import Path

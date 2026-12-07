@@ -81,5 +81,9 @@ def verify(out):
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', default=str(HERE/'data/pilot-v1'))
-    verify(parser.parse_args().output)
+    parser.add_argument('--output', default=None, help='기본값: $AIR_REACTION_ROOT/pilot-v1')
+    args=parser.parse_args()
+    if args.output is None:
+        from reaction_paths import reaction_root
+        args.output=str(reaction_root()/'pilot-v1')
+    verify(args.output)

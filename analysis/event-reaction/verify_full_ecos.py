@@ -8,10 +8,11 @@ import duckdb
 import pandas as pd
 
 from analyze_daily import HERE, KST, write_json
+from reaction_paths import reaction_root
 
 
 def verify():
-    out=HERE/'data/full-ecos-v2'
+    out=reaction_root()/'full-ecos-v2'
     manifest=json.loads((out/'manifest.json').read_text(encoding='utf-8'))
     snapshot=out/'input_index_daily.parquet'
     if hashlib.sha256(snapshot.read_bytes()).hexdigest()!=manifest['input_price_snapshot_sha256']:

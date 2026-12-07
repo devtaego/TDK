@@ -54,7 +54,8 @@ class TestVariantKey(unittest.TestCase):
         self.assertEqual(type_code_for(M, "CPI"), type_code_for(M, "PPI"))
         self.assertNotEqual(a, b)   # 섞이지 않는다
 
-    def test_cohort_3종_전부_받는다(self):
+    def test_cohort_4종_전부_받는다(self):
+        self.assertIn("without_macro_and_disclosure_in_window", COHORTS)
         for c in COHORTS:
             self.assertTrue(variant_key_for("CPI", c))
 

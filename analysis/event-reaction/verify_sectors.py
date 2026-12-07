@@ -4,10 +4,11 @@ import json
 import duckdb
 import pandas as pd
 from analyze_daily import HERE,KST,file_hash,write_json
+from reaction_paths import reaction_root
 
 
 def verify():
-    out=HERE/'data/sectors-v3';market=HERE/'data/full-ecos-v2'
+    out=reaction_root()/'sectors-v3';market=reaction_root()/'full-ecos-v2'
     m=json.loads((out/'manifest.json').read_text(encoding='utf-8'))
     if file_hash(out/'input_sector_indices.parquet')!=m['price_snapshot_sha256']:
         raise ValueError('Sector snapshot hash mismatch')

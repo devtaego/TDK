@@ -23,7 +23,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MAP_PATH = HERE / "family_type_map.json"
 
-COHORTS = ("all_exact_clock", "with_other_ecos_in_window", "without_other_ecos_in_window")
+# without_macro_and_disclosure_in_window: 거시 + 섹터 공시 겹침 제외. 최종 결과 묶음 (2026-12-07 확정)
+COHORTS = ("all_exact_clock", "with_other_ecos_in_window", "without_other_ecos_in_window",
+           "without_macro_and_disclosure_in_window")
 
 
 class UnknownFamily(Exception):

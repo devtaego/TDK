@@ -16,6 +16,7 @@ from analyze_daily import (HERE, KST, block_interval, control_indices, file_hash
     forward_return, save_parquet, validate_prices, write_json, map_releases,
     measure, resolve_path, select_releases, summarize)
 from full_ecos_calendar import NAMES, build_calendar
+from reaction_paths import reaction_root
 
 COHORTS = ('all_exact_clock', 'without_other_ecos_in_window', 'with_other_ecos_in_window',
            'without_macro_and_disclosure_in_window')
@@ -177,7 +178,7 @@ def profiles_for(observations, records, config):
 
 
 def comparison_to_v1(profiles, current_baseline):
-    old_path=HERE/'data/pilot-v1/profiles.json'
+    old_path=reaction_root()/'pilot-v1/profiles.json'
     if not old_path.exists(): return []
     old=json.loads(old_path.read_text(encoding='utf-8'))
     lookup={(p['index_code'],p['family']):p for p in current_baseline if p['horizon']==1 and p['split']=='pooled' and p['subset']=='all_priority_events'}
@@ -272,8 +273,8 @@ def report(profiles,records,manifest,comparison):
 
 def run():
     config=json.loads((HERE/'config.json').read_text(encoding='utf-8'))
-    config.update(rule_version='daily-full-ecos-reaction-v2',output_directory='data/full-ecos-v2')
-    out=HERE/config['output_directory']
+    config.update(rule_version='daily-full-ecos-reaction-v2',output_directory='${AIR_REACTION_ROOT}/full-ecos-v2')
+    out=resolve_path(config['output_directory'],HERE)
     frames={};sources=[]
     with duckdb.connect() as c:
         for code,info in config['indices'].items():
@@ -302,7 +303,7 @@ def run():
             baseline_observations.extend(obs)
         baseline_profiles=summarize(baseline_observations,config)
         comparison=comparison_to_v1(profiles,baseline_profiles)
-        old_manifest=json.loads((HERE/'data/pilot-v1/manifest.json').read_text(encoding='utf-8'))
+        old_manifest=json.loads((reaction_root()/'pilot-v1/manifest.json').read_text(encoding='utf-8'))
         old_hashes={p['code']:p['sha256'] for p in old_manifest['price_sources']}
         same_prices=all(p['sha256']==old_hashes.get(p['code']) for p in sources)
         manifest={'rule_version':config['rule_version'],'generated_at':datetime.now(KST).isoformat(),

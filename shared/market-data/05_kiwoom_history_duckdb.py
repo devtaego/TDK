@@ -1,18 +1,24 @@
 # -*- coding: utf-8 -*-
 """
 키움 REST API로 과거 일봉·5분봉을 받아 DuckDB에 적재한다.
-- 일봉: ka10081 (수정주가) -> data\\raw\\hist_daily\\<코드>.parquet
-- 5분봉: ka10080 (tic_scope=5, 수정주가) -> data\\raw\\hist_min5\\<코드>.parquet
-- 적재: AIR_DUCKDB_ROOT/market.duckdb 의 daily_prices, min5_bars (INSERT OR REPLACE)
+- 일봉: ka10081 (수정주가) -> AIR_DATA_ROOT/hist_daily/<코드>.parquet
+- 5분봉: ka10080 (tic_scope=5, 수정주가) -> AIR_DATA_ROOT/hist_min5/<venue>/<코드>.parquet
+  AIR_DATA_ROOT 는 받은 analysis-data/parquet/prices 다. 11(증분 갱신)·10(클린)·흐름 5·6 이 같은 폴더를 읽는다.
+  AIR_DATA_ROOT 가 없으면 옛 배치(shared/data/raw)를 쓴다 (09·10·11 과 같은 규칙).
+- **원천은 parquet 이다** (2026-12-07 결정). DuckDB 적재는 선택이다:
+  KIWOOM_STAGE=load 이거나 KIWOOM_DUCKDB=1 일 때만 AIR_DUCKDB_ROOT/market.duckdb 의 daily_prices (INSERT OR REPLACE),
+  min5_bars (**종목 단위 교체**: 폴더에 파일이 있는 (종목, venue) 의 봉만 지우고 다시 넣는다) 에 넣는다.
+  운영 경로(11·10·흐름 5·6)와 점검(06)은 DuckDB 를 읽지 않는다.
 - 이미 받은 종목 파일은 건너뜀 (중단 후 재실행하면 이어받기)
-- 실패 목록: data\\raw\\hist_failed.csv (단계별로 갱신)
+- 실패 목록: AIR_DATA_ROOT/hist_failed.csv (단계별로 갱신)
 
 실행 전: pip install requests pandas pyarrow duckdb
 키: 프로젝트 루트의 .env 파일 또는 환경변수 KIWOOM_APPKEY / KIWOOM_SECRETKEY (둘 다 없으면 입력창, 값은 출력하지 않음)
   ※ 키움 REST는 아이디/비밀번호가 아니라 앱키/시크릿키로 토큰을 받는다.
 
 환경변수
-- KIWOOM_STAGE   : all(기본) / daily / min5 / load
+- KIWOOM_STAGE   : all(기본) / daily / min5 / load (load = parquet → DuckDB 적재만)
+- KIWOOM_DUCKDB  : 1 이면 all 단계 끝에 DuckDB 에도 적재 (기본 0 = 적재 안 함)
 - KIWOOM_YEARS   : 과거 기간(년), 기본 5
 - KIWOOM_START   : 시작일 YYYYMMDD 직접 지정 (지정하면 KIWOOM_YEARS 무시; 수정주가 점검용으로 2018-04-01 등)
 - KIWOOM_END     : 기준일 YYYYMMDD. 기본은 16시 이전이면 전일, 이후면 오늘
@@ -70,11 +76,20 @@ LIMIT = int(os.environ.get("KIWOOM_LIMIT", "0"))
 CODES = [c.strip() for c in os.environ.get("KIWOOM_CODES", "").split(",") if c.strip()]
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW = ROOT / "data" / "raw"
+
+
+def data_root(default_subpath="data/raw"):
+    """시세 데이터 폴더. AIR_DATA_ROOT 가 있으면 그것을 쓰고, 없으면 옛 배치를 쓴다 (09·10·11 과 같다)."""
+    root = os.environ.get("AIR_DATA_ROOT")
+    if root:
+        return Path(os.path.expanduser(root)).resolve()
+    return (Path(__file__).resolve().parent.parent / default_subpath).resolve()
+
+
+RAW = data_root()
 DAILY_DIR = RAW / "hist_daily"
 MIN5_DIR = RAW / "hist_min5"
-DB_PATH = duckdb_path("market.duckdb")
-for d in (DAILY_DIR, MIN5_DIR, DB_PATH.parent):
+for d in (DAILY_DIR, MIN5_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 REQ = {"n": 0, "sec": 0.0}          # 실제 HTTP 요청 수와 요청 대기 시간
@@ -326,7 +341,9 @@ def save_failures(kind, new_rows):
 
 
 def load_duckdb():
+    """선택 단계: parquet → market.duckdb. 원천은 parquet 이고 운영 경로는 DuckDB 를 읽지 않는다."""
     import duckdb
+    DB_PATH = duckdb_path("market.duckdb")
     con = duckdb.connect(str(DB_PATH))
     con.execute("""
         CREATE TABLE IF NOT EXISTS daily_prices (
@@ -336,7 +353,12 @@ def load_duckdb():
     cols = [r[0] for r in con.execute(
         "SELECT column_name FROM information_schema.columns WHERE table_name = 'min5_bars'").fetchall()]
     if cols and ("bar_end" not in cols or "turnover_method" not in cols):
-        print("min5_bars: 이전 스키마(테스트) -> 새 스키마로 재생성")
+        n_old = con.execute("SELECT count(*) FROM min5_bars").fetchone()[0]
+        if n_old:
+            con.close()
+            raise SystemExit(f"min5_bars 가 이전 스키마인데 {n_old:,}행이 있습니다. 지우지 않고 멈춥니다.\n"
+                             f"필요하면 {DB_PATH} 를 백업한 뒤 직접 정리하세요.")
+        print("min5_bars: 이전 스키마(빈 테이블) -> 새 스키마로 재생성")
         con.execute("DROP TABLE min5_bars")
     con.execute("""
         CREATE TABLE IF NOT EXISTS min5_bars (
@@ -353,13 +375,23 @@ def load_duckdb():
             FROM read_parquet('{g}')""")
     if any(MIN5_DIR.glob("*/*.parquet")):
         g = (MIN5_DIR / "*" / "*.parquet").as_posix()
-        con.execute("DELETE FROM min5_bars")  # 5분봉은 파일 전체로 다시 채움
+        # 종목 단위 교체: 파일이 있는 (종목, venue) 의 봉만 지우고 다시 넣는다.
+        # 테이블 전체를 비우지 않는다 — 일부 종목만 받은 상태에서 적재해도 나머지 종목의 봉은 남는다.
+        con.execute("BEGIN TRANSACTION")
         con.execute(f"""
-            INSERT INTO min5_bars
+            CREATE TEMP TABLE new_min5 AS
             SELECT code, CASE WHEN venue_code = 'NONE' THEN 'KRX' ELSE venue_code END AS venue_code,
-                   session_code, CAST(ts AS TIMESTAMP), CAST(bar_end AS TIMESTAMP), open, high, low, close,
+                   session_code, CAST(ts AS TIMESTAMP) AS ts, CAST(bar_end AS TIMESTAMP) AS bar_end, open, high, low, close,
                    volume, amount_mil, amount_is_estimated, turnover_method, price_basis
-            FROM read_parquet('{g}')""")
+            FROM read_parquet('{g}', union_by_name=true)""")
+        replaced = con.execute("""
+            DELETE FROM min5_bars m USING (SELECT DISTINCT code, venue_code FROM new_min5) k
+            WHERE m.code = k.code AND m.venue_code = k.venue_code""").fetchone()[0]
+        con.execute("INSERT INTO min5_bars SELECT * FROM new_min5")
+        n_codes = con.execute("SELECT count(DISTINCT code) FROM new_min5").fetchone()[0]
+        con.execute("DROP TABLE new_min5")
+        con.execute("COMMIT")
+        print(f"min5_bars: {n_codes}종목 교체 (기존 봉 {replaced:,}행 삭제 후 파일 내용으로 다시 넣음)")
     print("daily_prices:", con.execute(
         "SELECT count(DISTINCT code), count(*), min(date), max(date) FROM daily_prices").fetchone())
     print("min5_bars:", con.execute(
@@ -464,7 +496,10 @@ def main():
         save_failures("min5", fail_min5)
     print_summary()
     if STAGE == "all":
-        load_duckdb()
+        if os.environ.get("KIWOOM_DUCKDB") == "1":
+            load_duckdb()
+        else:
+            print("DuckDB 적재 생략 (원천은 parquet. 필요하면 KIWOOM_DUCKDB=1 또는 KIWOOM_STAGE=load)")
 
 
 if __name__ == "__main__":

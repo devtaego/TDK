@@ -3,10 +3,11 @@ from datetime import datetime
 import json
 import duckdb
 from analyze_daily import HERE,KST,file_hash,write_json
+from reaction_paths import reaction_root
 
 
 def complete():
-    root=HERE/'data/storage'
+    root=reaction_root()/'storage'
     m=json.loads((root/'load-manifest.json').read_text(encoding='utf-8'))
     server=json.loads((root/'supabase-verification.json').read_text(encoding='utf-8'))
     runs=json.loads((root/'verified-model-runs.json').read_text(encoding='utf-8'))
