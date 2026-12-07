@@ -15,7 +15,7 @@
 | A3 | ~~알림 테이블 4개 미생성~~ **해결** | — | 마이그레이션 13으로 5개 적용 (2026-12-06). D1·D2는 아직 미정이나 `param_version` 이 키에 있어 기준 변경이 기존 행을 오염시키지 않는다 |
 | ~~A4~~ | 관심종목 테이블 | 흐름 5의 대상 절반 | **운영 DB에 적용 완료** (2026-12-06, `db/migrations/12_watchlists.sql`). 우선순위 규칙은 여전히 미정 (D10) |
 | A5 | **포트폴리오·계좌 미연동** (0건) | 흐름 4·5 전체 | 계좌 연동 경로 결정 |
-| A6 | **공시 예정일 수집기 없음** | 공시 일정 안내 | KIND 기반 공시 예정일 수집기(`collect_disclosure_schedule.py`)는 삭제했다 (2026-12-07). 공시 예정일은 OpenDART를 원천으로 새로 만든다. 넣을 때 `source_documents`·`event_evidence` 와 함께 적재한다 |
+| A6 | ~~KIND `결산실적공시예고` 를 일정으로 변환~~ **수집기 완료** | — | `shared/disclosure/collect_disclosure_schedule.py`. 실측 30건 전부 성공(커버리지 100%). LLM 불필요. 남은 것은 `events` 적재 — `source_documents`·`event_evidence` 와 함께 넣어야 한다 |
 | A7 | **예정 시각 트리거 없음** | 흐름 3 | 스케줄러 + 발표 직전 폴링 |
 | ~~A8~~ | 거래일 캘린더 | - | **만들었다** (`shared/universe/trading_calendar.py`). 과거·당일만 쓴다. **미래 날짜를 쓰는 곳이 없어 `holidays.json` 은 비워 둔다** |
 

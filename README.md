@@ -274,7 +274,7 @@ python daily_check.py --config config.json --commit   # 판정 + 발송 장부 �
 - **사건 → 업종 → 종목 중요도 사슬 완성** (2026-12-06). 업종 45 · 종목 2,782 · 분류 2,680 ·
   프로필 3,240 · 종목영향 8,040. 질의는 `db/queries/instrument_impact.sql`
 - **알림 테이블 5개 적용** (마이그레이션 13). 중복 발송 차단까지 확인
-- **공시 예정일**: KIND 기반 공시 예정일 수집기(`collect_disclosure_schedule.py`)는 삭제했다 (2026-12-07). 공시 예정일은 OpenDART를 원천으로 새로 만든다
+- **공시 예정일 수집기**: 실측 30건 커버리지 100% (`shared/disclosure/collect_disclosure_schedule.py`)
 - **보존 정책 코드**: `ops/retention.py` (허용 목록 방식)
 
 **안 되는 것**
