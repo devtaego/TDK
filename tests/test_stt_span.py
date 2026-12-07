@@ -28,3 +28,10 @@ def test_resolve_short_names():
     assert market.resolve_code(fix_transcript("한미 서연 스 얼마야")) == "008930"
     assert market.resolve_code("하닉 얼마야") == "000660"
     assert market.resolve_code("삼바 어때") == "207940"
+
+
+@pytest.mark.parametrize("t,want", [("없음", True), ("아니요 없어요", True), ("괜찮아", True), ("끝", True), ("종료", True),
+                                    ("아니 삼성전자 말고 하이닉스", False), ("삼성전자 얼마야", False)])
+def test_end_words(t, want):
+    from app.chat import _wants_end
+    assert _wants_end(t) is want

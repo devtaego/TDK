@@ -123,9 +123,13 @@ async def run_tool(name: str, args: dict) -> dict:
     return {"error": "알 수 없는 도구"}
 
 
+# 짧게 거절만 하는 말 ("더 궁금한 거 있으세요?"에 "없어요·아니요·괜찮아"): 문장 전체가 이것뿐일 때만 끝냄
+_END_SOFT = re.compile(r"^(이제)?(끝|끝이야|아니|아니요|아뇨|아니오|없어|없어요|없음|없습니다|괜찮아|괜찮아요|괜찮습니다|딱히|딱히없어요?|아니없어요?|아니요없어요|아니괜찮아요?|다음에|나중에)$")
+
+
 def _wants_end(text: str) -> bool:
-    t = text.replace(" ", "")
-    return any(w in t for w in END_WORDS) and len(t) <= 15
+    t = re.sub(r"[\s,.!?~]", "", text)
+    return (any(w in t for w in END_WORDS) and len(t) <= 15) or bool(_END_SOFT.match(t))
 
 
 def _wants_order(text: str) -> bool:
@@ -133,7 +137,7 @@ def _wants_order(text: str) -> bool:
 
 
 ORDER_REPLY = "음성 주문은 아직 지원하지 않아요. 주문은 영웅문 앱에서 직접 해 주세요. 시세나 뉴스는 바로 알려드릴 수 있어요."
-END_REPLY = "네, 브리핑을 마칠게요. 좋은 하루 보내세요."
+END_REPLY = "네, 대화를 마칠게요. 언제든 다시 불러 주세요."
 
 
 # ---------- 규칙 기반 (LLM 없을 때) ----------

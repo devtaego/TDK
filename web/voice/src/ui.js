@@ -724,6 +724,9 @@ function answer(t, after) {
 }
 // 답을 찾는 데 시간이 걸리면 먼저 "잠시만요"라고 말해 두고, 답이 오면 그 말이 끝난 뒤 이어서 말함
 const HOLD_LINES = ['잠시만요, 확인해 볼게요.', '네, 찾아볼게요.', '잠깐만요, 살펴볼게요.'];
+const END_HARD = /^(이제\s?)?(그만|그만해|그만할게|종료|종료해|끝|끝내|끝내자|끝낼게|끝이야|됐어|됐어요|됐습니다|수고했어|수고하셨어요|고마워|고마워요|감사합니다|바이바이|다음에|다음에\s?할게|나중에)(요)?$/;
+const END_SOFT = /^(아니|아니요|아뇨|아니오|노|없어|없어요|없음|없습니다|없네|괜찮아|괜찮아요|괜찮습니다|됐어|아니\s?없어(요)?|아니요\s?없어요|딱히|딱히\s?없어(요)?|없어\s?고마워(요)?|아니\s?괜찮아(요)?)$/;
+function endWords(t, asked) { const c = String(t || '').trim().replace(/[\s,.!?~]+$/g, '').replace(/^[\s,.!?~]+/, '').replace(/\s+/g, ' '); return END_HARD.test(c) || (asked && END_SOFT.test(c)); }
 function holdOn(T) {
   const h = { said: false, done: true, cb: null };
   h.t = setTimeout(() => {
@@ -751,7 +754,10 @@ async function submit(text, conf) {
   if (!S.talk) openTalk(null);
   S.screen = 'talk'; S.noti = null;
   bargeIn();
-  const T = S.talk; T.me = text; T.log.push({ u: text }); S.interim = ''; T.askedMore = false; S.autoMiss = 0;
+  const T = S.talk, asked = T.askedMore || /(궁금한|질문|더 물어|다른 거|도와드릴).{0,12}\?\s*$/.test(T.lastSay || T.cap || '');
+  T.me = text; T.log.push({ u: text }); S.interim = ''; T.askedMore = false; S.autoMiss = 0;
+  // 대화를 끝내는 말: "종료·그만·끝·됐어…"는 언제나, "없어·아니·괜찮아" 같은 짧은 거절은 "더 궁금한 거 있으세요?" 뒤일 때만
+  if (endWords(text, asked) && !T.playing) { T.resumeAt = null; answer('네, 대화를 마칠게요. 언제든 다시 불러 주세요.', () => setTimeout(() => { endTalk(); S.ktab = 'home'; render(); }, 300)); return; }
   if (conf != null && conf > 0 && conf < (noisy() ? 0.3 : 0.45) && A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot }).intent === 'unknown') { answer('잘 못 알아들었어요. 한 번만 다시 말씀해 주세요.'); return; }
   const r = A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay, pendingResume: T.pendingResume, hasRest: T.resumeAt != null && T.resumeAt < T.segs.length });
   T.pendingResume = false;
