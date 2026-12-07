@@ -294,7 +294,11 @@ function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDr
 function wireDict() {
   DICT.onPartial(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = (buf + ' ' + text).trim(); renderPhone(); });
   DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
- DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') { S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); } return; } if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
+ DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') {
+    S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); }
+    // 받아쓰기가 저절로 멈추면(침묵·시간 제한) 대화 중인 동안 다시 켬. 사용자가 끈 경우·너무 잦으면 멈춤
+    if (S.talk && S.set.voiceBarge && reason !== 'viewer_stopped' && reason !== 'not_granted' && Date.now() - (S.contRe || 0) > 2500) { S.contRe = Date.now(); setTimeout(contStart, 200); }
+    return; } if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
 }
 // ---------- 내 목소리만 알아듣기 (시연용 화자 확인)
 // 말소리 구간의 주파수 모양(20개 대역 평균)을 '목소리 지문'으로 만들어, 등록한 목소리와 거리로 비교. 녹음 파일은 저장하지 않고 숫자 40개만 이 기기에 저장.
@@ -407,7 +411,8 @@ function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.
 function contHear(text, fin) {
   if (S.listening) { text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = (buf + ' ' + text).trim(); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
   const T = S.talk; if (!T || !(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) return;
-  const rest = strongWake(text); if (rest == null) return;   // 브리핑 중에는 "키바야"라고 불렀을 때만 멈춤
+  contShow(text);
+  const rest = speechWake(text); if (rest == null) return;   // 브리핑 중에는 "키바야"라고 불렀을 때만 멈춤
   if (!voiceOk()) { if (fin) vpReject(); return; }
   kibaBarge(rest, fin);
 }
@@ -420,6 +425,23 @@ function kibaBarge(rest, fin) {
   else S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; T.cap = '필요하면 다시 “키바야”라고 불러 주세요.'; render(); } }, 8000);
 }
 // "키바야"(세 글자)로 부른 경우만: 키바가 스스로 말하는 "키바예요·키바의"와 헷갈리지 않게
+// 키바가 말하는 동안 "키바야" 찾기: 받아쓰기에 키바 목소리가 섞여 붙어 적혀도(…올랐어요키바야) 찾도록 띄어쓰기 무시하고 세 글자씩 자모로 비교.
+// 키바가 지금 읽는 문장에 있는 글자 조각은 제외하고, '키바' 두 글자는 지금 읽는 문장에 '키바'가 없을 때만 받음
+function speechWake(t) {
+  const r = strongWake(t); if (r != null) return r;
+  const pool = hangul(String(S.echoTxt || '').slice(-300) + ' ' + (S.talk ? S.talk.cap : '')), idx = [];
+  for (let i = 0; i < t.length; i++) if (/[가-힣]/.test(t[i])) idx.push(i);
+  for (let k = 0; k + 3 <= idx.length; k++) {
+    const w = t[idx[k]] + t[idx[k + 1]] + t[idx[k + 2]];
+    const ini = c => CHO[Math.floor((c.charCodeAt(0) - 0xac00) / 588)];
+    if (!'ㅋㄱㄲㅊㅌㅎ'.includes(ini(w[0])) || !'ㅂㅍㅃ'.includes(ini(w[1])) || !/[야아여]/.test(w[2])) continue;  // 첫소리는 ㅋ류·ㅂ류, 끝은 야·아·여일 때만
+    if (idx[k + 2] - idx[k] <= 4 && !pool.includes(w) && jdist(jamo(w), WJ3) <= 1) return t.slice(idx[k + 2] + 1).replace(/^[\s,.!?~]+/, '');
+  }
+  const m = t.match(/(?:키|기)\s*바(?![예의가는를에이야아여])/);
+  if (m && !pool.includes('키바')) return t.slice(m.index + m[0].length).replace(/^[\s,.!?~]+/, '');
+  return null;
+}
+function contShow(t) { S.contHeard = String(t).slice(-36); const e = document.getElementById('contheard'); if (e) e.textContent = '들은 말: “' + S.contHeard + '”'; }
 function strongWake(t) { const r = wakeRest(t); if (r == null) return null; const pre = hangul(t.slice(0, t.length - r.length)); return pre.length >= 3 && /[야아여]$/.test(pre) ? r : null; }
 function wakeStrip(t) { const r = wakeRest(t); if (r == null) return t; return hangul(t.slice(0, t.length - r.length)).length <= 4 ? r : t; }
 
@@ -460,7 +482,7 @@ function wakeHit(rest) {
 }
 function wakeHear(text, fin) {
   S.heard = String(text).slice(-40); renderEng(); const hv = document.getElementById('wkheard'); if (hv) hv.textContent = '들은 말: “' + S.heard + '”';
-  if (S.speaking || (S.talk && S.talk.playing)) { const r = strongWake(text); if (r != null && !S.awake) { if (!voiceOk()) { if (fin) vpReject(); return; } bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
+  if (S.speaking || (S.talk && S.talk.playing)) { const r = speechWake(text); if (r != null && !S.awake) { if (!voiceOk()) { if (fin) vpReject(); return; } bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
   if (Date.now() - (S.spokeAt || 0) < 1200 || (!S.awake && selfHeard(text))) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
   const cur = ((S.awake ? wbuf : wbuf) + ' ' + text).trim();
   if (!S.awake) {
@@ -900,6 +922,7 @@ function scrTalk() {
     <div class="wave">${'<i></i>'.repeat(26)}</div>
     <div class="cap" aria-live="polite">${esc(T.cap)}</div>
     ${S.listening || S.awake ? `<div class="hear" aria-live="polite"><div class="hearst" id="hearst">${hearText()}</div><div class="me live">${S.interim ? esc(S.interim).replace(/(\S+)$/, '<span class="nw">$1</span>') : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : `<div class="me">${T.me ? '나: “' + esc(T.me) + '”' : ''}</div>`}
+    ${(S.contOn || S.wakeOn) && (S.speaking || T.playing) && !S.listening ? `<div class="k" style="text-align:center"><span style="color:#ff8cc6">“키바야”라고 부르면 멈춰요</span> · <span id="contheard">${S.contHeard ? '들은 말: “' + esc(S.contHeard) + '”' : '듣고 있어요'}</span></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="text-align:center;color:#ffb020">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
   </div>
   ${stockCard()}
