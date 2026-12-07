@@ -170,3 +170,36 @@ def test_timed_disclosures_attach_posted_at(monkeypatch):
     monkeypatch.setattr(mk, "_corp_codes", lambda: {"000660": "00164779"})
     out = asyncio.run(type(market).timed_disclosures(market, ["000660"]))  # install() 가 바꿔 끼운 것 말고 실제 메서드
     assert out[0].posted_at == "202612041821"
+
+
+def test_index_for_picks_the_stocks_own_market(monkeypatch):
+    install(monkeypatch)
+    from app.schemas import IndexQuote
+
+    async def kosdaq():
+        return {"247540"}
+
+    async def idx():
+        return [IndexQuote(name="코스피", value=2500, change_rate=0.4), IndexQuote(name="코스닥", value=690, change_rate=-2.0)]
+    monkeypatch.setattr(market, "kosdaq_codes", kosdaq)
+    monkeypatch.setattr(market, "kr_indices", idx)
+    real = type(market).index_for
+    assert asyncio.run(real(market, "247540")).name == "코스닥"
+    assert asyncio.run(real(market, "005930")).name == "코스피"
+    assert asyncio.run(real(market, "NVDA")) is None
+
+    async def none():
+        return set()
+    monkeypatch.setattr(market, "kosdaq_codes", none)  # 시장 구분을 못 받으면 코스피라고 넘겨짚지 않는다
+    assert asyncio.run(real(market, "005930")) is None
+
+
+def test_kiwoom_market_codes_reads_first_list(monkeypatch):
+    from app.clients.kiwoom import KiwoomClient
+    c = KiwoomClient("k", "s", True)
+
+    async def post(path, api_id, body):
+        assert (path, api_id, body) == ("/api/dostk/stkinfo", "ka10099", {"mrkt_tp": "10"})
+        return {"return_code": 0, "list": [{"code": "247540", "name": "에코프로비엠"}, {"code": ""}]}
+    monkeypatch.setattr(c, "_post", post)
+    assert asyncio.run(c.market_codes("10")) == {"247540"}

@@ -3,6 +3,11 @@
 등락 원인을 확정할 수는 없어서, 확인된 근거 중 가장 가까운 것 하나를 골라 "~로 보여요"로 말한다.
 우선순위: 그 움직임 전에 나온 공시 > 관련 뉴스 > 시장 전체 흐름 > 평소 범위 안 > 확인된 이유 없음
 
+'시장 전체 흐름' 은 그 종목이 속한 시장 지수(코스피/코스닥, 키움 ka20001)로 본다.
+  지수가 같은 방향으로 1% 이상 움직였고, 지수 등락이 종목 등락의 절반 이상이면 시장 흐름으로 말한다.
+  (β 는 1 로 둔다. 데이터팀 흐름 5 판정이 있는 종목은 이미 시장 영향(β·지수)을 빼고도 크게 움직인 것이라 시장 흐름으로 말하지 않는다)
+예전에는 '다른 보유 종목' 이 같은 방향인지로 봤는데, 보유 종목 몇 개는 시장을 대표하지 못한다.
+
 공시가 그 움직임의 근거가 되려면 **움직임보다 먼저** 나와야 한다 (데이터팀 반응 분석의 반영일 규칙과 같다).
   움직인 거래일(move_day)의 창 = (직전 평일 15:30, move_day 15:30] 과 지금 중 이른 쪽
   - 게시 시각(posted_at, DART 웹)이 창 안이면 근거로 쓴다. "어제 장 마감 뒤 나온 …" 처럼 시각을 말한다
@@ -13,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from .. import clock
-from ..schemas import NewsItem
+from ..schemas import IndexQuote, NewsItem
 from ..speech import headline
 from . import importance
 
@@ -61,10 +66,23 @@ def when_text(t: datetime, today: date) -> str:
     return f"{day} {'오전' if t.hour < 12 else '오후'} {hm}"
 
 
+MARKET_MIN = 1.0     # 지수가 이만큼(%) 움직여야 '시장 흐름' 이라 부른다
+MARKET_SHARE = 0.5   # 지수 등락이 종목 등락의 이 비율 이상이어야 한다
+
+
+def market_explains(rate: float, index: IndexQuote | None) -> bool:
+    if index is None or rate == 0:
+        return False
+    r = index.change_rate
+    return (r > 0) == (rate > 0) and abs(r) >= MARKET_MIN and abs(r) >= abs(rate) * MARKET_SHARE
+
+
 def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
-            peer_rates: list[float], move_day: date | None = None, now: datetime | None = None) -> Cause:
-    """rate: 그 거래일 등락률(%), z: 평소 변동폭 대비 배수, peer_rates: 다른 보유 종목 등락률.
-    move_day: 등락률이 가리키는 거래일 (기본: 지금 기준 clock.move_day)."""
+            index: IndexQuote | None = None, move_day: date | None = None, now: datetime | None = None,
+            market_removed: bool = False) -> Cause:
+    """rate: 그 거래일 등락률(%), z: 평소 변동폭 대비 배수, index: 그 종목 시장 지수(코스피/코스닥).
+    move_day: 등락률이 가리키는 거래일 (기본: 지금 기준 clock.move_day).
+    market_removed: 데이터팀 판정처럼 시장 영향을 이미 뺀 값으로 '이상' 이 나온 경우 True."""
     now = now or clock.now_kst()
     move_day = move_day or clock.move_day(now)
     timed = [d for d in discs if before_move(d, move_day, now) and importance.base_score(d) >= 0.7]
@@ -81,9 +99,9 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
     if news:
         n = max(news, key=importance.base_score)
         return Cause("news", f"관련해서 {headline(n.title)}, 이런 보도가 있었어요", n)
-    same = [r for r in peer_rates if (r > 0) == (rate > 0) and abs(r) >= abs(rate) * 0.5]
-    if peer_rates and len(same) >= max(2, len(peer_rates) * 0.6):
-        return Cause("market", "개별 이슈보다는 시장 전체 흐름을 따라 움직인 것으로 보여요")
+    if not market_removed and market_explains(rate, index):
+        return Cause("market", f"{index.name}도 {index.change_rate:+.1f}% 움직여서, 개별 이슈보다는 "
+                               "시장 전체 흐름을 따라 움직인 것으로 보여요")
     if abs(z) < 1.5:
         return Cause("normal", "평소 움직이는 범위 안이라 특별한 이유를 찾기는 어려워요")
     return Cause("unknown", "평소보다 크게 움직였는데, 확인된 공시나 뉴스는 아직 없어요")

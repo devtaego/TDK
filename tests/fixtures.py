@@ -103,6 +103,15 @@ async def timed_disclosures(codes: list[str]) -> list[NewsItem]:
     return [i.model_copy(update={"posted_at": i.published + "1012"}) for i in await disclosures(codes)]
 
 
+KR_INDICES = [("코스피", 2_480.5, 0.4), ("코스닥", 690.2, -0.3)]
+KOSDAQ = {"039490"}  # 테스트용: 키움증권만 코스닥으로 둔다 (실제와 다름)
+
+
+async def index_for(code: str) -> IndexQuote | None:
+    name = "코스닥" if code in KOSDAQ else "코스피"
+    return next(IndexQuote(name=n, value=v, change_rate=r) for n, v, r in KR_INDICES if n == name)
+
+
 OVERSEAS = [("나스닥100", 654.41, -2.64), ("S&P500", 728.08, -1.5), ("다우", 507.56, -0.81)]
 
 
@@ -180,7 +189,7 @@ async def base_rate() -> dict | None:
 def install(monkeypatch) -> None:
     """외부 API 호출을 고정 데이터로 바꾸고, 키를 비워 실제 네트워크 호출이 나가지 않게 한다."""
     monkeypatch.setattr(clock, "now_kst", now_kst)
-    for attr in ("holdings", "quote", "history", "news", "disclosures", "timed_disclosures", "overseas", "schedule", "series", "past_disclosures", "kr_schedule", "base_rate"):
+    for attr in ("holdings", "quote", "history", "news", "disclosures", "timed_disclosures", "index_for", "overseas", "schedule", "series", "past_disclosures", "kr_schedule", "base_rate"):
         monkeypatch.setattr(market, attr, globals()[attr])
     for key in ("kiwoom_appkey", "kiwoom_secretkey", "dart_api_key", "krx_api_key",
                 "naver_client_id", "naver_client_secret", "anthropic_api_key"):

@@ -132,6 +132,13 @@ class KiwoomClient:
             change_rate=_num(d.get("flu_rt")),
         )
 
+    async def market_codes(self, mrkt_tp: str) -> set[str]:
+        """시장별 상장 종목코드 ka10099. mrkt_tp: 0=코스피, 10=코스닥 (데이터팀 universe 스냅샷과 같은 호출).
+        응답의 종목 목록 키 이름이 문서마다 달라 첫 번째 리스트 값을 쓴다."""
+        d = await self._post("/api/dostk/stkinfo", "ka10099", {"mrkt_tp": mrkt_tp})
+        rows = next((v for v in d.values() if isinstance(v, list)), [])
+        return {str(r.get("code", "")).strip() for r in rows if isinstance(r, dict) and r.get("code")}
+
     async def sector_index(self, mrkt_tp: str, inds_cd: str, name: str) -> IndexQuote:
         """업종(지수) 현재가 ka20001. 코스피 mrkt_tp=0·inds_cd=001, 코스닥 mrkt_tp=1·inds_cd=101.
         cur_prc는 부호가 붙은 지수값(예: "-2394.49")이라 절댓값, flu_rt는 등락률(%)."""

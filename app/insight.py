@@ -12,14 +12,13 @@ from .services.market import market
 async def move_reason(code: str, mode: str = "normal") -> dict:
     """반환: {"cause": 원인 종류, "text": 말할 문장(종목명 제외), "precedent": 과거 반응 요약 또는 None}"""
     today = date.today().strftime("%Y%m%d")
-    q, hist, holdings, discs = await asyncio.gather(
-        market.quote(code), market.history(code), market.holdings(), market.timed_disclosures([code]))
+    q, hist, index, discs = await asyncio.gather(
+        market.quote(code), market.history(code), market.index_for(code), market.timed_disclosures([code]))
     if not q:
         return {"cause": "none", "text": "", "precedent": None}
     news, flows = await asyncio.gather(market.news(code, q.name), market.investor_flow(code))
     a = anomaly.detect(hist, q.change_rate)
-    peers = [h.change_rate for h in holdings if h.code != code]
-    c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, peers)
+    c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, index)
     text = c.text + "."
     prec = None
     if c.kind == "disclosure" and c.item:

@@ -255,7 +255,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
             c = cause.explain(h.change_rate, z, [d for d in discs if d.code == h.code],
                               [n for n in news if n.code == h.code],
-                              [x.change_rate for x in holdings if x.code != h.code])
+                              await market.index_for(h.code), market_removed=bool(t))
             sp = sp_core
             if mode != "investor" or c.kind in ("disclosure", "disclosure_untimed", "news"):
                 sp = _end(sp) + " " + c.text

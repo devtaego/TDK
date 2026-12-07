@@ -7,7 +7,7 @@ os.environ.setdefault("DB_PATH", "test_air.db")
 
 from app import briefing, chat, clock  # noqa: E402
 from app.analysis import cause, precedent  # noqa: E402
-from app.schemas import NewsItem  # noqa: E402
+from app.schemas import IndexQuote, NewsItem  # noqa: E402
 from tests.fixtures import install  # noqa: E402
 
 SERIES = [("20260101", 100.0), ("20260102", 100.0), ("20260105", 103.0), ("20260106", 104.0), ("20260107", 110.0),
@@ -63,17 +63,31 @@ def _n(title, src="news", posted=""):
     return NewsItem(code="000660", title=title, source=src, published=posted[:8], posted_at=posted)
 
 
-def _why(rate, z, discs, news=(), peers=(), now=TUE_2PM, day=None):
-    return cause.explain(rate, z, list(discs), list(news), list(peers), move_day=day, now=now)
+def _idx(rate, name="코스피"):
+    return IndexQuote(name=name, value=2500.0, change_rate=rate)
+
+
+def _why(rate, z, discs, news=(), index=None, now=TUE_2PM, day=None, removed=False):
+    return cause.explain(rate, z, list(discs), list(news), index, move_day=day, now=now, market_removed=removed)
 
 
 def test_cause_priority():
     disc = _n("단일판매ㆍ공급계약체결", "disclosure", "202612081012")
     assert _why(6.0, 3.0, [disc], [_n("강세")]).kind == "disclosure"
     assert _why(6.0, 3.0, [_n("기업설명회(IR)개최", "disclosure", "202612081012")], [_n("HBM 수주")]).kind == "news"
-    assert _why(2.0, 1.2, [], [], [1.5, 1.8, 2.2]).kind == "market"
-    assert _why(0.5, 0.4, [], [], [-1.0, 0.3]).kind == "normal"
-    assert _why(5.0, 3.0, [], [], [-1.0, 0.3]).kind == "unknown"
+    assert _why(2.0, 1.2, [], [], _idx(1.5)).kind == "market"
+    assert _why(0.5, 0.4, [], [], _idx(-1.0)).kind == "normal"
+    assert _why(5.0, 3.0, [], [], _idx(0.3)).kind == "unknown"
+
+
+def test_cause_market_uses_the_stocks_own_index():
+    c = _why(-3.0, 2.5, [], [], _idx(-2.1, "코스닥"))
+    assert c.kind == "market" and c.text.startswith("코스닥도 -2.1% 움직여서")
+    assert _why(6.0, 3.0, [], [], _idx(1.2)).kind == "unknown"    # 지수 몫이 절반 미만
+    assert _why(1.5, 2.0, [], [], _idx(0.8)).kind == "unknown"    # 지수가 1% 미만이면 시장 흐름이라 부르지 않는다
+    assert _why(-2.5, 2.0, [], [], _idx(1.5)).kind == "unknown"   # 반대 방향
+    assert _why(2.0, 2.0, [], [], None).kind == "unknown"         # 지수를 모르면 단정하지 않는다
+    assert _why(2.0, 2.0, [], [], _idx(1.5), removed=True).kind == "unknown"  # 팀 판정은 이미 시장 영향을 뺐다
 
 
 def test_cause_text_is_hedged():

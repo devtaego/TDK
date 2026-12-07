@@ -397,6 +397,21 @@ class MarketService:
             return out or None
         return await self._cached("kr_indices", 60, real, [])
 
+    async def kosdaq_codes(self) -> set[str]:
+        """코스닥 종목코드 (키움 ka10099 mrkt_tp=10). 하루 재사용. 실패하면 빈 집합."""
+        real = (lambda: self.kiwoom.market_codes("10")) if self.kiwoom else None
+        return await self._cached("kosdaq_codes", 24 * 3600, real, set())
+
+    async def index_for(self, code: str) -> IndexQuote | None:
+        """그 종목이 속한 시장 지수 (코스피/코스닥). 시장을 모르거나 지수를 못 받으면 None — 추측하지 않는다."""
+        if is_us(code):
+            return None
+        kosdaq, idx = await asyncio.gather(self.kosdaq_codes(), self.kr_indices())
+        if not kosdaq:  # 코스닥 목록을 못 받으면 코스피인지도 알 수 없다
+            return None
+        name = "코스닥" if code in kosdaq else "코스피"
+        return next((i for i in idx if i.name == name), None)
+
     async def fx(self) -> IndexQuote | None:
         """원·달러 환율 (FRED DEXKOUS, 전 영업일 기준). 1시간 동안 재사용."""
         if not settings.fred_enabled:
