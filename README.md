@@ -1,6 +1,6 @@
 # AIR 
 
-공시·거시지표·뉴스에서 투자 관련 **사건**을 찾아내고, 고객 보유 비중과 사건 중요도를 조합해 **알림**을 보내는 서비스다. 여기에 더해 종목별 **주가 이상치**를 매일 판정해 알림을 보낸다.
+공시·거시지표에서 투자 관련 **사건**을 찾아내고, 고객 보유 비중과 사건 중요도를 조합해 **알림**을 보내는 서비스다. 여기에 더해 종목별 **주가 이상치**를 매일 판정해 알림을 보낸다.
 
 이 저장소는 **코드와 설계 문서만** 담는다. 데이터는 들어 있지 않다 → [docs/02-data-placement.md](docs/02-data-placement.md)
 
@@ -11,22 +11,18 @@
 ```mermaid
 flowchart TD
   subgraph IN[수집]
-    N[실시간 뉴스]
     C[일정: ECOS + 공시]
     R[공식 자료 / 지정 언론사]
     M[시세: 일봉·분봉]
   end
 
-  N --> CL[분류<br/>규칙 + 일부 LLM]
-  CL --> EV[(사건 원장<br/>events / versions / evidence)]
+  EV[(사건 원장<br/>events / versions / evidence)]
   C --> SCH[(예정 일정)]
   SCH --> UI[사용자 일정 안내]
   SCH -. 예정 시각 도달 .-> R
   R --> EV
 
-  EV --> NEW{신규 사건?}
-  NEW -- 예 --> DEC[알림 결정<br/>중요도 × 보유비중]
-  NEW -- 아니오 --> LINK[기존 사건에 근거만 연결]
+  EV --> DEC[알림 결정<br/>중요도 × 보유비중]
 
   M --> BL[장마감 후<br/>이상치 기준선 산출]
   BL --> JUDGE[당일 수익률 판정]
@@ -42,7 +38,6 @@ flowchart TD
 
 | # | 흐름                                               | 폴더                                                      | 상태                                           |
 | - | -------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------- |
-| 1 | 실시간 뉴스 → 분류 → 사건 적재 → 신규 사건 알림 | [`flows/01-news-realtime`](flows/01-news-realtime)       | 금리 결정만 분류 가능. 상시 스케줄러 없음      |
 | 2 | 일정 수집 (하루 2회) → 사용자 일정 안내           | [`flows/02-calendar-sync`](flows/02-calendar-sync)       | ECOS·거시 일정만. **공시 일정 미구현**  |
 | 3 | 예정 시각 도달 → 공식 자료 수집 → 알림           | [`flows/03-release-capture`](flows/03-release-capture)   | 과거 백필만. **예정 시각 트리거 미구현** |
 | 4 | 알림 결정 (중요도 × 보유비중) → 발송             | [`flows/04-alert-dispatch`](flows/04-alert-dispatch)     | **미구현.** 명세만                       |
@@ -109,9 +104,7 @@ prototypes/       실험 코드. 운영 경로 아님
 | `ECOS_API_KEY` | 한국은행 ECOS 인증키 | 흐름 3, ECOS 수집 |
 | `AIR_OPENDART_API_KEY` | OpenDART 키 | 공시 수집 |
 | `KIWOOM_APPKEY` / `KIWOOM_SECRETKEY` / `KIWOOM_BASE` | 키움 REST 키 | 시세 수집 |
-| `AIR_DATABASE_URL` | 뉴스 직접 적재용 DB 연결 | 흐름 1 (선택) |
 | `AIR_SCHEDULE_DATABASE_URL` | 일정 적재용 DB 연결 | 흐름 2 |
-| `NAVER_CLIENT_ID` / `NAVER_CLIENT_SECRET` | 네이버 검색 (조회 전용) | 흐름 1 (선택) |
 
 키는 저장소에 없다. 담당자에게 요청한다. 두 DB 변수는 **서로 바꿔 쓰지 않는다.**
 `KIWOOM_*` 에는 수집 범위를 조절하는 변수가 더 있다 (`KIWOOM_START`, `KIWOOM_MARKETS` 등). `shared/market-data` 코드에서 확인한다.
@@ -148,7 +141,6 @@ Supabase에 넣지 않는 계산용 데이터는 **구글 드라이브의 `analy
 | 파일 | 왜 빼는가 |
 |---|---|
 | `ecos.duckdb` | **열리지 않는다.** DuckDB 개발 빌드의 불안정 포맷(storage version 999)으로 기록돼 1.1.3·1.2.2·1.3.2·1.4.1·1.6.0.dev214 전부 거부한다. ECOS 코드는 `create table if not exists` 라서 **수집기가 DB를 스스로 만든다.** 과거 수집 기록은 `parquet/ecos` 에 온전히 있다 |
-| `news.duckdb` | 같은 이유로 열리지 않는다. 내용은 참세상 9건 + GDELT 11건뿐이고, 수집기가 다시 만든다 |
 | `reactions.duckdb` | 같은 이유로 열리지 않는다. `prepare_storage.py` 가 `parquet/reaction` 에서 다시 만든다 |
 | `market.duckdb` | 3.1GB. **판정 파이프라인(흐름 5)이 읽지 않는다** — parquet만 읽는다. `05`·`09`(최초 대량 수집)가 적재하고 `06_check_min5.py`(5분봉 점검)가 읽으므로 **읽는 코드가 아예 없는 것은 아니다.** `daily_prices` 423만 / `index_daily` 9.2만 / `min5_bars` 3,316만 행은 `parquet/prices` 에 같은 내용이 있어 흐름 5·6과 반응 분석은 이 파일 없이 돈다. `06` 을 돌리거나 5분봉 원본 DB가 필요하면 따로 요청한다 |
 
@@ -165,7 +157,6 @@ DuckDB 파일 위치는 코드에 박아 두지 않았다. `AIR_DUCKDB_ROOT` 를
 | `shared/universe` 거래일·종목 이력 | 테스트는 없이, 실행은 `ka10099` 스냅샷 CSV | **바로 돈다** |
 | `shared/disclosure/link_corrections.py` | 테스트는 없이, 실행은 공시 목록 CSV | **바로 돈다** |
 | `flows/02-calendar-sync` 조회 | 네트워크 | 돈다 (`--publish` 는 DB 연결 필요) |
-| `flows/01-news-realtime` | 네트워크 + 출처 정책 | 돈다 (적재는 DB 연결 필요) |
 | `flows/03-release-capture` | 코드는 `shared/ecos` 에 있다 | - |
 | `shared/ecos` (지표 수집 + 발표 자료 수집) | 네트워크 + `ECOS_API_KEY` | 돈다 |
 | `shared/market-data` | 네트워크 + 키움 키 | 돈다 |
@@ -179,7 +170,6 @@ DuckDB 파일 위치는 코드에 박아 두지 않았다. `AIR_DUCKDB_ROOT` 를
 |---|---|
 | `shared/ecos/.env` | `ECOS_API_KEY` |
 | `shared/disclosure/.env` | `AIR_OPENDART_API_KEY` |
-| `flows/01-news-realtime/.env` | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (선택) |
 | `shared/market-data/.env` | `KIWOOM_APPKEY`, `KIWOOM_SECRETKEY` |
 
 ### 바로 해볼 것
@@ -191,7 +181,7 @@ $env:AIR_EVIDENCE_ROOT = "D:\air\analysis-data\evidence"
 $env:AIR_DUCKDB_ROOT   = "D:\air\analysis-data\duckdb"
 
 # 2) 전체 테스트 221개 (네트워크·키 없이 돈다. 전부 OK 여야 한다)
-foreach ($d in 'flows\01-news-realtime','flows\05-anomaly-daily','shared\ecos',
+foreach ($d in 'flows\05-anomaly-daily','shared\ecos',
                'shared\disclosure','shared\universe','analysis\event-reaction') {
   Push-Location $d; python -m unittest discover -p 'test_*.py' -q; Pop-Location
 }
@@ -232,12 +222,6 @@ cd flows\02-calendar-sync
 pip install -r requirements.txt
 python collect_bok_schedule.py                 # 조회만
 python collect_bok_schedule.py --publish       # DB 등록
-
-# 뉴스 (흐름 1) — 출처 정책을 반드시 지정한다. 기본값은 한국은행 RSS다
-cd ..\01-news-realtime
-pip install -r requirements.txt
-python air_news_collect.py --source-policy newscham-policy.json --start 2026-01-01 --end 2026-12-06 --limit 20
-python air_news_collect.py --source-policy gdelt-policy.json --start 2026-11-25 --end 2026-11-27 --limit 20
 
 # ECOS 지표 값 + 공식 발표 자료 (흐름 3) — shared/ecos 에 있다. 순차 실행한다
 cd ..\..\shared\ecos
@@ -295,7 +279,6 @@ python daily_check.py --config config.json --commit   # 판정 + 발송 장부 �
 
 **안 되는 것**
 
-- 뉴스 분류가 금리 결정 외 유형을 못 다룬다
 - **일정 수집기가 발표 family 6개만 만든다** (RATE·PPI·CPI·GDP·GNI·BOP). 반응 분석은 12개를
   재는데 고용동향·산업활동·수출입·주택은 일정이 없어 사건으로 들어오지 않는다
 - 포트폴리오·계좌 미연동. 알림 발송 코드가 없다 (테이블과 점수는 준비됨)
