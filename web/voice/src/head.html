@@ -455,6 +455,10 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kmore{display:flex;flex-direction:column;gap:12px}.kmore>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:var(--k-mut);padding:0 4px}.kmore>summary::-webkit-details-marker{display:none}.kmore[open]>summary{color:var(--k-ink)}
 .kmore>.card{margin-top:12px}
 @media (max-width:380px),(max-height:700px){.kfab{padding:0;width:52px;height:52px;border-radius:26px}.kfab span{display:none}.kfab img{right:3px;top:3px}}
+/* 홈 화면 앱: 아래 탭 바가 화면 맨 아래(홈 인디케이터 영역)까지 붙게. 떠 보이던 빈 띠 제거 */
+html.app .scr{padding-bottom:0}
+html.app .nav{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+html.app .scr.yw .body{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 .ksrc{font-size:12px;font-weight:500;color:var(--k-mut);margin-left:6px}
 .kwait{color:var(--k-mut)!important;font-size:20px!important;font-weight:600!important}
 /* Section 3 탭 화면: 브리핑 미리보기 · 평일/주말 알람 · 알림 카드 · 지난 대화 · 대화 스레드 */
