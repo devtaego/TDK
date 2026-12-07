@@ -8,7 +8,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from analyze_daily import HERE,KST,file_hash,save_parquet,validate_prices,write_json
+from analyze_daily import HERE,KST,file_hash,resolve_path,save_parquet,validate_prices,write_json
 from analyze_all_ecos import measure_all,profiles_for
 from air_paths import duckdb_path
 from sector_disclosure import (RULE_VERSION as DISCLOSURE_RULE, SHARE_THRESHOLD, build_weights,
@@ -74,7 +74,7 @@ def align_index(frame,calendar,code):
 def run():
     base=json.loads((MARKET/'manifest.json').read_text(encoding='utf-8'))
     config=dict(base['config'])
-    directory=Path(config['index_directory'])
+    directory=resolve_path(config['index_directory'],HERE)
     paths=sorted(p for p in directory.glob('*.parquet') if p.stem not in ('001','101'))
     if not paths: raise ValueError('No additional local indices')
     registry_path=HERE/'sector_names.json'
