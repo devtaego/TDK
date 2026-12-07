@@ -992,7 +992,7 @@ async function oSend() {
     const j = await r.json().catch(() => ({}));
     if (S.order !== o) return;
     if (r.ok) { o.ordNo = j.ord_no; o.msg = j.msg || '주문이 접수됐어요'; o.sheet = 'done'; livePoll && setTimeout(livePoll, 1500); }
-    else { o.msg = (j && j.detail) || ('주문 실패 ' + r.status); o.sheet = 'fail'; }
+    else { o.msg = (j && j.detail) || ('주문 실패 ' + r.status); if (/장\s?종료|장마감|장 마감/.test(o.msg)) o.msg = '지금은 장이 끝나 주문을 받지 않아요. 모의투자는 평일 9시부터 오후 3시 30분까지 주문할 수 있어요. (' + o.msg + ')'; o.sheet = 'fail'; }
   } catch (e) { if (S.order === o) { o.msg = '서버에 연결하지 못했어요'; o.sheet = 'fail'; } }
   renderPhone();
 }
@@ -1007,7 +1007,8 @@ async function oCancel() {
   } catch (e) { if (S.order === o) { o.msg = '서버에 연결하지 못했어요'; o.sheet = 'fail'; } }
   renderPhone();
 }
-function oMax(o, s) { if (o.side === 'sell') return s.qty || 0; const p = o.type === 'market' ? A.priceAt(s, snap()) : o.price; return p > 0 ? Math.floor(OCASH / p) : 0; }
+function oMax(o, s) { if (o.side === 'sell') return s.qty || 0; if (API.on) return 9999;  // 서버 연결 시 주문가능 수량은 키움이 판단 (가상 현금으로 막지 않음)
+  const p = o.type === 'market' ? A.priceAt(s, snap()) : o.price; return p > 0 ? Math.floor(OCASH / p) : 0; }
 function oBook(s) {
   const bk = S.order && S.order.book;
   if (bk && bk.ask.length && bk.bid.length) {  // 키움 실제 호가 (위 5단·아래 5단)
@@ -1028,12 +1029,12 @@ function scrOrder() {
   <div class="ohead"><b>${esc(s.name)}</b><span class="k">${s.code} · 코스피</span><span style="margin-left:auto;text-align:right"><b class="${cls(c)}">${owon(px)}</b> <span class="${cls(c)}" style="font-size:12px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>
   <div class="otabs">${[['buy', '매수'], ['sell', '매도']].map(([k, n]) => `<button data-oside="${k}" class="${o.side === k ? 'on ' + k : ''}">${n}</button>`).join('')}<button class="off" disabled>정정·취소</button><button class="off" disabled>잔고</button></div>
   <div class="ogrid">
-    <div class="obook" aria-label="호가">${B.ask.map(x => row(x, 'ask')).join('')}${B.bid.map(x => row(x, 'bid')).join('')}</div>
+    <div class="obook" aria-label="호가">${API.on && !o.book ? `<div class="k" style="padding:24px 6px;text-align:center;line-height:1.5">호가 없음<br>장이 열려 있을 때<br>키움 실시세로 보여요</div>` : B.ask.map(x => row(x, 'ask')).join('') + B.bid.map(x => row(x, 'bid')).join('')}</div>
     <div class="oform">
       <div class="seg osm">${[['limit', '지정가'], ['market', '시장가']].map(([k, n]) => `<button data-otype="${k}" class="${o.type === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <label class="k">수량 <span style="float:right">${buy ? '가능' : '보유'} <b style="color:var(--p-ink)">${owon(mx)}</b>주</span></label>
+      <label class="k">수량 ${API.on && buy ? '' : `<span style="float:right">${buy ? '가능' : '보유'} <b style="color:var(--p-ink)">${owon(mx)}</b>주</span>`}</label>
       <div class="ostep"><button data-oq="-1" aria-label="수량 빼기">−</button><input id="oqty" inputmode="numeric" value="${o.qty || ''}" placeholder="0" aria-label="주문 수량"><button data-oq="1" aria-label="수량 더하기">+</button></div>
-      <div class="opct">${[10, 25, 50, 100].map(v => `<button data-opct="${v}">${v === 100 ? '최대' : v + '%'}</button>`).join('')}</div>
+      <div class="opct" ${API.on && buy ? 'style="display:none"' : ''}>${[10, 25, 50, 100].map(v => `<button data-opct="${v}">${v === 100 ? '최대' : v + '%'}</button>`).join('')}</div>
       <label class="k">가격</label>
       ${o.type === 'market' ? `<div class="ostep"><input value="시장가" disabled aria-label="주문 가격"></div>` : `<div class="ostep"><button data-op="-1" aria-label="가격 내리기">−</button><input id="oprice" inputmode="numeric" value="${owon(o.price)}" aria-label="주문 가격"><button data-op="1" aria-label="가격 올리기">+</button></div>`}
       <div class="oamt"><span class="k">주문금액</span><b id="oamt">${owon(amt)}원</b></div>
