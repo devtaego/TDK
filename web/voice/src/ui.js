@@ -760,7 +760,7 @@ async function submit(text, conf) {
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
-    let j; try { j = await apiChat(text); } catch (e) { h.after(() => { if (S.talk === T) answer(e.status === 401 ? '접속 코드가 맞지 않아서 서버가 받아 주지 않았어요. 키바 링크를 다시 열어 주세요.' : e.status ? '서버에서 답을 만들지 못했어요. 잠시 뒤 다시 말씀해 주세요.' : '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 말씀해 주세요.'); }); return; }
+    let j; try { j = await apiChat(text); } catch (e) { h.after(() => { if (S.talk === T) answer(e.status === 429 ? '질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.' : e.status === 401 ? '접속 코드가 맞지 않아서 서버가 받아 주지 않았어요. 키바 링크를 다시 열어 주세요.' : e.status ? '서버에서 답을 만들지 못했어요. 잠시 뒤 다시 말씀해 주세요.' : '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 말씀해 주세요.'); }); return; }
     if (S.talk !== T) { clearTimeout(h.t); return; }
     await new Promise(r => h.after(r)); if (S.talk !== T) return;
     if (j.heard) { T.log[T.log.length - 1].fx = j.heard; T.me = text + ' → ' + j.heard; }
@@ -873,6 +873,7 @@ const KI = {
   ar: '<path d="M5 12h14M12 5l7 7-7 7"/>', skip: '<path d="M6 4l10 8-10 8z"/><path d="M19 5v14"/>',
   alarm: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/>',
   callin: '<path d="M16 2v6h6M22 2l-6 6"/><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14M10 11v6M14 11v6"/>',
   ref: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
   plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', play: '<path d="M7 4.5v15l12-7.5z"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
   msg: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>', doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5M8 13h8M8 17h8M8 9h2"/>',
@@ -887,10 +888,10 @@ const pfHead = t => `<div class="klbl kpfh"><span>${t}${API.on && A.HOLD.some(x 
 const pfWait = () => location.protocol.indexOf('http') === 0 && !API.pf && !API.noServer;
 const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만 원';
 // 키바 화면 공통 머리: 뒤로 · KIBA · 음성 · 내 정보 · 메뉴, 그 아래 탭 (홈·대화·브리핑·알림·설정)
-function kbHead(tab, back) {
+function kbHead(tab, back, extra) {
   const t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
-  return `<div class="khd"><button class="kib" data-go="${back || 'home'}" aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b><span class="kbadge">음성</span><span class="sp"></span><button class="kib" data-go="setup" aria-label="내 설정">${ki('user')}</button><button class="kib" data-go="menu" aria-label="영웅문 메뉴">${ki('menu')}</button></div>
-  <nav class="ktabs">${t.map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>`;
+  return `<div class="kstick"><div class="khd"><button class="kib" data-go="${back || 'home'}" aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b><span class="kbadge">음성</span><span class="sp"></span><button class="kib" data-go="setup" aria-label="내 설정">${ki('user')}</button><button class="kib" data-go="menu" aria-label="영웅문 메뉴">${ki('menu')}</button></div>
+  <nav class="ktabs">${t.map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
 const kfab = () => `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-talk.png" alt="" width="44" height="44"></button>`;
 /* 영웅문 상단: 이름 · 일반/간편 · 알림 · 설정 (메뉴 화면에선 닫기) */
@@ -946,7 +947,7 @@ function qkEnd(e) {
   let v = g.vx * 16; const el = g.el; (function glide() { if (Math.abs(v) < 0.5 || !el.isConnected) { if (g.pending) render(); return; } el.scrollLeft -= v; v *= 0.92; qkEdge(el); requestAnimationFrame(glide); })();
 }
 document.addEventListener('pointerup', qkEnd); document.addEventListener('pointercancel', qkEnd);
-document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('qk')) qkEdge(e.target); if (e.target.classList && e.target.classList.contains('kpad')) { const f = document.querySelector('#scr .kfab'); if (f) f.classList.toggle('mini', e.target.scrollTop > 24); } }, true);
+document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('qk')) qkEdge(e.target); if (e.target.classList && e.target.classList.contains('kpad')) { const k = e.target.querySelector('.kstick'); if (k) k.classList.toggle('sh', e.target.scrollTop > 6); const f = document.querySelector('#scr .kfab'); if (f) f.classList.toggle('mini', e.target.scrollTop > 24); } }, true);
 function segPick(el, x) { const r = el.getBoundingClientRect(), n = Object.keys(ML).length, w = (r.width - 6) / n; return { r, n, w, f: Math.max(0, Math.min(n - 1, (x - r.left - 3 - w / 2) / w)) }; }
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest && e.target.closest('.seg.drag'); if (!el) return;
@@ -979,12 +980,15 @@ document.addEventListener('keydown', e => {
 });
 // ---------- 키바 탭 화면 (피그마 Section 3: 홈 · 대화 · 브리핑 · 알림 · 설정)
 // 지난 대화: 이 기기(localStorage)에만 저장
-function pastLoad() { try { return JSON.parse(localStorage.getItem('kiba-past') || '[]'); } catch (e) { return []; } }
+// 지난 대화는 최근 50개, 30일까지만 보관 (오래된 건 자동 삭제)
+const PAST_DAYS = 30;
+function pastLoad() { try { const L = JSON.parse(localStorage.getItem('kiba-past') || '[]'), lim = Date.now() - PAST_DAYS * 864e5, K = L.filter(p => p.t0 > lim); if (K.length !== L.length) localStorage.setItem('kiba-past', JSON.stringify(K)); return K; } catch (e) { return []; } }
+function pastDel(t0) { try { const L = t0 === 'all' ? [] : pastLoad().filter(p => p.t0 !== t0); localStorage.setItem('kiba-past', JSON.stringify(L)); } catch (e) { } }
 function pastSave(T) {
   if (!T || !T.log || !T.log.some(m => m.u)) return;
   const L = pastLoad().filter(p => p.t0 !== T.t0);
   L.unshift({ t0: T.t0, title: (T.log.find(m => m.u) || {}).u, n: T.log.length, log: T.log.slice(-40) });
-  try { localStorage.setItem('kiba-past', JSON.stringify(L.slice(0, 20))); } catch (e) { }
+  try { localStorage.setItem('kiba-past', JSON.stringify(L.slice(0, 50))); } catch (e) { }
 }
 function when(t0) {
   const d = new Date(t0), n = new Date(), hm = d.toTimeString().slice(0, 5), y = new Date(n); y.setDate(n.getDate() - 1);
@@ -1025,13 +1029,15 @@ function scrAir() {
     if (S.thread != null) {
       fab = false;
       const th = S.thread === 'cur' && S.talk ? { log: S.talk.log } : past.find(p => p.t0 === S.thread) || { log: [] };
-      main = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button><button class="kmodep" data-go="setup">설명 · ${ML[S.mode]}</button><button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>
+      const thd = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button><button class="kmodep" data-go="setup">설명 · ${ML[S.mode]}</button>${S.thread !== 'cur' ? `<button class="kib" data-act="threaddel" aria-label="이 대화 삭제">${ki('trash')}</button>` : ''}<button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>`;
+      main = `${S.delAsk === S.thread ? `<div class="card kdelc"><b>이 대화를 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">삭제</button></div></div>` : ''}
       <div class="kmsgs">${th.log.map(m => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바</small>${esc(m.a)}<em>키움 데이터 · 설명 ${ML[S.mode]}</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
-      return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home')}${main}</div>
+      return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home', thd)}${main}</div>
       <form class="kcomp" id="kcomp"><button type="button" class="kmic" data-act="talknow" aria-label="말로 묻기">${ki('mic', 22)}</button><input id="kctxt" placeholder="메시지…" autocomplete="off" enterkeyhint="send" aria-label="메시지"><button class="ksend" aria-label="보내기">${ki('up', 22)}</button></form>`;
     }
-    main = `<div class="kwel"><h1>지난 대화</h1><p>대화는 이 기기에만 저장돼요.</p></div>
+    main = `<div class="kwel"><h1>지난 대화</h1><p>대화는 이 기기에만 저장되고, ${PAST_DAYS}일이 지나면 자동으로 지워져요.</p></div>
     ${list.length ? `<div class="card klist">${list.map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>`
+      + (past.length ? (S.delAsk === 'all' ? `<div class="card kdelc"><b>지난 대화를 모두 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">모두 삭제</button></div></div>` : `<button class="kdelall" data-act="delall">지난 대화 모두 삭제</button>`) : '')
       : `<div class="card kemptyc"><img src="kiba-talk.png" alt="" width="72" height="72"><b>아직 대화가 없어요</b><p>“삼성전자 왜 내렸어?”처럼 말로 물어보세요.</p><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button></div>`}`;
   } else if (tab === 'brief') {
     const it = PV._brief = pvItems('brief'), wk = (S.bday || (S.clock.day === '평일' ? 'wk' : 'we')) === 'wk';
@@ -1074,6 +1080,7 @@ function scrSetup() {
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
   <div class="card"><h3>관심 종목</h3><div class="chips">${WL.map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>
   ${vpCard()}
+  <div class="card"><div class="row"><span>대화 기록<br><span class="k">이 기기에만 저장 · 최근 50개 · ${PAST_DAYS}일 뒤 자동 삭제</span></span><button class="btn g" data-act="${S.delAsk === 'all' ? 'delyes' : 'delall'}" style="height:44px;font-size:14px">${S.delAsk === 'all' ? '정말 삭제' : '전체 삭제'}</button></div></div>
   <div class="card"><div class="row"><span class="k">근무 시간 (이때는 알림을 진동으로만)</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
   </div>`;
 }
@@ -1298,7 +1305,11 @@ function renderPhone() {
   const html = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'order' && S.order ? scrOrder() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
   // 같은 화면 안에서는 바뀐 글자·속성만 고쳐서(깜빡임·그림 다시 불러오기·스크롤 튐 없음) 자연스럽게 바꾸고, 다른 화면·탭으로 갈 때만 새로 그리면서 살짝 페이드
   const key = S.screen + '|' + (S.screen === 'air' ? (S.ktab || 'home') + '|' + (S.thread != null) : '');
-  if (key === renderPhone.key && scr.firstChild) { const t = document.createElement('div'); t.innerHTML = html; morph(scr, t); }
+  if (key === renderPhone.key && scr.firstChild) {
+    const ob = scr.querySelector('.kthread'), atEnd = ob && ob.scrollHeight - ob.scrollTop - ob.clientHeight < 120;
+    const t = document.createElement('div'); t.innerHTML = html; morph(scr, t);
+    if (atEnd) ob.scrollTop = ob.scrollHeight;  // 대화를 맨 아래에서 보고 있을 때만 새 말풍선 쪽으로 따라 내려감
+  }
   else {
     scr.innerHTML = html; const bd = scr.querySelector('.body');
     if (renderPhone.key && bd && bd.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) bd.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
@@ -1394,7 +1405,11 @@ document.addEventListener('click', e => {
   else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) $('txt').focus(); }
   else if (a === 'pfref') livePoll(true);
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
-  else if (a === 'threadx') { S.thread = null; render(); }
+  else if (a === 'threadx') { S.thread = null; S.delAsk = null; render(); }
+  else if (a === 'threaddel') { S.delAsk = S.thread; render(); }
+  else if (a === 'delall') { S.delAsk = 'all'; render(); }
+  else if (a === 'delno') { S.delAsk = null; render(); }
+  else if (a === 'delyes') { pastDel(S.delAsk); if (S.delAsk !== 'all') S.thread = null; S.delAsk = null; render(); }
   else if (a === 'kfold') { S.screen = 'air'; S.ktab = 'home'; render(); }
   else if (a === 'tapstop') { if (S.speaking || (S.talk && S.talk.playing)) { S.autoMiss = 0; listen(); } }
   else if (a === 'liveclose') { S.live = null; render(); }

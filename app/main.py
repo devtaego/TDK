@@ -25,6 +25,7 @@ from .services.market import market
 from .services.realtime import realtime
 from .analysis import alert_budget
 from . import tts
+from . import budget
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -90,6 +91,8 @@ async def chat(req: ChatRequest):
     """음성 대화 한 턴. 같은 대화는 응답의 session_id를 다음 요청에 넣어 이어간다."""
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="message가 비어 있어요")
+    if not budget.take_chat(req.user_id):
+        raise HTTPException(status_code=429, detail="질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.")
     return await handle_chat(req)
 
 
