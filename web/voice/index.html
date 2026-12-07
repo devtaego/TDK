@@ -1102,7 +1102,7 @@ function wireDict() {
   DICT.onState(({ state, reason }) => { if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
 }
 // ---------- 호출어 "키바야"
-const WAKE = /(?:키|기|끼)\s*(?:바|파|빠)\s*(?:야|아)(?![가-힣])|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*y\s*a/i;  // 호출어 "키바야" (받아쓰기가 흔히 틀리는 기바야·키 바 야·키파야도 받음)
+const WAKE = /(?:^|[^가-힣])(?:키|기|끼|치|티)\s*(?:바|파|빠|봐|와)\s*(?:야|아|여)?(?![가-힣])|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야)?(?![a-z가-힣])/i;  // 호출어 "키바야" (받아쓰기가 흔히 틀리는 기바야·키 바 야·키봐야·치바야·Kiba야, 그리고 맨 앞의 "키바"도 받음. "키바가 뭐야"처럼 바로 조사가 붙으면 안 받음)
 let wbuf = '', wT = null, awT = null, wrec = null;
 const wakeRest = t => { const m = t.match(WAKE); return m ? t.slice(m.index + m[0].length).replace(/^[\s,.!?~]+/, '') : null; };
 function chime() { if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(988, t, .12, .08); tone(1319, t + .11, .16, .08); } catch (e) { } }
@@ -1115,7 +1115,7 @@ function wakeHit(rest) {
   clearTimeout(awT); awT = setTimeout(() => { if (S.awake && !wbuf.trim()) sleepWake(); }, 7000);
 }
 function wakeHear(text, fin) {
-  S.heard = String(text).slice(-40); renderEng();
+  S.heard = String(text).slice(-40); renderEng(); const hv = document.getElementById('wkheard'); if (hv) hv.textContent = '들은 말: “' + S.heard + '”';
   if (S.speaking || Date.now() - (S.spokeAt || 0) < 500) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
   const cur = ((S.awake ? wbuf : wbuf) + ' ' + text).trim();
   if (!S.awake) {
@@ -1466,7 +1466,7 @@ function scrAir() {
   return sb() + `<div class="body">
   <div class="hd"><button class="back" data-go="home" aria-label="영웅문 홈으로">‹</button><h2>키바</h2><button class="btn g" style="height:36px;font-size:13px" data-go="setup">이용 설정</button></div>
   <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 4px;text-align:center"><span class="airhero" style="display:block;border-radius:26px;padding:6px"><img src="kiba.png" alt="키바" width="150" style="border-radius:26px;display:block" class="${S.speaking ? 'bob' : ''}"></span><b style="font-size:19px">키바에게 무엇이든 물어보세요</b><span class="k">시세 · 수익률 · 뉴스·공시 · 미국 증시 · 일정</span><button class="btn" data-act="talknow" style="width:100%">${MICSVG.replace('28', '20').replace('28', '20')} 지금 대화하기</button></div>
-  <div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><b>“키바야”로 부르기</b><div class="k">켜 두면 시리처럼 부르는 말만 듣고 바로 대화를 시작해요</div></div>${tg(!!S.wakeOn, 'act', 'wake')}</div>
+  <div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><b>“키바야”로 부르기</b><div class="k">켜 두면 시리처럼 부르는 말만 듣고 바로 대화를 시작해요</div>${S.wakeOn ? `<div class="k" id="wkheard" style="margin-top:4px;color:#ff8cc6">${S.heard ? '들은 말: “' + esc(S.heard) + '”' : '“키바야”라고 불러 보세요'}</div>` : ''}</div>${tg(!!S.wakeOn, 'act', 'wake')}</div>
   <div class="card"><div class="k">이번 주 중요 일정</div>${A.SCHED.week.concat(A.SCHED.today).sort((a, b) => b.imp - a.imp).map(x => `<div class="row"><span>${esc(x.n)}<br><span class="k">${esc(x.t)}</span></span><span class="r" style="color:var(--acc);letter-spacing:1px" aria-label="중요도 ${x.imp}">${'★'.repeat(x.imp)}<span style="color:#d6d3db">${'★'.repeat(3 - x.imp)}</span></span></div>`).join('')}</div>
   <div class="card"><div class="k">다음 브리핑</div><b style="font-size:18px">${esc(nextBrief())}</b></div>
   ${(() => { const ch = A.sinceChanges(snap(), S.delivered); return S.delivered._last ? `<div class="card"><div class="k">지난번에 알려드린 뒤 달라진 것</div>${ch.length ? ch.slice(0, 4).map(x => `<div class="row"><span>${esc(x.s.name)}</span><span class="r ${cls(x.d)}">${sign(x.d, v => v.toFixed(1) + '%')}</span></div>`).join('') : '<div style="font-size:14px">1% 넘게 움직인 종목이 없어요.</div>'}</div>` : ''; })()}
