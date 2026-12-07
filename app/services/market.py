@@ -4,6 +4,7 @@ import logging
 import time
 
 from ..clients import calendar, dart, krx, news
+from ..analysis import precedent
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -26,6 +27,21 @@ NAME_TO_CODE = {
 US_INDEX_ETFS = [("나스닥100", "QQQ", "ND"), ("S&P500", "SPY", "NY"), ("다우", "DIA", "NY")]
 
 _listed: dict[str, str] | None = None
+
+
+_corp: dict[str, str] | None = None
+
+
+def _corp_codes() -> dict[str, str]:
+    """종목코드 → DART corp_code, 프로세스당 한 번만 받는다."""
+    global _corp
+    if _corp is None:
+        try:
+            _corp = dart.corp_codes(settings.dart_api_key)
+        except Exception as e:
+            log.warning("DART 고유번호 목록 로드 실패: %s", e)
+            return {}
+    return _corp
 
 
 def _listed_names() -> dict[str, str]:
@@ -119,6 +135,26 @@ class MarketService:
     async def history(self, code: str, days: int = 20) -> list[float]:
         real = (lambda: self.kiwoom.daily_closes(code, days)) if self.kiwoom else None
         return await self._cached(f"hist:{code}", 600, real, [])
+
+    async def series(self, code: str) -> list[tuple[str, float]]:
+        """(거래일, 종가) 긴 시계열. 과거 공시 반응 분석용이라 하루 한 번 정도만 받는다."""
+        real = (lambda: self.kiwoom.daily_series(code)) if self.kiwoom else None
+        return await self._cached(f"series:{code}", 6 * 3600, real, [])
+
+    async def past_disclosures(self, code: str) -> list[tuple[str, str]]:
+        """한 종목의 최근 3년 공시 [(접수일, 제목)]."""
+        async def real():
+            corp = (await asyncio.to_thread(_corp_codes)).get(code)
+            return await dart.company_disclosures(settings.dart_api_key, corp) if corp else []
+        return await self._cached(f"pastdisc:{code}", 6 * 3600, real if settings.dart_enabled else None, [])
+
+    async def precedent(self, code: str, title: str, today: str | None = None):
+        """오늘 공시(title)와 같은 유형의 과거 공시 뒤 3거래일 주가 반응. 사례가 부족하면 None."""
+        cat = precedent.category(title)
+        if not cat:
+            return None
+        past, ser = await asyncio.gather(self.past_disclosures(code), self.series(code))
+        return precedent.summarize(cat, precedent.reactions(past, ser, cat, exclude_date=today))
 
     # ----- 뉴스·공시 -----
     async def news(self, code: str, name: str) -> list[NewsItem]:

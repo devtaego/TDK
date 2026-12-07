@@ -8,7 +8,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from . import storage
-from .analysis import anomaly, importance
+from .analysis import anomaly, cause, importance, precedent
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
 from .services.market import market
@@ -186,6 +186,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
 
     # 이상 변동 (이상 종목은 영향도 항목과 합쳐 한 번만 말한다)
     anomaly_codes: set[str] = set()
+    cause_disc: dict[str, BriefingItem] = {}  # 이상 변동의 원인이 공시인 종목 → 그 이상 변동 항목 (공시를 따로 또 읽지 않게)
     anomaly_keys = {f"anomaly:{c}:{today}" for c in codes}
     alerted = storage.already_delivered(user_id, list(anomaly_keys))
     if "anomaly" in kinds:
@@ -195,12 +196,22 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             if a.is_anomaly:
                 key = f"anomaly:{h.code}:{today}"
                 anomaly_codes.add(h.code)
-                items.append(BriefingItem(
+                # 왜 움직였나: 오늘 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
+                c = cause.explain(h.change_rate, a.z, [d for d in discs if d.code == h.code],
+                                  [n for n in news if n.code == h.code],
+                                  [x.change_rate for x in holdings if x.code != h.code])
+                sp = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted)
+                if mode != "investor" or c.kind in ("disclosure", "news"):
+                    sp = _end(sp) + " " + c.text
+                item = BriefingItem(
                     key=key, kind="anomaly", title=f"{h.name} {'급등' if h.change_rate > 0 else '급락'}",
-                    score=50 + abs(a.z) * 5,
-                    speech=anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted),
-                    data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2), "delta": imp.delta},
-                ))
+                    score=50 + abs(a.z) * 5, speech=sp,
+                    data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2), "delta": imp.delta,
+                          "cause": c.kind},
+                )
+                items.append(item)
+                if c.kind == "disclosure" and c.item:
+                    cause_disc[h.code + c.item.title] = item
 
     # 자산 영향도 상위 3종목
     if "impact" in kinds:
@@ -225,14 +236,32 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         ((importance.score(it, weights.get(it.code, 0.0)), k, it, kind) for k, it, kind in keyed if k not in seen),
         key=lambda x: x[0], reverse=True,
     )
+    # 과거 같은 유형 공시 뒤 주가 반응 (상위 공시 3건만 조회)
+    top_disc = [it for _, _, it, kind in scored if kind == "disclosure"][:3]
+    precs = dict(zip([d.title + d.code for d in top_disc], await asyncio.gather(
+        *(market.precedent(d.code, d.title, d.published or None) for d in top_disc))))
     n_disc = n_news = 0
+    merged_keys: list[str] = []
     for sc, key, it, kind in scored:
         name = names.get(it.code, it.code)
+        if kind == "disclosure" and it.code + it.title in cause_disc:
+            # 이미 이상 변동 항목에서 원인으로 말한 공시: 과거 반응만 그 항목에 붙이고 따로 읽지 않는다
+            p = precs.get(it.title + it.code)
+            host = cause_disc[it.code + it.title]
+            if p:
+                host.speech = _end(host.speech) + " " + precedent.speech(p, mode)
+                host.data["precedent"] = p.__dict__
+            merged_keys.append(key)
+            continue
         if kind == "disclosure" and n_disc < 3:
             n_disc += 1
-            items.append(BriefingItem(key=key, kind=kind, title=f"[공시] {name}", score=20 + sc * 30,
-                                      speech=disclosure_speech(mode, name, it.title),
-                                      data={"code": it.code, "title": it.title, "url": it.url, "importance": sc}))
+            p = precs.get(it.title + it.code)
+            sp = disclosure_speech(mode, name, it.title)
+            if p:
+                sp = _end(sp) + " " + precedent.speech(p, mode)
+            items.append(BriefingItem(key=key, kind=kind, title=f"[공시] {name}", score=20 + sc * 30, speech=sp,
+                                      data={"code": it.code, "title": it.title, "url": it.url, "importance": sc,
+                                            "precedent": p.__dict__ if p else None}))
         elif kind == "news" and n_news < 2:
             n_news += 1
             items.append(BriefingItem(key=key, kind=kind, title=f"[뉴스] {name}", score=10 + sc * 20,
@@ -283,7 +312,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     script = " ".join([GREETING[slot], *(i.speech for i in items), "궁금한 점이 있으면 바로 물어보세요."])
 
     if mark:
-        storage.mark_delivered(user_id, [i.key for i in items if i.kind in ("news", "disclosure", "anomaly")])
+        storage.mark_delivered(user_id, [i.key for i in items if i.kind in ("news", "disclosure", "anomaly")] + merged_keys)
 
     return BriefingResponse(slot=slot, generated_at=datetime.now(KST), mode=mode, items=items,
                             script=script)

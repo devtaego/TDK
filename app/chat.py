@@ -17,6 +17,7 @@ from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import market
 from .speech import gain, krw, krw_approx, move, pct
 from .stt_fix import fix_transcript
+from .insight import move_reason
 
 END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고맙", "수고", "잘자", "바이바이"]  # "바이"는 "바이오"와 겹쳐서 제외
 QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|얼마나\s?(갖|가지|들고|샀)|주\s?(갖고|가지고|들고)\s?있")
@@ -40,6 +41,7 @@ SYSTEM_PROMPT = """너는 키움증권 영웅문 안의 음성 비서 '키움 �
 - 숫자는 '21만 2천 원', '6.8% 올랐어요'처럼 읽기 쉽게 말한다.
 - 데이터는 반드시 도구로 조회해서 답한다. 모르는 건 추측하지 말고 모른다고 한다.
 - 특정 종목을 사라/팔라는 추천이나 주가 예측은 하지 않는다. 정보와 사실만 전달한다.
+- "왜 올랐어/내렸어"는 get_move_reason으로 근거를 확인하고, 원인은 "~로 보여요"처럼 단정하지 않는다. 과거 공시 반응은 지나간 기록일 뿐 앞으로를 뜻하지 않는다고 덧붙인다.
 - 매수·매도 주문, 자동매매는 지원하지 않는다. 요청 시 영웅문 앱에서 직접 해달라고 안내한다.
 - 사용자가 대화를 끝내려 하면 end_conversation 도구를 호출하고 짧게 인사한다.
 - 설명 방식: {mode_guide}
@@ -54,6 +56,8 @@ TOOLS = [
     {"name": "get_news", "description": "종목 관련 최신 뉴스 제목을 조회한다.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_disclosures", "description": "종목의 최근 공시를 조회한다.",
+     "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
+    {"name": "get_move_reason", "description": "종목이 오늘 왜 움직였는지(공시·뉴스·시장 흐름 중 근거)와, 같은 종류의 과거 공시 뒤 3거래일 주가 반응을 조회한다.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_overseas_market", "description": "미국 주요 지수 현황을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
@@ -84,6 +88,11 @@ async def run_tool(name: str, args: dict) -> dict:
             return {"stock": q.name if q else code, "news": [i.title for i in items[:3]]}
         items = await market.disclosures([code])
         return {"stock": q.name if q else code, "disclosures": [i.title for i in items[:3]]}
+    if name == "get_move_reason":
+        code = market.resolve_code(args.get("stock", ""))
+        if not code:
+            return {"error": f"'{args.get('stock')}' 종목을 찾지 못했어요."}
+        return await move_reason(code)
     if name == "get_overseas_market":
         return {"indices": [i.model_dump() for i in await market.overseas()]}
     if name == "get_schedule":
@@ -121,6 +130,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not ev:
             return "경제 일정 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
         return " ".join(f"{e.date}에 {e.title} 일정이 있어요." for e in ev[:2]), ["get_schedule"]
+    if code and any(k in t for k in ["왜", "이유", "원인", "예전", "과거", "비슷한"]):
+        r = await move_reason(code, mode)
+        if not r["text"]:
+            return "시세를 가져오지 못했어요.", ["get_move_reason"]
+        return f"{josa(r['name'], '은는')} 오늘 {move(r['change_rate'])}. {r['text']}", ["get_move_reason"]
     if code and "공시" in t:
         q = await market.quote(code)
         d = await market.disclosures([code])
@@ -128,7 +142,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not d:
             return f"{name}의 최근 공시는 없어요.", ["get_disclosures"]
         return f"{name} 최근 공시는 {d[0].title.replace('ㆍ', ' ')}이에요.", ["get_disclosures"]
-    if code and any(k in t for k in ["뉴스", "소식", "이슈", "왜"]):
+    if code and any(k in t for k in ["뉴스", "소식", "이슈"]):
         q = await market.quote(code)
         n = await market.news(code, q.name if q else code)
         name = q.name if q else code

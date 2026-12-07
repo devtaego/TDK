@@ -216,7 +216,7 @@ input[type=range]{accent-color:var(--acc);width:130px}
     { id: 'n4', code: '005380', at: 0, imp: 0.5, kind: '뉴스', title: '11월 미국 판매가 1년 전보다 4% 늘었다는 소식', easy: '미국에서 차가 작년보다 더 많이 팔렸대요.', inv: '11월 미국 판매 전년비 +4%, 하이브리드 비중 확대(가상).' },
     { id: 'n2', code: '005930', at: 0, imp: 0.55, kind: '뉴스', title: '외국인 5거래일 연속 순매수', easy: '외국인 투자자들이 5일째 계속 사고 있어요.', inv: '외국인 5거래일 연속 순매수, 누적 약 8천억 원(가상).' },
     { id: 'n3', code: '035420', at: 1, imp: 0.7, kind: '뉴스', title: 'AI 검색 유료화 일정 연기 보도', easy: '돈을 받기로 했던 AI 검색 서비스를 늦춘다는 보도가 나왔어요.', inv: 'AI 검색 유료화 내년 2분기로 연기 보도, 단기 매출 기대 조정(가상).' },
-    { id: 'n1', code: '000660', at: 1, imp: 0.92, kind: '공시', title: '북미 고객사와 HBM 장기 공급 계약 체결 공시', easy: '큰 미국 고객과 오랫동안 반도체를 팔기로 계약했다고 공식 발표했어요.', inv: 'HBM 장기 공급계약 공시, 규모 약 2조 1천억 원으로 최근 매출의 3.2% 수준(가상).' },
+    { id: 'n1', code: '000660', at: 1, imp: 0.92, kind: '공시', past: { cat: '공급계약', rets: [4.1, 2.3, -1.2, 3.0] }, title: '북미 고객사와 HBM 장기 공급 계약 체결 공시', easy: '큰 미국 고객과 오랫동안 반도체를 팔기로 계약했다고 공식 발표했어요.', inv: 'HBM 장기 공급계약 공시, 규모 약 2조 1천억 원으로 최근 매출의 3.2% 수준(가상).' },
     { id: 'n5', code: '035720', at: 2, imp: 0.62, kind: '뉴스', title: '계열사 지분 매각 검토 보도', easy: '자회사 지분 일부를 팔지 고민 중이라는 보도가 나왔어요.', inv: '계열사 지분 매각 검토 보도, 회사 측 "확정된 바 없음"(가상).' }
   ];
   var SCHED = {
@@ -279,6 +279,14 @@ input[type=range]{accent-color:var(--acc);width:130px}
     HOLD.forEach(function (s) { var px = priceAt(s, snap); val += s.qty * px; cost += s.qty * s.avg; d += dwonAt(s, snap); });
     return { val: val, cost: cost, pl: val - cost, ret: (val / cost - 1) * 100, d: d, dp: d / (val - d) * 100 };
   }
+  // 과거 같은 종류 공시 뒤 3거래일 주가 반응 (서버는 DART 공시 + 키움 일봉으로 계산, 여기선 가상 값)
+  function precLine(p, mode) {
+    var n = p.rets.length, ups = p.rets.filter(function (r) { return r > 0; }).length, avg = p.rets.reduce(function (a, b) { return a + b; }, 0) / n;
+    var lo = Math.min.apply(null, p.rets), hi = Math.max.apply(null, p.rets);
+    if (mode === 'pro') return '과거 동일 유형 공시 ' + n + '건, 3거래일 평균 ' + (avg >= 0 ? '+' : '−') + Math.abs(avg).toFixed(1) + '%, 상승 ' + ups + '건, 범위 ' + (lo >= 0 ? '+' : '−') + Math.abs(lo).toFixed(1) + '~+' + hi.toFixed(1) + '%.';
+    if (mode === 'easy') return '예전에 이 회사가 비슷한 공시를 ' + n + '번 냈을 때, 사흘 뒤 주가는 ' + ups + '번 올랐고 평균 ' + Math.abs(avg).toFixed(1) + '% ' + (avg >= 0 ? '올랐어요' : '내렸어요') + '. 앞으로도 그렇다는 뜻은 아니에요.';
+    return '지난 3년간 같은 종류의 공시가 ' + n + '번 있었는데, 3거래일 동안 ' + ups + '번 올랐고 평균 ' + Math.abs(avg).toFixed(1) + '% ' + (avg >= 0 ? '올랐어요' : '내렸어요') + '. 참고용 과거 기록이에요.';
+  }
   function newsFor(code, snap) { var i = SNAPI[snap]; return NEWS.filter(function (n) { return n.code === code && n.at <= Math.min(i, 3); }); }
 
   // ---------- 개인화 선별
@@ -333,7 +341,7 @@ input[type=range]{accent-color:var(--acc);width:130px}
       if (r.held) out.push('평가금액으로는 ' + kmoney(r.dw) + ' ' + (r.dw >= 0 ? '늘었고요.' : '줄었고요.'));
       if (r.news) out.push(r.news.kind === '공시' ? '공시가 하나 나왔는데요, ' + r.news.title.replace(/ 공시$/, '') + '이에요.' : '관련해서 ' + josa(r.news.title, '이', '가') + ' 있었어요.');
     }
-    return out.join(' ');
+    return out.join(' ') + (r.news && r.news.past ? ' ' + precLine(r.news.past, mode) : '');
   }
   function usLine(mode, live) {
     var k = live ? 'live' : 'ov', I = IDX;
@@ -529,11 +537,13 @@ input[type=range]{accent-color:var(--acc);width:130px}
       }
       var r = rank(snap, { mode: mode })
         .filter(function (x) { return x.s.code === s.code; })[0];
-      if (/(왜|뉴스|공시|이유|이슈|소식)/.test(t)) {
+      if (/(왜|뉴스|공시|이유|이슈|소식|예전|과거|비슷한)/.test(t)) {
         var ns = newsFor(s.code, snap);
         if (!ns.length) return { say: josa(s.name, '은', '는') + ' ' + (mode === 'easy' ? '오늘 특별한 소식은 없어요. 시장 전체 흐름을 따라 움직이고 있어요.' : (mode === 'pro' ? '현재 확인된 주요 뉴스·공시 없음.' : '지금 확인된 주요 뉴스나 공시는 없어요. 시장 흐름을 따라 움직이는 것으로 보여요.')), intent: 'news', ref: s.al[0], q: t };
         var nn = ns.sort(function (a, b) { return b.imp - a.imp; })[0];
-        return { say: s.name + ' 관련해서 ' + nn.kind + (nn.kind === '공시' ? '가' : '가') + ' 있었어요. ' + (mode === 'easy' ? nn.easy : mode === 'pro' ? nn.inv : josa(nn.title, '이에요', '예요') + '.'), intent: 'news', ref: s.al[0], q: t };
+        var cg = chgAt(s, snap), why = /(왜|이유|원인)/.test(t);
+        var head = why ? josa(s.name, '은', '는') + ' ' + REF[snap] + ' ' + pct(cg) + ' ' + mv(cg, true) + '. ' + (nn.kind === '공시' ? '오늘 나온 공시 영향으로 보여요. ' : '관련 보도가 영향을 준 것으로 보여요. ') : s.name + ' 관련해서 ' + nn.kind + '가 있었어요. ';
+        return { say: head + (mode === 'easy' ? nn.easy : mode === 'pro' ? nn.inv : josa(nn.title, '이에요', '예요') + '.') + (nn.past ? ' ' + precLine(nn.past, mode) : ''), intent: 'news', ref: s.al[0], q: t };
       }
       if (QTY.test(t) && !/(수익|벌|손익|손해|잃)/.test(t)) {
         if (!s.qty) return { say: josa(s.name, '은', '는') + ' 갖고 계신 주식은 없고, 관심 종목으로만 보고 있어요.', intent: 'qty', ref: s.al[0], q: t };

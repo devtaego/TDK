@@ -98,9 +98,44 @@ async def schedule() -> list[ScheduleEvent]:
     return [ScheduleEvent(date="12월 10일", title="미국 고용보고서 발표")]
 
 
+def _trading_days(n: int) -> list[str]:
+    """오늘 전까지 평일 n개 (오래된 것 → 최근)."""
+    from datetime import timedelta
+    d, out = date.today(), []
+    while len(out) < n:
+        d -= timedelta(days=1)
+        if d.weekday() < 5:
+            out.append(d.strftime("%Y%m%d"))
+    return list(reversed(out))
+
+
+async def series(code: str) -> list[tuple[str, float]]:
+    """과거 공시 반응 분석용 (거래일, 종가). 종목별로 항상 같은 값."""
+    if code not in QUOTES:
+        return []
+    _, price, _, vol = QUOTES[code]
+    rng = random.Random(int(code) + 7)
+    days = _trading_days(120)
+    c, closes = price, []
+    for _ in days:
+        closes.append(c)
+        c = c / (1 + rng.gauss(0, vol))
+    return list(zip(days, reversed(closes)))
+
+
+# SK하이닉스는 과거에도 공급계약 공시가 세 번 있었던 것으로 설정 (과거 반응 분석 테스트용)
+PAST_DISCLOSURES = {"000660": [(20, "단일판매ㆍ공급계약체결"), (55, "단일판매ㆍ공급계약체결"), (90, "단일판매ㆍ공급계약체결"),
+                               (70, "기업설명회(IR)개최")]}
+
+
+async def past_disclosures(code: str) -> list[tuple[str, str]]:
+    days = _trading_days(120)
+    return [(days[i], t) for i, t in PAST_DISCLOSURES.get(code, [])]
+
+
 def install(monkeypatch) -> None:
     """외부 API 호출을 고정 데이터로 바꾸고, 키를 비워 실제 네트워크 호출이 나가지 않게 한다."""
-    for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "schedule"):
+    for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "schedule", "series", "past_disclosures"):
         monkeypatch.setattr(market, attr, globals()[attr])
     for key in ("kiwoom_appkey", "kiwoom_secretkey", "dart_api_key", "krx_api_key",
                 "naver_client_id", "naver_client_secret", "anthropic_api_key"):

@@ -16,6 +16,38 @@ URL = "https://opendart.fss.or.kr/api/list.json"
 CORP_URL = "https://opendart.fss.or.kr/api/corpCode.xml"
 
 
+def corp_codes(api_key: str) -> dict[str, str]:
+    """종목코드 → DART 고유번호(corp_code). 회사별로 3개월 넘게 조회하려면 필요하다."""
+    r = httpx.get(CORP_URL, params={"crtfc_key": api_key}, timeout=60)
+    r.raise_for_status()
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    root = ET.fromstring(z.read(z.namelist()[0]))
+    return {(row.findtext("stock_code") or "").strip(): (row.findtext("corp_code") or "").strip()
+            for row in root.findall("list") if (row.findtext("stock_code") or "").strip()}
+
+
+async def company_disclosures(api_key: str, corp_code: str, years: int = 3) -> list[tuple[str, str]]:
+    """한 회사의 최근 N년 정기·주요 공시 [(접수일 YYYYMMDD, 제목)]. 과거 비슷한 공시 찾기용."""
+    end = date.today()
+    begin = end - timedelta(days=365 * years)
+    out: list[tuple[str, str]] = []
+    async with httpx.AsyncClient(timeout=15) as http:
+        for page in range(1, 11):
+            r = await http.get(URL, params={
+                "crtfc_key": api_key, "corp_code": corp_code,
+                "bgn_de": begin.strftime("%Y%m%d"), "end_de": end.strftime("%Y%m%d"),
+                "page_no": page, "page_count": 100,
+            })
+            r.raise_for_status()
+            data = r.json()
+            if data.get("status") != "000":
+                break
+            out += [(i.get("rcept_dt", ""), i.get("report_nm", "").strip()) for i in data.get("list", [])]
+            if page >= int(data.get("total_page", 1)):
+                break
+    return out
+
+
 def listed_names(api_key: str) -> dict[str, str]:
     """상장사 회사명→종목코드 (전체 법인 중 종목코드가 있는 것만)."""
     r = httpx.get(CORP_URL, params={"crtfc_key": api_key}, timeout=60)
