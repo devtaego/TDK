@@ -52,3 +52,8 @@ def test_english_duplicate_news_dropped():
 def test_news_does_not_repeat_name():
     from app.briefing import news_speech
     assert news_speech("investor", "KT&G", "KT&G, 무역의 날 9억불 수출의 탑 수상") == "KT&G 뉴스, 무역의 날 9억불 수출의 탑 수상."
+
+
+def test_headline_strips_bom_and_empty_commas():
+    assert headline("﻿SK하이닉스, D램 생산 접는다") == "SK하이닉스, D램 생산 접는다"
+    assert headline('9년 만에 수출 기록 경신…"…"·9억불 수출의 탑 수상') == "9년 만에 수출 기록 경신, 9억불 수출의 탑 수상"

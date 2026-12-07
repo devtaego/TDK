@@ -12,7 +12,7 @@ from collections import defaultdict
 
 from . import storage
 from .analysis import flow
-from .briefing import build_briefing, josa, josa_ro
+from .briefing import _when, build_briefing, josa, josa_ro
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import market
@@ -161,7 +161,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         ev = await market.schedule()
         if not ev:
             return "다가오는 경제 일정 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
-        return " ".join(f"{e.date}에 {e.title} 일정이 있어요." for e in ev[:2]), ["get_schedule"]
+        return " ".join(f"{_when(e.date)} {e.title} 일정이 있어요." for e in ev[:2]), ["get_schedule"]
     if code and any(k in t for k in ["수급", "외국인", "기관", "개인", "누가사", "누가팔"]):
         q = await market.quote(code)
         name = q.name if q else code

@@ -86,6 +86,11 @@ def _clean_title(t: str) -> str:
     return t.replace("ㆍ", " ").replace("(", " ").replace(")", " ").replace("  ", " ").strip()
 
 
+def _when(spoken: str) -> str:
+    """'모레' → '모레', '12월 9일' → '12월 9일에'"""
+    return spoken if spoken in ("오늘", "내일", "모레") else f"{spoken}에"
+
+
 def _signed(rate: float) -> str:
     return ("플러스 " if rate > 0 else "마이너스 " if rate < 0 else "") + pct(rate)
 
@@ -277,6 +282,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     precs = dict(zip([d.title + d.code for d in top_disc], await asyncio.gather(
         *(market.precedent(d.code, d.title, d.published or None) for d in top_disc))))
     n_disc = n_news = 0
+    news_codes: set[str] = set()
     merged_keys: list[str] = []
     for sc, key, it, kind in scored:
         name = names.get(it.code, it.code)
@@ -298,8 +304,9 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             items.append(BriefingItem(key=key, kind=kind, title=f"[공시] {name}", score=20 + sc * 30, speech=sp,
                                       data={"code": it.code, "title": it.title, "url": it.url, "importance": sc,
                                             "precedent": p.__dict__ if p else None}))
-        elif kind == "news" and n_news < 2:
+        elif kind == "news" and n_news < 2 and it.code not in news_codes:  # 한 종목은 기사 하나만 (같은 내용 다른 매체 중복 방지)
             n_news += 1
+            news_codes.add(it.code)
             items.append(BriefingItem(key=key, kind=kind, title=f"[뉴스] {name}", score=10 + sc * 20,
                                       speech=news_speech(mode, name, it.title),
                                       data={"code": it.code, "title": it.title, "url": it.url, "importance": sc}))
@@ -352,7 +359,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                                       data={**ev, "date": ev["date"].isoformat()}))
         for i, ev in enumerate(sched[:2]):
             items.append(BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title,
-                                      score=5 - i, speech=f"{ev.date}에 {ev.title} 일정이 있어요.",
+                                      score=5 - i, speech=f"{_when(ev.date)} {ev.title} 일정이 있어요.",
                                       data=ev.model_dump()))
 
     items.sort(key=lambda x: x.score, reverse=True)

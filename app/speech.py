@@ -65,7 +65,7 @@ def headline(title: str) -> str:
     예) "[단독] D램값 급등의 부메랑…스마트폰·PC 수요 위축" -> "D램값 급등의 부메랑, 스마트폰, PC 수요 위축"
     """
     import re
-    t = (title or "").strip()
+    t = re.sub(r"[\ufeff\u200b-\u200d\u2060]", "", title or "").strip()  # BOM·폭 없는 문자
     t = re.sub(r"^\s*(\[[^\]]{1,12}\]|【[^】]{1,12}】|<[^>]{1,12}>)\s*", "", t)  # [단독] [속보] 같은 머리말
     t = re.sub(r"\s*(…|\.{2,}|·{2,})\s*$", "", t)  # 잘린 끝의 말줄임표
     t = re.sub(r"[,·]\s*$", "", t)
@@ -74,6 +74,7 @@ def headline(title: str) -> str:
     t = re.sub(r"[\"'“”‘’「」『』]", "", t)
     t = re.sub(r"\s*[\[\]()<>【】]\s*", " ", t)
     t = re.sub(r"\s{2,}", " ", t)
+    t = re.sub(r"(\s*,\s*)+", ", ", t)  # '수출, , , 9억불' 같은 빈 쉼표
     return t.strip(" ,")
 
 

@@ -29,7 +29,7 @@ def test_upcoming_merges_fred_and_fomc_in_window(monkeypatch):
     d3 = today + timedelta(days=3)
     d5 = today + timedelta(days=5)
     assert [e.title for e in events] == ["미국 고용보고서 발표", "미국 연준 기준금리 결정", "미국 소비자물가 발표"]
-    assert events[0].date == f"{d2.month}월 {d2.day}일"
+    assert events[0].date == "모레"  # 국내 일정과 같은 말투 (오늘·내일·모레)
     assert events[1].date == f"{d3.month}월 {d3.day}일"
     assert events[2].date == f"{d5.month}월 {d5.day}일"
 

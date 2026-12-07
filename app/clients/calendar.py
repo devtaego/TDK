@@ -23,7 +23,9 @@ FOMC_DECISIONS = [
 
 
 def _spoken(d: date) -> str:
-    return f"{d.month}월 {d.day}일"
+    """국내 일정(event_impact.spoken_date)과 같은 말투: 오늘·내일·모레, 그 뒤는 'N월 N일'."""
+    n = (d - date.today()).days
+    return {0: "오늘", 1: "내일", 2: "모레"}.get(n, f"{d.month}월 {d.day}일")
 
 
 async def _fred_dates(api_key: str) -> list[tuple[date, str]]:
