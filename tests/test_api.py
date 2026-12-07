@@ -38,7 +38,7 @@ def test_speech_format():
 def test_briefing_slots(slot):
     r = client.get("/v1/briefing", params={"slot": slot, "mark": False}).json()
     assert r["items"], slot
-    assert r["script"].startswith("좋은 아침" if slot == "morning" else "키움 에어")
+    assert r["script"].startswith("좋은 아침" if slot == "morning" else "키바의")
     scores = [i["score"] for i in r["items"]]
     assert scores == sorted(scores, reverse=True)
 

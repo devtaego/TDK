@@ -426,7 +426,7 @@
       return { say: '중요도 순으로 말씀드릴게요. ' + top.map(function (x) { return find(x.code).name + ', ' + (mode === 'easy' ? x.easy : x.title + '.'); }).join(' 다음은 '), intent: 'news', q: t };
     }
     if (/(일정|이벤트|발표|이번\s?주|다음\s?주|캘린더)/.test(t)) return { say: /다음\s?주/.test(t) ? schedLine(SCHED.next, '다음 주에는', mode) : schedLine(SCHED.today.concat(SCHED.week), '확인해 둘 일정은', mode), intent: 'sched', q: t };
-    if (/(너\s?(누구|이름)|이름이\s?뭐|누구야|자기소개)/.test(t)) return { say: '저는 키움 AIR의 음성 비서 키바예요. 키움의 키, 카피바라의 바를 따서 지었어요. 느긋해 보여도 시장 소식은 놓치지 않아요.', intent: 'name' };
+    if (/(너\s?(누구|이름)|이름이\s?뭐|누구야|자기소개)/.test(t)) return { say: '저는 키움의 음성 투자 비서 키바예요. 키움의 키, 카피바라의 바를 따서 지었어요. 느긋해 보여도 시장 소식은 놓치지 않아요.', intent: 'name' };
     if (/(뭐\s?할\s?수|도움|사용법|어떻게\s?써)/.test(t)) return { say: '보유 종목 시세, 수익률, 뉴스와 공시, 미국 증시, 경제 일정을 물어보실 수 있어요. 예를 들면 "삼전 몇 주 있어?"나 "하이닉스 왜 올랐어?"처럼요.', intent: 'help' };
     return { say: '', intent: 'unknown', q: t };
   }

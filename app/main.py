@@ -1,4 +1,4 @@
-"""KIWOOM AIR 백엔드 서버.
+"""키바(키움 음성 투자 비서, 기획명 KIWOOM AIR) 백엔드 서버.
 
 실행:  uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 문서:  http://localhost:8000/docs  (Swagger에서 바로 호출해볼 수 있음)
@@ -33,8 +33,8 @@ async def lifespan(_app: FastAPI):
         await market.kiwoom.aclose()
 
 
-app = FastAPI(title="KIWOOM AIR API", version="0.1.0",
-              description="영웅문 내 음성 기반 증권 인터페이스 'AIR'의 백엔드", lifespan=lifespan)
+app = FastAPI(title="키바 API", version="0.1.0",
+              description="영웅문 내 음성 투자 비서 '키바'의 백엔드", lifespan=lifespan)
 
 
 def auth(authorization: str = Header(default="")):
@@ -107,7 +107,7 @@ async def alerts(user_id: str = "demo", mark: bool = True):
 
 @app.get("/v1/portfolio", dependencies=[Depends(auth)])
 async def portfolio():
-    """영웅문 AIR 화면용 보유 종목 목록."""
+    """영웅문 키바 화면용 보유 종목 목록."""
     hs = await market.holdings()
     return {
         "holdings": [

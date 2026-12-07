@@ -1,7 +1,7 @@
 {
-  "name": "KIWOOM AIR 키바",
+  "name": "키바 · 키움 음성 투자 비서",
   "short_name": "키바",
-  "description": "KIWOOM AIR 음성 비서 시연 앱",
+  "description": "키움 음성 투자 비서 키바 시연 앱",
   "lang": "ko",
   "start_url": "./?app=1",
   "scope": "./",

@@ -25,11 +25,11 @@ SLOT_KINDS: dict[str, set[str]] = {
     "weekend": {"weekly", "disclosure", "schedule"},
 }
 GREETING = {
-    "morning": "좋은 아침이에요. 키움 에어 아침 브리핑입니다.",
-    "lunch": "키움 에어 점심 브리핑입니다.",
-    "close": "키움 에어 장 마감 브리핑입니다.",
-    "night": "키움 에어 잠들기 전 브리핑입니다.",
-    "weekend": "키움 에어 주말 브리핑입니다.",
+    "morning": "좋은 아침이에요. 키바의 아침 브리핑입니다.",
+    "lunch": "키바의 점심 브리핑입니다.",
+    "close": "키바의 장 마감 브리핑입니다.",
+    "night": "키바의 잠들기 전 브리핑입니다.",
+    "weekend": "키바의 주말 브리핑입니다.",
 }
 MAX_ITEMS = 7
 
