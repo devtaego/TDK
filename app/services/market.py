@@ -257,6 +257,11 @@ class MarketService:
         real = (lambda: air_db.base_rate(settings.air_database_url)) if settings.air_db_enabled else None
         return await self._cached("baserate", 3600, real, None)
 
+    async def macro(self) -> list[dict]:
+        """국내 주요 지표(기준금리, 실업률, 경제성장률) 최신값."""
+        real = (lambda: air_db.macro(settings.air_database_url)) if settings.air_db_enabled else None
+        return await self._cached("macro", 3 * 3600, real, [])
+
     async def anomaly_signals(self, codes: list[str], days: int = 3) -> list[dict]:
         """흐름 5(장마감 후 이상치 판정)가 올린 판정. 아직 적재 전이면 빈 목록."""
         since = date.today() - timedelta(days=days)

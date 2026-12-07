@@ -18,7 +18,7 @@ KST = ZoneInfo("Asia/Seoul")
 
 # 시간대별로 어떤 정보를 넣을지 (기획서 5. 이용 상황 표 기준)
 SLOT_KINDS: dict[str, set[str]] = {
-    "morning": {"overseas", "summary", "anomaly", "disclosure", "news", "schedule"},
+    "morning": {"overseas", "macro", "summary", "anomaly", "disclosure", "news", "schedule"},
     "lunch": {"summary", "impact", "anomaly", "disclosure", "news"},
     "close": {"summary", "impact", "anomaly", "disclosure", "news"},
     "night": {"overseas", "watch", "disclosure", "news"},
@@ -139,6 +139,20 @@ def bundle_anomalies(items: list[BriefingItem], mode: Mode, today: str) -> Brief
                         data={"codes": [i.data["code"] for i in items], "items": [i.data for i in items]})
 
 
+def _period(label: str, d) -> str:
+    """지표 기준 시점: 성장률은 'N분기', 월 지표는 'N월', 기준금리는 생략."""
+    if not d or label == "기준금리":
+        return ""
+    return f"{(d.month - 1) // 3 + 1}분기 " if label == "경제성장률" else f"{d.month}월 "
+
+
+def macro_speech(mode: Mode, rows: list[dict]) -> str:
+    parts = [f"{_period(r['label'], r['period_end'])}{r['label']} {r['value']:g}%" for r in rows]
+    if mode == "easy":
+        return "요즘 우리나라 경제 지표예요. " + ", ".join(parts) + "이에요."
+    return "국내 주요 지표, " + ", ".join(parts) + "."
+
+
 def disclosure_speech(mode: Mode, name: str, title: str) -> str:
     t = _clean_title(title)
     if mode == "easy":
@@ -180,7 +194,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     impacts, total, day_delta = portfolio_impacts(holdings)
     weights = {i.holding.code: i.weight for i in impacts}
 
-    histories, discs, news, indices, sched, watch_quotes, kr_sched = await asyncio.gather(
+    histories, discs, news, indices, sched, watch_quotes, kr_sched, macro_rows = await asyncio.gather(
         asyncio.gather(*(market.history(c) for c in codes)),
         market.disclosures(codes + s.watchlist),
         market.news_for([(h.code, h.name) for h in holdings]),
@@ -188,6 +202,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         market.schedule(),
         asyncio.gather(*(market.quote(c) for c in s.watchlist)),
         market.kr_schedule(codes),
+        market.macro() if "macro" in kinds else asyncio.sleep(0, []),
     )
     for q in watch_quotes:
         if q:
@@ -294,6 +309,12 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         items.append(BriefingItem(key=f"overseas:{today}:{slot}", kind="overseas", title="미국 증시", score=90,
                                   speech=overseas_speech(mode, indices, slot),
                                   data={"indices": [i.model_dump() for i in indices]}))
+
+    # 국내 주요 지표 (팀 DB에 값이 있을 때만, 아침에)
+    if "macro" in kinds and macro_rows:
+        items.append(BriefingItem(key=f"macro:{today}", kind="macro", title="국내 주요 지표", score=40,
+                                  speech=macro_speech(mode, macro_rows),
+                                  data={"items": [{**r, "period_end": str(r["period_end"])} for r in macro_rows]}))
 
     # 관심 종목
     if "watch" in kinds:

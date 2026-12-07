@@ -272,3 +272,39 @@ async def _rest_anomaly_rows(codes: list[str], since: date) -> list[dict]:
             "index_code": r["index_code"]} for r in rows]
     out.sort(key=lambda r: (r["trade_date"], abs(r["z_score"] or 0)), reverse=True)
     return out
+
+
+# ---------- 국내 주요 지표 최신값 (backend 브랜치 macro.py를 옮김, 읽기만) ----------
+MACRO_SERIES = [("기준금리", "BOK_BASE_RATE"), ("실업률", "KR_UNEMPLOYMENT_RATE_SA"), ("경제성장률", "KR_GDP_YOY")]
+MACRO_SQL = """
+select distinct on (series_id) series_id, period_end, value from air.economic_observations
+ where series_id = any($1::text[]) order by series_id, period_end desc
+"""
+
+
+def macro_rows(latest: dict[str, dict]) -> list[dict]:
+    """[{label, series_id, value, period_end}] 순서는 MACRO_SERIES 기준. 값이 없는 지표는 뺀다."""
+    out = []
+    for label, sid in MACRO_SERIES:
+        r = latest.get(sid)
+        if r and r.get("value") is not None:
+            pe = r["period_end"]
+            out.append({"label": label, "series_id": sid, "value": float(r["value"]),
+                        "period_end": _d(pe) if isinstance(pe, str) else pe})
+    return out
+
+
+async def macro(dsn: str) -> list[dict]:
+    ids = [sid for _, sid in MACRO_SERIES]
+    if dsn:
+        rows = await _fetch(dsn, MACRO_SQL, ids)
+        return macro_rows({r["series_id"]: r for r in rows})
+    latest = {}
+    async with _rest_client() as http:
+        for sid in ids:
+            rows = await _Rest(http).get("economic_observations", [
+                ("select", "series_id,period_end,value"), ("series_id", f"eq.{sid}"),
+                ("order", "period_end.desc"), ("limit", "1")])
+            if rows:
+                latest[sid] = rows[0]
+    return macro_rows(latest)

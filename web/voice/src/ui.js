@@ -247,7 +247,7 @@ async function apiBrief(slot) {
   const r = await apiFetch('/v1/briefing?user_id=' + API.user + '&slot=' + API_SLOT[slot], {});
   if (!r.ok) throw new Error('briefing ' + r.status);
   const j = await r.json();
-  const KL = { summary: '자산', impact: '영향', anomaly: '이상 변동', disclosure: '공시', news: '뉴스', overseas: '미국 증시', schedule: '일정', weekly: '이번 주', watch: '관심' };
+  const KL = { summary: '자산', impact: '영향', anomaly: '이상 변동', disclosure: '공시', news: '뉴스', overseas: '미국 증시', macro: '지표', schedule: '일정', weekly: '이번 주', watch: '관심' };
   return (j.items || []).map(it => ({ k: KL[it.kind] || '소식', t: it.speech }));
 }
 function apiMode(m) {
