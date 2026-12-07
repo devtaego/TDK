@@ -1,6 +1,6 @@
 /* 키바 시연 앱 오프라인 캐시. 화면 파일만 캐시하고 /v1 API·/health는 항상 네트워크로 보낸다 */
-const CACHE = 'kiba-v1';
-const FILES = ['./', './index.html', './kiba.png', './kiba-face.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
+const CACHE = 'kiba-v2';
+const FILES = ['./', './index.html', './kiba.png', './kiba-face.png', './kiba-wave.png', './kiba-talk.png', './kiba-bell.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

@@ -22,6 +22,7 @@
 <title>키바 · 키움 음성 투자 비서 프로토타입</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* VOICE: 실제 앱처럼 보이는 기획 시연물. 담백하고 정확하게.
    IDEA: 손에 든 휴대폰과 손목의 워치, 그리고 하루 시간표가 나란히 놓인 시연 테이블.
@@ -294,6 +295,139 @@ html.scr-order .kbdbtn{display:none}
 .od .omic.on{background:#e8338a;color:#fff;border-color:transparent}
 .od .ovoice{font-size:13px;line-height:1.45;background:#1d1b22;color:#d9d6de;border-radius:10px;padding:8px 10px}
 .od .ovoice b{color:#fff;font-weight:600}
+
+/* ===== 피그마 '키움AIR · 기본 화면 밝은 버전' 규격 (390×844). 키바 화면(.kb): 흰→연분홍 바탕, 흰 카드 + 연분홍 테두리, 마젠타 그라데이션 버튼, Pretendard ===== */
+.scr.kb{--k-ink:#221a25;--k-mut:#6d596b;--k-line:#eee2ec;--k-soft:#faedf4;--k-soft2:#fce1f0;--k-a1:#e60076;--k-a2:#be005f;--k-hi:#c70061;--k-dn:#205ac6;--k-up:#e0262f;--k-sh:0 4px 7px rgba(80,36,64,.07);--p-acc:#e60076;--p-ink:#221a25;--p-mut:#6d596b;background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9);color:var(--k-ink);font-family:'Pretendard Variable',Pretendard,'Noto Sans KR',system-ui,sans-serif;letter-spacing:-.01em}
+html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
+.kb .sb{color:var(--k-ink)}
+.kb .body{padding:4px 21px 24px;gap:16px}
+.kb .card{background:#fff;border:1px solid var(--k-line);border-radius:22px;padding:15px 16px;box-shadow:var(--k-sh)}
+.kb .k{color:var(--k-mut);font-weight:500}
+.kb .row{border-bottom-color:var(--k-line)}
+.kb .up{color:var(--k-up)}.kb .dn{color:var(--k-dn)}
+.kb .btn{background:linear-gradient(180deg,var(--k-a1),var(--k-a2));border-radius:15px;box-shadow:0 4px 6px rgba(204,0,98,.22);font-weight:700}
+.kb .btn.g{background:#fff;color:var(--k-ink);border:1px solid var(--k-line);box-shadow:var(--k-sh)}
+.kb .pill{background:var(--k-soft);color:var(--k-hi)}
+.kb .tg{background:#e6dce4}.kb .tg.on{background:var(--k-a1)}
+.kb .seg{background:var(--k-soft);border-radius:14px;padding:4px}
+.kb .seg button{color:var(--k-ink);font-size:15px;font-weight:600;height:38px}
+.kb .seg button.on{background:#fff;color:var(--k-ink);box-shadow:0 1px 3px rgba(80,36,64,.12)}
+.kb .seg.drag .thumb{top:4px;bottom:4px;left:calc(4px + var(--i) * (100% - 8px) / 3);width:calc((100% - 8px) / 3);border-radius:11px;background:#fff;box-shadow:0 1px 3px rgba(80,36,64,.12)}
+.kb .seg.drag.dragging .thumb{box-shadow:0 0 0 2px var(--k-a1)}
+.kb .chips button{border-color:var(--k-line);background:#fff;color:var(--k-ink)}
+.kb .chips button.on{border-color:var(--k-a1);background:var(--k-soft);color:var(--k-hi)}
+.kb.set h3,.kb .set h3{color:var(--k-mut);font-size:14px;font-weight:600}
+.kb input[type=time],.kb select{border:1px solid var(--k-line);background:#fff;color:var(--k-ink);color-scheme:light;border-radius:10px}
+.kb .vpstep{background:var(--k-soft);color:var(--k-ink)}
+.kb .qk button{background:#fff;border:1px solid var(--k-line);color:var(--k-ink);box-shadow:var(--k-sh);font-weight:600}
+.kb .qk button.fav{border-color:var(--k-a1)}.kb .qk button.fav i{color:var(--k-hi)}
+.kb .log .u{background:var(--k-soft);color:var(--k-ink)}.kb .log .a{background:#fff;border:1px solid var(--k-line)!important;color:var(--k-ink)}
+.kb .log .a span{color:var(--k-hi)!important}
+.kb details summary{color:var(--k-mut)}
+.kic{display:inline-flex;flex:none}
+/* 헤더: 뒤로 · KIBA · 음성 배지 · 내 정보 · 메뉴 */
+.khd{display:flex;align-items:center;gap:10px;min-height:60px;flex:none;margin-top:-4px}
+.kib{width:39px;height:39px;border-radius:50%;border:1px solid var(--k-line);background:#fff;box-shadow:var(--k-sh);display:inline-flex;align-items:center;justify-content:center;color:var(--k-ink);padding:0;flex:none}
+.kib.k42{width:42px;height:42px}
+.khd .ttl{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1}
+.kbadge{background:var(--k-soft);color:var(--k-hi);font-size:13px;font-weight:800;border-radius:9px;padding:3px 8px;line-height:18px}
+.khd .sp{flex:1}
+.ktabs{display:flex;border-bottom:1px solid var(--k-line);flex:none;margin-top:-6px}
+.ktabs button{flex:1;position:relative;border:0;background:none;height:40px;padding:0 0 4px;font-size:15px;font-weight:600;color:var(--k-ink)}
+.ktabs button.on::before{content:'';position:absolute;left:2px;right:2px;top:1px;height:35px;border-radius:12px;background:var(--k-soft);z-index:-1}
+.ktabs button{z-index:0}.ktabs button.on::after{content:'';position:absolute;left:50%;bottom:-2px;width:27px;height:3px;margin-left:-13.5px;border-radius:1.5px;background:#e4007f}
+.kwel h1{margin:0;font-size:23px;font-weight:800;line-height:1.25;letter-spacing:-.02em}
+.kwel p{margin:8px 0 0;font-size:15px;color:var(--k-mut);font-weight:500}
+.ksec{font-size:22px;font-weight:800;margin:6px 0 -6px;letter-spacing:-.02em}
+/* 라이브 대화 카드 */
+.klive{position:relative;border:1px solid #f4d9e8;border-radius:24px;background:linear-gradient(180deg,#fff8fb,#fae6f1);padding:18px 16px 17px;min-height:163px;overflow:hidden}
+.klive b{display:block;font-size:23px;font-weight:800}
+.klive p{margin:10px 0 0;font-size:15px;color:var(--k-mut);font-weight:500;max-width:192px;line-height:1.35}
+.klive .kbtn{margin-top:22px}
+.klive img{position:absolute;right:18px;top:19px;width:108px;height:108px;border-radius:50%}
+.kbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:46px;border:0;border-radius:15px;background:linear-gradient(180deg,var(--k-a1),var(--k-a2));color:#fff;font-size:16px;font-weight:600;box-shadow:0 4px 6px rgba(204,0,98,.22);padding:0 24px}
+.kbtn.w{background:#fff;color:var(--k-ink);border:1px solid var(--k-line);box-shadow:var(--k-sh);font-weight:800;font-size:17px}
+/* 듣는 기기 · 다음 브리핑 · 내 자산 */
+.kdev{display:grid;grid-template-columns:1fr 1fr;align-items:center;min-height:59px;border-radius:18px!important;padding:0 15px!important;font-size:17px;font-weight:600}
+.kdev span{display:flex;align-items:center;gap:12px}.kdev svg{color:#1d1f5e}
+.knext{display:flex;align-items:center;gap:13px;border-radius:21px!important;padding:16px 13px!important}
+.kchip{width:43px;height:43px;border-radius:13px;background:var(--k-soft);color:var(--k-hi);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.kchip.s{width:36px;height:36px}
+.knext b{display:block;font-size:20px;font-weight:800;line-height:1.25}.knext span{font-size:14px;color:var(--k-mut);font-weight:500}
+.kasset .klbl{font-size:18px}
+.kasset .kv{display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--k-line)}
+.kasset .kv b{font-size:31px;font-weight:800;letter-spacing:-.02em}.kasset .kv span{font-size:16px;font-weight:600}
+.kasset .kh{display:flex;justify-content:space-between;font-size:16px;font-weight:600;padding:3px 0}
+.klbl{font-size:14px;font-weight:600;color:var(--k-mut)}
+/* 떠 있는 '말로 물어보세요' */
+.kfab{position:absolute;right:21px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;height:40px;border-radius:20px;border:1px solid #c9b6f2;background:#fff;color:#1d1f5e;font-size:12px;font-weight:600;padding:0 50px 0 18px;box-shadow:0 6px 14px -6px rgba(29,31,94,.25)}
+.kfab img{position:absolute;right:5px;top:-7px;width:44px;height:44px;border-radius:50%}
+.kb .body.kpad{padding-bottom:84px}
+.kyw~.kfab{bottom:calc(84px + env(safe-area-inset-bottom))}
+/* 라이브 대화 화면 */
+.ktalk{gap:14px!important;padding-top:10px!important}
+.ktop{display:flex;align-items:center;justify-content:space-between;flex:none}
+.kstat{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 16px;border-radius:22px;background:#fff;border:1px solid #f3edf1;box-shadow:0 2px 4px rgba(45,22,48,.16);font-size:18px;font-weight:600;color:#1a1a1a}
+.kstat svg{color:var(--k-a1)}.kstat em{font-style:normal;color:var(--k-hi);font-weight:700}
+.kstat .wave{height:20px;gap:2px}.kstat .wave i{width:2.5px;background:var(--k-a1)}
+.kprog{display:flex;gap:9px;flex:none}.kprog i{flex:1;height:4px;border-radius:2px;background:#f7d4e6}.kprog i.on,.kprog i.done{background:var(--k-a1)}
+.kmas{display:flex;justify-content:center;flex:none}.kmas img{width:176px;height:176px;border-radius:50%}
+.kmas.s img{width:130px;height:130px}
+.kq{display:flex;align-items:center;gap:11px;flex:none}.kq img{width:98px;height:98px;border-radius:50%;flex:none}
+.kq div{background:#fff;border:1px solid var(--k-line);border-radius:17px;box-shadow:var(--k-sh);padding:8px 12px 10px;font-size:16px;font-weight:600;line-height:1.35;flex:1;max-width:220px}
+.kq div small{display:block;font-size:13px;color:var(--k-mut);margin-bottom:4px}
+.kcap{border-radius:26px!important;padding:22px 21px!important;display:flex;flex-direction:column;gap:10px}
+.kb .cap{font-size:20px;font-weight:600;line-height:1.55;color:var(--k-ink)}
+.kcap hr{border:0;border-top:1px solid var(--k-line);margin:8px 0 4px;width:100%}
+.kcap .klbl.r{text-align:right}
+.kb .me{color:var(--k-mut);font-size:15px;text-align:right}
+.kb .me.live{color:var(--k-ink);font-size:22px;font-weight:800;text-align:right}
+.kb .me.live .ph{color:#c4b3c1}.kb .me.live .nw{color:var(--k-hi);background:var(--k-soft2);border-radius:7px;padding:0 5px}
+.kb .hearst{color:var(--k-mut);justify-content:flex-end}
+.kinfo{display:flex;align-items:center;justify-content:center;gap:7px;min-height:37px;border-radius:18px;background:#fff;border:1px solid var(--k-line);box-shadow:var(--k-sh);font-size:13px;font-weight:500;color:var(--k-mut);padding:6px 14px;text-align:center;flex:none}
+.kinfo svg{color:var(--k-hi)}
+.ktime{text-align:center;font-size:14px;font-weight:500;color:var(--k-mut);flex:none}
+.kbar{display:flex;gap:10px;flex:none;position:sticky;bottom:-24px;margin:0 -21px -24px;padding:10px 21px 24px;background:linear-gradient(180deg,rgba(252,245,249,0),#fcf5f9 28%);z-index:2}
+.kact{flex:1;display:flex;align-items:center;gap:12px;height:60px;border-radius:22px;background:#fff;border:1px solid var(--k-line);box-shadow:var(--k-sh);padding:0 10px 0 11px;text-align:left;color:var(--k-ink)}
+.kact .kchip{color:var(--k-a1)}.kact b{display:block;font-size:17px;font-weight:800;line-height:1.2}.kact small{font-size:13px;color:var(--k-mut);font-weight:500}
+.kact .txt{flex:1}.kact.on .kchip{background:var(--k-a1);color:#fff;box-shadow:0 0 0 calc(3px + var(--lv,0) * 10px) rgba(230,0,118,.22);transition:box-shadow .08s linear}
+.kstop{width:110px;height:60px;border:0;border-radius:22px;background:linear-gradient(180deg,var(--k-a1),var(--k-a2));box-shadow:0 6px 8px rgba(202,0,97,.26);color:#fff;font-size:17px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:10px;flex:none}
+.kstop i{width:8px;height:8px;border-radius:2px;background:#fff}
+/* 대화 중 종목 카드 */
+.kstock{border:1px solid #f5d7e8;border-radius:20px;background:#fff;padding:14px 14px 14px 12px;display:flex;align-items:center;gap:11px}
+.kstock .lg{width:42px;height:42px;border-radius:50%;background:#1d1f5e;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;letter-spacing:-.04em}
+.kstock .nm{flex:1}.kstock .nm b{display:block;font-size:17px;font-weight:800}.kstock .nm span{font-size:13px;color:var(--k-mut);font-weight:500}
+.kstock .px{text-align:right}.kstock .px b{display:block;font-size:17px;font-weight:800}.kstock .px span{font-size:14px;font-weight:800}
+.kb .kstock .up{color:var(--k-hi)}
+.kbtns{display:flex;gap:10px;margin-top:12px}.kbtns button{flex:1;height:48px;border-radius:15px;font-size:17px}
+/* 전화형 알람 */
+.kcall{flex:1;display:flex;flex-direction:column;align-items:center;padding:52px 28px calc(36px + env(safe-area-inset-bottom));text-align:center}
+.kcall .kbad{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:17px;background:#fff;border:1px solid var(--k-line);box-shadow:var(--k-sh);color:var(--k-hi);font-size:14px;font-weight:800}
+.kcall h1{margin:14px 0 0;font-size:35px;font-weight:800;letter-spacing:-.02em}
+.kcall .sub{margin-top:8px;font-size:18px;color:var(--k-mut);font-weight:500}
+.kcall .mas{margin:auto 0;width:196px;height:196px;border-radius:50%;animation:kring 1.6s ease-in-out infinite}
+@keyframes kring{0%{box-shadow:0 0 0 0 rgba(230,0,118,.28)}60%,100%{box-shadow:0 0 0 22px rgba(230,0,118,0)}}
+.kcall .note{width:100%;text-align:left;border-radius:19px!important;padding:14px 17px!important}
+.kcall .note b{display:block;font-size:16px;font-weight:600;line-height:1.4;margin-top:6px}
+.kcall .btns{display:flex;justify-content:space-between;width:100%;padding:0 26px;margin-top:30px}
+.kcall .cbk{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--k-ink);padding:0}
+.kcall .cbk span{width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid var(--k-line);box-shadow:var(--k-sh);color:var(--k-hi);margin-bottom:8px}
+.kcall .cbk.go span{background:linear-gradient(180deg,var(--k-a1),var(--k-a2));border:0;color:#fff;box-shadow:0 0 0 7px #f6cfe3,0 6px 15px rgba(188,0,92,.23)}
+.kcall .cbk b{font-size:17px;font-weight:800}.kcall .cbk small{font-size:13px;color:var(--k-mut)}
+/* 영웅문S# 메인 (피그마 0번) */
+.kyw .ywtop{min-height:52px}.kyw .ywname{color:#e4007f;font-size:24px;letter-spacing:-.03em}.kyw .ywname small{color:#1d1f5e;font-size:16px;font-weight:800;margin-left:8px}
+.kyw .ywic{color:var(--k-ink)}
+.kytabs{display:flex;gap:22px;font-size:18px;font-weight:700;color:#55515b;border-bottom:1px solid #eeedf1;margin:-6px -21px 0;padding:0 21px}
+.kytabs span{padding:6px 0 9px}.kytabs .on{color:#17151a;border-bottom:3px solid #e4007f}
+.kyw .card{background:#f8f7fb;border:1px solid #ecebf1;box-shadow:none;border-radius:16px}
+.kyw .big{font-size:27px}
+.kyban{display:flex;align-items:center;gap:14px;width:100%;border:0;border-radius:16px;background:#3b1a6e;color:#fff;padding:14px 16px;text-align:left;min-height:84px}
+.kyban img{width:62px;height:62px;border-radius:50%;flex:none}
+.kyban em{font-style:normal;font-size:11px;font-weight:800;color:#3b1a6e;background:#fff;border-radius:5px;padding:2px 7px;margin-right:6px;vertical-align:2px}
+.kyban b{font-size:20px;font-weight:800}.kyban small{display:block;font-size:13px;color:#ddd3ee;margin-top:5px}
+.kb .nav{border-top-color:#eeedf1;background:#fff}.kb .nav button{color:#55515b}.kb .nav button i{background:#e7e5ec}
+.kb .nav button.on{color:#e4007f}.kb .nav button.on i{background:#e4007f}
+.kb .noti{background:rgba(255,255,255,.98);border:1px solid var(--k-line)}
 </style>
 </head>
 <body>
