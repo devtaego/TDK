@@ -10,7 +10,7 @@ const S = {
   set: {
     alarms: { morning: { on: true, t: '06:30' }, lunch: { on: true, t: '12:20' }, evening: { on: true, t: '18:40' }, night: { on: true, t: '23:00' }, sat: { on: true, t: '11:00' }, sun: { on: true, t: '20:00' } },
     days: ['월', '화', '수', '목', '금'], info: { overseas: true, hold: true, watch: true, news: true, sched: true },
-    watchList: ['035720', '012450', '엔비디아', '테슬라'], voice: 'b:', rate: 1.0, alertOn: true, handsfree: true, voiceBarge: false, workQuiet: true, workFrom: '09:00', workTo: '18:00'
+    watchList: ['035720', '012450', '엔비디아', '테슬라'], voice: 'b:', rate: 1.0, alertOn: true, handsfree: true, voiceBarge: true, workQuiet: true, workFrom: '09:00', workTo: '18:00'
   },
   delivered: {}, history: [], ring: null, noti: null, talk: null, rows: null,
   listening: false, interim: '', note: '', speaking: false, autoMiss: 0, auto: false
@@ -292,8 +292,8 @@ let rec = null, buf = '', bufT = null;
 function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMiss = 0; buf = ''; S.listening = false; S.interim = ''; clearTimeout(S.contT); if (!S.contOn) { try { DICT && DICT.stop().catch(() => { }); } catch (e) { } } if (t && !heardVoice()) { noiseOnly(); return; } if (t) submit(t); else render(); }
 function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDrop = (S.noiseDrop || 0) + 1; T.cap = '주변 소리만 들리고 말소리는 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말씀해 주세요.'; render(); say(T.cap, render); }
 function wireDict() {
-  DICT.onPartial(({ text }) => { pulse(); if (S.listening && !buf.trim() && selfHeard(text)) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = (buf + ' ' + text).trim(); renderPhone(); });
-  DICT.onFinal(({ text }) => { pulse(); if (S.listening && !buf.trim() && selfHeard(text)) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
+  DICT.onPartial(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = (buf + ' ' + text).trim(); renderPhone(); });
+  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
  DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') { S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); } return; } if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
 }
 // ---------- 내 목소리만 알아듣기 (시연용 화자 확인)
@@ -375,9 +375,9 @@ function echoPool() {
 function isEcho(t) {
   const h = hangul(t); if (h.length < 3) return !/^(잠깐|멈춰|스톱|그만|정지)/.test(h);
   const e = echoPool(); if (!e) return false;
-  let cov = 0, i = 0;
-  while (i < h.length) { let k = 0; for (let L = Math.min(h.length - i, 30); L >= 3; L--) if (e.includes(h.slice(i, i + L))) { k = L; break; } if (k) { cov += k; i += k; } else i++; }
-  return cov / h.length >= 0.8;
+  let cov = 0, i = 0, run = 0;
+  while (i < h.length) { let k = 0; for (let L = Math.min(h.length - i, 30); L >= 3; L--) if (e.includes(h.slice(i, i + L))) { k = L; break; } if (k) { cov += k; i += k; run = Math.max(run, k); } else i++; }
+  return cov / h.length >= 0.8 && (run >= 7 || h.length < 7 && run === h.length && h.length >= 5);  // 키바 문장이 일곱 글자 넘게 그대로 이어져야 울림
 }
 const selfHeard = t => (S.speaking || (S.talk && S.talk.playing) || Date.now() - (S.spokeAt || 0) < 2500) && isEcho(t);
 function contStart() {
@@ -405,14 +405,23 @@ function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기 (
 }
 function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function contHear(text, fin) {
-  if (S.listening) { if (!buf.trim() && selfHeard(text)) return; S.interim = (buf + ' ' + text).trim(); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
+  if (S.listening) { text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = (buf + ' ' + text).trim(); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
   const T = S.talk; if (!T || !(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) return;
-  if (isEcho(text)) return;
+  const rest = strongWake(text); if (rest == null) return;   // 브리핑 중에는 "키바야"라고 불렀을 때만 멈춤
   if (!voiceOk()) { if (fin) vpReject(); return; }
-  bargeIn(); S.listening = true; S.barged = Date.now(); buf = fin ? text : ''; S.interim = text;
-  T.cap = '네, 듣고 있어요.'; render();
-  if (fin) { clearTimeout(bufT); bufT = setTimeout(contFlush, 900); }
+  kibaBarge(rest, fin);
 }
+// 브리핑·답변 중 "키바야" → 바로 멈추고 듣기. "키바야, 삼성전자는?"처럼 이어 말하면 그 질문을 바로 받음
+function kibaBarge(rest, fin) {
+  const T = S.talk; bargeIn(); chime(); S.listening = true; S.barged = Date.now(); buf = fin && rest ? rest : ''; S.interim = rest || '';
+  T.cap = '네, 말씀하세요.'; render();
+  clearTimeout(bufT); clearTimeout(S.contT);
+  if (fin && rest) bufT = setTimeout(contFlush, 1000);
+  else S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; T.cap = '필요하면 다시 “키바야”라고 불러 주세요.'; render(); } }, 8000);
+}
+// "키바야"(세 글자)로 부른 경우만: 키바가 스스로 말하는 "키바예요·키바의"와 헷갈리지 않게
+function strongWake(t) { const r = wakeRest(t); if (r == null) return null; const pre = hangul(t.slice(0, t.length - r.length)); return pre.length >= 3 && /[야아여]$/.test(pre) ? r : null; }
+function wakeStrip(t) { const r = wakeRest(t); if (r == null) return t; return hangul(t.slice(0, t.length - r.length)).length <= 4 ? r : t; }
 
 // ---------- 호출어 "키바야"
 const WAKE = /(?:^|[^가-힣])(?:키|기|끼|치|티)\s*(?:바|파|빠|봐|와)\s*(?:야|아|여)?(?![가-힣])|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야)?(?![a-z가-힣])/i;  // 호출어 "키바야" (받아쓰기가 흔히 틀리는 기바야·키 바 야·키봐야·치바야·Kiba야, 그리고 맨 앞의 "키바"도 받음. "키바가 뭐야"처럼 바로 조사가 붙으면 안 받음)
@@ -451,7 +460,8 @@ function wakeHit(rest) {
 }
 function wakeHear(text, fin) {
   S.heard = String(text).slice(-40); renderEng(); const hv = document.getElementById('wkheard'); if (hv) hv.textContent = '들은 말: “' + S.heard + '”';
-  if (S.speaking || Date.now() - (S.spokeAt || 0) < 1200 || (!S.awake && selfHeard(text))) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
+  if (S.speaking || (S.talk && S.talk.playing)) { const r = strongWake(text); if (r != null && !S.awake) { if (!voiceOk()) { if (fin) vpReject(); return; } bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
+  if (Date.now() - (S.spokeAt || 0) < 1200 || (!S.awake && selfHeard(text))) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
   const cur = ((S.awake ? wbuf : wbuf) + ' ' + text).trim();
   if (!S.awake) {
     const r = wakeRest(cur);
@@ -828,7 +838,7 @@ function scrSetup() {
   <div class="card"><h3>관심 종목</h3><div class="chips">${WL.map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>
   <div class="card"><h3>설명 방식</h3>${seg(S.mode, 'mode')}<div class="k" style="margin-top:6px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><h3>목소리와 말하기 속도</h3><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>자동 · 가장 자연스러운 한국어 음성</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  <div class="card"><h3>핸즈프리</h3><div class="row"><span>키바가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말로 끼어들기<br><span class="k">키바가 말하는 중에 말을 걸면 멈추고 들어요. 스피커로 들을 때도 키바 자기 목소리는 걸러 내고, 에어팟 같은 이어폰이면 더 잘 돼요.</span></span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div></div>
+  <div class="card"><h3>핸즈프리</h3><div class="row"><span>키바가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>브리핑 중 “키바야”로 멈추기<br><span class="k">키바가 말하는 중에 “키바야”라고 부르면 멈추고 들어요. “키바야, 삼성전자는?”처럼 이어 말해도 돼요.</span></span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div></div>
   ${vpCard()}
   <div class="card"><h3>중요 변화 알림</h3><div class="row"><span>이상 변동·주요 공시 알림<br><span class="k">하루 최대 2개. 두 번째는 더 큰 변동이 올 때를 위해 아껴 두고, 동시에 생긴 건 하나로 묶어요. 못 받은 소식은 다음 브리핑에서 들려줘요.</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div><div class="row"><span>근무 중엔 진동·알림만</span><span class="r" style="display:flex;gap:6px;align-items:center">${tg(S.set.workQuiet, 'opt', 'workQuiet')}</span></div><div class="row"><span class="k">근무 시간</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
   </div>`;
