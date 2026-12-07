@@ -817,7 +817,7 @@ const S = {
   set: {
     alarms: { morning: { on: true, t: '06:30' }, lunch: { on: true, t: '12:20' }, evening: { on: true, t: '18:40' }, night: { on: true, t: '23:00' }, sat: { on: true, t: '11:00' }, sun: { on: true, t: '20:00' } },
     days: ['월', '화', '수', '목', '금'], info: { overseas: true, hold: true, watch: true, news: true, sched: true },
-    watchList: ['035720', '012450', '엔비디아', '테슬라'], voice: 'b:', rate: 1.0, alertOn: true, handsfree: true, voiceBarge: true, workQuiet: true, workFrom: '09:00', workTo: '18:00'
+    watchList: ['035720', '012450', '엔비디아', '테슬라'], voice: 'b:', rate: 1.0, alertOn: true, handsfree: true, voiceBarge: false, workQuiet: true, workFrom: '09:00', workTo: '18:00'
   },
   delivered: {}, history: [], ring: null, noti: null, talk: null, rows: null,
   listening: false, interim: '', note: '', speaking: false, autoMiss: 0, auto: false
@@ -876,7 +876,7 @@ function bargeTick(db) {
 }
 function voiceBarge() {
   if (!S.talk || S.listening || S.wakeOn) return;
-  S.talk.cap = '네, 말씀하세요.'; S.barged = Date.now(); listen();
+  S.talk.cap = '말소리가 들려서 잠깐 멈췄어요. 말씀하세요. 아니면 "이어서"라고 해 주세요.'; S.barged = Date.now(); listen();
 }
 
 // ---------- 잡음 체크: 마이크 레벨로 주변 소음 바닥값을 재고, 실제 말소리가 있을 때만 파형·인식을 받음
@@ -1202,7 +1202,6 @@ function listen() {
 function openTalk(slot) { S.talk = { slot: slot, title: slot ? SL[slot].label : '키바와 대화', segs: [], i: 0, log: [], cap: '무엇이든 물어보세요.', playing: false, resumeAt: null, pendingResume: false, last: null, lastSay: '', before: null }; S.screen = 'talk'; }
 function startBrief(slot) {
   hush(); stopRing();
-  if (S.set.voiceBarge && (DICT || SR) && S.sound) micStart(false);
   openTalk(slot);
   if (API.on) {
     const T = S.talk; T.cap = '브리핑을 준비하고 있어요…'; render();
@@ -1489,7 +1488,7 @@ function scrSetup() {
   <div class="card"><h3>관심 종목</h3><div class="chips">${WL.map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>
   <div class="card"><h3>설명 방식</h3>${seg(S.mode, 'mode')}<div class="k" style="margin-top:6px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><h3>목소리와 말하기 속도</h3><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>자동 · 가장 자연스러운 한국어 음성</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  <div class="card"><h3>핸즈프리</h3><div class="row"><span>키바가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말로 끼어들기<br><span class="k">키바가 말하는 중에 말을 걸면 멈추고 들어요. 에어팟 같은 이어폰에서 가장 잘 돼요.</span></span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div></div>
+  <div class="card"><h3>핸즈프리</h3><div class="row"><span>키바가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말로 끼어들기<br><span class="k">키바가 말하는 중에 말을 걸면 멈추고 들어요. 에어팟 같은 이어폰을 쓸 때 켜 주세요. 스피커로 들으면 키바 목소리에 스스로 멈출 수 있어요.</span></span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div></div>
   <div class="card"><h3>중요 변화 알림</h3><div class="row"><span>이상 변동·주요 공시 알림<br><span class="k">하루 최대 2개. 두 번째는 더 큰 변동이 올 때를 위해 아껴 두고, 동시에 생긴 건 하나로 묶어요. 못 받은 소식은 다음 브리핑에서 들려줘요.</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div><div class="row"><span>근무 중엔 진동·알림만</span><span class="r" style="display:flex;gap:6px;align-items:center">${tg(S.set.workQuiet, 'opt', 'workQuiet')}</span></div><div class="row"><span class="k">근무 시간</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
   </div>`;
 }
