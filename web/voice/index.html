@@ -1308,6 +1308,8 @@ function audioUnlock() {
   try { if ('speechSynthesis' in window && !audioUnlock.ss) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); audioUnlock.ss = true; } } catch (e) { }
 }
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, audioUnlock, { capture: true, passive: true }));
+// 아이폰 홈 화면 앱이 손 없이 받아쓰기를 다시 켜지 못하면: 화면 아무 데나 한 번 누르면 그 자리에서 다시 켬
+document.addEventListener('pointerdown', () => { if (S.contOn === 'sr' && brec && !S.contLive && S.talk) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { } } }, { capture: true, passive: true });
 function sayServer(text, done) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
@@ -1475,7 +1477,7 @@ function contStart() {
     try {
       brec = new SR(); brec.lang = 'ko-KR'; brec.continuous = true; brec.interimResults = true;
       brec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) contHear(e.results[i][0].transcript, e.results[i].isFinal); };
-      brec.onstart = () => { S.contLive = true; S.contFails = 0; };
+      brec.onstart = () => { const re = (S.contFails || 0) >= 2; S.contLive = true; S.contFails = 0; if (re && S.listening) renderPhone(); };
       brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) contStop(); };
       // 아이폰 사파리는 받아쓰기가 수시로 끝나고(키바 목소리 재생, 한 문장 확정 뒤) 바로 다시 켜면 실패할 때가 많아서, 잠깐 쉬었다가 될 때까지 다시 켠다
       brec.onend = () => { S.contLive = false; S.contEndAt = Date.now(); if (S.contOn === 'sr' && brec) contRestart(); };
@@ -1488,7 +1490,7 @@ function contRestart() {
   const wait = Math.min(2000, 150 * Math.pow(2, S.contFails || 0));
   S.contRT = setTimeout(() => {
     if (S.contOn !== 'sr' || !brec || S.contLive) return;
-    try { brec.start(); } catch (x) { S.contFails = (S.contFails || 0) + 1; if (S.contFails > 4) { contStop(); contStart(); } else contRestart(); }  // 계속 안 되면 새로 만들기
+    try { brec.start(); } catch (x) { S.contFails = (S.contFails || 0) + 1; if (S.contFails === 2 && S.listening) renderPhone(); if (S.contFails > 4) { contStop(); contStart(); } else contRestart(); }  // 계속 안 되면 새로 만들기
   }, wait);
 }
 // 키바가 말을 시작할 때마다 '키바야' 듣기가 살아 있는지 확인 (두 번째·세 번째 답변 중에도 끊을 수 있게)
@@ -1506,7 +1508,13 @@ function contStop() {
 function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기. 아이폰에서 키바 목소리 재생 중에 받아쓰기가 꺼졌으면 바로 다시 켬
   bargeIn(); S.listening = true; buf = ''; S.interim = ''; S.note = ''; render();
   if (S.contOn === 'sr' && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { contRestart(); } }
-  clearTimeout(S.contT); S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; S.autoMiss++; if (S.talk && S.contOn) S.talk.cap = '조용해서 잠깐 쉴게요. 다시 물어보려면 “키바야”라고 불러 주세요.'; render(); } }, 12000);
+  // 대화는 '끝내기'나 "그만"까지 이어짐: 30초 조용하면 한 번 "더 궁금한 거 있으세요?" 묻고 다시 듣고, 그래도 조용하면 쉼 ("키바야"로 다시 부를 수 있음)
+  clearTimeout(S.contT); S.contT = setTimeout(() => {
+    if (!(S.listening && !buf.trim() && !S.interim) || !S.talk) return;
+    S.listening = false;
+    if (!S.talk.askedMore) { S.talk.askedMore = true; S.autoMiss = 0; answer('더 궁금한 거 있으세요?'); return; }
+    S.autoMiss = 3; S.talk.cap = '조용해서 잠깐 쉴게요. 다시 물어보려면 “키바야”라고 부르거나 말하기를 눌러 주세요.'; render();
+  }, 30000);
 }
 function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function contHear(text, fin) {
@@ -1773,7 +1781,7 @@ async function submit(text, conf) {
   if (!S.talk) openTalk(null);
   S.screen = 'talk'; S.noti = null;
   bargeIn();
-  const T = S.talk; T.me = text; T.log.push({ u: text }); S.interim = '';
+  const T = S.talk; T.me = text; T.log.push({ u: text }); S.interim = ''; T.askedMore = false; S.autoMiss = 0;
   if (conf != null && conf > 0 && conf < (noisy() ? 0.3 : 0.45) && A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot }).intent === 'unknown') { answer('잘 못 알아들었어요. 한 번만 다시 말씀해 주세요.'); return; }
   const r = A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay, pendingResume: T.pendingResume, hasRest: T.resumeAt != null && T.resumeAt < T.segs.length });
   T.pendingResume = false;
@@ -2104,6 +2112,7 @@ function scrTalk() {
   <div class="qk">${quick().slice(0, 4).map(q => `<button data-say="${esc(q)}"${S.favSet && S.favSet.has(q) ? ' class="fav" title="자주 묻는 질문"' : ''}>${S.favSet && S.favSet.has(q) ? '<i aria-hidden="true">★</i> ' : ''}${esc(q)}</button>`).join('')}</div>
   <details><summary class="k" style="cursor:pointer">대화 기록 ${T.log.length}개</summary><div class="log" style="margin-top:8px">${T.log.map((m, i) => m.u != null ? `<div class="u">${esc(m.u)}${m.fx ? `<span style="display:block;font-size:12px;opacity:.75">알아들은 말: ${esc(m.fx)}</span>` : ''}</div>` : `<button class="a" data-relog="${i}" style="border:0;text-align:left;font:inherit" title="다시 듣기">${esc(m.a)} <span style="font-size:12px">▶ 다시 듣기</span></button>`).join('')}</div></details>
   <div>${seg(S.mode, 'mode')}</div>
+  ${hear && S.contOn === 'sr' && !S.contLive && (S.contFails || 0) >= 2 ? `<button class="kbtn" style="width:100%;height:56px;font-size:18px">${ki('mic', 20)} 탭해서 계속 말하기</button>` : ''}
   <div class="kinfo"${S.note ? ' role="status" style="color:var(--k-hi)"' : ''}>${ki('info', 15)}${S.note ? esc(S.note) : brief ? '브리핑 중에도 “키바야”라고 부르면 바로 물어볼 수 있어요' : '종목명·수량을 말하면 주문 전에 한 번 더 확인해요'}</div>
   <div class="ktime"><span id="ktime">${ktime()}</span> · ${st}</div>
   <div class="kbar">${act}<button class="kstop" data-act="kstop"><i></i>${S.speaking || T.playing ? '정지' : '끝내기'}</button></div>
