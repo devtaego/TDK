@@ -6,6 +6,7 @@ iOS 앱이 음성 인식(STT)으로 받은 문장을 보내면, 필요한 데이
 음성 주문·자동매매는 기획상 제외 범위라 요청이 와도 실행하지 않는다.
 """
 import json
+import re
 import uuid
 from collections import defaultdict
 
@@ -15,8 +16,11 @@ from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import market
 from .speech import gain, krw, krw_approx, move, pct
+from .stt_fix import fix_transcript
 
 END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고맙", "수고", "잘자", "바이바이"]  # "바이"는 "바이오"와 겹쳐서 제외
+QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|얼마나\s?(갖|가지|들고|샀)|주\s?(갖고|가지고|들고)\s?있")
+LIST_RE = re.compile(r"뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|목록)|어떤\s?종목\s?(갖|가지|있)")
 ORDER_WORDS = ["사줘", "팔아", "매수해", "매도해", "주문해", "사 줘", "팔아줘", "구매해"]
 MAX_TURNS = 10
 
@@ -131,6 +135,20 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not n:
             return f"{name} 관련 새 소식은 아직 없어요.", ["get_news"]
         return f"{name} 최신 소식이에요. {n[0].title}.", ["get_news"]
+    if QTY_RE.search(message) and not any(k in t for k in ["수익", "손익", "벌", "잃"]) or (not code and LIST_RE.search(message)):
+        hs = await market.holdings()
+        if not code:
+            if not hs:
+                return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
+            return "지금 갖고 계신 건 " + ", ".join(f"{h.name} {h.qty}주" for h in hs) + "예요.", ["get_portfolio"]
+        h = next((x for x in hs if x.code == code), None)
+        if not h:
+            q = await market.quote(code)
+            return f"{josa(q.name if q else code, '은는')} 갖고 계신 주식이 없어요.", ["get_portfolio"]
+        if mode == "investor":
+            return f"{h.name} {h.qty}주, 평균 {krw(h.avg_price)}, 평가금액 {krw_approx(h.value)}.", ["get_portfolio"]
+        tail = f"지금 가격으로 {krw_approx(h.value)}어치예요." if mode == "easy" else f"평균 {krw(h.avg_price)}에 사셨고, 평가금액은 {krw_approx(h.value)}이에요."
+        return f"{josa(h.name, '은는')} {h.qty}주 갖고 계세요. {tail}", ["get_portfolio"]
     if code:
         q = await market.quote(code)
         if not q:
@@ -183,14 +201,18 @@ async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
 async def handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
     mode = storage.get_settings(req.user_id).mode
-    text = req.message.strip()
+    raw = req.message.strip()
+    # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
+    fixed = fix_transcript(raw)
+    text = fixed if fixed != raw and not market.resolve_code(raw) else raw
+    heard = text if text != raw else None
 
     # 빠른 처리: 종료·주문은 LLM을 거치지 않아 즉시 응답 (음성은 지연이 체감되기 쉬움)
     if _wants_end(text):
         _sessions.pop(session_id, None)
-        return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[])
+        return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)
     if _wants_order(text):
-        return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[])
+        return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[], heard=heard)
 
     if settings.llm_enabled:
         history = _sessions[session_id]
@@ -209,7 +231,7 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
 
     if ended:
         _sessions.pop(session_id, None)
-    return ChatResponse(session_id=session_id, reply=reply, end_conversation=ended, tools_used=used)
+    return ChatResponse(session_id=session_id, reply=reply, end_conversation=ended, tools_used=used, heard=heard)
 
 
 def _trim(history: list) -> list:

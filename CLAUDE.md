@@ -20,6 +20,9 @@ pytest -q
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
 - app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
 - app/speech.py: TTS용 숫자 표현
+- app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)
+- app/tts.py: 클로바 보이스 서버 합성 (/v1/tts, 키 없으면 503)
+- web/voice/: 음성 화면(키바). 서버에서 열면 /v1 API 사용, 파일로 열면 내장 가상 엔진. 소스는 web/voice/src (head.html·engine.js·ui.js), 수정 후 build.sh로 index.html 생성
 
 ## 규칙
 - 답변 문장은 귀로 듣는 용도: 짧게, 마크다운 없이, 숫자는 speech.py 함수로.

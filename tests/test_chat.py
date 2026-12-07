@@ -4,6 +4,7 @@ from app import chat
 from app.config import settings
 from app.schemas import ChatRequest
 from app.chat import _wants_end, _trim, MAX_TURNS
+from tests.fixtures import install
 
 
 def test_bio_is_not_end_word():
@@ -31,6 +32,7 @@ def test_llm_failure_falls_back_to_rules(monkeypatch):
     async def boom(history, mode):
         raise RuntimeError("LLM down")
 
+    install(monkeypatch)  # 미국 지수 등 고정 데이터 (이게 없으면 다른 테스트 순서에 따라 결과가 달라짐)
     monkeypatch.setattr(settings, "anthropic_api_key", "fake-key")
     monkeypatch.setattr(chat, "llm_answer", boom)
     res = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="미국 증시 어때", session_id="t-fallback")))

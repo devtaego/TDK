@@ -1,0 +1,101 @@
+"""음성 프로토타입 통합: 받아쓰기 보정, 보유 수량 질문, 서버 음성 합성."""
+import asyncio
+
+import pytest
+
+from app import chat, tts
+from app.config import settings
+from app.schemas import ChatRequest
+from app.stt_fix import fix_transcript
+from tests.fixtures import install
+
+
+@pytest.mark.parametrize("heard, fixed", [
+    ("삼천 몇주 있었지", "삼전 몇주 있었지"),
+    ("하이닉쓰 왜 올랐어", "하이닉스 왜 올랐어"),
+    ("하이 닉스 얼마야", "하이닉스 얼마야"),
+    ("엔비디야 얼마야", "엔비디아 얼마야"),
+    ("내이버 몇 주", "네이버 몇 주"),
+    ("수익율 어때", "수익률 어때"),
+    ("헤이 키바 삼성 전자 얼마야", "삼성전자 얼마야"),
+])
+def test_fix_transcript(heard, fixed):
+    assert fix_transcript(heard) == fixed
+
+
+@pytest.mark.parametrize("text", ["현재가 얼마야", "삼천원", "현재 시장 분위기", "그만", "응 이어서", "다음 주 일정은"])
+def test_fix_keeps_real_words(text):
+    assert fix_transcript(text) == text
+
+
+def _ask(msg, monkeypatch, mode="normal"):
+    install(monkeypatch)
+    monkeypatch.setattr(chat.storage, "get_settings", lambda uid: chat.storage.UserSettings(mode=mode))
+    return asyncio.run(chat.handle_chat(ChatRequest(message=msg)))
+
+
+def test_qty_question(monkeypatch):
+    r = _ask("삼전 몇주 있었지?", monkeypatch)
+    assert r.reply.startswith("삼성전자는 50주 갖고 계세요")
+    assert r.tools_used == ["get_portfolio"]
+
+
+def test_qty_with_misheard_name(monkeypatch):
+    r = _ask("하이닉쓰 몇 주 있어", monkeypatch)
+    assert "SK하이닉스는 10주" in r.reply
+    assert r.heard == "하이닉스 몇 주 있어"
+
+
+def test_qty_not_held(monkeypatch):
+    assert "갖고 계신 주식이 없어요" in _ask("카카오 몇 주 있어", monkeypatch).reply
+
+
+def test_holdings_list(monkeypatch):
+    r = _ask("나 뭐 갖고 있지", monkeypatch)
+    assert r.reply == "지금 갖고 계신 건 삼성전자 50주, SK하이닉스 10주, 키움증권 15주, NAVER 8주예요."
+
+
+def test_qty_investor_mode_is_short(monkeypatch):
+    r = _ask("삼전 몇 주", monkeypatch, mode="investor")
+    assert r.reply.startswith("삼성전자 50주, 평균")
+
+
+def test_profit_question_still_goes_to_quote(monkeypatch):
+    assert "수익률" in _ask("삼전 수익 얼마야", monkeypatch).reply
+
+
+def test_tts_off_returns_503(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    monkeypatch.setattr(settings, "ncp_clova_id", "")
+    r = TestClient(app).post("/v1/tts", json={"text": "안녕하세요"})
+    assert r.status_code == 503
+
+
+def test_tts_returns_mp3_and_caches(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    calls = []
+
+    class FakeResp:
+        content = b"ID3fake"
+        def raise_for_status(self): pass
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+        async def post(self, url, data, headers):
+            calls.append(data)
+            return FakeResp()
+
+    monkeypatch.setattr(settings, "ncp_clova_id", "id")
+    monkeypatch.setattr(settings, "ncp_clova_secret", "secret")
+    monkeypatch.setattr(tts.httpx, "AsyncClient", FakeClient)
+    tts._cache.clear()
+    c = TestClient(app)
+    for _ in range(2):
+        r = c.post("/v1/tts", json={"text": "삼성전자는 50주(보유) 갖고 계세요.", "rate": 1.2})
+        assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3fake"
+    assert len(calls) == 1  # 같은 문장은 캐시
+    assert calls[0]["text"] == "삼성전자는 50주, 보유, 갖고 계세요." and calls[0]["speed"] == "-2"

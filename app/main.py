@@ -10,7 +10,8 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
 from . import storage
@@ -19,6 +20,7 @@ from .chat import handle_chat
 from .config import settings
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
 from .services.market import market
+from . import tts
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -50,6 +52,7 @@ async def health():
             "dart": "real" if settings.dart_enabled else "off",
             "naver_news": "real" if settings.naver_enabled else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
+            "tts": f"clova:{settings.clova_speaker}" if settings.tts_enabled else "device",
         },
     }
 
@@ -70,6 +73,24 @@ async def chat(req: ChatRequest):
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="message가 비어 있어요")
     return await handle_chat(req)
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    rate: float = Field(default=1.0, ge=0.5, le=2.0)
+    speaker: str | None = Field(default=None, pattern=r"^[a-z_]{2,20}$")
+
+
+@app.post("/v1/tts", dependencies=[Depends(auth)], responses={200: {"content": {"audio/mpeg": {}}}})
+async def speak(body: TTSRequest):
+    """문장을 클로바 목소리 mp3로. 키가 없거나 실패하면 503 → 앱은 기기 TTS로 읽는다."""
+    if not settings.tts_enabled:
+        raise HTTPException(status_code=503, detail="서버 음성 합성이 꺼져 있어요 (NCP_CLOVA_ID/SECRET 없음)")
+    try:
+        audio = await tts.synthesize(body.text, body.rate, body.speaker)
+    except Exception:
+        raise HTTPException(status_code=503, detail="음성 합성에 실패했어요")
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/v1/alerts", response_model=AlertsResponse, dependencies=[Depends(auth)])

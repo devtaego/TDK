@@ -61,6 +61,10 @@ class UserSettings(BaseModel):
     voice: str = "default"
     speech_rate: float = 1.0
     alerts_enabled: bool = True
+    handsfree: bool = True  # 답한 뒤 자동으로 다시 듣기
+    wake_word: bool = False  # "헤이 키바" 호출어 대기
+    work_quiet: bool = True  # 근무 시간엔 소리 대신 진동·알림만
+    work_hours: list[str] = Field(default_factory=lambda: ["09:00", "18:00"])
 
 
 # ---------- API 응답 ----------
@@ -96,6 +100,7 @@ class ChatResponse(BaseModel):
     reply: str
     end_conversation: bool
     tools_used: list[str]
+    heard: str | None = None  # 받아쓰기를 보정했으면 보정된 문장 (화면에 "이렇게 알아들었어요"로 표시)
 
 
 class AlertsResponse(BaseModel):
