@@ -1619,7 +1619,7 @@ function dropWake(t) {
     break;
   }
   const r = s.length > 3 ? strongWake(s) : null;  // 키바 목소리가 앞에 섞여 적힌 경우("…올랐어요 키바야 삼성전자는"): 마지막 "키바야" 뒤만
-  if (r != null && r !== s && (isEcho(s.slice(0, s.length - r.length)) || prevQ(s.slice(0, s.length - r.length)))) return dropWake(r);
+  if (r != null && r !== s) return dropWake(r);  // 문장 가운데서 "키바야"로 다시 부르면 새 질문: 마지막 호출어 뒤만 남김
   // 문장 가운데에 따로 떨어져 적힌 "키바야"도 뺌 ("삼성전자 키바야 얼마야" → "삼성전자 얼마야"). "키바가·키바는"처럼 조사가 붙은 말은 그대로
   return s.replace(WAKEG, ' ').replace(/\s{2,}/g, ' ').trim();
 }
