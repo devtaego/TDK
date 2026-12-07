@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import date, timedelta
 
-from ..clients import air_db, calendar, dart, krx, news
+from ..clients import air_db, calendar, dart, index_fred, krx, news
 from ..analysis import precedent
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
@@ -27,7 +27,22 @@ NAME_TO_CODE = {
 
 
 # (음성에 읽을 이름, ETF 티커, 키움 거래소 코드) — 키움 usa20100으로 조회 확인 완료
-US_INDEX_ETFS = [("나스닥100", "QQQ", "ND"), ("S&P500", "SPY", "NY"), ("다우", "DIA", "NY")]
+US_INDEX_ETFS = [("나스닥100", "QQQ", "ND"), ("S&P500", "SPY", "NY"), ("다우", "DIA", "NY")]  # FRED 키가 있으면 나스닥은 실지수로 바꿈
+
+# 음성 이름 → 미국 티커 (팀 backend 브랜치 e78f224). 모두 나스닥(ND) 상장
+US_STOCKS = {
+    "테슬라": "TSLA", "tesla": "TSLA", "tsla": "TSLA",
+    "엔비디아": "NVDA", "nvidia": "NVDA", "nvda": "NVDA",
+    "애플": "AAPL", "apple": "AAPL", "aapl": "AAPL",
+    "마이크로소프트": "MSFT", "마소": "MSFT", "microsoft": "MSFT", "msft": "MSFT",
+    "아마존": "AMZN", "amazon": "AMZN", "amzn": "AMZN",
+    "구글": "GOOGL", "알파벳": "GOOGL", "googl": "GOOGL",
+}
+
+
+def is_us(code: str) -> bool:
+    """국내 종목코드는 숫자 6자리, 미국 티커는 영문이다."""
+    return bool(code) and not code.isdigit()
 
 _listed: dict[str, str] | None = None
 _listed_lock = threading.Lock()
@@ -164,6 +179,9 @@ class MarketService:
         t = text.replace(" ", "").lower()
         if t.isdigit() and len(t) == 6:
             return t
+        us = self.resolve_us(text)
+        if us:
+            return us
         names = {**_held_names, **NAME_TO_CODE}
         if _listed is not None:  # 별칭과 상장사 목록을 합쳐서 가장 긴 이름이 이기게 (별칭 '카카오' vs '카카오뱅크')
             names = {**_listed, **names}
@@ -175,8 +193,25 @@ class MarketService:
             names = {**_listed_names(), **names}
         return _find(t, names)
 
+    def resolve_us(self, text: str) -> str | None:
+        """음성 문장에서 미국 종목 티커를 찾는다. 없으면 None."""
+        return _find(text.replace(" ", "").lower(), US_STOCKS)
+
+    async def us_quote(self, ticker: str) -> IndexQuote | None:
+        real = (lambda: self.kiwoom.us_quote(ticker, "ND")) if self.kiwoom else None
+        return await self._cached(f"usq:{ticker}", 60, real, None)
+
+    async def _all_holdings(self) -> list[Holding]:
+        """국내 + 미국 보유 종목. 미국 조회가 실패해도 국내 잔고는 보여준다."""
+        out = await self.kiwoom.balance()
+        try:
+            out += await self.kiwoom.us_balance()
+        except Exception as e:
+            log.warning("미국 잔고 조회 실패: %s", e)
+        return out
+
     async def holdings(self) -> list[Holding]:
-        real = self.kiwoom.balance if self.kiwoom else None
+        real = self._all_holdings if self.kiwoom else None
         hs = await self._cached("holdings", 4, real, [])
         for h in hs:
             if h.name:
@@ -184,15 +219,24 @@ class MarketService:
         return hs
 
     async def quote(self, code: str) -> Quote | None:
+        if is_us(code):
+            iq = await self.us_quote(code)
+            name = next((k for k, v in US_STOCKS.items() if v == code and not k.isascii()), iq.name if iq else code)
+            return Quote(code=code, name=name, price=iq.value, change_rate=iq.change_rate, currency="USD") if iq else None
         real = (lambda: self.kiwoom.stock_info(code)) if self.kiwoom else None
         return await self._cached(f"quote:{code}", 10, real, None)
 
     async def investor_flow(self, code: str) -> list[dict]:
         """외국인·기관·개인 일자별 순매수 금액(백만원), 최신 → 과거."""
+        if is_us(code):
+            return []
         real = (lambda: self.kiwoom.investor_flow(code)) if self.kiwoom else None
         return await self._cached(f"flow:{code}", 120, real, [])
 
     async def history(self, code: str, days: int = 20) -> list[float]:
+        if is_us(code):
+            real = (lambda: self.kiwoom.us_daily_closes(code, days)) if self.kiwoom else None
+            return await self._cached(f"hist:{code}", 600, real, [])
         real = (lambda: self.kiwoom.daily_closes(code, days)) if self.kiwoom else None
         return await self._cached(f"hist:{code}", 600, real, [])
 
@@ -211,7 +255,7 @@ class MarketService:
     async def precedent(self, code: str, title: str, today: str | None = None):
         """오늘 공시(title)와 같은 유형의 과거 공시 뒤 3거래일 주가 반응. 사례가 부족하면 None."""
         cat = precedent.category(title)
-        if not cat:
+        if not cat or is_us(code):
             return None
         past, ser = await asyncio.gather(self.past_disclosures(code), self.series(code))
         return precedent.summarize(cat, precedent.reactions(past, ser, cat, exclude_date=today))
@@ -226,6 +270,9 @@ class MarketService:
         return await self._cached(f"news:{code}", 300, real, [])
 
     async def disclosures(self, codes: list[str]) -> list[NewsItem]:
+        codes = [c for c in codes if not is_us(c)]  # 미국 종목 공시(SEC)는 아직 연결하지 않았다
+        if not codes:
+            return []
         key = "disc:" + ",".join(sorted(codes))
         real = (lambda: dart.recent_disclosures(settings.dart_api_key, codes)) if settings.dart_enabled else None
         return await self._cached(key, 300, real, [])
@@ -236,8 +283,24 @@ class MarketService:
 
     # ----- 해외 지수: 지수 추종 ETF 시세로 대신함 (지수 값이 아니라 ETF 가격·등락률이다) -----
     async def overseas(self) -> list[IndexQuote]:
-        real = self._us_etfs if self.kiwoom else None
+        real = self._us_indices if (self.kiwoom or settings.fred_enabled) else None
         return await self._cached("overseas", 300, real, [])
+
+    async def _us_indices(self) -> list[IndexQuote]:
+        """나스닥은 FRED 실지수 종가(키가 있을 때), S&P500·다우는 추종 ETF 시세."""
+        out: list[IndexQuote] = []
+        if settings.fred_enabled:
+            res = await asyncio.gather(*(index_fred.fetch_index(n, s, settings.fred_api_key) for n, s in index_fred.SERIES),
+                                       return_exceptions=True)
+            for (n, s), r in zip(index_fred.SERIES, res):
+                if isinstance(r, IndexQuote):
+                    out.append(r)
+                else:
+                    log.warning("%s(FRED) 조회 실패: %s", s, r)
+        if self.kiwoom:
+            etfs = await self._us_etfs()
+            out += [e for e in etfs if not (out and e.name.startswith("나스닥"))]
+        return out
 
     async def _us_etfs(self) -> list[IndexQuote]:
         res = await asyncio.gather(*(self.kiwoom.us_quote(code, ex) for _, code, ex in US_INDEX_ETFS), return_exceptions=True)

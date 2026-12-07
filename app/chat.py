@@ -15,8 +15,8 @@ from .analysis import flow
 from .briefing import _when, build_briefing, josa, josa_ro
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
-from .services.market import market
-from .speech import gain, headline, krw, krw_approx, move, pct
+from .services.market import is_us as market_is_us, market
+from .speech import gain, headline, krw, krw_approx, move, pct, price_text
 from .stt_fix import fix_transcript
 from .insight import move_reason, upcoming
 from .analysis.event_impact import base_rate_speech
@@ -144,6 +144,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         b = await build_briefing("demo", mark=False)
         return (b.script or "지금은 전해 드릴 새 소식이 없어요."), ["get_briefing"]
 
+    if code and market_is_us(code) and not any(k in t for k in ["수익", "손익", "몇주", "갖고", "보유"]):  # 테슬라·엔비디아 등 개별 미국 종목은 지수 질문보다 먼저
+        q = await market.quote(code)
+        if not q:
+            return "미국 종목 시세를 가져오지 못했어요.", ["get_quote"]
+        return f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {move(q.change_rate)}.", ["get_quote"]
     if any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "다우", "s&p"]):
         idx = await market.overseas()
         if not idx:
@@ -207,7 +212,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not q:
             return "시세를 가져오지 못했어요.", ["get_quote"]
         hs = {h.code: h for h in await market.holdings()}
-        msg = f"{josa(q.name, '은는')} 지금 {krw(q.price)}, 오늘 {move(q.change_rate)}."
+        msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {move(q.change_rate)}."
         if code in hs:
             h = hs[code]
             msg += f" 보유하신 {h.qty}주 기준 수익률은 {pct(h.profit_rate)} {'수익' if h.profit_rate >= 0 else '손실'}이에요."

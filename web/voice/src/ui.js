@@ -977,11 +977,10 @@ function scrAir() {
   let main;
   if (tab === 'brief') main = `${next}<div class="card"><div class="klbl">예약 브리핑</div>${rowsA}</div><div class="card"><div class="klbl">최근 브리핑</div>${hist}</div>${since}${week}<button class="kbtn w" data-go="setup">브리핑 시간 바꾸기</button>`;
   else if (tab === 'alert') main = `<div class="card" style="display:flex;align-items:center;gap:12px"><span class="kchip">${ki('bell', 21)}</span><div style="flex:1"><b style="font-size:17px">이상 변동·주요 공시 알림</b><div class="k">하루 최대 2개 · 근무 중엔 진동만</div></div>${tg(S.set.alertOn, 'opt', 'alertOn')}</div>${sched}${since}`;
-  else main = `<div class="kwel"><h1>키바에 오신 것을 환영합니다</h1><p>애플워치나 이어폰으로 내 투자를 듣고 물어보세요</p></div>
+  else main = `<div class="kwel"><h1>${esc(A.ME)} 님, 무엇이 궁금하세요?</h1></div>
   <div class="klive"><b>라이브 대화</b><p>${S.talk ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${S.talk ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
-  <div class="card kdev"><span>${ki('watch', 24)}워치</span><span>${ki('phone', 24)}iPhone</span></div>
   ${next}
-  <div class="card kasset"><div class="klbl">내 자산</div><div class="kv"><b>${eok(P.val)}</b><span class="${cls(P.dp)}">오늘 ${sign(P.dp, v => v.toFixed(2) + '%')}</span></div>${A.HOLD.slice(0, 4).map(h => { const c = A.chgAt(h, sn); return `<div class="kh"><span>${esc(h.name)}</span><span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></div>`; }).join('')}</div>
+  <div class="card kasset"><div class="klbl">내 자산</div><div class="kv"><b>${eok(P.val)}</b><span class="${cls(P.dp)}">오늘 ${sign(P.dp, v => v.toFixed(2) + '%')}</span></div>${A.HOLD.slice(0, 3).map(h => { const c = A.chgAt(h, sn); return `<div class="kh"><span>${esc(h.name)}</span><span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></div>`; }).join('')}</div>
   ${wake}`;
   return sb() + `<div class="body kpad">${kbHead(tab, 'home')}${main}</div>${kfab()}`;
 }
@@ -1070,16 +1069,14 @@ function scrTalk() {
   <div class="card kcap">
     <div class="klbl">키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : ''}</div>
     <div class="cap" aria-live="polite"${S.speaking || T.playing ? ' data-act="tapstop" role="button" title="눌러서 멈추고 말하기"' : ''}>${esc(T.cap)}</div>
-    ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="hearst" id="hearst">${hearText()}</div><div class="me live">${S.interim ? esc(S.interim).replace(/(\S+)$/, '<span class="nw">$1</span>') : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
-    ${(S.contOn || S.wakeOn) && (S.speaking || T.playing) && !S.listening ? `<div class="k" style="font-size:13px"><span style="color:var(--k-hi)">“키바야”라고 부르면 멈춰요</span> · <span id="contheard">${S.contHeard ? '들은 말: “' + esc(S.contHeard) + '”' : '듣고 있어요'}</span></div>` : ''}
+    ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? esc(S.interim).replace(/(\S+)$/, '<span class="nw">$1</span>') : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="color:#c27a00;font-size:13px">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
   </div>
   ${stockCard()}
-  <div class="qk">${quick().slice(0, 4).map(q => `<button data-say="${esc(q)}"${S.favSet && S.favSet.has(q) ? ' class="fav" title="자주 묻는 질문"' : ''}>${S.favSet && S.favSet.has(q) ? '<i aria-hidden="true">★</i> ' : ''}${esc(q)}</button>`).join('')}</div>
-  <details><summary class="k" style="cursor:pointer">대화 기록 ${T.log.length}개</summary><div class="log" style="margin-top:8px">${T.log.map((m, i) => m.u != null ? `<div class="u">${esc(m.u)}${m.fx ? `<span style="display:block;font-size:12px;opacity:.75">알아들은 말: ${esc(m.fx)}</span>` : ''}</div>` : `<button class="a" data-relog="${i}" style="border:0;text-align:left;font:inherit" title="다시 듣기">${esc(m.a)} <span style="font-size:12px">▶ 다시 듣기</span></button>`).join('')}</div></details>
-  <div>${seg(S.mode, 'mode')}</div>
+  ${hear || S.speaking ? '' : `<div class="qk">${quick().slice(0, 3).map(q => `<button data-say="${esc(q)}"${S.favSet && S.favSet.has(q) ? ' class="fav" title="자주 묻는 질문"' : ''}>${S.favSet && S.favSet.has(q) ? '<i aria-hidden="true">★</i> ' : ''}${esc(q)}</button>`).join('')}</div>`}
+  <details hidden><summary class="k" style="cursor:pointer">대화 기록 ${T.log.length}개</summary><div class="log" style="margin-top:8px">${T.log.map((m, i) => m.u != null ? `<div class="u">${esc(m.u)}${m.fx ? `<span style="display:block;font-size:12px;opacity:.75">알아들은 말: ${esc(m.fx)}</span>` : ''}</div>` : `<button class="a" data-relog="${i}" style="border:0;text-align:left;font:inherit" title="다시 듣기">${esc(m.a)} <span style="font-size:12px">▶ 다시 듣기</span></button>`).join('')}</div></details>
   ${hear && S.contOn === 'sr' && !S.contLive && (S.contFails || 0) >= 2 ? `<button class="kbtn" style="width:100%;height:56px;font-size:18px">${ki('mic', 20)} 탭해서 계속 말하기</button>` : ''}
-  <div class="kinfo"${S.note ? ' role="status" style="color:var(--k-hi)"' : ''}>${ki('info', 15)}${S.note ? esc(S.note) : brief ? '브리핑 중에도 “키바야”라고 부르면 바로 물어볼 수 있어요' : '종목명·수량을 말하면 주문 전에 한 번 더 확인해요'}</div>
+  ${S.note ? `<div class="kinfo" role="status" style="color:var(--k-hi)">${ki('info', 15)}${esc(S.note)}</div>` : ''}
   <div class="ktime"><span id="ktime">${ktime()}</span> · ${st}</div>
   <div class="kbar">${act}<button class="kstop" data-act="kstop"><i></i>${S.speaking || T.playing ? '정지' : '끝내기'}</button></div>
   </div>`;

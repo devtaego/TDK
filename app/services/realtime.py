@@ -133,6 +133,7 @@ class Realtime:
         if not settings.kiwoom_enabled:
             return
         from .market import market
+        codes = {c: n for c, n in codes.items() if c.isdigit()}  # 0B 실시간은 국내 종목만 (미국 티커 제외)
         self.names.update(codes)
         new = set(codes) - self.codes
         for c in new:  # 장중 이상 변동 기준: 최근 20일 일간 변동폭

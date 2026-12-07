@@ -13,6 +13,7 @@ class Quote(BaseModel):
     name: str
     price: float
     change_rate: float  # 전일 대비 등락률(%)
+    currency: str = "KRW"  # 미국 종목은 USD
 
 
 class Holding(BaseModel):
