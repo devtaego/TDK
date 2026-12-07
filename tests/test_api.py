@@ -16,6 +16,9 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
+    from datetime import time
+    from app.analysis import alert_budget
+    monkeypatch.setattr(alert_budget, "RELEASE_AT", time(23, 59, 59))  # 실행 시각과 상관없이 '장중' 규칙으로 (14:30 뒤면 마지막 칸을 아끼지 않음)
     install(monkeypatch)  # 외부 API 대신 고정 데이터 사용 (앱 코드에는 목업이 없다)
     client.post("/v1/users/demo/reset-delivered")
     client.put("/v1/users/demo/settings", json={"mode": "normal"})

@@ -58,3 +58,14 @@ def test_resolve_correction_and_held_prefix(monkeypatch):
 def test_strip_wake(raw, want):
     from app.stt_fix import strip_wake
     assert strip_wake(raw) == want
+
+
+def test_fix_from_full_listed(monkeypatch):
+    from app.services import market as m
+    from app import stt_fix
+    monkeypatch.setattr(m, "_listed", {"에코프로비엠": "247540", "두산에너빌리티": "034020", "올릭스": "226950", "뉴파워프라즈마": "144960"})
+    stt_fix._SPAN_IDX["n"] = -1
+    assert stt_fix.fix_transcript("에코프러비엠 왜 올랐어") == "에코프로비엠 왜 올랐어"
+    assert stt_fix.fix_transcript("두산에너빌러티 얼마야") == "두산에너빌리티 얼마야"
+    assert stt_fix.fix_transcript("올랐어 뉴스 있어") == "올랐어 뉴스 있어"  # 일반 낱말은 그대로
+    stt_fix._SPAN_IDX["n"] = -1
