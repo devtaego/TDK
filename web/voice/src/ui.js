@@ -453,9 +453,10 @@ function contStop() {
   if (m === 'dict') { try { DICT.stop().catch(() => { }); } catch (e) { } }
   if (m === 'sr' && brec) { const r = brec; brec = null; r.onend = null; try { r.stop(); } catch (e) { } }
 }
-function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기 (다시 시작하지 않음)
+function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기. 아이폰에서 키바 목소리 재생 중에 받아쓰기가 꺼졌으면 바로 다시 켬
   bargeIn(); S.listening = true; buf = ''; S.interim = ''; S.note = ''; render();
-  clearTimeout(S.contT); S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; S.autoMiss++; render(); } }, 8000);
+  if (S.contOn === 'sr' && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { contRestart(); } }
+  clearTimeout(S.contT); S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; S.autoMiss++; if (S.talk && S.contOn) S.talk.cap = '조용해서 잠깐 쉴게요. 다시 물어보려면 “키바야”라고 불러 주세요.'; render(); } }, 12000);
 }
 function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function contHear(text, fin) {
@@ -613,8 +614,8 @@ function wakeOff(note) {
 function bargeIn() { const T = S.talk; if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
 function maybeAuto() {
   if (S.wakeOn) { if (S.talk) { S.awake = true; wbuf = ''; clearTimeout(awT); awT = setTimeout(() => { if (S.awake && !wbuf.trim()) sleepWake(); }, 6000); render(); } return; }
-  if (!S.set.handsfree || !S.talk || S.listening || S.autoMiss >= 2 || !(DICT || SR) || !S.sound) return;
-  setTimeout(() => { if (S.talk && !S.listening && !S.speaking && !(S.talk.playing)) { S.auto = true; listen(); } }, 350);
+  if (!S.set.handsfree || !S.talk || S.listening || S.autoMiss >= 3 || !(DICT || SR) || !S.sound) return;
+  setTimeout(() => { if (S.talk && !S.listening && !S.speaking && !(S.talk.playing)) { S.auto = true; listen(); } }, IOS ? 600 : 350);  // 아이폰은 소리가 끝나고 마이크로 넘어가는 데 시간이 조금 더 걸림
 }
 function listen() {
   const auto = S.auto; S.auto = false;
@@ -1031,7 +1032,7 @@ function stockCard() {
 function scrTalk() {
   const T = S.talk, hear = S.listening || S.awake, brief = T.playing && T.segs.length;
   const stat = hear ? `<span class="wave">${'<i></i>'.repeat(7)}</span>듣는 중` : brief ? `${ki('audio', 21)}${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? `${ki('dots', 23)}말하는 중` : S.wakeOn ? `${ki('audio', 21)}“키바야” 대기` : `${ki('audio', 21)}키바`;
-  const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“키바야”라고 부르면 들어요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중 · 화면을 누르면 멈추고 들어요' : T.pendingResume ? '대답을 기다려요' : '아래 버튼을 눌러 말하세요';
+  const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“키바야”라고 부르면 들어요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중 · 화면을 누르면 멈추고 들어요' : T.pendingResume ? '대답을 기다려요' : S.contOn ? '“키바야”라고 부르면 바로 들어요' : '아래 버튼을 눌러 말하세요';
   const asked = T.me && !hear && !brief;
   const act = hear ? `<button class="kact on" data-act="mic"><span class="kchip s">${ki('mic', 20)}</span><span class="txt"><b>말하기 끝</b><small>탭하면 바로 답해요</small></span>${ki('cr')}</button>`
     : brief ? `<button class="kact" data-say="건너뛰기"><span class="kchip s">${ki('skip', 20)}</span><span class="txt"><b>다음 소식</b><small>${T.i + 2 <= T.segs.length ? (T.i + 2) + '번째 소식 듣기' : '브리핑 마치기'}</small></span>${ki('cr')}</button>`
