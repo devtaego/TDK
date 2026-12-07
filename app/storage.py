@@ -4,6 +4,14 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+_KST = ZoneInfo("Asia/Seoul")
+
+
+def _now_kst() -> datetime:
+    """하루 알림 예산의 '오늘'과 장 마감 시각은 서버가 어느 나라에 있든 한국 시간 기준."""
+    return datetime.now(_KST).replace(tzinfo=None)
 
 from .config import settings
 from .schemas import UserSettings
@@ -91,7 +99,7 @@ def reset_delivered(user_id: str) -> None:
 
 
 def pushes_today(user_id: str) -> int:
-    day = datetime.now().date().isoformat()
+    day = _now_kst().date().isoformat()
     with _lock, _db() as conn:
         return conn.execute("SELECT COUNT(*) FROM push_log WHERE user_id = ? AND day = ?", (user_id, day)).fetchone()[0]
 
@@ -101,7 +109,7 @@ def claim_push(user_id: str, key: str, cap: int, score: float = 0.0, now=None) -
     이미 오늘 보낸 키면 True(다시 보여줘도 됨), 보낼 수 없으면 False."""
     from .analysis import alert_budget
 
-    now = now or datetime.now()
+    now = now or _now_kst()
     day = now.date().isoformat()
     with _lock, _db() as conn:
         if conn.execute("SELECT 1 FROM push_log WHERE user_id = ? AND day = ? AND item_key = ?", (user_id, day, key)).fetchone():

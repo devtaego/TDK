@@ -99,9 +99,32 @@ def _fix_token(tok: str) -> str:
             lim = 1 if n <= 2 else 2 if n == 3 else 3
             if d <= lim and (best is None or d < best[0] or (d == best[0] and n > len(best[1]))):
                 best = (d, w, pl)
+    if best is None and len(tok) >= 3:
+        best = _fix_listed(tok)
     if best and not re.match(r"(원|만|억|천)", tok[best[2]:]):
         return best[1] + tok[best[2]:]
     return tok
+
+
+def _fix_listed(tok: str):
+    """별칭에 없는 종목: 전체 상장 종목(+보유 종목) 중 첫 글자가 같은 이름과 자모로 비교. 일반 낱말을 잘못 바꾸지 않게 별칭보다 엄격하게."""
+    idx, _ = _span_index()
+    best = None
+    for w, wj in idx.get(tok[0], []):
+        if tok.startswith(w):
+            return None
+        n = len(w)
+        if n < 3:
+            continue
+        for pl in range(max(3, n - 1), min(len(tok), n + 1) + 1):
+            pre = tok[:pl]
+            if not re.fullmatch(r"[가-힣]+", pre):
+                continue
+            d = _lev(jamo(pre), wj)
+            lim = 1 if n <= 4 else 2
+            if d <= lim and (best is None or d < best[0] or (d == best[0] and n > len(best[1]))):
+                best = (d, w, pl)
+    return best
 
 
 # 띄어 적힌 종목 이름 맞추기: "한미 서연 스" → "한미사이언스".
@@ -113,7 +136,7 @@ _SPAN_IDX: dict = {"n": -1, "idx": {}, "pri": set()}
 def _span_index() -> tuple[dict, set]:
     from .services import market as m
     pri = {k for k in list(NAME_TO_CODE) + list(m._held_names) + list(m.US_STOCKS) if re.fullmatch(r"[가-힣]{3,}", k)}
-    listed = {k for k in (m._listed or {}) if re.fullmatch(r"[가-힣]{4,10}", k)}
+    listed = {k for k in (m._listed or {}) if re.fullmatch(r"[가-힣]{3,10}", k)}
     n = len(pri) * 100000 + len(listed)
     if _SPAN_IDX["n"] != n:
         idx: dict[str, list] = {}
