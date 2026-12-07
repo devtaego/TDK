@@ -116,6 +116,35 @@ button{cursor:pointer}
 .log .a{align-self:flex-start;background:#2a1520;border-radius:12px 12px 12px 4px;padding:6px 10px;max-width:90%;color:#f4dbe8}
 .qk{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
 .qk button{flex:none;border:1px solid #3a3640;background:#1f1c23;color:#fff;border-radius:999px;padding:7px 12px;font-size:13px}
+/* 영웅문 느낌(어두운 테마) — 홈·메뉴 화면 */
+.scr.yw{background:#111113;color:#f2f2f4}
+.yw .card{background:#1c1c1f}.yw .k{color:#9b9aa2}.yw .row{border-bottom-color:#2a2a2e}
+.yw .nav{border-top-color:#232327;background:#111113}.yw .nav button{color:#8d8c94}.yw .nav button i{background:#3a3a40}
+.yw .airban{background:linear-gradient(120deg,#2a1640,#3b1030);border:1px solid #3a2a4a}
+.yw .pill{background:#2a1a2a;color:#ff7ab8}
+.yw .up{color:#ff5a63}.yw .dn{color:#5b8cff}
+.ywtop{display:flex;align-items:center;gap:6px;min-height:46px}
+.ywname{flex:1;font-size:19px;font-weight:800}
+.ywseg{display:inline-flex;background:#26262b;border-radius:999px;padding:3px;margin-right:4px}
+.ywseg i{font-style:normal;font-size:13px;font-weight:700;padding:5px 11px;border-radius:999px;color:#8d8c94}
+.ywseg i.on{background:linear-gradient(90deg,#7b5cff,#b24bff);color:#fff}
+.ywic{border:0;background:none;color:#e9e9ee;padding:4px;display:inline-flex}
+.ywsearch{display:flex;align-items:center;justify-content:space-between;border:1px solid #2c2c31;background:#18181b;color:#77767e;border-radius:999px;padding:12px 18px;font-size:14px;width:100%}
+.ywqs{display:flex;gap:4px;overflow-x:auto;padding:2px 0}.ywqs::-webkit-scrollbar{display:none}
+.ywqs button{flex:none;width:64px;border:0;background:none;color:#ddd;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0}
+.ywqs i{width:38px;height:38px;border-radius:12px;display:block;opacity:.95}
+.ywtabs{display:flex;gap:16px;overflow-x:auto;border-bottom:1px solid #26262b;font-size:15px;font-weight:700;color:#6f6e76;white-space:nowrap;margin:0 -18px;padding:0 18px}.ywtabs::-webkit-scrollbar{display:none}
+.ywtabs span{padding:8px 0}.ywtabs .on{color:#fff;border-bottom:2px solid #ddd}
+.ywcols{display:grid;grid-template-columns:38% 1fr;margin:-12px -18px -18px}
+.ywl{background:#1d1d20;display:flex;flex-direction:column}
+.ywl span{padding:13px 14px;font-size:14px;color:#cfcfd4}.ywl .on{background:#111113;color:#fff;font-weight:700}
+.ywr{padding:6px 16px;display:flex;flex-direction:column}
+.ywr h4{margin:10px 0 4px;padding-bottom:8px;border-bottom:1px solid #3a3a40;font-size:15px}
+.ywr span{padding:10px 0;font-size:14.5px;color:#d7d7dc}
+.ywair{border:0;text-align:left;background:linear-gradient(90deg,rgba(212,0,110,.22),rgba(123,92,255,.18));color:#fff;border-radius:12px;padding:10px 12px;margin:4px -6px;font-size:14.5px;font-weight:700}
+.ywair em{font-style:normal;font-size:10px;background:#d4006e;border-radius:6px;padding:1px 5px;margin-left:4px;vertical-align:2px}
+.ywair small{display:block;font-weight:400;font-size:12px;color:#d9c9e3;margin-top:2px}
+.ywmenu{gap:12px}.ywmenu>*{flex:none}.ywmenu>.ywcols{flex:1 0 auto}
 .px{border-radius:4px;padding:0 2px;transition:background .6s}.px.fu{background:rgba(232,52,64,.18)}.px.fd{background:rgba(46,110,240,.18)}
 .noti{position:absolute;left:10px;right:10px;top:46px;z-index:5;background:rgba(250,250,252,.97);color:#17151a;border-radius:20px;padding:12px 14px;box-shadow:0 12px 30px -10px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start;animation:drop .35s ease-out}
 @keyframes drop{from{transform:translateY(-30px);opacity:0}}
@@ -177,7 +206,7 @@ html.app .scr{border-radius:0;padding-top:env(safe-area-inset-top);padding-botto
 html.app .scr.dark{background:#141217}
 html.app .sb{display:none}
 .kbdbtn{display:none}
-html.app .kbdbtn{display:flex;position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;width:34px;height:34px;border-radius:50%;border:0;align-items:center;justify-content:center;background:rgba(128,128,128,.16);color:#888;font-size:12px;font-weight:700;opacity:.6}
+html.app .kbdbtn{display:flex;position:fixed;right:0;top:32%;z-index:60;width:26px;height:64px;border-radius:14px 0 0 14px;border:0;align-items:center;justify-content:center;background:rgba(60,60,66,.75);color:#ddd;font-size:11px;font-weight:700;writing-mode:vertical-rl;letter-spacing:1px}
 html.app .bar{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);transform:translateY(110%);transition:transform .2s}
 html.app.kbd .bar{transform:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

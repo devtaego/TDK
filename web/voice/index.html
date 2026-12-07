@@ -116,6 +116,35 @@ button{cursor:pointer}
 .log .a{align-self:flex-start;background:#2a1520;border-radius:12px 12px 12px 4px;padding:6px 10px;max-width:90%;color:#f4dbe8}
 .qk{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
 .qk button{flex:none;border:1px solid #3a3640;background:#1f1c23;color:#fff;border-radius:999px;padding:7px 12px;font-size:13px}
+/* 영웅문 느낌(어두운 테마) — 홈·메뉴 화면 */
+.scr.yw{background:#111113;color:#f2f2f4}
+.yw .card{background:#1c1c1f}.yw .k{color:#9b9aa2}.yw .row{border-bottom-color:#2a2a2e}
+.yw .nav{border-top-color:#232327;background:#111113}.yw .nav button{color:#8d8c94}.yw .nav button i{background:#3a3a40}
+.yw .airban{background:linear-gradient(120deg,#2a1640,#3b1030);border:1px solid #3a2a4a}
+.yw .pill{background:#2a1a2a;color:#ff7ab8}
+.yw .up{color:#ff5a63}.yw .dn{color:#5b8cff}
+.ywtop{display:flex;align-items:center;gap:6px;min-height:46px}
+.ywname{flex:1;font-size:19px;font-weight:800}
+.ywseg{display:inline-flex;background:#26262b;border-radius:999px;padding:3px;margin-right:4px}
+.ywseg i{font-style:normal;font-size:13px;font-weight:700;padding:5px 11px;border-radius:999px;color:#8d8c94}
+.ywseg i.on{background:linear-gradient(90deg,#7b5cff,#b24bff);color:#fff}
+.ywic{border:0;background:none;color:#e9e9ee;padding:4px;display:inline-flex}
+.ywsearch{display:flex;align-items:center;justify-content:space-between;border:1px solid #2c2c31;background:#18181b;color:#77767e;border-radius:999px;padding:12px 18px;font-size:14px;width:100%}
+.ywqs{display:flex;gap:4px;overflow-x:auto;padding:2px 0}.ywqs::-webkit-scrollbar{display:none}
+.ywqs button{flex:none;width:64px;border:0;background:none;color:#ddd;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0}
+.ywqs i{width:38px;height:38px;border-radius:12px;display:block;opacity:.95}
+.ywtabs{display:flex;gap:16px;overflow-x:auto;border-bottom:1px solid #26262b;font-size:15px;font-weight:700;color:#6f6e76;white-space:nowrap;margin:0 -18px;padding:0 18px}.ywtabs::-webkit-scrollbar{display:none}
+.ywtabs span{padding:8px 0}.ywtabs .on{color:#fff;border-bottom:2px solid #ddd}
+.ywcols{display:grid;grid-template-columns:38% 1fr;margin:-12px -18px -18px}
+.ywl{background:#1d1d20;display:flex;flex-direction:column}
+.ywl span{padding:13px 14px;font-size:14px;color:#cfcfd4}.ywl .on{background:#111113;color:#fff;font-weight:700}
+.ywr{padding:6px 16px;display:flex;flex-direction:column}
+.ywr h4{margin:10px 0 4px;padding-bottom:8px;border-bottom:1px solid #3a3a40;font-size:15px}
+.ywr span{padding:10px 0;font-size:14.5px;color:#d7d7dc}
+.ywair{border:0;text-align:left;background:linear-gradient(90deg,rgba(212,0,110,.22),rgba(123,92,255,.18));color:#fff;border-radius:12px;padding:10px 12px;margin:4px -6px;font-size:14.5px;font-weight:700}
+.ywair em{font-style:normal;font-size:10px;background:#d4006e;border-radius:6px;padding:1px 5px;margin-left:4px;vertical-align:2px}
+.ywair small{display:block;font-weight:400;font-size:12px;color:#d9c9e3;margin-top:2px}
+.ywmenu{gap:12px}.ywmenu>*{flex:none}.ywmenu>.ywcols{flex:1 0 auto}
 .px{border-radius:4px;padding:0 2px;transition:background .6s}.px.fu{background:rgba(232,52,64,.18)}.px.fd{background:rgba(46,110,240,.18)}
 .noti{position:absolute;left:10px;right:10px;top:46px;z-index:5;background:rgba(250,250,252,.97);color:#17151a;border-radius:20px;padding:12px 14px;box-shadow:0 12px 30px -10px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start;animation:drop .35s ease-out}
 @keyframes drop{from{transform:translateY(-30px);opacity:0}}
@@ -177,7 +206,7 @@ html.app .scr{border-radius:0;padding-top:env(safe-area-inset-top);padding-botto
 html.app .scr.dark{background:#141217}
 html.app .sb{display:none}
 .kbdbtn{display:none}
-html.app .kbdbtn{display:flex;position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;width:34px;height:34px;border-radius:50%;border:0;align-items:center;justify-content:center;background:rgba(128,128,128,.16);color:#888;font-size:12px;font-weight:700;opacity:.6}
+html.app .kbdbtn{display:flex;position:fixed;right:0;top:32%;z-index:60;width:26px;height:64px;border-radius:14px 0 0 14px;border:0;align-items:center;justify-content:center;background:rgba(60,60,66,.75);color:#ddd;font-size:11px;font-weight:700;writing-mode:vertical-rl;letter-spacing:1px}
 html.app .bar{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);transform:translateY(110%);transition:transform .2s}
 html.app.kbd .bar{transform:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -1215,15 +1244,38 @@ function sb() { return `<div class="sb"><span>${esc(S.clock.time)}</span><span c
 function stockRows(list, sn) {
   return list.map(s => { const c = A.chgAt(s, sn); return `<div class="row"><span><b>${esc(s.name)}</b>${s.qty ? `<br><span class="k">${s.qty}주 · 평균 ${A.won(s.avg)}</span>` : ''}</span><span class="r"><span class="px${s.rt && s.rt.prev != null && S.flash[s.code] ? (s.rt.cur > s.rt.prev ? ' fu' : s.rt.cur < s.rt.prev ? ' fd' : '') : ''}">${A.won(A.priceAt(s, sn))}</span><br><span class="${cls(c)}" style="font-size:13px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>`; }).join('');
 }
+const IC = {
+  bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.6 2.3 2.7-.6.9 2.6 2.6.9-.6 2.7 2.3 1.6-2.3 1.6.6 2.7-2.6.9-.9 2.6-2.7-.6L12 21.2l-1.6-2.3-2.7.6-.9-2.6-2.6-.9.6-2.7L2.8 12l2.3-1.6-.6-2.7 2.6-.9.9-2.6 2.7.6z"/></svg>',
+  x: '<svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>',
+  search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'
+};
+/* 영웅문 상단: 이름 · 일반/간편 · 알림 · 설정 (메뉴 화면에선 닫기) */
+function ywTop(menu) {
+  return `<div class="ywtop"><b class="ywname">${esc(A.ME)}님 <span style="color:#777">›</span></b><span class="ywseg"><i class="on">일반</i><i>간편</i></span><button class="ywic" aria-label="알림">${IC.bell}</button><button class="ywic" aria-label="설정" data-go="setup">${IC.gear}</button>${menu ? `<button class="ywic" aria-label="메뉴 닫기" data-go="home">${IC.x}</button>` : ''}</div>`;
+}
+/* 영웅문 전체 메뉴: AIR를 '인증/서비스' 옆 알림서비스 바로 아래와 바로가기 줄에 둔다 (기획: 메뉴 깊이 2단계 안에서 찾을 수 있게) */
+function scrMenu() {
+  const qs = [['HOME', '#8b6cff', 'home'], ['AIR 키바', '', 'air'], ['이벤트', '#ffb23f', ''], ['계좌개설', '#4f7bff', ''], ['커뮤니티', '#ff5ea8', ''], ['인증/보안', '#19b787', '']];
+  const left = ['포인트', '쇼핑혜택', '리포툰', '쿠폰', '주주혜택', '고객정보', '인증/서비스', '고객센터'];
+  return sb() + `<div class="body ywmenu">${ywTop(true)}
+  <button class="ywsearch" data-go="air"><span>AIR, 음성으로 물어보기</span>${IC.search}</button>
+  <div class="ywqs">${qs.map(q => `<button ${q[2] ? `data-go="${q[2]}"` : ''}>${q[1] ? `<i style="background:${q[1]}"></i>` : '<img src="kiba-face.png" alt="" width="38" height="38" class="av">'}<span>${q[0]}</span></button>`).join('')}</div>
+  <div class="ywtabs"><span>한눈에</span><span>주식/파생</span><span>상품</span><span>연금</span><span>뱅킹/환전</span><span class="on">혜택/지원</span></div>
+  <div class="ywcols"><div class="ywl">${left.map(x => `<span class="${x === '인증/서비스' ? 'on' : ''}">${x}</span>`).join('')}</div>
+  <div class="ywr"><h4>인증/서비스</h4><span>인증/보안</span><span>알림서비스</span><button data-go="air" class="ywair">AIR 음성비서 키바 <em>NEW</em><small>브리핑 · 음성 대화 · 이상 변동 알림</small></button><span>아카데미</span><span>1:1원격신청</span><span>이용가이드</span><h4>고객센터</h4><span>고객센터</span><span>공지/게시판</span></div></div>
+  </div>`;
+}
 function scrHome() {
   const sn = snap(), P = A.portfolio(sn);
   return sb() + `<div class="body">
-  <div class="hd"><h2 style="font-size:20px">영웅문<span style="color:var(--acc)">S#</span></h2><span class="pill">${A.HOLD.some(x => x.live) ? (API.on ? (LIVE.on ? '실시간 체결 · ' : '실시간 · ') : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>
+  ${ywTop(false)}
+  <div style="display:flex;justify-content:flex-end;margin-top:-4px"><span class="pill">${A.HOLD.some(x => x.live) ? (API.on ? (LIVE.on ? '실시간 체결 · ' : '실시간 · ') : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>
   <div class="card"><div class="k">총 평가금액</div><div class="big">${A.won(P.val)}</div><div style="font-size:14px">오늘 <b class="${cls(P.d)}">${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</b> · 수익률 <b class="${cls(P.ret)}">${sign(P.ret, v => v.toFixed(2) + '%')}</b></div></div>
   <button class="airban" data-go="air"><img src="kiba-face.png" alt="키바" class="av " width="56" height="56"><span style="flex:1"><b style="font-size:17px">KIWOOM AIR · 키바</b><br><span style="font-size:13px;color:#cfc9d6">“헤이 키바”라고 부르면 바로 들어요</span><br><span style="font-size:12px;color:#ff8cc6">다음 브리핑 · ${esc(nextBrief())}</span></span><span style="font-size:20px">›</span></button>
   <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${stockRows(A.HOLD, sn)}</div>
   <div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>
-  </div><nav class="nav"><button class="on"><i></i>홈</button><button><i></i>관심</button><button><i></i>주식</button><button data-go="air"><i></i>AIR</button><button><i></i>메뉴</button></nav>`;
+  </div><nav class="nav"><button class="on"><i></i>홈</button><button><i></i>관심</button><button><i></i>주식</button><button data-go="air"><i></i>AIR</button><button data-go="menu"><i></i>메뉴</button></nav>`;
 }
 function seg(cur, attr) { return `<div class="seg">${Object.keys(ML).map(m => `<button data-${attr}="${m}" class="${cur === m ? 'on' : ''}">${ML[m]}</button>`).join('')}</div>`; }
 function scrAir() {
@@ -1313,10 +1365,11 @@ function liveHTML() {
 }
 function renderPhone() {
   const scr = $('scr'), dark = S.screen === 'call' || S.screen === 'talk';
-  scr.className = 'scr' + (dark ? ' dark' : '');
+  const yw = !S.screen || S.screen === 'home' || S.screen === 'menu' || (S.screen === 'talk' && !S.talk) || (S.screen === 'call' && !S.ring);
+  scr.className = 'scr' + (dark ? ' dark' : '') + (yw && !dark ? ' yw' : '');
   $('phone').classList.toggle('shake', S.screen === 'call');
   const keep = S.screen === 'setup' ? scr.querySelector('.body') : null, top = keep ? keep.scrollTop : 0;
-  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
+  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
   if (keep) { const b = scr.querySelector('.body'); if (b) b.scrollTop = top; }
   const lg = scr.querySelector('details[open] .log'); if (lg) lg.scrollTop = lg.scrollHeight;
   const pv = pickV(), robo = 'speechSynthesis' in window && !useC() && !(pv && vscore(pv) >= 30) && !REC.ids;

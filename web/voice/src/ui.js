@@ -516,15 +516,38 @@ function sb() { return `<div class="sb"><span>${esc(S.clock.time)}</span><span c
 function stockRows(list, sn) {
   return list.map(s => { const c = A.chgAt(s, sn); return `<div class="row"><span><b>${esc(s.name)}</b>${s.qty ? `<br><span class="k">${s.qty}주 · 평균 ${A.won(s.avg)}</span>` : ''}</span><span class="r"><span class="px${s.rt && s.rt.prev != null && S.flash[s.code] ? (s.rt.cur > s.rt.prev ? ' fu' : s.rt.cur < s.rt.prev ? ' fd' : '') : ''}">${A.won(A.priceAt(s, sn))}</span><br><span class="${cls(c)}" style="font-size:13px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>`; }).join('');
 }
+const IC = {
+  bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.6 2.3 2.7-.6.9 2.6 2.6.9-.6 2.7 2.3 1.6-2.3 1.6.6 2.7-2.6.9-.9 2.6-2.7-.6L12 21.2l-1.6-2.3-2.7.6-.9-2.6-2.6-.9.6-2.7L2.8 12l2.3-1.6-.6-2.7 2.6-.9.9-2.6 2.7.6z"/></svg>',
+  x: '<svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>',
+  search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'
+};
+/* 영웅문 상단: 이름 · 일반/간편 · 알림 · 설정 (메뉴 화면에선 닫기) */
+function ywTop(menu) {
+  return `<div class="ywtop"><b class="ywname">${esc(A.ME)}님 <span style="color:#777">›</span></b><span class="ywseg"><i class="on">일반</i><i>간편</i></span><button class="ywic" aria-label="알림">${IC.bell}</button><button class="ywic" aria-label="설정" data-go="setup">${IC.gear}</button>${menu ? `<button class="ywic" aria-label="메뉴 닫기" data-go="home">${IC.x}</button>` : ''}</div>`;
+}
+/* 영웅문 전체 메뉴: AIR를 '인증/서비스' 옆 알림서비스 바로 아래와 바로가기 줄에 둔다 (기획: 메뉴 깊이 2단계 안에서 찾을 수 있게) */
+function scrMenu() {
+  const qs = [['HOME', '#8b6cff', 'home'], ['AIR 키바', '', 'air'], ['이벤트', '#ffb23f', ''], ['계좌개설', '#4f7bff', ''], ['커뮤니티', '#ff5ea8', ''], ['인증/보안', '#19b787', '']];
+  const left = ['포인트', '쇼핑혜택', '리포툰', '쿠폰', '주주혜택', '고객정보', '인증/서비스', '고객센터'];
+  return sb() + `<div class="body ywmenu">${ywTop(true)}
+  <button class="ywsearch" data-go="air"><span>AIR, 음성으로 물어보기</span>${IC.search}</button>
+  <div class="ywqs">${qs.map(q => `<button ${q[2] ? `data-go="${q[2]}"` : ''}>${q[1] ? `<i style="background:${q[1]}"></i>` : '<img src="kiba-face.png" alt="" width="38" height="38" class="av">'}<span>${q[0]}</span></button>`).join('')}</div>
+  <div class="ywtabs"><span>한눈에</span><span>주식/파생</span><span>상품</span><span>연금</span><span>뱅킹/환전</span><span class="on">혜택/지원</span></div>
+  <div class="ywcols"><div class="ywl">${left.map(x => `<span class="${x === '인증/서비스' ? 'on' : ''}">${x}</span>`).join('')}</div>
+  <div class="ywr"><h4>인증/서비스</h4><span>인증/보안</span><span>알림서비스</span><button data-go="air" class="ywair">AIR 음성비서 키바 <em>NEW</em><small>브리핑 · 음성 대화 · 이상 변동 알림</small></button><span>아카데미</span><span>1:1원격신청</span><span>이용가이드</span><h4>고객센터</h4><span>고객센터</span><span>공지/게시판</span></div></div>
+  </div>`;
+}
 function scrHome() {
   const sn = snap(), P = A.portfolio(sn);
   return sb() + `<div class="body">
-  <div class="hd"><h2 style="font-size:20px">영웅문<span style="color:var(--acc)">S#</span></h2><span class="pill">${A.HOLD.some(x => x.live) ? (API.on ? (LIVE.on ? '실시간 체결 · ' : '실시간 · ') : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>
+  ${ywTop(false)}
+  <div style="display:flex;justify-content:flex-end;margin-top:-4px"><span class="pill">${A.HOLD.some(x => x.live) ? (API.on ? (LIVE.on ? '실시간 체결 · ' : '실시간 · ') : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>
   <div class="card"><div class="k">총 평가금액</div><div class="big">${A.won(P.val)}</div><div style="font-size:14px">오늘 <b class="${cls(P.d)}">${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</b> · 수익률 <b class="${cls(P.ret)}">${sign(P.ret, v => v.toFixed(2) + '%')}</b></div></div>
   <button class="airban" data-go="air"><img src="kiba-face.png" alt="키바" class="av " width="56" height="56"><span style="flex:1"><b style="font-size:17px">KIWOOM AIR · 키바</b><br><span style="font-size:13px;color:#cfc9d6">“헤이 키바”라고 부르면 바로 들어요</span><br><span style="font-size:12px;color:#ff8cc6">다음 브리핑 · ${esc(nextBrief())}</span></span><span style="font-size:20px">›</span></button>
   <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${stockRows(A.HOLD, sn)}</div>
   <div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>
-  </div><nav class="nav"><button class="on"><i></i>홈</button><button><i></i>관심</button><button><i></i>주식</button><button data-go="air"><i></i>AIR</button><button><i></i>메뉴</button></nav>`;
+  </div><nav class="nav"><button class="on"><i></i>홈</button><button><i></i>관심</button><button><i></i>주식</button><button data-go="air"><i></i>AIR</button><button data-go="menu"><i></i>메뉴</button></nav>`;
 }
 function seg(cur, attr) { return `<div class="seg">${Object.keys(ML).map(m => `<button data-${attr}="${m}" class="${cur === m ? 'on' : ''}">${ML[m]}</button>`).join('')}</div>`; }
 function scrAir() {
@@ -614,10 +637,11 @@ function liveHTML() {
 }
 function renderPhone() {
   const scr = $('scr'), dark = S.screen === 'call' || S.screen === 'talk';
-  scr.className = 'scr' + (dark ? ' dark' : '');
+  const yw = !S.screen || S.screen === 'home' || S.screen === 'menu' || (S.screen === 'talk' && !S.talk) || (S.screen === 'call' && !S.ring);
+  scr.className = 'scr' + (dark ? ' dark' : '') + (yw && !dark ? ' yw' : '');
   $('phone').classList.toggle('shake', S.screen === 'call');
   const keep = S.screen === 'setup' ? scr.querySelector('.body') : null, top = keep ? keep.scrollTop : 0;
-  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
+  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
   if (keep) { const b = scr.querySelector('.body'); if (b) b.scrollTop = top; }
   const lg = scr.querySelector('details[open] .log'); if (lg) lg.scrollTop = lg.scrollHeight;
   const pv = pickV(), robo = 'speechSynthesis' in window && !useC() && !(pv && vscore(pv) >= 30) && !REC.ids;
