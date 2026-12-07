@@ -32,6 +32,8 @@ def krw(amount: float) -> str:
 def krw_approx(amount: float) -> str:
     """대략적인 금액(평가손익 등). 1234567 -> '약 123만 원'"""
     n = abs(amount)
+    if n >= 10_000_000_000:  # 100억 이상은 소수점 없이: 1776.6억 → '약 1,777억 원'
+        return f"약 {round(n / 100_000_000):,}억 원"
     if n >= 100_000_000:
         v = round(n / 100_000_000, 1)
         return f"약 {v:g}억 원"
@@ -70,6 +72,8 @@ def headline(title: str) -> str:
     t = re.sub(r"\s*(…|\.{2,}|·{2,})\s*$", "", t)  # 잘린 끝의 말줄임표
     t = re.sub(r"[,·]\s*$", "", t)
     t = re.sub(r"\s*(…|\.{2,})\s*", ", ", t)
+    # 숫자·숫자는 '와/과'로: '12·16GB' → '12와 16GB' (쉼표로 바꾸면 '12, 16'이 헷갈림)
+    t = re.sub(r"(\d)\s*[·ㆍ]\s*(\d)", lambda m: m.group(1) + ("와 " if m.group(1) in "2459" else "과 ") + m.group(2), t)
     t = re.sub(r"\s*[·ㆍ]\s*", ", ", t)
     t = re.sub(r"[\"'“”‘’「」『』]", "", t)
     t = re.sub(r"\s*[\[\]()<>【】]\s*", " ", t)

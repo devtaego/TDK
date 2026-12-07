@@ -359,7 +359,9 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                                       data={**ev, "date": ev["date"].isoformat()}))
         for i, ev in enumerate(sched[:2]):
             items.append(BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title,
-                                      score=5 - i, speech=f"{_when(ev.date)} {ev.title} 일정이 있어요.",
+                                      # 연준 금리 결정은 국내 증시에도 크게 영향을 주는 일정이라 항목 수 제한에 밀리지 않게
+                                      score=(28 if "연준" in ev.title else 5) - i,
+                                      speech=f"{_when(ev.date)} {ev.title} 일정이 있어요.",
                                       data=ev.model_dump()))
 
     items.sort(key=lambda x: x.score, reverse=True)

@@ -57,3 +57,11 @@ def test_news_does_not_repeat_name():
 def test_headline_strips_bom_and_empty_commas():
     assert headline("﻿SK하이닉스, D램 생산 접는다") == "SK하이닉스, D램 생산 접는다"
     assert headline('9년 만에 수출 기록 경신…"…"·9억불 수출의 탑 수상') == "9년 만에 수출 기록 경신, 9억불 수출의 탑 수상"
+
+
+def test_big_amounts_and_number_pairs():
+    from app.speech import krw_approx
+    assert krw_approx(-177_660_000_000) == "약 1,777억 원"
+    assert krw_approx(480_000_000) == "약 4.8억 원"
+    assert headline("주력 12·16GB에 집중") == "주력 12와 16GB에 집중"
+    assert headline("3·5월 지표") == "3과 5월 지표"
