@@ -44,6 +44,10 @@ def pct(rate: float) -> str:
     return f"{abs(rate):.1f}%"
 
 
+def rate_pct(rate: float) -> str:
+    return f"{rate:g}%"  # 기준금리처럼 소수 둘째 자리가 있는 값 (3.25 → "3.25%")
+
+
 def move(rate: float, polite: bool = True) -> str:
     """등락률을 서술어로. 6.8 -> '6.8% 올랐어요'"""
     if abs(rate) < 0.05:

@@ -9,16 +9,17 @@ from zoneinfo import ZoneInfo
 
 from . import storage
 from .analysis import anomaly, importance
+from .clients.sector import sector_name
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
 from .services.market import market
-from .speech import gain, krw_approx, move, pct
+from .speech import gain, krw_approx, move, pct, rate_pct
 
 KST = ZoneInfo("Asia/Seoul")
 
 # 시간대별로 어떤 정보를 넣을지 (기획서 5. 이용 상황 표 기준)
 SLOT_KINDS: dict[str, set[str]] = {
-    "morning": {"overseas", "summary", "anomaly", "disclosure", "news", "schedule"},
+    "morning": {"overseas", "macro", "summary", "anomaly", "disclosure", "news", "schedule"},
     "lunch": {"summary", "impact", "anomaly", "disclosure", "news"},
     "close": {"summary", "impact", "anomaly", "disclosure", "news"},
     "night": {"overseas", "watch", "disclosure", "news"},
@@ -122,6 +123,10 @@ def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta
     return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
 
 
+def macro_speech(rows: list[tuple[str, float]]) -> str:
+    return "최근 한국 주요 지표예요. " + ", ".join(f"{label} {rate_pct(v)}" for label, v in rows) + "."
+
+
 def disclosure_speech(mode: Mode, name: str, title: str) -> str:
     t = _clean_title(title)
     if mode == "easy":
@@ -160,13 +165,14 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     impacts, total, day_delta = portfolio_impacts(holdings)
     weights = {i.holding.code: i.weight for i in impacts}
 
-    histories, discs, news, indices, sched, watch_quotes = await asyncio.gather(
+    histories, discs, news, indices, sched, watch_quotes, macro_rows = await asyncio.gather(
         asyncio.gather(*(market.history(c) for c in codes)),
         market.disclosures(codes + s.watchlist),
         market.news_for([(h.code, h.name) for h in holdings]),
         market.overseas(),
         market.schedule(),
         asyncio.gather(*(market.quote(c) for c in s.watchlist)),
+        market.macro(),
     )
     for q in watch_quotes:
         if q:
@@ -199,7 +205,8 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                     key=key, kind="anomaly", title=f"{h.name} {'급등' if h.change_rate > 0 else '급락'}",
                     score=50 + abs(a.z) * 5,
                     speech=anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted),
-                    data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2), "delta": imp.delta},
+                    data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2), "delta": imp.delta,
+                          "sector": sector_name(h.code)},
                 ))
 
     # 자산 영향도 상위 3종목
@@ -244,6 +251,12 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         items.append(BriefingItem(key=f"overseas:{today}:{slot}", kind="overseas", title="미국 증시", score=90,
                                   speech=overseas_speech(mode, indices, slot),
                                   data={"indices": [i.model_dump() for i in indices]}))
+
+    # 거시 지표 (Supabase에서 받은 값이 있을 때만)
+    if "macro" in kinds and macro_rows:
+        items.append(BriefingItem(key=f"macro:{today}", kind="macro", title="국내 주요 지표", score=40,
+                                  speech=macro_speech(macro_rows),
+                                  data={"items": [{"label": n, "value": v} for n, v in macro_rows]}))
 
     # 관심 종목
     if "watch" in kinds:

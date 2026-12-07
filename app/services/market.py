@@ -3,7 +3,7 @@ import asyncio
 import logging
 import time
 
-from ..clients import calendar, dart, krx, news
+from ..clients import calendar, dart, krx, macro, news
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -160,6 +160,10 @@ class MarketService:
             else:  # 한 종목이 실패해도 나머지는 보여준다
                 log.warning("%s 미국 ETF 조회 실패: %s", code, r)
         return out
+
+    # ----- 거시 지표: Supabase 키가 있을 때만 -----
+    async def macro(self) -> list[tuple[str, float]]:
+        return await self._cached("macro", 6 * 3600, macro.latest_macro if settings.supabase_enabled else None, [])
 
     async def schedule(self) -> list[ScheduleEvent]:
         return await self._cached("schedule", 6 * 3600, lambda: calendar.upcoming_events(settings.fred_api_key), [])
