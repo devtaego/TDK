@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time
 
+from .. import clock
 from ..speech import move
 
 SCOPE_KO = {"close": "장 마감 판정", "intraday": "장중 판정"}
@@ -66,8 +67,9 @@ def display(row: dict, name: str) -> str:
     return " · ".join(parts) + " · 데이터팀 판정, 원인은 판정에 포함되지 않음"
 
 
-def speech(row: dict, name: str, mode: str = "normal") -> str:
-    """귀로 듣는 문장. 숫자는 쉬움 모드에서 줄인다."""
+def speech(row: dict, name: str, mode: str = "normal", today: date | None = None) -> str:
+    """귀로 듣는 문장. 숫자는 쉬움 모드에서 줄인다.
+    today 를 주면 종가 판정이 오늘 것이 아닐 때(아침·주말) 그 거래일을 앞에 붙인다 ("어제 SK하이닉스가 …")."""
     up = (row.get("excess_return") or 0) > 0
     word = "오르고" if up else "내리고"
     if row["signal_scope"] == "intraday":
@@ -75,7 +77,10 @@ def speech(row: dict, name: str, mode: str = "normal") -> str:
         base = f"{when}{_josa(name)} 장 시작 뒤 시장 흐름보다 크게 {word} 있어요"
         rate = row.get("stock_return")
     else:
-        base = f"{_josa(name)} 시장 흐름을 빼고 봐도 평소보다 크게 {'올랐어요' if up else '내렸어요'}"
+        td = row.get("trade_date")
+        td = date.fromisoformat(td) if isinstance(td, str) else td
+        day = clock.spoken_day(td, today) if today and isinstance(td, date) and td != today else ""
+        base = f"{day + ' ' if day else ''}{_josa(name)} 시장 흐름을 빼고 봐도 평소보다 크게 {'올랐어요' if up else '내렸어요'}"
         rate = row.get("raw_return")
     if mode == "easy" or rate is None:
         return base + "."

@@ -238,7 +238,7 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
         if t:
             ids["anomaly"].append(book.add(
                 "A", f"A:{t.get('signal_id') or code}", kind="anomaly", subject=code, source="데이터팀 흐름 5·6",
-                display=team_anomaly.display(t, name), speech=team_anomaly.speech(t, name, mode),
+                display=team_anomaly.display(t, name), speech=team_anomaly.speech(t, name, mode, now.date()),
                 as_of=str(t["trade_date"]), provisional=t["signal_scope"] == "intraday"))
         elif q and code in hist_by and not (session_open and code in covered):
             a = anomaly.detect(hist_by[code], q.change_rate)

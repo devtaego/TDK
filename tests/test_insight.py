@@ -117,7 +117,7 @@ def test_cause_morning_talks_about_previous_session():
     assert _why(6.0, 3.0, [today_am], now=early).kind == "unknown"
     fri_eve = _n("단일판매ㆍ공급계약체결", "disclosure", "202612041900")  # 금요일 장 마감 뒤 → 월요일 움직임
     c = _why(6.0, 3.0, [fri_eve], now=early)
-    assert c.kind == "disclosure" and c.text.startswith("12월 4일 장 마감 뒤(19시) 나온")
+    assert c.kind == "disclosure" and c.text.startswith("지난 금요일 장 마감 뒤(19시) 나온")
 
 
 def test_cause_without_posted_time_is_not_causal():

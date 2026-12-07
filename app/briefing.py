@@ -7,7 +7,7 @@ import asyncio
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import storage
+from . import clock, storage
 from .analysis import anomaly, cause, importance, precedent, team_anomaly
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
@@ -109,35 +109,43 @@ def _signed(rate: float) -> str:
 
 
 # ---------- 항목별 문장 ----------
-def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str) -> str:
-    when, day = ("어제 마감 기준", "어제") if slot == "morning" else ("지금", "오늘")
+def _on(day: str, text: str) -> str:
+    """'오늘' 은 말하지 않던 기존 문장은 그대로 두고, 다른 날이면 앞에 붙인다."""
+    return text if day == "오늘" else f"{day} {text}"
+
+
+def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str, day: str = "오늘") -> str:
+    """day: 등락이 가리키는 거래일 (clock.move_word). 예전에는 slot 이 morning 이면 무조건 '어제' 라 했다
+    (월요일 아침엔 금요일, 09~10시 morning 슬롯엔 이미 오늘 장)."""
+    when = "지금" if day == "오늘" else f"{day} 마감 기준"
     if mode == "easy":
         pr = f"산 가격보다 {pct(profit_rate)} {'올라 있어요' if profit_rate >= 0 else '내려 있어요'}"
         return f"{when} 보유하신 주식은 모두 {krw_approx(total)}이에요. {day} 하루 {gain(day_delta)}. 전체로 보면 {pr}."
     if mode == "investor":
-        return (f"총 평가 {krw_approx(total)}, {'전일' if slot == 'morning' else '당일'} "
+        return (f"총 평가 {krw_approx(total)}, {'당일' if day == '오늘' else '전 거래일'} "
                 f"{'수익' if day_delta >= 0 else '손실'} {krw_approx(day_delta)}, 누적 수익률 {_signed(profit_rate)}.")
     rate = pct(profit_rate) if profit_rate >= 0 else f"마이너스 {pct(profit_rate)}"
     return f"{when} 총 평가금액은 {krw_approx(total)}이고, {day} {gain(day_delta)}. 전체 수익률은 {rate}예요."
 
 
-def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: float) -> str:
+def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: float, day: str = "오늘") -> str:
     w = round(weight * 100)
     if mode == "easy":
-        return f"{josa(name)} {move(rate)}. 이 종목 때문에 자산이 {gain(delta)}."
+        return f"{josa(name)} {_on(day, move(rate))}. 이 종목 때문에 자산이 {gain(delta)}."
     if mode == "investor":
-        return f"{name} {_signed(rate)}, 비중 {w}%, 손익 기여 {signed_krw(delta)}."
-    return f"{josa(name)} {move(rate)}. 비중이 {w}%라 자산이 {gain(delta)}."
+        return f"{_on(day, name)} {_signed(rate)}, 비중 {w}%, 손익 기여 {signed_krw(delta)}."
+    return f"{josa(name)} {_on(day, move(rate))}. 비중이 {w}%라 자산이 {gain(delta)}."
 
 
-def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta: float, repeated: bool) -> str:
+def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta: float, repeated: bool,
+                   day: str = "오늘") -> str:
     pre = "앞서 알려드린 대로 " if repeated else ""
     if mode == "easy":
-        return (f"{pre}{josa(name)} 오늘 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
+        return (f"{pre}{josa(name)} {day} 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
                 f"보통 하루에 {a.daily_vol:.1f}% 정도 움직이는 종목이에요. 자산은 {gain(delta)}.")
     if mode == "investor":
-        return f"{pre}{name} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {signed_krw(delta)}."
-    return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
+        return f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {signed_krw(delta)}."
+    return f"{pre}{josa(name)} {_on(day, move(rate))}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
 
 
 def bundle_anomalies(items: list[BriefingItem], mode: Mode, today: str) -> BriefingItem:
@@ -205,6 +213,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     slot = slot or auto_slot()
     kinds = SLOT_KINDS[slot]
     today = date.today().isoformat()
+    day = clock.move_word()  # 키움 등락률이 가리키는 거래일 ('오늘' / 아침·주말 '어제'·'지난 금요일')
 
     holdings = await market.holdings()
     codes = [h.code for h in holdings]
@@ -236,7 +245,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     if "summary" in kinds and holdings:
         items.append(BriefingItem(
             key=f"summary:{today}:{slot}", kind="summary", title="내 자산 요약", score=100,
-            speech=summary_speech(mode, total, day_delta, profit_rate, slot),
+            speech=summary_speech(mode, total, day_delta, profit_rate, slot, day),
             data={"total": total, "day_delta": day_delta, "profit_rate": round(profit_rate, 2)},
         ))
 
@@ -253,7 +262,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             # 장중에 흐름 6 기준이 있는 종목은 팀 판정이 '정상'이라는 뜻이므로 자체 규칙도 돌리지 않는다.
             t = team_anomaly.pick(team_rows, h.code, date.today(), slot)
             if t:
-                z, sp_core, src, score = t["z_score"] or 0.0, team_anomaly.speech(t, h.name, mode), "team", team_anomaly.score(t)
+                z, sp_core, src, score = t["z_score"] or 0.0, team_anomaly.speech(t, h.name, mode, date.today()), "team", team_anomaly.score(t)
                 key = f"anomaly:{h.code}:{t['trade_date']}"
             elif session_open and h.code in covered:
                 continue
@@ -263,7 +272,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                     continue
                 key = f"anomaly:{h.code}:{today}"
                 z, src, score = a.z, "local", 50 + abs(a.z) * 5
-                sp_core = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted)
+                sp_core = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted, day)
             anomaly_codes.add(h.code)
             # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
             c = cause.explain(h.change_rate, z, [d for d in discs if d.code == h.code],
@@ -290,7 +299,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             items.append(BriefingItem(
                 key=f"impact:{h.code}:{today}:{slot}", kind="impact", title=f"{h.name} {move(h.change_rate, False)}",
                 score=30 + imp.share_of_move * 20,
-                speech=impact_speech(mode, h.name, h.change_rate, imp.delta, imp.weight),
+                speech=impact_speech(mode, h.name, h.change_rate, imp.delta, imp.weight, day),
                 data={"code": h.code, "change_rate": h.change_rate, "delta": imp.delta, "weight": imp.weight},
             ))
 
@@ -357,7 +366,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         for q in watch_quotes:
             if q:
                 items.append(BriefingItem(key=f"watch:{q.code}:{today}", kind="watch", title=f"관심 {q.name}", score=8,
-                                          speech=f"관심 종목 {josa(q.name, '은는')} 오늘 {move(q.change_rate)}.",
+                                          speech=f"관심 종목 {josa(q.name, '은는')} {day} {move(q.change_rate)}.",
                                           data=q.model_dump()))
 
     # 주간 변동 (주말)
@@ -448,7 +457,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
             alerts.append(BriefingItem(
                 key=f"anomaly:{h.code}:{t['trade_date']}", kind="anomaly",
                 title=f"{h.name} 평소보다 큰 움직임", score=team_anomaly.score(t),
-                speech=team_anomaly.speech(t, h.name, mode),
+                speech=team_anomaly.speech(t, h.name, mode, date.today()),
                 data={"code": h.code, "name": h.name, "change_rate": h.change_rate, "z": t["z_score"],
                       "source": "team", "scope": t["signal_scope"], "bar_time": t.get("bar_time")},
             ))
