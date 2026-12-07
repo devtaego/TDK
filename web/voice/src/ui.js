@@ -91,7 +91,7 @@ function micTick() {
   MIC.an.getFloatTimeDomainData(MIC.buf); let sum = 0; for (let i = 0; i < MIC.buf.length; i++) sum += MIC.buf[i] * MIC.buf[i];
   const db = Math.max(-90, 10 * Math.log10(sum / MIC.buf.length + 1e-12)); MIC.db = db;
   if (!S.speaking) { MIC.hist.push(db); if (MIC.hist.length > 80) MIC.hist.shift(); MIC.echo = []; MIC.hot = 0; }
-  else if (S.set.voiceBarge && S.talk && MIC.floor != null) bargeTick(db);
+
   if (MIC.hist.length >= 30) { const so = MIC.hist.slice().sort((a, b) => a - b); MIC.floor = so[Math.floor(so.length * 0.2)]; }
   const fl = MIC.floor == null ? -60 : MIC.floor, gate = db > fl + 9 && db > -62;
   if ((S.listening || S.awake) && !S.speaking) {
@@ -266,6 +266,7 @@ function sayC(text, done, tries) {
     .catch(e => cfail(e, my, !tries ? () => { if (my === tok) sayC(text, done, 1); } : null, done));
 }
 function say(text, done) {
+  S.echoTxt = ((S.echoTxt || '') + ' ' + clean(String(text || ''))).slice(-400);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
   if (API.on && API.tts && S.sound && !say._noSrv) return sayServer(text, done);
   if (useC()) return sayC(text, done);
@@ -287,13 +288,54 @@ function say(text, done) {
 
 // ---------- 음성 인식
 let rec = null, buf = '', bufT = null;
-function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMiss = 0; buf = ''; S.listening = false; S.interim = ''; try { DICT && DICT.stop().catch(() => { }); } catch (e) { } if (t && !heardVoice()) { noiseOnly(); return; } if (t) submit(t); else render(); }
+function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMiss = 0; buf = ''; S.listening = false; S.interim = ''; clearTimeout(S.contT); if (!S.contOn) { try { DICT && DICT.stop().catch(() => { }); } catch (e) { } } if (t && !heardVoice()) { noiseOnly(); return; } if (t) submit(t); else render(); }
 function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDrop = (S.noiseDrop || 0) + 1; T.cap = '주변 소리만 들리고 말소리는 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말씀해 주세요.'; render(); say(T.cap, render); }
 function wireDict() {
-  DICT.onPartial(({ text }) => { pulse(); if (!S.listening) { if (S.wakeOn) wakeHear(text, false); return; } S.interim = (buf + ' ' + text).trim(); renderPhone(); });
-  DICT.onFinal(({ text }) => { pulse(); if (!S.listening) { if (S.wakeOn) wakeHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
-  DICT.onState(({ state, reason }) => { if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
+  DICT.onPartial(({ text }) => { pulse(); if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = (buf + ' ' + text).trim(); renderPhone(); });
+  DICT.onFinal(({ text }) => { pulse(); if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
+ DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') { S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); } return; } if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
 }
+// ---------- 말로 끼어들기: 키바가 말하는 동안에도 받아쓰기를 계속 켜 두고,
+// 들린 말이 키바가 지금 읽는 문장(스피커 울림)과 다르면 사용자가 말한 걸로 보고 멈춘 뒤 그 말을 그대로 질문으로 받음
+let brec = null;
+const hangul = t => String(t || '').replace(/[^가-힣]/g, '');
+function isEcho(t) {
+  const h = hangul(t), e = hangul(S.echoTxt); if (h.length < 2) return true;
+  let hit = 0, n = 0; for (let i = 0; i < h.length - 1; i++) { n++; if (e.includes(h.slice(i, i + 2))) hit++; }
+  return hit / n >= 0.5;
+}
+function contStart() {
+  if (!S.set.voiceBarge || S.wakeOn || S.contOn) return;
+  if (DICT) { let p; try { p = DICT.start(); } catch (e) { p = Promise.reject(e); } S.contOn = 'dict'; Promise.resolve(p).catch(() => { S.contOn = false; }); return; }
+  if (SR) {
+    try {
+      brec = new SR(); brec.lang = 'ko-KR'; brec.continuous = true; brec.interimResults = true;
+      brec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) contHear(e.results[i][0].transcript, e.results[i].isFinal); };
+      brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) contStop(); };
+      brec.onend = () => { if (S.contOn === 'sr' && brec) { try { brec.start(); } catch (x) { } } };
+      brec.start(); S.contOn = 'sr';
+    } catch (e) { S.contOn = false; }
+  }
+}
+function contStop() {
+  const m = S.contOn; S.contOn = false; clearTimeout(S.contT);
+  if (m === 'dict') { try { DICT.stop().catch(() => { }); } catch (e) { } }
+  if (m === 'sr' && brec) { const r = brec; brec = null; r.onend = null; try { r.stop(); } catch (e) { } }
+}
+function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기 (다시 시작하지 않음)
+  bargeIn(); S.listening = true; buf = ''; S.interim = ''; S.note = ''; render();
+  clearTimeout(S.contT); S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; S.autoMiss++; render(); } }, 8000);
+}
+function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t) { S.autoMiss = 0; submit(t); } else render(); }
+function contHear(text, fin) {
+  if (S.listening) { S.interim = (buf + ' ' + text).trim(); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
+  const T = S.talk; if (!T || !(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) return;
+  if (isEcho(text)) return;
+  bargeIn(); S.listening = true; S.barged = Date.now(); buf = fin ? text : ''; S.interim = text;
+  T.cap = '네, 듣고 있어요.'; render();
+  if (fin) { clearTimeout(bufT); bufT = setTimeout(contFlush, 900); }
+}
+
 // ---------- 호출어 "키바야"
 const WAKE = /(?:^|[^가-힣])(?:키|기|끼|치|티)\s*(?:바|파|빠|봐|와)\s*(?:야|아|여)?(?![가-힣])|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야)?(?![a-z가-힣])/i;  // 호출어 "키바야" (받아쓰기가 흔히 틀리는 기바야·키 바 야·키봐야·치바야·Kiba야, 그리고 맨 앞의 "키바"도 받음. "키바가 뭐야"처럼 바로 조사가 붙으면 안 받음)
 let wbuf = '', wT = null, awT = null, wrec = null;
@@ -355,7 +397,7 @@ function rearmWake(reason) {
   Promise.resolve(p).catch(() => wakeOff('호출어 대기가 멈췄어요' + (reason === 'hidden' ? '(화면이 가려졌어요)' : '') + '. 다시 켜 주세요.'));
 }
 function wakeOn() {
-  S.autoMiss = 0;
+  S.autoMiss = 0; contStop();
   if (DICT) {
     let p; try { p = DICT.start(); } catch (e) { p = Promise.reject(e); }
     S.wakeOn = true; S.note = '“키바야”라고 부르면 바로 들어요. 키바가 말하는 동안에는 듣지 않아요.'; render();
@@ -389,7 +431,8 @@ function maybeAuto() {
 function listen() {
   const auto = S.auto; S.auto = false;
   if (S.wakeOn) { if (!auto) wakeHit(''); return; }
-  if (S.listening) { if (DICT) flushDict(); else { try { rec && rec.stop(); } catch (e) { } } return; }
+  if (S.listening) { if (S.contOn === 'sr') contFlush(); else if (DICT) flushDict(); else { try { rec && rec.stop(); } catch (e) { } } return; }
+  if (S.set.voiceBarge) { contStart(); if (S.contOn) { micStart(false); utterStart(); if (!S.talk) openTalk(null); if (S.screen !== 'talk') S.screen = 'talk'; contListen(); return; } }
   bargeIn(); micStart(false); utterStart();
   if (!S.talk) openTalk(null);
   if (S.screen !== 'talk') S.screen = 'talk';
@@ -417,7 +460,7 @@ function listen() {
 function openTalk(slot) { S.talk = { slot: slot, title: slot ? SL[slot].label : '키바와 대화', segs: [], i: 0, log: [], cap: '무엇이든 물어보세요.', playing: false, resumeAt: null, pendingResume: false, last: null, lastSay: '', before: null }; S.screen = 'talk'; }
 function startBrief(slot) {
   hush(); stopRing();
-  if (S.set.voiceBarge && S.sound) micStart(false);  // 말로 끼어들기를 켠 경우에만 마이크 레벨을 미리 켬
+  if (S.set.voiceBarge && S.sound) contStart();  // 말로 끼어들기: 브리핑 동안 계속 받아쓰며 사용자 말이 섞이면 멈춤
   openTalk(slot);
   if (API.on) {
     const T = S.talk; T.cap = '브리핑을 준비하고 있어요…'; render();
@@ -438,6 +481,7 @@ function playFrom() {
   if (T.i >= T.segs.length) return finishBrief(T);
   hush(); const my = tok, start = T.i; S.speaking = true; S.saidAt = Date.now(); speakPulse(true); showSeg(start);
   const lines = T.segs.slice(start).map((g, j) => ({ text: clean(g.t), id: String(start + j) }));
+  S.echoTxt = lines.map(l => l.text).join(' ').slice(0, 1200);
   TTSC.speak(lines, copt()).then(() => { if (my !== tok || S.talk !== T || !T.playing) return; finishBrief(T); })
     .catch(e => cfail(e, my, null, () => { if (S.talk === T && T.playing) { T.i++; playSeg(); } }));
 }
@@ -453,7 +497,7 @@ function oneLine(slot) {
   return (sn === 'week' ? '이번 주 ' : '오늘 ') + sign(Math.round(P.d), A.kmoney) + ' · ' + top.s.name + ' ' + sign(top.c, v => v.toFixed(1) + '%');
 }
 function logHist(slot, st) { if (!slot) return; S.history = S.history.filter(h => h.slot !== slot); S.history.unshift({ slot, st, t: S.clock.time, sum: oneLine(slot) }); }
-function endTalk() { hush(); const T = S.talk; if (T && T.slot && T.segs.length) logHist(T.slot, T.i >= T.segs.length ? '들음' : '중간 종료'); S.talk = null; S.listening = false; S.screen = 'air'; render(); }
+function endTalk() { hush(); contStop(); const T = S.talk; if (T && T.slot && T.segs.length) logHist(T.slot, T.i >= T.segs.length ? '들음' : '중간 종료'); S.talk = null; S.listening = false; S.screen = 'air'; render(); }
 function answer(t, after) {
   const T = S.talk; let full = t;
   if (!after && T.resumeAt != null && T.resumeAt < T.segs.length) { full += ' 브리핑 이어서 들을까요?'; T.pendingResume = true; }
@@ -879,7 +923,7 @@ document.addEventListener('click', e => {
   if (d.relog != null && S.talk) { bargeIn(); const m = S.talk.log[+d.relog]; if (m && m.a) { S.talk.cap = m.a; render(); say(m.a, render); } return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; render(); return; }
-  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; render(); return; }
+  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); render(); return; }
   if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
   if (d.order) { openOrder(d.order); return; }

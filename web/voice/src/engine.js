@@ -305,6 +305,7 @@
   all().forEach(function (s) { s.al.forEach(function (a) { ALIAS.push({ a: norm(a), s: s }); }); });
   US.forEach(function (u) { u.al.forEach(function (a) { ALIAS.push({ a: norm(a), s: u, us: true }); }); });
   ALIAS.sort(function (x, y) { return y.a.length - x.a.length; });
+  function hangulCount(t) { return (String(t).match(/[가-힣]/g) || []).length; }
   function findStock(t) { var n = norm(t); for (var i = 0; i < ALIAS.length; i++) if (n.indexOf(ALIAS[i].a) >= 0) return ALIAS[i]; return null; }
   // ---------- 받아쓰기 보정: 자모 단위로 비슷한 말을 종목명·핵심어로 바꿈 (삼천→삼전, 하이닉쓰→하이닉스, 엔비디야→엔비디아)
   var CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
@@ -367,7 +368,10 @@
       return { say: lab + ' 모드로 바꿀게요. ' + (again && again.say ? again.say : ''), intent: 'mode', act: 'mode', mode: m2 };
     }
     if (/(건너뛰|건너 뛰|넘어가|다음\s?거|스킵|패스)/.test(t) && st.hasRest) return { say: '', intent: 'skip', act: 'skip' };
-    if (/(잠깐|멈춰|일시\s?정지|스톱|기다려)/.test(t)) return { say: '네, 잠시 멈출게요. "계속"이라고 하시면 이어서 읽어 드릴게요.', intent: 'pause', act: 'pause' };
+    // "잠깐, 삼성전자는?"처럼 뒤에 질문이 붙으면 멈춤이 아니라 그 질문으로 받음
+    var tq = t.replace(/^(잠깐만?|잠시만?|저기요?|아니)\s*[,.!~]?\s*/, '');
+    if (tq !== t && hangulCount(tq) >= 3 && !/(멈춰|기다려|스톱|정지|잠깐)/.test(tq)) t = tq;
+    else if (/(잠깐|멈춰|일시\s?정지|스톱|기다려)/.test(t)) return { say: '네, 잠시 멈출게요. "계속"이라고 하시면 이어서 읽어 드릴게요.', intent: 'pause', act: 'pause' };
     if (/(천천히|느리게|빨리|빠르게)/.test(t) && !/(얼마|왜)/.test(t)) { var slow = /(천천히|느리게)/.test(t); return { say: slow ? '네, 조금 천천히 말할게요.' : '네, 조금 빠르게 말할게요.', intent: 'rate', act: 'rate', delta: slow ? -0.15 : 0.15 }; }
     if (/(계속|이어서|브리핑\s?(계속|이어))/.test(t) && st.hasRest) return { say: '', intent: 'resume', act: 'resume' };
     if (/(뭐야|뜻|무슨\s?말|뭔데|뭐예요|뭐에요|설명해)/.test(t)) {
