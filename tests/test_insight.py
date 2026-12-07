@@ -19,16 +19,25 @@ def test_category():
     assert precedent.category("기업설명회(IR)개최") is None
 
 
-def test_reactions_use_close_before_and_third_trading_day():
-    past = [("20260105", "단일판매ㆍ공급계약체결"),  # 전날 100 → 3거래일째(01-07) 110 = +10%
-            ("20260109", "단일판매ㆍ공급계약체결"),  # 전날 100 → 01-13 90 = -10%
-            ("20260103", "단일판매ㆍ공급계약체결"),  # 주말 공시 → 다음 거래일(01-05)부터: 전날 100 → 01-07 110
+def test_reactions_use_next_trading_day_when_time_unknown():
+    """반영일 규칙은 데이터팀 반응 분석과 같다: 시각을 모르면 접수일 다음 거래일 (sector_disclosure.effective_trading_day)."""
+    past = [("20260105", "단일판매ㆍ공급계약체결"),  # 반영 01-06: 전날 103 → 3거래일째(01-08) 100 = -2.9%
+            ("20260109", "단일판매ㆍ공급계약체결"),  # 반영 01-12: 전날 95 → 01-14 91 = -4.2%
+            ("20260103", "단일판매ㆍ공급계약체결"),  # 주말 공시 → 01-05 반영: 전날 100 → 01-07 110 = +10%
             ("20260106", "기업설명회(IR)개최"),       # 다른 유형은 제외
-            ("20260114", "단일판매ㆍ공급계약체결")]   # 3거래일이 안 지나서 제외
+            ("20260113", "단일판매ㆍ공급계약체결")]   # 3거래일이 안 지나서 제외
     rets = precedent.reactions(past, SERIES, "공급계약")
-    assert [round(r, 1) for r in rets] == [10.0, -10.0, 10.0]
+    assert [round(r, 1) for r in rets] == [-2.9, -4.2, 10.0]
     p = precedent.summarize("공급계약", rets)
-    assert p.n == 3 and p.ups == 2 and round(p.avg, 2) == 3.33
+    assert p.n == 3 and p.ups == 1 and round(p.avg, 2) == 0.96
+
+
+def test_reactions_with_posting_time_follow_1530_rule():
+    """DART 웹 게시 시각이 있으면: 15:30 전 게시 → 그날, 15:30 이후 → 다음 거래일."""
+    before = precedent.reactions([("20260105", "단일판매ㆍ공급계약체결", "202601051010")], SERIES, "공급계약")
+    after = precedent.reactions([("20260105", "단일판매ㆍ공급계약체결", "202601051745")], SERIES, "공급계약")
+    assert round(before[0], 1) == 10.0  # 01-05 반영: 01-02 100 → 01-07 110
+    assert round(after[0], 1) == -2.9   # 01-06 반영
 
 
 def test_reactions_exclude_today_and_need_two_cases():

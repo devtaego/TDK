@@ -20,6 +20,9 @@ pytest -q
 - app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도), cause(왜 움직였나), precedent(과거 비슷한 공시 뒤 3거래일 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응)
 - app/insight.py: 대화·브리핑이 같이 쓰는 '왜 움직였나 + 과거 반응' (LLM 도구 get_move_reason)
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
+- app/structured/: 구조화 브리핑(/v1/briefing/structured). 숫자는 facts.py 가 고정, LLM 출력은 verify.py 가 대조, 실패 시 규칙 기반
+- app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본, analysis/anomaly.py 는 대체용
+- app/clients/dart_web.py: DART 웹 공시 게시 시각 (데이터팀 정본과 같은 원천)
 - app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
 - app/speech.py: TTS용 숫자 표현
 - app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)
@@ -33,6 +36,7 @@ pytest -q
 - API 키는 .env에만. 코드·커밋에 넣지 않는다.
 - 키움 응답 필드명은 공식 문서(openapi.kiwoom.com)로 확인 후 수정.
 - 변경 후 pytest -q 통과 확인.
+- 판정·정렬 규칙이 data_analysis 브랜치와 겹치면 data_analysis 최신판을 따른다 (docs/data-sync-review.md). 업종 반응 정렬은 ready → 배율 내림차순, 별점은 표시용.
 
 ## 남은 일 (TODO)
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체

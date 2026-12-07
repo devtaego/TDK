@@ -33,6 +33,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 | 메서드 | 경로 | 용도 (기획서 기능) |
 |---|---|---|
 | GET | `/v1/briefing?slot=morning` | ① 예약 브리핑. slot을 비우면 현재 시각으로 자동 선택 |
+| GET | `/v1/briefing/structured?slot=lunch` | ① 구조화 브리핑: 시장 전체 / 내 종목 / 확인할 것, 문장마다 근거 사실 id, 못 가져온 것(`missing`). [docs/data-sync-review.md](docs/data-sync-review.md) |
 | POST | `/v1/chat` | ② 음성 대화 한 턴. `session_id`로 이어서 질문 |
 | GET | `/v1/alerts` | ③ 중요 변화 알림 (한 번 알린 건 다시 안 보냄) |
 | GET/PUT | `/v1/users/{id}/settings` | 개인 설정 (알람 시간·관심 종목·설명 방식·목소리·속도·알림 여부) |

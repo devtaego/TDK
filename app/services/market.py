@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import date, timedelta
 
-from ..clients import air_db, calendar, dart, index_fred, krx, news
+from ..clients import air_db, calendar, dart, dart_web, index_fred, krx, news
 from ..analysis import precedent
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
@@ -309,6 +309,33 @@ class MarketService:
         real = (lambda: dart.recent_disclosures(settings.dart_api_key, codes)) if settings.dart_enabled else None
         return await self._cached(key, 300, real, [])
 
+    async def posted_times(self, day: date) -> dict:
+        """DART 웹 목록의 {접수번호: 게시 시각}. 오늘은 10분, 지난 날은 하루 재사용."""
+        if not settings.dart_web_time:
+            return {}
+        ttl = 600 if day >= date.today() else 24 * 3600
+        return await self._cached(f"dartweb:{day}", ttl, lambda: dart_web.posted_times(day), {})
+
+    async def timed_disclosures(self, codes: list[str]) -> list[NewsItem]:
+        """disclosures() + 게시 시각(posted_at). 전날 저녁 접수분은 오늘 07:30 게시라 두 날짜 목록을 본다."""
+        items = await self.disclosures(codes)
+        if not items or not settings.dart_web_time:
+            return items
+        days = sorted({date(int(i.published[:4]), int(i.published[4:6]), int(i.published[6:8]))
+                       for i in items if len(i.published) == 8})
+        days = sorted(set(days) | ({days[-1] + timedelta(days=1)} if days else set()))
+        days = [d for d in days if d <= date.today()]
+        maps = await asyncio.gather(*(self.posted_times(d) for d in days))
+        times: dict = {}
+        for m in maps:
+            for k, v in m.items():
+                times.setdefault(k, v)  # 가장 이른 게시 시각
+        out = []
+        for i in items:
+            t = times.get(dart_web.rcept_no(i.url) or "")
+            out.append(i.model_copy(update={"posted_at": t.strftime("%Y%m%d%H%M")}) if t else i)
+        return out
+
     async def news_for(self, codes_names: list[tuple[str, str]]) -> list[NewsItem]:
         results = await asyncio.gather(*(self.news(c, n) for c, n in codes_names))
         return [i for r in results for i in r]
@@ -366,6 +393,41 @@ class MarketService:
         n, sid = index_fred.FX_SERIES
         return await self._cached("fx", 3600, lambda: index_fred.fetch_index(n, sid, settings.fred_api_key), None)
 
+    # ----- 구조화 브리핑용 (FRED 관측일 포함) -----
+    async def us_index_closes(self) -> list[IndexQuote]:
+        """나스닥 종합·나스닥100·S&P500·다우 종가 (FRED). as_of = 관측일. 30분 재사용."""
+        if not settings.fred_enabled:
+            return []
+
+        async def real():
+            res = await asyncio.gather(*(index_fred.fetch_index(n, sid, settings.fred_api_key)
+                                         for n, sid in index_fred.CLOSE_SERIES), return_exceptions=True)
+            return [r for r in res if isinstance(r, IndexQuote)]
+        return await self._cached("us_index_closes", 1800, real, [])
+
+    async def us_index_etfs(self) -> list[tuple[str, str, IndexQuote]]:
+        """(지수 이름, ETF 티커, ETF 시세). ETF 가격이지 지수 값이 아니다."""
+        if not self.kiwoom:
+            return []
+
+        async def real():
+            res = await asyncio.gather(*(self.kiwoom.us_quote(code, ex) for _, code, ex in US_INDEX_ETFS),
+                                       return_exceptions=True)
+            return [(n, code, r) for (n, code, _), r in zip(US_INDEX_ETFS, res) if isinstance(r, IndexQuote)]
+        return await self._cached("us_index_etfs", 120, real, [])
+
+    async def fred_macro(self) -> list[tuple[str, str, IndexQuote]]:
+        """(이름, 단위, 값): 미국채·WTI·원달러 (FRED). 공표가 늦다 — as_of 로 판단한다."""
+        if not settings.fred_enabled:
+            return []
+        series = index_fred.MACRO_SERIES + [(index_fred.FX_SERIES[0], index_fred.FX_SERIES[1], "KRW")]
+
+        async def real():
+            res = await asyncio.gather(*(index_fred.fetch_index(n, sid, settings.fred_api_key) for n, sid, _ in series),
+                                       return_exceptions=True)
+            return [(n, u, r) for (n, _, u), r in zip(series, res) if isinstance(r, IndexQuote)]
+        return await self._cached("fred_macro", 1800, real, [])
+
     async def schedule(self) -> list[ScheduleEvent]:
         return await self._cached("schedule", 6 * 3600, lambda: calendar.upcoming_events(settings.fred_api_key), [])
 
@@ -388,10 +450,23 @@ class MarketService:
         return await self._cached("macro", 3 * 3600, real, [])
 
     async def anomaly_signals(self, codes: list[str], days: int = 3) -> list[dict]:
-        """흐름 5(장마감 후 이상치 판정)가 올린 판정. 아직 적재 전이면 빈 목록."""
+        """데이터팀 이상치 판정: 흐름 5(장마감, signal_scope='close') + 흐름 6(장중 5분봉, 'intraday').
+        장중 알림이 봉마다 들어오므로 1분만 재사용한다. 아직 적재 전이면 빈 목록."""
+        codes = [c for c in codes if not is_us(c)]
+        if not codes:
+            return []
         since = date.today() - timedelta(days=days)
         real = (lambda: air_db.anomalies(settings.air_database_url, codes, since)) if settings.air_db_enabled else None
-        return await self._cached("anom:" + ",".join(sorted(codes)), 600, real, [])
+        return await self._cached(f"anom:{days}:" + ",".join(sorted(codes)), 60, real, [])
+
+    async def intraday_covered(self, codes: list[str]) -> set[str]:
+        """오늘 데이터팀 장중 판정(흐름 6)이 도는 종목. 이 종목은 서버 자체 장중 판정을 쓰지 않는다."""
+        codes = [c for c in codes if not is_us(c)]
+        if not codes or not settings.air_db_enabled:
+            return set()
+        today = date.today()
+        real = lambda: air_db.intraday_covered(settings.air_database_url, codes, today)  # noqa: E731
+        return await self._cached(f"covered:{today}:" + ",".join(sorted(codes)), 3600, real, set())
 
 
 market = MarketService()

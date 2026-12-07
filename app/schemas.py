@@ -39,12 +39,15 @@ class NewsItem(BaseModel):
     source: Literal["news", "disclosure"]
     url: str = ""
     published: str = ""
+    posted_at: str = ""  # 공시 게시 시각 'YYYYMMDDHHMM' (DART 웹 목록). 모르면 빈 값 — 지어내지 않는다
 
 
 class IndexQuote(BaseModel):
     name: str
     value: float
     change_rate: float
+    as_of: str | None = None  # 값의 기준일 (FRED 처럼 날짜가 오는 소스만). 키움 실시간은 None
+    prev: float | None = None  # 직전 값 (금리 bp 변화 계산용)
 
 
 class ScheduleEvent(BaseModel):
@@ -110,5 +113,57 @@ class AlertsResponse(BaseModel):
     alerts: list[BriefingItem]
 
     @field_serializer("generated_at")
+    def _seconds(self, v: datetime) -> str:  # Swift ISO8601 디코더가 마이크로초를 못 읽어서 초 단위로 맞춤
+        return v.isoformat(timespec="seconds")
+
+
+# ---------- 구조화 브리핑 (/v1/briefing/structured) ----------
+# 기존 /v1/briefing 응답(items·script)은 그대로 두고, 화면용 섹션·근거 사실을 따로 내린다.
+# 앱은 sections 를 화면에, script 를 TTS 에 쓴다. 문장마다 cite 로 근거 사실 id 가 붙는다.
+class BriefingFact(BaseModel):
+    id: str  # Q1, F2, D3 ... (접두어: Q 시세 / I 지수·금리·환율 / F 수급 / P 보유 / D 공시 / N 뉴스 / S 일정 / A 이상변동 / R 근거문서)
+    kind: str
+    subject: str = ""  # 종목코드 또는 지표 이름
+    display: str  # 화면에 쓰는 한 줄 (숫자·기준시각·단위 포함)
+    speech: str  # TTS 로 읽는 한 줄
+    as_of: str | None = None  # ISO 시각 또는 날짜
+    provisional: bool = False  # 장중·조회 시점 값이면 true
+    stale: bool = False  # 기대한 세션보다 오래된 값
+    source: str = ""
+    url: str = ""
+    links: dict = {}  # 종목코드 → {"impact": "..."} (일정의 과거 반응 별점 등)
+
+
+class BriefingLine(BaseModel):
+    text: str  # 화면 문장
+    speech: str  # TTS 문장
+    cite: list[str] = []
+    kind: Literal["fact", "interpretation", "note"] = "fact"
+
+
+class HoldingSection(BaseModel):
+    code: str
+    name: str
+    role: Literal["held", "watch"]
+    lines: list[BriefingLine]
+
+
+class StructuredBriefingResponse(BaseModel):
+    slot: Slot
+    generated_at: datetime
+    cutoff_at: datetime  # 이 시각까지 알 수 있었던 것만 썼다
+    events_from: datetime  # 공시·뉴스를 이 시각부터 봤다
+    mode: Mode
+    headline: str  # 푸시 제목
+    market: list[BriefingLine]  # ① 시장 전체
+    holdings: list[HoldingSection]  # ② 내 종목
+    watch: list[BriefingLine]  # 오늘(다음 거래일) 확인할 것
+    missing: list[str]  # 넣어야 하는데 못 가져온 것
+    facts: list[BriefingFact]
+    script: str  # TTS 로 이어 읽을 전체 대본
+    generator: Literal["llm", "rules"]
+    verification: dict = {}
+
+    @field_serializer("generated_at", "cutoff_at", "events_from")
     def _seconds(self, v: datetime) -> str:  # Swift ISO8601 디코더가 마이크로초를 못 읽어서 초 단위로 맞춤
         return v.isoformat(timespec="seconds")

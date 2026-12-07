@@ -4,7 +4,11 @@
 - 예정 일정: air.event_versions (stage='scheduled') + air.events.case_key
 - 일정이 종목에 주는 영향: air.event_instrument_impacts → air.event_sector_impact_profiles (업종 반응, 별점)
 - 기준금리: air.economic_observations (BOK_BASE_RATE)
-- 이상치 판정: air.anomaly_signals (흐름 5가 적재. 2026-12-07 현재 0건)
+- 이상치 판정: air.anomaly_signals — 흐름 5(signal_scope='close', 시장모형 β, 마이그레이션 18)와
+  흐름 6(signal_scope='intraday', 5분봉 v4b, 마이그레이션 21)이 같은 표에 쓴다. 판정은 데이터팀 것이 정본이고,
+  이 서버의 자체 판정(analysis/anomaly.py)은 팀 판정이 없을 때만 쓴다
+- 장중 판정 대상: air.intraday_baselines (새벽에 올라온 종목별 기준)
+- 근거 글: air.match_briefing_chunks (마이그레이션 20, 적용 전이면 빈 값)
 
 air 스키마는 RLS로 anon 접근이 막혀 있어 서버 측 자격으로만 읽는다. 두 가지 길이 있다.
 - AIR_DATABASE_URL(Postgres 연결 문자열)이 있으면 읽기 전용 트랜잭션으로 SQL 조회
@@ -67,10 +71,26 @@ select (select value from o order by period_end desc limit 1) as now,
 """
 
 ANOMALY_SQL = """
-select i.symbol, a.trade_date, a.direction, a.z_score, a.stock_return, a.excess_return, a.index_code
+select i.symbol, a.signal_id::text as signal_id, a.trade_date, a.direction, a.signal_scope, a.bar_time, a.time_bucket,
+       a.z_score, a.raw_return, a.stock_return, a.excess_return, a.index_code, a.index_return, a.beta,
+       a.threshold_on, a.baseline_scale, a.param_version, a.judged_at
   from air.anomaly_signals a join air.instruments i on i.instrument_id = a.instrument_id
- where i.symbol = any($1::text[]) and a.trade_date >= $2
+ where i.symbol = any($1::text[]) and a.trade_date >= $2 and a.signal_kind = 'price'
  order by a.trade_date desc, abs(a.z_score) desc
+"""
+
+# 흐름 6 이 오늘 판정할 수 있는 종목 (오늘보다 이전의 가장 최근 기준이 4일 안에 있는 것)
+INTRADAY_COVERED_SQL = """
+select distinct i.symbol
+  from air.intraday_baselines b join air.instruments i on i.instrument_id = b.instrument_id
+ where i.symbol = any($1::text[]) and b.data_asof < $2 and b.data_asof >= $2 - 6
+"""
+
+# 근거 글 검색 (data_analysis 마이그레이션 20 의 air.match_briefing_chunks). 읽기 전용 함수다
+CHUNKS_SQL = """
+select c.chunk_id::text, c.event_version_id::text, c.source_kind, c.type_code, c.title, c.body,
+       c.canonical_url, c.available_at, c.score
+  from air.match_briefing_chunks($1, null, $2::uuid[], $3, $4, $5, $6) c
 """
 
 _pool = None
@@ -136,10 +156,62 @@ async def base_rate(dsn: str) -> dict | None:
     return {"rate": float(r["now"]), "asof": r["asof"], "before": _f(r["before"]), "since": r["since"]}
 
 
+_NUM_COLS = ("z_score", "raw_return", "stock_return", "excess_return", "index_return", "beta",
+             "threshold_on", "baseline_scale")
+
+
+def _anomaly_row(r: dict) -> dict:
+    out = {**r, **{k: _f(r.get(k)) for k in _NUM_COLS}}
+    out["signal_scope"] = r.get("signal_scope") or "close"
+    bt = r.get("bar_time")
+    out["bar_time"] = bt.strftime("%H:%M") if hasattr(bt, "strftime") else (str(bt)[:5] if bt else None)
+    return out
+
+
 async def anomalies(dsn: str, codes: list[str], since: date) -> list[dict]:
+    """흐름 5·6 판정. 장중(intraday)과 종가(close)가 섞여 온다 — signal_scope 로 구분한다."""
     rows = await _fetch(dsn, ANOMALY_SQL, codes, since) if dsn else await _rest_anomaly_rows(codes, since)
-    return [{**r, "z_score": _f(r["z_score"]), "stock_return": _f(r["stock_return"]),
-             "excess_return": _f(r["excess_return"])} for r in rows]
+    return [_anomaly_row(r) for r in rows]
+
+
+async def intraday_covered(dsn: str, codes: list[str], day: date) -> set[str]:
+    """흐름 6 기준이 있어 데이터팀 장중 판정이 도는 종목. 이 종목은 서버 자체 장중 판정을 끈다."""
+    codes = [c for c in codes if c.isdigit()]
+    if not codes:
+        return set()
+    if dsn:
+        return {r["symbol"] for r in await _fetch(dsn, INTRADAY_COVERED_SQL, codes, day)}
+    from datetime import timedelta
+    async with _rest_client() as http:
+        db = _Rest(http)
+        sym = {i["instrument_id"]: i["symbol"] for i in await db.get("instruments", [
+            ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
+        if not sym:
+            return set()
+        try:
+            rows = await db.get("intraday_baselines", [
+                ("select", "instrument_id"), ("instrument_id", _in(sym)),
+                ("data_asof", f"lt.{day}"), ("data_asof", f"gte.{day - timedelta(days=6)}")])
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403, 404):
+                return set()
+            raise
+    return {sym[r["instrument_id"]] for r in rows}
+
+
+async def chunks(dsn: str, query: str, instrument_codes: list[str], since, until, limit: int = 3,
+                 include_market: bool = False) -> list[dict]:
+    """근거 글(RAG) 검색. Postgres 연결이 있을 때만 (REST 는 GET 만 쓰기로 해서 함수 호출을 하지 않는다).
+    함수가 아직 없으면(마이그레이션 20 전) 빈 목록."""
+    if not dsn:
+        return []
+    ids = [r["instrument_id"] for r in await _fetch(
+        dsn, "select instrument_id::text from air.instruments where symbol = any($1::text[])", instrument_codes)]
+    try:
+        return await _fetch(dsn, CHUNKS_SQL, query, ids, since, until, limit, include_market)
+    except Exception as e:  # undefined_function 등
+        log.info("근거 글 검색 건너뜀: %s", e)
+        return []
 
 
 # ----- Supabase REST (PostgREST) 읽기: AIR_DATABASE_URL이 없을 때. 위 SQL과 같은 행 모양을 만든다 -----
@@ -259,17 +331,19 @@ async def _rest_anomaly_rows(codes: list[str], since: date) -> list[dict]:
             return []
         try:
             rows = await db.get("anomaly_signals", [
-                ("select", "instrument_id,trade_date,direction,z_score,stock_return,excess_return,index_code"),
-                ("instrument_id", _in(sym)), ("trade_date", f"gte.{since}"), ("order", "trade_date.desc")])
+                ("select", "signal_id,instrument_id,trade_date,direction,signal_scope,bar_time,time_bucket,z_score,"
+                           "raw_return,stock_return,excess_return,index_code,index_return,beta,threshold_on,"
+                           "baseline_scale,param_version,judged_at"),
+                ("instrument_id", _in(sym)), ("trade_date", f"gte.{since}"), ("signal_kind", "eq.price"),
+                ("order", "trade_date.desc")])
         except httpx.HTTPStatusError as e:
             if e.response.status_code in (401, 403):  # 표 권한이 아직 없음 (GRANT 전). 반복 경고 대신 한 번만 남긴다
                 _anomaly_denied = True
                 log.info("air.anomaly_signals 읽기 권한 없음 (%s). 이상치 판정은 빈 값으로 둔다", e.response.status_code)
                 return []
             raise
-    out = [{"symbol": sym[r["instrument_id"]], "trade_date": _d(r["trade_date"]), "direction": r["direction"],
-            "z_score": r["z_score"], "stock_return": r["stock_return"], "excess_return": r["excess_return"],
-            "index_code": r["index_code"]} for r in rows]
+    out = [{**{k: v for k, v in r.items() if k != "instrument_id"}, "symbol": sym[r["instrument_id"]],
+            "trade_date": _d(r["trade_date"])} for r in rows]
     out.sort(key=lambda r: (r["trade_date"], abs(r["z_score"] or 0)), reverse=True)
     return out
 

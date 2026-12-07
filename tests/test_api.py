@@ -77,7 +77,11 @@ def test_modes_change_wording():
     assert "변동성 대비" in texts["investor"]
 
 
-def test_alerts():
+def test_alerts(monkeypatch):
+    # 14:30 이후엔 마지막 칸을 아끼지 않는 규칙이라 실행 시각에 따라 결과가 달라졌다 → 장중 기준으로 고정
+    from datetime import time
+    from app.analysis import alert_budget
+    monkeypatch.setattr(alert_budget, "RELEASE_AT", time(23, 59, 59))
     a = client.get("/v1/alerts").json()["alerts"]
     assert [x["kind"] for x in a] == ["anomaly"]
     # 마지막 칸은 더 큰 변동을 위해 아껴 둬서, 덜 중요한 공시는 알림 대신 다음 브리핑으로 간다

@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # LLM (없으면 규칙 기반 응답으로 동작)
     anthropic_api_key: str = ""
     llm_model: str = "claude-haiku-5-5"  # 음성은 응답 속도가 중요해서 가벼운 모델 기본
+    # 구조화 브리핑(/v1/briefing/structured) 문장 생성 모델. 비우면 llm_model
+    briefing_llm_model: str = ""
     daily_llm_limit: int = 300  # 하루 LLM 호출 상한 (비용 관리). 넘으면 규칙 기반. 0이면 무제한
     chat_per_min: int = 10  # 사용자별 1분 대화 요청 상한. 넘으면 429 + "잠깐 쉬었다가" 안내. 0이면 무제한
     chat_per_day: int = 200  # 사용자별 하루 대화 요청 상한
@@ -44,6 +46,8 @@ class Settings(BaseSettings):
     # 팀 AIR 데이터베이스 (Supabase Postgres, 스키마 air). 서버 측 연결 문자열. 읽기 전용으로만 연다
     # 예정 경제 일정 × 내 종목 업종 반응(별점), 기준금리, 이상치 판정을 여기서 읽는다
     air_database_url: str = ""
+    # 공시 게시 시각을 DART 웹 목록에서 받을지 (OpenDART 는 날짜만 준다). 데이터팀 정본과 같은 원천
+    dart_web_time: bool = True
     # 위 연결 문자열이 없을 때: Supabase REST(PostgREST)로 같은 표를 GET으로만 읽는다. 서버용 secret 키 필요
     supabase_url: str = ""
     supabase_key: str = ""

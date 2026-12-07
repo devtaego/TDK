@@ -11,6 +11,11 @@
 - 체결 {"trnm":"REAL","data":[{"type":"0B","item":"005930","values":{"10":현재가,"12":등락율,"20":체결시간 HHMMSS}}]}
 
 앱이 하나도 안 보고 있으면 1분 뒤 연결을 끊어 키움 연결 수를 아낀다.
+
+장중 이상 변동의 정본은 데이터팀 흐름 6(data_analysis flows/06-anomaly-intraday, v4b)이다.
+  - 흐름 6 기준(air.intraday_baselines)이 있는 종목은 여기서 판정하지 않고, 팀이 air.anomaly_signals 에
+    signal_scope='intraday' 로 넣은 알림을 1분마다 읽어 그대로 내보낸다
+  - 기준이 없는 종목(코스닥·미분류·신규 상장 등)만 아래 intraday_alert(20일 변동폭 2.5배 & 3%)로 대신한다
 """
 from __future__ import annotations
 
@@ -21,7 +26,7 @@ import ssl
 import time
 from datetime import date
 
-from ..analysis import anomaly
+from ..analysis import anomaly, team_anomaly
 from ..config import settings
 from ..speech import move
 
@@ -97,6 +102,9 @@ class Realtime:
         self._task: asyncio.Task | None = None
         self._ws = None
         self._idle_since: float | None = None
+        self.team_covered: set[str] = set()  # 흐름 6 이 판정하는 종목 (자체 판정 끔)
+        self._team_seen: set[str] = set()  # 이미 내보낸 팀 알림 signal_id
+        self._team_task: asyncio.Task | None = None
 
     # ----- 구독자 -----
     def subscribe(self) -> asyncio.Queue:
@@ -127,13 +135,16 @@ class Realtime:
         self.last[code] = tick
         self.publish("quote", tick)
         name = self.names.get(code, code)
+        if code in self.team_covered:  # 데이터팀 장중 판정이 도는 종목: 팀 알림만 쓴다 (_poll_team)
+            return
         text = intraday_alert(name, tick["change_rate"], self.vol.get(code, 0.0))
         if text:
             key = (date.today().isoformat(), code, "up" if tick["change_rate"] > 0 else "down")
             if key not in self.alerted:
                 self.alerted.add(key)
                 a = {"code": code, "name": name, "change_rate": tick["change_rate"],
-                     "z": round(tick["change_rate"] / self.vol[code], 1), "speech": text, "date": key[0]}
+                     "z": round(tick["change_rate"] / self.vol[code], 1), "speech": text, "date": key[0],
+                     "source": "local"}
                 self.alerts = [x for x in self.alerts if x["date"] == key[0]][-9:] + [a]
                 self.publish("alert", a)
 
@@ -155,10 +166,51 @@ class Realtime:
                 except Exception as e:
                     log.warning("%s 변동폭 계산 실패: %s", c, e)
         self.codes |= new
+        if new and settings.air_db_enabled:
+            try:
+                self.team_covered = await market.intraday_covered(sorted(self.codes))
+            except Exception as e:
+                log.warning("팀 장중 판정 대상 조회 실패: %s", e)
+            if self._team_task is None or self._team_task.done():
+                self._team_task = asyncio.create_task(self._poll_team())
         if self._task is None or self._task.done():
             self._task = asyncio.create_task(self._run())
         elif new and self._ws is not None:
             await self._register(sorted(new))
+
+    def on_team_signal(self, row: dict) -> None:
+        """흐름 6 알림 한 건을 화면으로. 같은 signal_id 는 한 번만."""
+        sid = row.get("signal_id") or f"{row['symbol']}:{row['trade_date']}:{row['direction']}:{row.get('bar_time')}"
+        if sid in self._team_seen:
+            return
+        self._team_seen.add(sid)
+        code = row["symbol"]
+        name = self.names.get(code, code)
+        day = str(row["trade_date"])
+        a = {"code": code, "name": name, "change_rate": (row.get("stock_return") or 0) * 100,
+             "z": row.get("z_score"), "speech": team_anomaly.speech(row, name), "date": day,
+             "source": "team", "bar_time": row.get("bar_time")}
+        self.alerts = [x for x in self.alerts if x["date"] == day][-9:] + [a]
+        self.publish("alert", a)
+
+    async def _poll_team(self, interval: float = 60) -> None:
+        """장중에 흐름 6 알림을 1분마다 읽는다. 구독자가 없거나 장이 끝나면 멈춘다."""
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from .market import market
+        kst = ZoneInfo("Asia/Seoul")
+        while self.subs or (self._idle_since and time.time() - self._idle_since <= IDLE_CLOSE):
+            now = datetime.now(kst)
+            if team_anomaly.kr_session_open(now) or now.hour == 15:
+                try:
+                    rows = await market.anomaly_signals(sorted(self.codes), days=0)
+                    for r in sorted((r for r in rows if r["signal_scope"] == "intraday"
+                                     and str(r["trade_date"]) == now.date().isoformat()),
+                                    key=lambda r: r.get("bar_time") or ""):
+                        self.on_team_signal(r)
+                except Exception as e:
+                    log.warning("팀 장중 알림 조회 실패: %s", e)
+            await asyncio.sleep(interval)
 
     async def _register(self, codes: list[str]) -> None:
         if codes:

@@ -20,7 +20,9 @@ from . import storage
 from .briefing import KST, build_alerts, build_briefing
 from .chat import handle_chat
 from .config import settings
-from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
+from .schemas import (AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot,
+                      StructuredBriefingResponse, UserSettings)
+from .structured import build_structured_briefing
 from .services.market import market
 from .services.realtime import realtime
 from .analysis import alert_budget
@@ -84,6 +86,18 @@ async def briefing(
 ):
     """예약 브리핑. 알람이 울리고 사용자가 받으면 앱이 호출 → script를 TTS로 읽는다."""
     return await build_briefing(user_id, slot, mark)
+
+
+@app.get("/v1/briefing/structured", response_model=StructuredBriefingResponse, dependencies=[Depends(auth)])
+async def briefing_structured(
+    user_id: str = "demo",
+    slot: Slot | None = Query(default=None, description="morning 07:30 / lunch 12:30 / close 16:10 / night 22:30 / weekend. 비우면 현재 시각으로"),
+    mark: bool = Query(default=True, description="읽어 준 공시·뉴스를 '전달 완료'로 기록할지"),
+    llm: bool = Query(default=True, description="false면 LLM 없이 규칙 기반 문장"),
+):
+    """구조화 브리핑: ① 시장 전체 ② 내 종목 ③ 확인할 것 + 근거 사실(facts) + 못 가져온 것(missing).
+    화면은 market/holdings/watch 의 text, 음성은 script. 문장마다 cite 로 근거 사실 id 가 붙는다."""
+    return await build_structured_briefing(user_id, slot, mark, use_llm=llm)
 
 
 @app.post("/v1/chat", response_model=ChatResponse, dependencies=[Depends(auth)])

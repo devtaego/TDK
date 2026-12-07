@@ -13,6 +13,7 @@ for k in (
 ):
     os.environ[k] = ""
 os.environ["ORDER_ENABLED"] = "false"
+os.environ["DART_WEB_TIME"] = "false"  # 테스트에서 DART 웹을 부르지 않게
 os.environ.setdefault("DB_PATH", "test_air.db")
 # 실행 중인 서버의 하루 사용량 파일을 건드리지 않게
 os.environ["BUDGET_FILE"] = os.path.join(tempfile.mkdtemp(), "budget_usage.json")
