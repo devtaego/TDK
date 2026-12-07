@@ -93,6 +93,7 @@ function voiceBarge() {
 const MIC = { echo: [], hot: 0, on: false, blocked: false, db: -90, floor: null, hist: [], voiced: false, peak: -90, t: null, st: null, ctx: null, an: null, buf: null, lastUi: 0 };
 const noiseLv = f => f == null ? '' : f < -58 ? '조용함' : f < -46 ? '보통' : '시끄러움';
 function micStart(manual) {
+  if (IOS && !manual) return Promise.resolve(false);  // 아이폰: 소리 크기 재기용 마이크를 따로 열지 않음 (허용 창이 한 번 더 뜨고, 받아쓰기와 마이크를 다퉈 끊기는 원인)
   if (MIC.on) { if (manual) { MIC.hist = []; MIC.floor = null; S.note = '주변 소음을 다시 재고 있어요. 2초만 조용히 계세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } return Promise.resolve(true); }
   if (MIC.blocked && !manual) return Promise.resolve(false);
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { MIC.blocked = true; return Promise.resolve(false); }
