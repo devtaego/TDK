@@ -2,8 +2,10 @@
 import asyncio
 import logging
 import time
+from datetime import date, timedelta
 
-from ..clients import calendar, dart, krx, news
+from ..clients import air_db, calendar, dart, krx, news
+from ..analysis import precedent
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -26,6 +28,21 @@ NAME_TO_CODE = {
 US_INDEX_ETFS = [("나스닥100", "QQQ", "ND"), ("S&P500", "SPY", "NY"), ("다우", "DIA", "NY")]
 
 _listed: dict[str, str] | None = None
+
+
+_corp: dict[str, str] | None = None
+
+
+def _corp_codes() -> dict[str, str]:
+    """종목코드 → DART corp_code, 프로세스당 한 번만 받는다."""
+    global _corp
+    if _corp is None:
+        try:
+            _corp = dart.corp_codes(settings.dart_api_key)
+        except Exception as e:
+            log.warning("DART 고유번호 목록 로드 실패: %s", e)
+            return {}
+    return _corp
 
 
 def _listed_names() -> dict[str, str]:
@@ -117,7 +134,7 @@ class MarketService:
 
     async def holdings(self) -> list[Holding]:
         real = self.kiwoom.balance if self.kiwoom else None
-        return await self._cached("holdings", 15, real, [])
+        return await self._cached("holdings", 4, real, [])
 
     async def quote(self, code: str) -> Quote | None:
         real = (lambda: self.kiwoom.stock_info(code)) if self.kiwoom else None
@@ -126,6 +143,26 @@ class MarketService:
     async def history(self, code: str, days: int = 20) -> list[float]:
         real = (lambda: self.kiwoom.daily_closes(code, days)) if self.kiwoom else None
         return await self._cached(f"hist:{code}", 600, real, [])
+
+    async def series(self, code: str) -> list[tuple[str, float]]:
+        """(거래일, 종가) 긴 시계열. 과거 공시 반응 분석용이라 하루 한 번 정도만 받는다."""
+        real = (lambda: self.kiwoom.daily_series(code)) if self.kiwoom else None
+        return await self._cached(f"series:{code}", 6 * 3600, real, [])
+
+    async def past_disclosures(self, code: str) -> list[tuple[str, str]]:
+        """한 종목의 최근 3년 공시 [(접수일, 제목)]."""
+        async def real():
+            corp = (await asyncio.to_thread(_corp_codes)).get(code)
+            return await dart.company_disclosures(settings.dart_api_key, corp) if corp else []
+        return await self._cached(f"pastdisc:{code}", 6 * 3600, real if settings.dart_enabled else None, [])
+
+    async def precedent(self, code: str, title: str, today: str | None = None):
+        """오늘 공시(title)와 같은 유형의 과거 공시 뒤 3거래일 주가 반응. 사례가 부족하면 None."""
+        cat = precedent.category(title)
+        if not cat:
+            return None
+        past, ser = await asyncio.gather(self.past_disclosures(code), self.series(code))
+        return precedent.summarize(cat, precedent.reactions(past, ser, cat, exclude_date=today))
 
     # ----- 뉴스·공시 -----
     async def news(self, code: str, name: str) -> list[NewsItem]:
@@ -163,6 +200,25 @@ class MarketService:
 
     async def schedule(self) -> list[ScheduleEvent]:
         return await self._cached("schedule", 6 * 3600, lambda: calendar.upcoming_events(settings.fred_api_key), [])
+
+    # ----- 팀 AIR DB: 국내 경제 일정 × 내 종목 업종 반응, 기준금리, 이상치 판정 -----
+    async def kr_schedule(self, codes: list[str], days: int = 45) -> list[dict]:
+        """앞으로 days일 안의 국내 경제 발표 일정과, 내 종목(codes)이 속한 업종의 과거 반응."""
+        today = date.today()
+        key = f"krsched:{today}:{days}:" + ",".join(sorted(codes))
+        real = (lambda: air_db.upcoming_events(settings.air_database_url, codes, today, today + timedelta(days=days))) \
+            if settings.air_db_enabled else None
+        return await self._cached(key, 1800, real, [])
+
+    async def base_rate(self) -> dict | None:
+        real = (lambda: air_db.base_rate(settings.air_database_url)) if settings.air_db_enabled else None
+        return await self._cached("baserate", 3600, real, None)
+
+    async def anomaly_signals(self, codes: list[str], days: int = 3) -> list[dict]:
+        """흐름 5(장마감 후 이상치 판정)가 올린 판정. 아직 적재 전이면 빈 목록."""
+        since = date.today() - timedelta(days=days)
+        real = (lambda: air_db.anomalies(settings.air_database_url, codes, since)) if settings.air_db_enabled else None
+        return await self._cached("anom:" + ",".join(sorted(codes)), 600, real, [])
 
 
 market = MarketService()

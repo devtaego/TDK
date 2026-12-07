@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     llm_model: str = "claude-haiku-5-5"  # 음성은 응답 속도가 중요해서 가벼운 모델 기본
 
+    # 네이버 클로바 보이스 Premium (console.ncloud.com) - 서버 음성 합성. 없으면 앱이 기기 TTS 사용
+    ncp_clova_id: str = ""
+    ncp_clova_secret: str = ""
+    clova_speaker: str = "vyuna"  # vyuna 유나, vara 아라, vgoeun 고은, vdaeseong 대성 등
+
+    # 팀 AIR 데이터베이스 (Supabase Postgres, 스키마 air). 서버 측 연결 문자열. 읽기 전용으로만 연다
+    # 예정 경제 일정 × 내 종목 업종 반응(별점), 기준금리, 이상치 판정을 여기서 읽는다
+    air_database_url: str = ""
+
     # 앱 → 서버 인증 토큰. 비워두면 인증 없이 열림(로컬 개발용)
     api_token: str = ""
 
@@ -59,6 +68,14 @@ class Settings(BaseSettings):
     @property
     def fred_enabled(self) -> bool:
         return bool(self.fred_api_key)
+
+    @property
+    def tts_enabled(self) -> bool:
+        return bool(self.ncp_clova_id and self.ncp_clova_secret)
+
+    @property
+    def air_db_enabled(self) -> bool:
+        return bool(self.air_database_url)
 
     @property
     def llm_enabled(self) -> bool:

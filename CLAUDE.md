@@ -1,6 +1,6 @@
-# KIWOOM AIR 백엔드 — Claude Code 작업 메모
+# 키바 백엔드 — Claude Code 작업 메모
 
-영웅문 내 음성 기반 증권 인터페이스 'AIR'의 FastAPI 서버. 자세한 설명은 README.md.
+영웅문 내 음성 투자 비서 '키바'(기획명 KIWOOM AIR)의 FastAPI 서버. 화면·음성 문장에서는 서비스 이름을 '키바'로 쓴다 (코드·DB의 air 이름은 유지). 자세한 설명은 README.md.
 
 ## 실행 (Windows)
 ```
@@ -14,12 +14,17 @@ pytest -q
 
 ## 구조
 - app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio)
+- app/services/realtime.py: 키움 웹소켓 0B 실시간 체결 → /v1/stream(SSE) + 장중 이상 변동 알림
 - app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
-- app/clients/: kiwoom.py(키움 REST), dart.py(OpenDART), news.py(네이버 뉴스)
-- app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도)
+- app/clients/: kiwoom.py(키움 REST), dart.py(OpenDART), news.py(네이버 뉴스), air_db.py(팀 Supabase air 스키마 읽기 전용: 예정 일정·업종 반응·기준금리·이상치)
+- app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도), cause(왜 움직였나), precedent(과거 비슷한 공시 뒤 3거래일 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응)
+- app/insight.py: 대화·브리핑이 같이 쓰는 '왜 움직였나 + 과거 반응' (LLM 도구 get_move_reason)
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
 - app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
 - app/speech.py: TTS용 숫자 표현
+- app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)
+- app/tts.py: 클로바 보이스 서버 합성 (/v1/tts, 키 없으면 503)
+- web/voice/: 음성 화면(키바). 서버에서 열면 /v1 API 사용, 파일로 열면 내장 가상 엔진. 소스는 web/voice/src (head.html·engine.js·ui.js), 수정 후 build.sh로 index.html 생성. 휴대폰에선 html.app 전체 화면 모드 + PWA(manifest.webmanifest, sw.js)
 
 ## 규칙
 - 답변 문장은 귀로 듣는 용도: 짧게, 마크다운 없이, 숫자는 speech.py 함수로.

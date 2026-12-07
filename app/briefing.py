@@ -8,7 +8,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from . import storage
-from .analysis import anomaly, importance
+from .analysis import anomaly, cause, importance, precedent
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
 from .services.market import market
@@ -25,11 +25,11 @@ SLOT_KINDS: dict[str, set[str]] = {
     "weekend": {"weekly", "disclosure", "schedule"},
 }
 GREETING = {
-    "morning": "좋은 아침이에요. 키움 에어 아침 브리핑입니다.",
-    "lunch": "키움 에어 점심 브리핑입니다.",
-    "close": "키움 에어 장 마감 브리핑입니다.",
-    "night": "키움 에어 잠들기 전 브리핑입니다.",
-    "weekend": "키움 에어 주말 브리핑입니다.",
+    "morning": "좋은 아침이에요. 키바의 아침 브리핑입니다.",
+    "lunch": "키바의 점심 브리핑입니다.",
+    "close": "키바의 장 마감 브리핑입니다.",
+    "night": "키바의 잠들기 전 브리핑입니다.",
+    "weekend": "키바의 주말 브리핑입니다.",
 }
 MAX_ITEMS = 7
 
@@ -122,6 +122,23 @@ def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta
     return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
 
 
+def bundle_anomalies(items: list[BriefingItem], mode: Mode, today: str) -> BriefingItem:
+    """여러 종목 이상 변동을 알림 하나로. 점수는 가장 큰 것 + 종목 수만큼 조금 더."""
+    items = sorted(items, key=lambda x: x.score, reverse=True)
+    n = len(items)
+    word = {2: "두", 3: "세", 4: "네"}.get(n, str(n))
+    ups = sum(1 for i in items if i.data["change_rate"] > 0)
+    same = ups in (0, n)
+    head = f"보유 종목 {word} 개가 평소보다 크게 움직이고 있어요."
+    if same:
+        head += " 같은 방향이라 시장 전체 흐름일 수 있어요."
+    parts = [f"{i.data.get('name', i.data['code'])} {move(i.data['change_rate'])}" for i in items[:3]]
+    speech = head + " " + ". ".join(parts) + "."
+    return BriefingItem(key=f"anomaly-bundle:{today}:" + ",".join(sorted(i.data["code"] for i in items)), kind="anomaly",
+                        title=f"보유 종목 {n}개 큰 움직임", score=items[0].score + 5 * (n - 1), speech=speech,
+                        data={"codes": [i.data["code"] for i in items], "items": [i.data for i in items]})
+
+
 def disclosure_speech(mode: Mode, name: str, title: str) -> str:
     t = _clean_title(title)
     if mode == "easy":
@@ -160,13 +177,14 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     impacts, total, day_delta = portfolio_impacts(holdings)
     weights = {i.holding.code: i.weight for i in impacts}
 
-    histories, discs, news, indices, sched, watch_quotes = await asyncio.gather(
+    histories, discs, news, indices, sched, watch_quotes, kr_sched = await asyncio.gather(
         asyncio.gather(*(market.history(c) for c in codes)),
         market.disclosures(codes + s.watchlist),
         market.news_for([(h.code, h.name) for h in holdings]),
         market.overseas(),
         market.schedule(),
         asyncio.gather(*(market.quote(c) for c in s.watchlist)),
+        market.kr_schedule(codes),
     )
     for q in watch_quotes:
         if q:
@@ -186,6 +204,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
 
     # 이상 변동 (이상 종목은 영향도 항목과 합쳐 한 번만 말한다)
     anomaly_codes: set[str] = set()
+    cause_disc: dict[str, BriefingItem] = {}  # 이상 변동의 원인이 공시인 종목 → 그 이상 변동 항목 (공시를 따로 또 읽지 않게)
     anomaly_keys = {f"anomaly:{c}:{today}" for c in codes}
     alerted = storage.already_delivered(user_id, list(anomaly_keys))
     if "anomaly" in kinds:
@@ -195,12 +214,22 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             if a.is_anomaly:
                 key = f"anomaly:{h.code}:{today}"
                 anomaly_codes.add(h.code)
-                items.append(BriefingItem(
+                # 왜 움직였나: 오늘 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
+                c = cause.explain(h.change_rate, a.z, [d for d in discs if d.code == h.code],
+                                  [n for n in news if n.code == h.code],
+                                  [x.change_rate for x in holdings if x.code != h.code])
+                sp = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted)
+                if mode != "investor" or c.kind in ("disclosure", "news"):
+                    sp = _end(sp) + " " + c.text
+                item = BriefingItem(
                     key=key, kind="anomaly", title=f"{h.name} {'급등' if h.change_rate > 0 else '급락'}",
-                    score=50 + abs(a.z) * 5,
-                    speech=anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted),
-                    data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2), "delta": imp.delta},
-                ))
+                    score=50 + abs(a.z) * 5, speech=sp,
+                    data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2), "delta": imp.delta,
+                          "cause": c.kind},
+                )
+                items.append(item)
+                if c.kind == "disclosure" and c.item:
+                    cause_disc[h.code + c.item.title] = item
 
     # 자산 영향도 상위 3종목
     if "impact" in kinds:
@@ -225,14 +254,32 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         ((importance.score(it, weights.get(it.code, 0.0)), k, it, kind) for k, it, kind in keyed if k not in seen),
         key=lambda x: x[0], reverse=True,
     )
+    # 과거 같은 유형 공시 뒤 주가 반응 (상위 공시 3건만 조회)
+    top_disc = [it for _, _, it, kind in scored if kind == "disclosure"][:3]
+    precs = dict(zip([d.title + d.code for d in top_disc], await asyncio.gather(
+        *(market.precedent(d.code, d.title, d.published or None) for d in top_disc))))
     n_disc = n_news = 0
+    merged_keys: list[str] = []
     for sc, key, it, kind in scored:
         name = names.get(it.code, it.code)
+        if kind == "disclosure" and it.code + it.title in cause_disc:
+            # 이미 이상 변동 항목에서 원인으로 말한 공시: 과거 반응만 그 항목에 붙이고 따로 읽지 않는다
+            p = precs.get(it.title + it.code)
+            host = cause_disc[it.code + it.title]
+            if p:
+                host.speech = _end(host.speech) + " " + precedent.speech(p, mode)
+                host.data["precedent"] = p.__dict__
+            merged_keys.append(key)
+            continue
         if kind == "disclosure" and n_disc < 3:
             n_disc += 1
-            items.append(BriefingItem(key=key, kind=kind, title=f"[공시] {name}", score=20 + sc * 30,
-                                      speech=disclosure_speech(mode, name, it.title),
-                                      data={"code": it.code, "title": it.title, "url": it.url, "importance": sc}))
+            p = precs.get(it.title + it.code)
+            sp = disclosure_speech(mode, name, it.title)
+            if p:
+                sp = _end(sp) + " " + precedent.speech(p, mode)
+            items.append(BriefingItem(key=key, kind=kind, title=f"[공시] {name}", score=20 + sc * 30, speech=sp,
+                                      data={"code": it.code, "title": it.title, "url": it.url, "importance": sc,
+                                            "precedent": p.__dict__ if p else None}))
         elif kind == "news" and n_news < 2:
             n_news += 1
             items.append(BriefingItem(key=key, kind=kind, title=f"[뉴스] {name}", score=10 + sc * 20,
@@ -269,8 +316,16 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             data={"weekly_delta": wk_delta},
         ))
 
-    # 일정
+    # 일정: 국내(팀 AIR DB, 내 종목 업종의 과거 반응 포함) 먼저, 7일 안의 것만
     if "schedule" in kinds:
+        from .analysis.event_impact import event_speech, pick
+        week = [e for e in kr_sched if (e["date"] - date.today()).days <= 7]
+        for i, ev in enumerate(week[:2]):
+            has = pick(ev, codes) is not None
+            items.append(BriefingItem(key=f"krsched:{ev['case_key']}", kind="schedule", title=ev["title"],
+                                      score=(30 if has else 6) - i,
+                                      speech=event_speech(ev, names, mode, codes=codes),
+                                      data={**ev, "date": ev["date"].isoformat()}))
         for i, ev in enumerate(sched[:2]):
             items.append(BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title,
                                       score=5 - i, speech=f"{ev.date}에 {ev.title} 일정이 있어요.",
@@ -283,7 +338,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     script = " ".join([GREETING[slot], *(i.speech for i in items), "궁금한 점이 있으면 바로 물어보세요."])
 
     if mark:
-        storage.mark_delivered(user_id, [i.key for i in items if i.kind in ("news", "disclosure", "anomaly")])
+        storage.mark_delivered(user_id, [i.key for i in items if i.kind in ("news", "disclosure", "anomaly")] + merged_keys)
 
     return BriefingResponse(slot=slot, generated_at=datetime.now(KST), mode=mode, items=items,
                             script=script)
@@ -318,7 +373,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
                 key=f"anomaly:{h.code}:{today}", kind="anomaly",
                 title=f"{h.name} {h.change_rate:+.1f}% 평소보다 큰 움직임", score=50 + abs(a.z) * 5,
                 speech=anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False),
-                data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2)},
+                data={"code": h.code, "name": h.name, "change_rate": h.change_rate, "z": round(a.z, 2)},
             ))
     names = {h.code: h.name for h in holdings}
     for d in discs:
@@ -331,6 +386,17 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
                                        data={"code": d.code, "title": d.title, "url": d.url}))
     seen = storage.already_delivered(user_id, [a.key for a in alerts])
     alerts = sorted([a for a in alerts if a.key not in seen], key=lambda x: x.score, reverse=True)
+    # 같은 때 여러 종목이 크게 움직이면 알림 하나로 묶는다 (하루 알림 칸 아끼기)
+    anoms = [a for a in alerts if a.kind == "anomaly"]
+    if len(anoms) >= 2:
+        alerts = [a for a in alerts if a.kind != "anomaly"]
+        alerts.append(bundle_anomalies(anoms, mode, today))
+        alerts.sort(key=lambda x: x.score, reverse=True)
+    # 하루 알림은 최대 alerts_daily_max개 (기본 2). 마지막 칸은 더 큰 변동을 위해 아껴 둔다 (alert_budget).
+    # 못 보낸 건 전달 표시를 하지 않아 다음 브리핑에서 들려준다
     if mark:
+        alerts = [a for a in alerts if storage.claim_push(user_id, a.key, s.alerts_daily_max, a.score)]
         storage.mark_delivered(user_id, [a.key for a in alerts])
+    else:
+        alerts = alerts[:max(0, s.alerts_daily_max - storage.pushes_today(user_id))]
     return alerts

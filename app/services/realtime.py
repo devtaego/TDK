@@ -1,0 +1,207 @@
+"""실시간 체결 시세와 장중 이상 변동 알림.
+
+키움 웹소켓(주식체결 0B)에 보유·관심 종목을 등록하고, 체결이 올 때마다 앱(/v1/stream, SSE)으로 밀어준다.
+같은 흐름에서 장중 이상 변동(평소 하루 변동폭 대비)을 판정해 알림 이벤트도 보낸다.
+
+규격 (키움 REST API 실시간 시세. 필드는 openapi.kiwoom.com 공식 문서로 다시 확인할 것)
+- 주소: wss://api.kiwoom.com:10000/api/dostk/websocket (모의: mockapi.kiwoom.com)
+- 접속 직후 {"trnm":"LOGIN","token":<접근토큰>} → return_code 0 이면 성공
+- 등록 {"trnm":"REG","grp_no":"1","refresh":"1","data":[{"item":[종목코드...],"type":["0B"]}]}
+- 서버가 보내는 PING 은 받은 그대로 돌려보내야 연결이 유지된다
+- 체결 {"trnm":"REAL","data":[{"type":"0B","item":"005930","values":{"10":현재가,"12":등락율,"20":체결시간 HHMMSS}}]}
+
+앱이 하나도 안 보고 있으면 1분 뒤 연결을 끊어 키움 연결 수를 아낀다.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from datetime import date
+
+from ..analysis import anomaly
+from ..config import settings
+from ..speech import move
+
+log = logging.getLogger("air.realtime")
+
+WS_REAL = "wss://api.kiwoom.com:10000/api/dostk/websocket"
+WS_MOCK = "wss://mockapi.kiwoom.com:10000/api/dostk/websocket"
+IDLE_CLOSE = 60  # 구독자가 없으면 이 시간(초) 뒤 연결 종료
+
+
+def _num(v) -> float:
+    s = str(v or "").strip().replace(",", "")
+    try:
+        return float(s) if s not in ("", "+", "-") else 0.0
+    except ValueError:
+        return 0.0
+
+
+def parse_real(msg: dict) -> list[dict]:
+    """REAL 메시지 → [{code, price, change_rate, time}] (0B 주식체결만)."""
+    if msg.get("trnm") != "REAL":
+        return []
+    out = []
+    for d in msg.get("data") or []:
+        if d.get("type") != "0B":
+            continue
+        v = d.get("values") or {}
+        code = str(d.get("item", "")).split("_")[0].lstrip("A")
+        price = abs(_num(v.get("10")))
+        if not code or price <= 0:
+            continue
+        t = str(v.get("20", ""))
+        out.append({"code": code, "price": price, "change_rate": _num(v.get("12")),
+                    "time": f"{t[:2]}:{t[2:4]}:{t[4:6]}" if len(t) >= 6 else ""})
+    return out
+
+
+def josa_ga(name: str) -> str:
+    ch = name[-1]
+    has = "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
+    return name + ("이" if has else "가")
+
+
+def intraday_alert(name: str, rate: float, daily_vol: float) -> str | None:
+    """장중 등락률이 평소 하루 변동폭의 2.5배 이상이고 3% 이상이면 알림 문장. 예측·추천 없이 사실만."""
+    if daily_vol <= 0:
+        return None
+    z = rate / daily_vol
+    if abs(z) < anomaly.Z_THRESHOLD or abs(rate) < anomaly.MIN_MOVE:
+        return None
+    return f"{josa_ga(name)} 지금 {move(rate)}. 평소 하루 변동폭의 약 {abs(z):.1f}배로 크게 움직이고 있어요."
+
+
+class Realtime:
+    def __init__(self):
+        self.last: dict[str, dict] = {}
+        self.names: dict[str, str] = {}
+        self.vol: dict[str, float] = {}
+        self.codes: set[str] = set()
+        self.alerted: set[tuple] = set()  # (날짜, 종목, 방향) 하루 한 번
+        self.alerts: list[dict] = []  # 오늘 보낸 알림. 나중에 연결한 화면에도 최근 것을 보여준다
+        self.subs: set[asyncio.Queue] = set()
+        self.status = "off"  # off / connecting / live / error
+        self._task: asyncio.Task | None = None
+        self._ws = None
+        self._idle_since: float | None = None
+
+    # ----- 구독자 -----
+    def subscribe(self) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue(maxsize=500)
+        self.subs.add(q)
+        self._idle_since = None
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue) -> None:
+        self.subs.discard(q)
+        if not self.subs:
+            self._idle_since = time.time()
+
+    def publish(self, event: str, data: dict) -> None:
+        for q in list(self.subs):
+            try:
+                q.put_nowait((event, data))
+            except asyncio.QueueFull:  # 느린 화면은 오래된 걸 버리고 최신만
+                try:
+                    q.get_nowait()
+                    q.put_nowait((event, data))
+                except Exception:
+                    pass
+
+    # ----- 체결 처리 -----
+    def on_tick(self, tick: dict) -> None:
+        code = tick["code"]
+        self.last[code] = tick
+        self.publish("quote", tick)
+        name = self.names.get(code, code)
+        text = intraday_alert(name, tick["change_rate"], self.vol.get(code, 0.0))
+        if text:
+            key = (date.today().isoformat(), code, "up" if tick["change_rate"] > 0 else "down")
+            if key not in self.alerted:
+                self.alerted.add(key)
+                a = {"code": code, "name": name, "change_rate": tick["change_rate"],
+                     "z": round(tick["change_rate"] / self.vol[code], 1), "speech": text, "date": key[0]}
+                self.alerts = [x for x in self.alerts if x["date"] == key[0]][-9:] + [a]
+                self.publish("alert", a)
+
+    # ----- 연결 -----
+    async def ensure(self, codes: dict[str, str]) -> None:
+        """codes: {종목코드: 이름}. 필요하면 연결을 열고, 새 종목은 추가 등록한다."""
+        if not settings.kiwoom_enabled:
+            return
+        from .market import market
+        self.names.update(codes)
+        new = set(codes) - self.codes
+        for c in new:  # 장중 이상 변동 기준: 최근 20일 일간 변동폭
+            if c not in self.vol:
+                try:
+                    a = anomaly.detect(await market.history(c), 0.0)
+                    if a.daily_vol:
+                        self.vol[c] = a.daily_vol
+                except Exception as e:
+                    log.warning("%s 변동폭 계산 실패: %s", c, e)
+        self.codes |= new
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._run())
+        elif new and self._ws is not None:
+            await self._register(sorted(new))
+
+    async def _register(self, codes: list[str]) -> None:
+        if codes:
+            await self._ws.send(json.dumps({"trnm": "REG", "grp_no": "1", "refresh": "1",
+                                            "data": [{"item": codes, "type": ["0B"]}]}))
+
+    async def _run(self) -> None:
+        import websockets
+        from .market import market
+
+        backoff = 1
+        url = WS_MOCK if settings.kiwoom_use_mock_server else WS_REAL
+        while True:
+            if not self.subs and self._idle_since and time.time() - self._idle_since > IDLE_CLOSE:
+                break
+            try:
+                self.status = "connecting"
+                token = await market.kiwoom._get_token()
+                async with websockets.connect(url, ping_interval=None, open_timeout=10) as ws:
+                    self._ws = ws
+                    await ws.send(json.dumps({"trnm": "LOGIN", "token": token}))
+                    while True:
+                        try:
+                            msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=30))
+                        except asyncio.TimeoutError:  # 장 마감 등으로 조용할 때: 구독자가 없으면 끝낸다
+                            if not self.subs and self._idle_since and time.time() - self._idle_since > IDLE_CLOSE:
+                                break
+                            continue
+                        if msg.get("trnm") == "PING":
+                            await ws.send(json.dumps(msg))
+                            continue
+                        if msg.get("trnm") == "LOGIN":
+                            if str(msg.get("return_code")) != "0":
+                                raise RuntimeError(f"실시간 로그인 실패: {msg.get('return_msg')}")
+                            await self._register(sorted(self.codes))
+                            self.status, backoff = "live", 1
+                            self.publish("status", {"status": "live"})
+                            continue
+                        if msg.get("trnm") == "REG" and str(msg.get("return_code")) != "0":
+                            log.warning("실시간 등록 실패: %s", msg.get("return_msg"))
+                        for tick in parse_real(msg):
+                            self.on_tick(tick)
+                        if not self.subs and self._idle_since and time.time() - self._idle_since > IDLE_CLOSE:
+                            break
+                break
+            except Exception as e:
+                self.status = "error"
+                self.publish("status", {"status": "error"})
+                log.warning("실시간 시세 연결 오류: %s (%s초 뒤 재시도)", e, backoff)
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 60)
+            finally:
+                self._ws = None
+        self.status = "off"
+
+
+realtime = Realtime()

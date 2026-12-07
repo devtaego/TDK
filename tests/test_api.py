@@ -38,7 +38,7 @@ def test_speech_format():
 def test_briefing_slots(slot):
     r = client.get("/v1/briefing", params={"slot": slot, "mark": False}).json()
     assert r["items"], slot
-    assert r["script"].startswith("좋은 아침" if slot == "morning" else "키움 에어")
+    assert r["script"].startswith("좋은 아침" if slot == "morning" else "키바의")
     scores = [i["score"] for i in r["items"]]
     assert scores == sorted(scores, reverse=True)
 
@@ -79,14 +79,27 @@ def test_modes_change_wording():
 
 def test_alerts():
     a = client.get("/v1/alerts").json()["alerts"]
-    assert any(x["kind"] == "anomaly" for x in a)
-    assert any(x["kind"] == "disclosure" for x in a)
+    assert [x["kind"] for x in a] == ["anomaly"]
+    # 마지막 칸은 더 큰 변동을 위해 아껴 둬서, 덜 중요한 공시는 알림 대신 다음 브리핑으로 간다
     assert client.get("/v1/alerts").json()["alerts"] == []  # 한 번 알린 건 다시 안 알림
+    b = client.get("/v1/briefing", params={"slot": "lunch"}).json()
+    assert any(i["kind"] == "disclosure" and "NAVER" in i["speech"] for i in b["items"])
+
+
+def test_alerts_daily_cap():
+    client.put("/v1/users/demo/settings", json={"mode": "normal", "alerts_daily_max": 1})
+    a = client.get("/v1/alerts").json()["alerts"]
+    assert len(a) == 1 and a[0]["kind"] == "anomaly"  # 가장 중요한 것 하나만
+    assert client.get("/v1/alerts").json()["alerts"] == []  # 예산을 다 써서 더는 안 옴
+    from app import storage
+    assert storage.claim_push("demo", "live:000660:x:up", 1) is False  # 실시간 알림도 같은 예산
+    assert storage.claim_push("demo", a[0]["key"], 1) is True  # 이미 보낸 건 다시 보여줄 수 있음
 
 
 @pytest.mark.parametrize("msg,expect", [
     ("삼성전자 지금 얼마야", "7만 1천300 원"),
-    ("하이닉스 왜 올랐어", "SK하이닉스 최신 소식"),
+    ("하이닉스 왜 올랐어", "공급계약체결 공시 영향으로 보여요"),  # '왜'는 원인 설명으로 답한다
+    ("하이닉스 뉴스 있어?", "SK하이닉스 최신 소식"),
     ("네이버 공시 있어?", "타법인주식"),
     ("내 수익률 어때", "총 평가금액"),
     ("내 종목 어때?", "총 평가금액"),  # 앱 홈의 제안 문구

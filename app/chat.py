@@ -6,6 +6,7 @@ iOS 앱이 음성 인식(STT)으로 받은 문장을 보내면, 필요한 데이
 음성 주문·자동매매는 기획상 제외 범위라 요청이 와도 실행하지 않는다.
 """
 import json
+import re
 import uuid
 from collections import defaultdict
 
@@ -15,8 +16,13 @@ from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import market
 from .speech import gain, krw, krw_approx, move, pct
+from .stt_fix import fix_transcript
+from .insight import move_reason, upcoming
+from .analysis.event_impact import base_rate_speech
 
 END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고맙", "수고", "잘자", "바이바이"]  # "바이"는 "바이오"와 겹쳐서 제외
+QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가지|들고|샀)|주\s?(갖고|가지고|들고)\s?있|(갖고|가지고|들고)\s?있는|[가-힣](?<!거래)(?<!물)(?<!판매)(?<!생산)량(\s|$|[?.!])|(^|\s)양(\s|$|[?.!])")
+LIST_RE = re.compile(r"뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|목록)|어떤\s?종목\s?(갖|가지|있)")
 ORDER_WORDS = ["사줘", "팔아", "매수해", "매도해", "주문해", "사 줘", "팔아줘", "구매해"]
 MAX_TURNS = 10
 
@@ -28,7 +34,7 @@ MODE_GUIDE = {
     "investor": "숙련 투자자에게 말하듯 군더더기 없이 숫자 위주로 말한다.",
 }
 
-SYSTEM_PROMPT = """너는 키움증권 영웅문 안의 음성 비서 '키움 에어(AIR)'다.
+SYSTEM_PROMPT = """너는 키움증권 영웅문 안의 음성 투자 비서 '키바'다. 키움의 '키'와 카피바라의 '바'에서 따온 이름이다.
 사용자는 운동, 출근 준비, 이동 중이라 화면을 보지 않고 이어폰이나 애플워치로 듣는다.
 
 규칙:
@@ -36,6 +42,8 @@ SYSTEM_PROMPT = """너는 키움증권 영웅문 안의 음성 비서 '키움 �
 - 숫자는 '21만 2천 원', '6.8% 올랐어요'처럼 읽기 쉽게 말한다.
 - 데이터는 반드시 도구로 조회해서 답한다. 모르는 건 추측하지 말고 모른다고 한다.
 - 특정 종목을 사라/팔라는 추천이나 주가 예측은 하지 않는다. 정보와 사실만 전달한다.
+- "왜 올랐어/내렸어"는 get_move_reason으로 근거를 확인하고, 원인은 "~로 보여요"처럼 단정하지 않는다. 과거 공시 반응은 지나간 기록일 뿐 앞으로를 뜻하지 않는다고 덧붙인다.
+- 경제 일정의 업종 반응은 status가 ready인 것만 숫자로 말하고, 지난 기록이지 이번 예측이 아니라고 덧붙인다.
 - 매수·매도 주문, 자동매매는 지원하지 않는다. 요청 시 영웅문 앱에서 직접 해달라고 안내한다.
 - 사용자가 대화를 끝내려 하면 end_conversation 도구를 호출하고 짧게 인사한다.
 - 설명 방식: {mode_guide}
@@ -51,10 +59,12 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_disclosures", "description": "종목의 최근 공시를 조회한다.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
+    {"name": "get_move_reason", "description": "종목이 오늘 왜 움직였는지(공시·뉴스·시장 흐름 중 근거)와, 같은 종류의 과거 공시 뒤 3거래일 주가 반응을 조회한다.",
+     "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_overseas_market", "description": "미국 주요 지수 현황을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_schedule", "description": "다가오는 주요 경제 일정·실적 발표 일정을 조회한다.",
-     "input_schema": {"type": "object", "properties": {}}},
+    {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
+     "input_schema": {"type": "object", "properties": {"stock": {"type": "string", "description": "선택. 종목명"}}}},
     {"name": "end_conversation", "description": "사용자가 대화를 끝내려 할 때 호출한다.",
      "input_schema": {"type": "object", "properties": {}}},
 ]
@@ -80,10 +90,23 @@ async def run_tool(name: str, args: dict) -> dict:
             return {"stock": q.name if q else code, "news": [i.title for i in items[:3]]}
         items = await market.disclosures([code])
         return {"stock": q.name if q else code, "disclosures": [i.title for i in items[:3]]}
+    if name == "get_move_reason":
+        code = market.resolve_code(args.get("stock", ""))
+        if not code:
+            return {"error": f"'{args.get('stock')}' 종목을 찾지 못했어요."}
+        return await move_reason(code)
     if name == "get_overseas_market":
         return {"indices": [i.model_dump() for i in await market.overseas()]}
     if name == "get_schedule":
-        return {"events": [e.model_dump() for e in await market.schedule()]}
+        code = market.resolve_code(args.get("stock", "")) if args.get("stock") else None
+        kr = await upcoming(args.get("stock", ""), code)
+        br = await market.base_rate()
+        return {"korea": [{**e, "date": e["date"].isoformat(),
+                           "impacts": [{**i, "name": kr["names"].get(i["code"], i["code"])} for i in e["impacts"]]}
+                          for e in kr["events"][:4]],
+                "suggested_speech": kr["text"],
+                "us": [e.model_dump() for e in await market.schedule()],
+                "base_rate": ({**br, "asof": str(br["asof"]), "since": str(br["since"])} if br else None)}
     if name == "end_conversation":
         return {"ok": True}
     return {"error": "알 수 없는 도구"}
@@ -112,11 +135,24 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not idx:
             return "미국 증시 데이터는 아직 연결되어 있지 않아요.", ["get_overseas_market"]
         return "미국 증시는 " + ", ".join(f"{i.name} {move(i.change_rate, False)}" for i in idx) + "을 기록했어요.", ["get_overseas_market"]
-    if any(k in t for k in ["일정", "발표", "언제"]):
+    if "금리" in t and any(k in t for k in ["몇", "얼마", "지금", "현재", "기준금리는", "기준금리가"]) and not any(k in t for k in ["언제", "발표", "결정일", "일정"]):
+        br = await market.base_rate()
+        if not br:
+            return "기준금리 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
+        return base_rate_speech(br, mode), ["get_schedule"]
+    if any(k in t for k in ["일정", "발표", "언제", "금통위", "금리결정", "이벤트"]):
+        kr = await upcoming(message, code, mode)
+        if kr["text"]:
+            return kr["text"], ["get_schedule"]
         ev = await market.schedule()
         if not ev:
-            return "경제 일정 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
+            return "다가오는 경제 일정 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
         return " ".join(f"{e.date}에 {e.title} 일정이 있어요." for e in ev[:2]), ["get_schedule"]
+    if code and any(k in t for k in ["왜", "이유", "원인", "예전", "과거", "비슷한"]):
+        r = await move_reason(code, mode)
+        if not r["text"]:
+            return "시세를 가져오지 못했어요.", ["get_move_reason"]
+        return f"{josa(r['name'], '은는')} 오늘 {move(r['change_rate'])}. {r['text']}", ["get_move_reason"]
     if code and "공시" in t:
         q = await market.quote(code)
         d = await market.disclosures([code])
@@ -124,13 +160,27 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not d:
             return f"{name}의 최근 공시는 없어요.", ["get_disclosures"]
         return f"{name} 최근 공시는 {d[0].title.replace('ㆍ', ' ')}이에요.", ["get_disclosures"]
-    if code and any(k in t for k in ["뉴스", "소식", "이슈", "왜"]):
+    if code and any(k in t for k in ["뉴스", "소식", "이슈"]):
         q = await market.quote(code)
         n = await market.news(code, q.name if q else code)
         name = q.name if q else code
         if not n:
             return f"{name} 관련 새 소식은 아직 없어요.", ["get_news"]
         return f"{name} 최신 소식이에요. {n[0].title}.", ["get_news"]
+    if QTY_RE.search(message) and not any(k in t for k in ["수익", "손익", "벌", "잃"]) or (not code and LIST_RE.search(message)):
+        hs = await market.holdings()
+        if not code:
+            if not hs:
+                return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
+            return "지금 갖고 계신 건 " + ", ".join(f"{h.name} {h.qty}주" for h in hs) + "예요.", ["get_portfolio"]
+        h = next((x for x in hs if x.code == code), None)
+        if not h:
+            q = await market.quote(code)
+            return f"{josa(q.name if q else code, '은는')} 갖고 계신 주식이 없어요.", ["get_portfolio"]
+        if mode == "investor":
+            return f"{h.name} {h.qty}주, 평균 {krw(h.avg_price)}, 평가금액 {krw_approx(h.value)}.", ["get_portfolio"]
+        tail = f"지금 가격으로 {krw_approx(h.value)}어치예요." if mode == "easy" else f"평균 {krw(h.avg_price)}에 사셨고, 평가금액은 {krw_approx(h.value)}이에요."
+        return f"{josa(h.name, '은는')} {h.qty}주 갖고 계세요. {tail}", ["get_portfolio"]
     if code:
         q = await market.quote(code)
         if not q:
@@ -183,14 +233,18 @@ async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
 async def handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
     mode = storage.get_settings(req.user_id).mode
-    text = req.message.strip()
+    raw = req.message.strip()
+    # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
+    fixed = fix_transcript(raw)
+    text = fixed if fixed != raw and not market.resolve_code(raw) else raw
+    heard = text if text != raw else None
 
     # 빠른 처리: 종료·주문은 LLM을 거치지 않아 즉시 응답 (음성은 지연이 체감되기 쉬움)
     if _wants_end(text):
         _sessions.pop(session_id, None)
-        return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[])
+        return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)
     if _wants_order(text):
-        return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[])
+        return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[], heard=heard)
 
     if settings.llm_enabled:
         history = _sessions[session_id]
@@ -209,7 +263,7 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
 
     if ended:
         _sessions.pop(session_id, None)
-    return ChatResponse(session_id=session_id, reply=reply, end_conversation=ended, tools_used=used)
+    return ChatResponse(session_id=session_id, reply=reply, end_conversation=ended, tools_used=used, heard=heard)
 
 
 def _trim(history: list) -> list:

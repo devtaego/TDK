@@ -154,5 +154,15 @@ class KiwoomClient:
         closes = [abs(_num(r.get("cur_prc"))) for r in rows if r.get("dt") != today]
         return list(reversed(closes[:days]))
 
+    async def daily_series(self, code: str) -> list[tuple[str, float]]:
+        """한 번 조회로 받을 수 있는 만큼의 (거래일 YYYYMMDD, 종가), 오래된 것 → 최근. 과거 공시 반응 분석용."""
+        d = await self._post(
+            "/api/dostk/chart",
+            "ka10081",
+            {"stk_cd": code, "base_dt": date.today().strftime("%Y%m%d"), "upd_stkpc_tp": "1"},
+        )
+        rows = d.get("stk_dt_pole_chart_qry", []) or []
+        return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if r.get("dt"))
+
     async def aclose(self):
         await self._http.aclose()

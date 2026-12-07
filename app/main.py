@@ -1,16 +1,19 @@
-"""KIWOOM AIR 백엔드 서버.
+"""키바(키움 음성 투자 비서, 기획명 KIWOOM AIR) 백엔드 서버.
 
 실행:  uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 문서:  http://localhost:8000/docs  (Swagger에서 바로 호출해볼 수 있음)
 """
+import asyncio
+import json
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime
 
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import RedirectResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
 from . import storage
@@ -19,6 +22,9 @@ from .chat import handle_chat
 from .config import settings
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
 from .services.market import market
+from .services.realtime import realtime
+from .analysis import alert_budget
+from . import tts
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -27,8 +33,8 @@ async def lifespan(_app: FastAPI):
         await market.kiwoom.aclose()
 
 
-app = FastAPI(title="KIWOOM AIR API", version="0.1.0",
-              description="영웅문 내 음성 기반 증권 인터페이스 'AIR'의 백엔드", lifespan=lifespan)
+app = FastAPI(title="키바 API", version="0.1.0",
+              description="영웅문 내 음성 투자 비서 '키바'의 백엔드", lifespan=lifespan)
 
 
 def auth(authorization: str = Header(default="")):
@@ -50,6 +56,9 @@ async def health():
             "dart": "real" if settings.dart_enabled else "off",
             "naver_news": "real" if settings.naver_enabled else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
+            "tts": f"clova:{settings.clova_speaker}" if settings.tts_enabled else "device",
+            "air_db": "real" if settings.air_db_enabled else "off",
+            "realtime": realtime.status if settings.kiwoom_enabled else "off",
         },
     }
 
@@ -72,6 +81,24 @@ async def chat(req: ChatRequest):
     return await handle_chat(req)
 
 
+class TTSRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    rate: float = Field(default=1.0, ge=0.5, le=2.0)
+    speaker: str | None = Field(default=None, pattern=r"^[a-z_]{2,20}$")
+
+
+@app.post("/v1/tts", dependencies=[Depends(auth)], responses={200: {"content": {"audio/mpeg": {}}}})
+async def speak(body: TTSRequest):
+    """문장을 클로바 목소리 mp3로. 키가 없거나 실패하면 503 → 앱은 기기 TTS로 읽는다."""
+    if not settings.tts_enabled:
+        raise HTTPException(status_code=503, detail="서버 음성 합성이 꺼져 있어요 (NCP_CLOVA_ID/SECRET 없음)")
+    try:
+        audio = await tts.synthesize(body.text, body.rate, body.speaker)
+    except Exception:
+        raise HTTPException(status_code=503, detail="음성 합성에 실패했어요")
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @app.get("/v1/alerts", response_model=AlertsResponse, dependencies=[Depends(auth)])
 async def alerts(user_id: str = "demo", mark: bool = True):
     """중요 변화 알림 (이상 변동 + 중요 공시). 앱이 주기적으로 호출하거나 서버 스케줄러가 푸시."""
@@ -80,13 +107,64 @@ async def alerts(user_id: str = "demo", mark: bool = True):
 
 @app.get("/v1/portfolio", dependencies=[Depends(auth)])
 async def portfolio():
-    """영웅문 AIR 화면용 보유 종목 목록."""
+    """영웅문 키바 화면용 보유 종목 목록."""
     hs = await market.holdings()
     return {
         "holdings": [
             {**h.model_dump(), "value": round(h.value), "profit_rate": round(h.profit_rate, 2)} for h in hs
         ],
     }
+
+
+@app.get("/v1/stream")
+async def stream(request: Request, user_id: str = "demo", token: str = ""):
+    """실시간 체결 시세·장중 이상 변동 알림 (Server-Sent Events).
+
+    브라우저 EventSource는 헤더를 못 붙여서, API_TOKEN을 켰다면 ?token= 으로 받는다.
+    이벤트: quote {code, price, change_rate, time} / alert {code, name, change_rate, z, speech} / status {status}
+    """
+    if settings.api_token and not secrets.compare_digest(token, settings.api_token):
+        raise HTTPException(status_code=401, detail="인증 실패")
+    hs = await market.holdings()
+    codes = {h.code: h.name for h in hs}
+    for c in storage.get_settings(user_id).watchlist:
+        q = await market.quote(c)
+        codes.setdefault(c, q.name if q else c)
+    await realtime.ensure(codes)
+    q = realtime.subscribe()
+    cap = storage.get_settings(user_id).alerts_daily_max
+
+    def allowed(a: dict) -> bool:  # 실시간 이상 변동도 같은 하루 알림 예산(기본 2개)을 쓴다
+        return storage.get_settings(user_id).alerts_enabled and storage.claim_push(
+            user_id, f"live:{a['code']}:{a['date']}:{'up' if a['change_rate'] > 0 else 'down'}", cap,
+            alert_budget.anomaly_score(a.get("z", 0)))
+
+    def sse(event: str, data: dict) -> str:
+        return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    async def gen():
+        try:
+            yield "retry: 3000\n\n" + sse("status", {"status": realtime.status if settings.kiwoom_enabled else "off"})
+            for c in codes:
+                if c in realtime.last:
+                    yield sse("quote", realtime.last[c])
+            today = datetime.now(KST).date().isoformat()
+            for a in realtime.alerts[-1:]:  # 접속 전에 울린 오늘 알림 중 가장 최근 것
+                if a["date"] == today and a["code"] in codes and allowed(a):
+                    yield sse("alert", a)
+            while not await request.is_disconnected():
+                try:
+                    event, data = await asyncio.wait_for(q.get(), timeout=15)
+                    if event == "alert" and (data.get("code") not in codes or not allowed(data)):
+                        continue  # 예산을 다 썼으면 알림 대신 다음 브리핑에서
+                    yield sse(event, data)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"  # 프록시·터널이 연결을 끊지 않게
+        finally:
+            realtime.unsubscribe(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.get("/v1/users/{user_id}/settings", response_model=UserSettings, dependencies=[Depends(auth)])
