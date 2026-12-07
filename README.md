@@ -63,7 +63,6 @@ db/
   migrations/       Supabase 스키마 변경 (적용 순서대로)
   queries/          운영 점검 쿼리
 docs/             설계·결정·미완료 문서
-prototypes/       실험 코드. 운영 경로 아님
 ```
 
 ---
