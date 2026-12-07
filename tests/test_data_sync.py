@@ -161,9 +161,12 @@ def test_timed_disclosures_attach_posted_at(monkeypatch):
         return [NewsItem(code="000660", source="disclosure", title="단일판매ㆍ공급계약체결", published="20261204",
                          url="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261204900834")]
 
-    async def times(day):
+    async def times(day, corp):
+        assert corp == "00164779"
         return {"20261204900834": datetime(2026, 12, 4, 18, 21)} if day == date(2026, 12, 4) else {}
     monkeypatch.setattr(market, "disclosures", discs)
     monkeypatch.setattr(market, "posted_times", times)
-    out = asyncio.run(market.timed_disclosures(["000660"]))
+    import app.services.market as mk
+    monkeypatch.setattr(mk, "_corp_codes", lambda: {"000660": "00164779"})
+    out = asyncio.run(type(market).timed_disclosures(market, ["000660"]))  # install() 가 바꿔 끼운 것 말고 실제 메서드
     assert out[0].posted_at == "202612041821"

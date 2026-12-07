@@ -317,27 +317,30 @@ class MarketService:
             return await dart.recent_disclosures(settings.dart_api_key, codes, back, corp)
         return await self._cached(key, 300, real if settings.dart_enabled else None, [])
 
-    async def posted_times(self, day: date) -> dict:
-        """DART 웹 목록의 {접수번호: 게시 시각}. 오늘은 10분, 지난 날은 하루 재사용."""
-        if not settings.dart_web_time:
+    async def posted_times(self, day: date, corp_code: str) -> dict:
+        """DART 웹 목록의 {접수번호: 게시 시각} (한 회사, 하루). 오늘은 10분, 지난 날은 하루 재사용."""
+        if not settings.dart_web_time or not corp_code:
             return {}
         ttl = 600 if day >= date.today() else 24 * 3600
-        return await self._cached(f"dartweb:{day}", ttl, lambda: dart_web.posted_times(day), {})
+        return await self._cached(f"dartweb:{corp_code}:{day}", ttl, lambda: dart_web.posted_times(day, corp_code), {})
 
     async def timed_disclosures(self, codes: list[str]) -> list[NewsItem]:
-        """disclosures() + 게시 시각(posted_at). 전날 저녁 접수분은 오늘 07:30 게시라 두 날짜 목록을 본다."""
+        """disclosures() + 게시 시각(posted_at). 회사·날짜마다 DART 웹 목록을 한 번씩 본다.
+        전날 저녁 접수분은 다음 날 07:30 에 게시되므로 접수일과 그다음 날 목록을 함께 본다."""
         items = await self.disclosures(codes)
         if not items or not settings.dart_web_time:
             return items
-        days = sorted({date(int(i.published[:4]), int(i.published[4:6]), int(i.published[6:8]))
-                       for i in items if len(i.published) == 8})
-        days = sorted(set(days) | ({days[-1] + timedelta(days=1)} if days else set()))
-        days = [d for d in days if d <= date.today()]
-        maps = await asyncio.gather(*(self.posted_times(d) for d in days))
+        corp = await asyncio.to_thread(_corp_codes)
+        pairs = set()
+        for i in items:
+            if len(i.published) == 8 and corp.get(i.code):
+                d = date(int(i.published[:4]), int(i.published[4:6]), int(i.published[6:8]))
+                pairs |= {(corp[i.code], d), (corp[i.code], d + timedelta(days=1))}
+        pairs = sorted(p for p in pairs if p[1] <= date.today())
         times: dict = {}
-        for m in maps:
-            for k, v in m.items():
-                times.setdefault(k, v)  # 가장 이른 게시 시각
+        for c, d in pairs:  # 한 번에 하나씩 (DART 웹은 몰아서 부르면 막힌다)
+            for k, v in (await self.posted_times(d, c)).items():
+                times.setdefault(k, v)
         out = []
         for i in items:
             t = times.get(dart_web.rcept_no(i.url) or "")

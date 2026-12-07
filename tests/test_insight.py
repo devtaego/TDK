@@ -1,10 +1,11 @@
 """우승작 기준 보강: '왜 움직였나' 설명과 과거 비슷한 공시 뒤 주가 반응."""
 import asyncio
 import os
+from datetime import datetime
 
 os.environ.setdefault("DB_PATH", "test_air.db")
 
-from app import briefing, chat  # noqa: E402
+from app import briefing, chat, clock  # noqa: E402
 from app.analysis import cause, precedent  # noqa: E402
 from app.schemas import NewsItem  # noqa: E402
 from tests.fixtures import install  # noqa: E402
@@ -54,22 +55,62 @@ def test_precedent_speech_never_predicts():
         assert "오를 거" not in precedent.speech(p, m) and "사세요" not in precedent.speech(p, m)
 
 
-def _n(title, src="news"):
-    return NewsItem(code="000660", title=title, source=src)
+# 2026-12-08(화) 14:00 KST 기준. 직전 거래일은 12-07(월)
+TUE_2PM = datetime(2026, 12, 8, 14, 0, tzinfo=clock.KST)
+
+
+def _n(title, src="news", posted=""):
+    return NewsItem(code="000660", title=title, source=src, published=posted[:8], posted_at=posted)
+
+
+def _why(rate, z, discs, news=(), peers=(), now=TUE_2PM, day=None):
+    return cause.explain(rate, z, list(discs), list(news), list(peers), move_day=day, now=now)
 
 
 def test_cause_priority():
-    disc = _n("단일판매ㆍ공급계약체결", "disclosure")
-    assert cause.explain(6.0, 3.0, [disc], [_n("강세")], []).kind == "disclosure"
-    assert cause.explain(6.0, 3.0, [_n("기업설명회(IR)개최", "disclosure")], [_n("HBM 수주")], []).kind == "news"
-    assert cause.explain(2.0, 1.2, [], [], [1.5, 1.8, 2.2]).kind == "market"
-    assert cause.explain(0.5, 0.4, [], [], [-1.0, 0.3]).kind == "normal"
-    assert cause.explain(5.0, 3.0, [], [], [-1.0, 0.3]).kind == "unknown"
+    disc = _n("단일판매ㆍ공급계약체결", "disclosure", "202612081012")
+    assert _why(6.0, 3.0, [disc], [_n("강세")]).kind == "disclosure"
+    assert _why(6.0, 3.0, [_n("기업설명회(IR)개최", "disclosure", "202612081012")], [_n("HBM 수주")]).kind == "news"
+    assert _why(2.0, 1.2, [], [], [1.5, 1.8, 2.2]).kind == "market"
+    assert _why(0.5, 0.4, [], [], [-1.0, 0.3]).kind == "normal"
+    assert _why(5.0, 3.0, [], [], [-1.0, 0.3]).kind == "unknown"
 
 
 def test_cause_text_is_hedged():
-    c = cause.explain(6.0, 3.0, [_n("단일판매ㆍ공급계약체결", "disclosure")], [], [])
-    assert c.text.endswith("보여요")
+    c = _why(6.0, 3.0, [_n("단일판매ㆍ공급계약체결", "disclosure", "202612081012")])
+    assert c.text.endswith("보여요") and c.text.startswith("오늘 오전 10시 12분 나온")
+
+
+def test_cause_uses_only_disclosures_before_the_move():
+    late = _n("단일판매ㆍ공급계약체결", "disclosure", "202612081621")  # 오늘 장 마감 뒤
+    assert _why(6.0, 3.0, [late], now=datetime(2026, 12, 8, 18, 0, tzinfo=clock.KST)).kind == "unknown"
+    future = _n("단일판매ㆍ공급계약체결", "disclosure", "202612081350")  # 지금(13:00)보다 뒤 — 있을 수 없지만 막는다
+    assert _why(6.0, 3.0, [future], now=datetime(2026, 12, 8, 13, 0, tzinfo=clock.KST)).kind == "unknown"
+    old = _n("단일판매ㆍ공급계약체결", "disclosure", "202612071420")  # 어제 장중 — 어제 움직임에 이미 반영
+    assert _why(6.0, 3.0, [old]).kind == "unknown"
+
+
+def test_cause_after_close_disclosure_explains_next_day():
+    prev = _n("단일판매ㆍ공급계약체결", "disclosure", "202612071821")  # 어제 장 마감 뒤
+    c = _why(6.0, 3.0, [prev])
+    assert c.kind == "disclosure" and c.text.startswith("어제 장 마감 뒤(18시 21분) 나온")
+
+
+def test_cause_morning_talks_about_previous_session():
+    # 09:00 전에는 키움 등락률이 직전 거래일(12-07) 것이다. 오늘 07:30 공시는 그 움직임의 원인이 아니다
+    early = datetime(2026, 12, 8, 8, 0, tzinfo=clock.KST)
+    today_am = _n("단일판매ㆍ공급계약체결", "disclosure", "202612080730")
+    assert _why(6.0, 3.0, [today_am], now=early).kind == "unknown"
+    fri_eve = _n("단일판매ㆍ공급계약체결", "disclosure", "202612041900")  # 금요일 장 마감 뒤 → 월요일 움직임
+    c = _why(6.0, 3.0, [fri_eve], now=early)
+    assert c.kind == "disclosure" and c.text.startswith("12월 4일 장 마감 뒤(19시) 나온")
+
+
+def test_cause_without_posted_time_is_not_causal():
+    untimed = _n("단일판매ㆍ공급계약체결", "disclosure")
+    untimed = untimed.model_copy(update={"published": "20261208"})
+    c = _why(6.0, 3.0, [untimed])
+    assert c.kind == "disclosure_untimed" and "보여요" not in c.text and "알 수 없어요" in c.text
 
 
 def test_chat_why_includes_precedent(monkeypatch):

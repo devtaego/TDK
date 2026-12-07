@@ -13,7 +13,7 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
     """반환: {"cause": 원인 종류, "text": 말할 문장(종목명 제외), "precedent": 과거 반응 요약 또는 None}"""
     today = date.today().strftime("%Y%m%d")
     q, hist, holdings, discs = await asyncio.gather(
-        market.quote(code), market.history(code), market.holdings(), market.disclosures([code]))
+        market.quote(code), market.history(code), market.holdings(), market.timed_disclosures([code]))
     if not q:
         return {"cause": "none", "text": "", "precedent": None}
     news, flows = await asyncio.gather(market.news(code, q.name), market.investor_flow(code))

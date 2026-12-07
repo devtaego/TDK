@@ -1,10 +1,18 @@
 """'왜 움직였나' 설명.
 
 등락 원인을 확정할 수는 없어서, 확인된 근거 중 가장 가까운 것 하나를 골라 "~로 보여요"로 말한다.
-우선순위: 오늘 공시 > 관련 뉴스 > 시장 전체 흐름 > 평소 범위 안 > 확인된 이유 없음
+우선순위: 그 움직임 전에 나온 공시 > 관련 뉴스 > 시장 전체 흐름 > 평소 범위 안 > 확인된 이유 없음
+
+공시가 그 움직임의 근거가 되려면 **움직임보다 먼저** 나와야 한다 (데이터팀 반응 분석의 반영일 규칙과 같다).
+  움직인 거래일(move_day)의 창 = (직전 평일 15:30, move_day 15:30] 과 지금 중 이른 쪽
+  - 게시 시각(posted_at, DART 웹)이 창 안이면 근거로 쓴다. "어제 장 마감 뒤 나온 …" 처럼 시각을 말한다
+  - 게시 시각을 모르면 근거로 단정하지 않는다. 접수일이 그날이면 "공시가 있었어요(시각 미확인)" 로 사실만 말한다
+예전에는 이틀 치 공시를 모두 '오늘 나온 공시' 라 부르고, 장 마감 뒤 공시로 그날 움직임을 설명했다.
 """
 from dataclasses import dataclass
+from datetime import date, datetime
 
+from .. import clock
 from ..schemas import NewsItem
 from ..speech import headline
 from . import importance
@@ -12,7 +20,7 @@ from . import importance
 
 @dataclass
 class Cause:
-    kind: str  # disclosure / news / market / normal / unknown
+    kind: str  # disclosure / disclosure_untimed / news / market / normal / unknown
     text: str  # 이유 문장 (종목명 없이)
     item: NewsItem | None = None
 
@@ -21,13 +29,55 @@ def _clean(title: str) -> str:
     return title.replace("ㆍ", " ").replace("(", " ").replace(")", " ").replace("  ", " ").strip()
 
 
+def posted(item: NewsItem) -> datetime | None:
+    if not item.posted_at:
+        return None
+    return datetime.strptime(item.posted_at, "%Y%m%d%H%M").replace(tzinfo=clock.KST)
+
+
+def window(move_day: date, now: datetime) -> tuple[datetime, datetime]:
+    start = datetime.combine(clock.prev_weekday(move_day), clock.MARKET_CLOSE, clock.KST)
+    end = datetime.combine(move_day, clock.MARKET_CLOSE, clock.KST)
+    return start, min(end, now.astimezone(clock.KST))
+
+
+def before_move(item: NewsItem, move_day: date, now: datetime) -> bool:
+    """게시 시각이 그 거래일 움직임의 창 안인가. 시각을 모르면 False (단정하지 않는다)."""
+    t = posted(item)
+    if t is None:
+        return False
+    start, end = window(move_day, now)
+    return start < t <= end
+
+
+def when_text(t: datetime, today: date) -> str:
+    """'어제 장 마감 뒤(18시 21분)' / '오늘 오전 10시 12분'"""
+    day = clock.spoken_day(t.date(), today)
+    hm = f"{t.hour}시" + (f" {t.minute}분" if t.minute else "")
+    if t.time() >= clock.MARKET_CLOSE:
+        return f"{day} 장 마감 뒤({hm})"
+    if t.time() < clock.MARKET_OPEN:
+        return f"{day} 장 시작 전({hm})"
+    return f"{day} {'오전' if t.hour < 12 else '오후'} {hm}"
+
+
 def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
-            peer_rates: list[float]) -> Cause:
-    """rate: 오늘 등락률(%), z: 평소 변동폭 대비 배수, peer_rates: 다른 보유 종목 등락률."""
-    if discs:
-        d = max(discs, key=importance.base_score)
-        if importance.base_score(d) >= 0.7:
-            return Cause("disclosure", f"오늘 나온 {_clean(d.title)} 공시 영향으로 보여요", d)
+            peer_rates: list[float], move_day: date | None = None, now: datetime | None = None) -> Cause:
+    """rate: 그 거래일 등락률(%), z: 평소 변동폭 대비 배수, peer_rates: 다른 보유 종목 등락률.
+    move_day: 등락률이 가리키는 거래일 (기본: 지금 기준 clock.move_day)."""
+    now = now or clock.now_kst()
+    move_day = move_day or clock.move_day(now)
+    timed = [d for d in discs if before_move(d, move_day, now) and importance.base_score(d) >= 0.7]
+    if timed:
+        d = max(timed, key=importance.base_score)
+        return Cause("disclosure", f"{when_text(posted(d), now.date())} 나온 {_clean(d.title)} 공시 영향으로 보여요", d)
+    untimed = [d for d in discs if not d.posted_at and d.published == move_day.strftime("%Y%m%d")
+               and importance.base_score(d) >= 0.7]
+    if untimed:
+        d = max(untimed, key=importance.base_score)
+        day = clock.spoken_day(move_day, now.date())
+        return Cause("disclosure_untimed",
+                     f"{day} {_clean(d.title)} 공시가 있었는데, 게시 시각을 확인하지 못해 움직임과의 앞뒤는 알 수 없어요", d)
     if news:
         n = max(news, key=importance.base_score)
         return Cause("news", f"관련해서 {headline(n.title)}, 이런 보도가 있었어요", n)

@@ -4,8 +4,9 @@ SK하이닉스는 '평소보다 크게 움직인 종목', NAVER는 '중요 공�
 이상 변동 감지·공시 선별 로직을 테스트에서 확인할 수 있게 했다.
 """
 import random
-from datetime import date
+from datetime import date, datetime, time
 
+from app import clock
 from app.config import settings
 from app.schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
 from app.services.market import market
@@ -81,10 +82,25 @@ async def news(code: str, name: str) -> list[NewsItem]:
     return [NewsItem(code=code, source="news", title=t, published=today) for t in NEWS.get(code, [])]
 
 
+def now_kst() -> datetime:
+    """테스트 시각: 오늘 14:00 (KST). 장중이라 등락률이 오늘(주말이면 직전 금요일) 거래일을 가리킨다."""
+    return datetime.combine(date.today(), time(14, 0), clock.KST)
+
+
+def disc_day() -> date:
+    return clock.move_day(now_kst())
+
+
 async def disclosures(codes: list[str]) -> list[NewsItem]:
-    today = date.today().strftime("%Y%m%d")
-    items = [NewsItem(code=c, source="disclosure", title=t, published=today) for c, t in DISCLOSURES]
+    """OpenDART 목록처럼 게시 시각 없이 접수일만."""
+    day = disc_day().strftime("%Y%m%d")
+    items = [NewsItem(code=c, source="disclosure", title=t, published=day) for c, t in DISCLOSURES]
     return [i for i in items if i.code in codes]
+
+
+async def timed_disclosures(codes: list[str]) -> list[NewsItem]:
+    """DART 웹 게시 시각까지 붙인 것. 모두 그 거래일 오전 10:12 에 나왔다고 둔다."""
+    return [i.model_copy(update={"posted_at": i.published + "1012"}) for i in await disclosures(codes)]
 
 
 OVERSEAS = [("나스닥100", 654.41, -2.64), ("S&P500", 728.08, -1.5), ("다우", 507.56, -0.81)]
@@ -163,7 +179,8 @@ async def base_rate() -> dict | None:
 
 def install(monkeypatch) -> None:
     """외부 API 호출을 고정 데이터로 바꾸고, 키를 비워 실제 네트워크 호출이 나가지 않게 한다."""
-    for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "schedule", "series", "past_disclosures", "kr_schedule", "base_rate"):
+    monkeypatch.setattr(clock, "now_kst", now_kst)
+    for attr in ("holdings", "quote", "history", "news", "disclosures", "timed_disclosures", "overseas", "schedule", "series", "past_disclosures", "kr_schedule", "base_rate"):
         monkeypatch.setattr(market, attr, globals()[attr])
     for key in ("kiwoom_appkey", "kiwoom_secretkey", "dart_api_key", "krx_api_key",
                 "naver_client_id", "naver_client_secret", "anthropic_api_key"):

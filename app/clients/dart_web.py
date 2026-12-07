@@ -6,6 +6,8 @@ OpenDART list.json 은 접수일만 준다. 데이터팀은 공시 시각의 정
   - 시각은 접수 시각이 아니라 **목록에 게시된 시각**이다. 전날 저녁 접수분이 다음 날 07:30 에 올라온다
   - 접수번호(rcept_no)로 OpenDART 결과에 붙인다. 못 찾으면 시각을 지어내지 않는다 ("시각 미상")
   - 쉬지 않고 보내면 DART 가 302 와 빈 본문을 준다 → 쪽 사이에 쉬고, 막히면 거기서 멈춘다 (받은 만큼만 쓴다)
+  - 회사 고유번호(textCrpCik)를 주면 그 회사 목록만 온다 (2026-12-08 사용자 PC 에서 확인: 삼성전자 12/04 → 2건,
+    전체 764건). 앱은 내 종목만 필요하므로 회사별 한 번씩만 부른다
 데이터팀은 이 시각을 로컬 DuckDB 에 쌓고 Supabase 에는 아직 올리지 않는다. 올라오면 이 파일 대신 그것을 읽는다.
 """
 from __future__ import annotations
@@ -67,10 +69,10 @@ def parse_page(body: str, day: date) -> tuple[int, dict[str, datetime]]:
     return total, out
 
 
-async def _page(http: httpx.AsyncClient, day: date, page: int) -> str:
+async def _page(http: httpx.AsyncClient, day: date, page: int, corp_code: str = "") -> str:
     r = await http.post(URL, data={
         "currentPage": page, "maxResults": PAGE_SIZE, "maxLinks": 10, "sort": "", "series": "",
-        "pageGrouping": "A", "mdayCnt": 0, "selectDate": day.strftime("%Y.%m.%d"), "textCrpCik": "",
+        "pageGrouping": "A", "mdayCnt": 0, "selectDate": day.strftime("%Y.%m.%d"), "textCrpCik": corp_code,
     }, headers={"Referer": REFERER, "User-Agent": UA,
                 "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
     if r.status_code in (302, 403, 429, 503):
@@ -79,12 +81,13 @@ async def _page(http: httpx.AsyncClient, day: date, page: int) -> str:
     return r.text
 
 
-async def posted_times(day: date) -> dict[str, datetime]:
-    """그 날짜 목록의 {접수번호: 게시 시각 (KST, 시간대 없음)}. 막히면 받은 쪽까지만 돌려준다."""
+async def posted_times(day: date, corp_code: str = "") -> dict[str, datetime]:
+    """그 날짜 목록의 {접수번호: 게시 시각 (KST, 시간대 없음)}. corp_code 를 주면 그 회사만.
+    막히면 받은 쪽까지만 돌려준다."""
     out: dict[str, datetime] = {}
     async with httpx.AsyncClient(timeout=20, follow_redirects=False) as http:
         try:
-            total, first = parse_page(await _page(http, day, 1), day)
+            total, first = parse_page(await _page(http, day, 1, corp_code), day)
         except (Throttled, httpx.HTTPError, ValueError) as e:
             log.warning("DART 웹 %s 1쪽 실패: %s", day, e)
             return out
@@ -92,7 +95,7 @@ async def posted_times(day: date) -> dict[str, datetime]:
         for p in range(2, min(MAX_PAGES, max(1, math.ceil(total / PAGE_SIZE))) + 1):
             await asyncio.sleep(PAUSE)
             try:
-                _, more = parse_page(await _page(http, day, p), day)
+                _, more = parse_page(await _page(http, day, p, corp_code), day)
             except (Throttled, httpx.HTTPError, ValueError) as e:
                 log.warning("DART 웹 %s %d쪽에서 멈춤: %s", day, p, e)
                 break

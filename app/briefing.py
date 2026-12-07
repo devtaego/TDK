@@ -201,7 +201,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
 
     histories, discs, news, indices, sched, watch_quotes, kr_sched, macro_rows, team_rows, covered = await asyncio.gather(
         asyncio.gather(*(market.history(c) for c in codes)),
-        market.disclosures(codes + s.watchlist),
+        market.timed_disclosures(codes + s.watchlist),
         market.news_for([(h.code, h.name) for h in holdings]),
         market.overseas(),
         market.schedule(),
@@ -252,12 +252,12 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                 z, src, score = a.z, "local", 50 + abs(a.z) * 5
                 sp_core = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted)
             anomaly_codes.add(h.code)
-            # 왜 움직였나: 오늘 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
+            # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
             c = cause.explain(h.change_rate, z, [d for d in discs if d.code == h.code],
                               [n for n in news if n.code == h.code],
                               [x.change_rate for x in holdings if x.code != h.code])
             sp = sp_core
-            if mode != "investor" or c.kind in ("disclosure", "news"):
+            if mode != "investor" or c.kind in ("disclosure", "disclosure_untimed", "news"):
                 sp = _end(sp) + " " + c.text
             item = BriefingItem(
                 key=key, kind="anomaly", title=f"{h.name} {'급등' if h.change_rate > 0 else '급락'}",
@@ -411,7 +411,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
     codes = [h.code for h in holdings]
     weights = {i.holding.code: i.weight for i in impacts}
     histories, discs, team_rows, covered = await asyncio.gather(
-        asyncio.gather(*(market.history(c) for c in codes)), market.disclosures(codes),
+        asyncio.gather(*(market.history(c) for c in codes)), market.timed_disclosures(codes),
         market.anomaly_signals(codes, days=1), market.intraday_covered(codes),
     )
     alerts: list[BriefingItem] = []
