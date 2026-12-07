@@ -27,6 +27,8 @@ def sector_members(stock_list, index_codes):
         for name,code in names.items(): reverse[code]=(market,name)
     missing=[c for c in index_codes if c not in reverse]
     if missing: raise ValueError('sector_index_map 에 없는 지수: '+', '.join(missing))
+    # 구성 종목이 0인 지수(예: 코스닥 106 제조, 현재 업종명과 연결되지 않음)는 공시 조정을 하지 않는다.
+    # 값을 지어내지 않고 manifest 의 members=0 으로 드러낸다.
     members={}
     for code in index_codes:
         market,name=reverse[code]
