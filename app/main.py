@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from . import storage
 from .briefing import KST, build_alerts, build_briefing
 from .chat import handle_chat
+from .clients.impacts import impacts_for
 from .config import settings
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
 from .services.market import market
@@ -76,6 +77,12 @@ async def chat(req: ChatRequest):
 async def alerts(user_id: str = "demo", mark: bool = True):
     """중요 변화 알림 (이상 변동 + 중요 공시). 앱이 주기적으로 호출하거나 서버 스케줄러가 푸시."""
     return AlertsResponse(generated_at=datetime.now(KST), alerts=await build_alerts(user_id, mark))
+
+
+@app.get("/v1/impacts/{code}", dependencies=[Depends(auth)])
+async def impacts(code: str):
+    """종목별 사건 영향 별점 (Supabase 읽기 전용). 업종 기반 사전 분포라 종목 고유 예측이 아니다."""
+    return {"code": code, "impacts": await impacts_for(code)}
 
 
 @app.get("/v1/portfolio", dependencies=[Depends(auth)])
