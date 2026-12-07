@@ -114,7 +114,11 @@ button{cursor:pointer}
 .log{display:flex;flex-direction:column;gap:6px;font-size:13px}
 .log .u{align-self:flex-end;background:#3a3640;border-radius:12px 12px 4px 12px;padding:6px 10px;max-width:85%}
 .log .a{align-self:flex-start;background:#2a1520;border-radius:12px 12px 12px 4px;padding:6px 10px;max-width:90%;color:#f4dbe8}
-.qk{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.qk{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;cursor:grab;user-select:none;-webkit-user-select:none;overscroll-behavior-x:contain}
+.qk::-webkit-scrollbar{display:none}.qk.dragging{cursor:grabbing}.qk.dragging button{pointer-events:none}
+.qk.fr{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+.qk.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 15%);mask-image:linear-gradient(90deg,transparent,#000 15%)}
+.qk.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
 .qk button{flex:none;border:1px solid #3a3640;background:#1f1c23;color:#fff;border-radius:999px;padding:7px 12px;font-size:13px}
 /* 폰 안 디자인 토큰: 모든 화면이 같은 어두운 바탕·카드·선·강조색 하나(마젠타)를 쓴다 */
 .scr.yw{--p-bg:#111113;--p-card:#1c1c1f;--p-card2:#26262b;--p-line:#2a2a2e;--p-ink:#f2f2f4;--p-mut:#9b9aa2;--p-acc:#e0157f;--p-soft:rgba(224,21,127,.16);background:var(--p-bg);color:var(--p-ink)}

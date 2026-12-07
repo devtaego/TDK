@@ -586,6 +586,30 @@ function scrHome() {
 // 설명 수준 바: 눌러도 되고, 손잡이를 끌어서 골라도 됨
 function seg(cur, attr) { const ks = Object.keys(ML), i = Math.max(0, ks.indexOf(cur)); return `<div class="seg drag" data-seg="${attr}" role="slider" tabindex="0" aria-label="설명 수준" aria-valuemin="0" aria-valuemax="${ks.length - 1}" aria-valuenow="${i}" aria-valuetext="${ML[ks[i]]}"><span class="thumb" style="--i:${i}"></span>${ks.map(m => `<button data-${attr}="${m}" class="${cur === m ? 'on' : ''}" tabindex="-1">${ML[m]}</button>`).join('')}</div>`; }
 let SEGD = null;
+// 추천 질문 줄: 손가락은 그대로 밀고, 마우스·펜은 끌어서 옆으로 넘김. 끈 뒤엔 누른 걸로 치지 않음
+let QKD = null;
+function qkEdge(el) { const m = el.scrollWidth - el.clientWidth; el.classList.toggle('fl', el.scrollLeft > 4); el.classList.toggle('fr', el.scrollLeft < m - 4); }
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest && e.target.closest('.qk'); if (!el || e.pointerType === 'touch') return;
+  QKD = { el, x0: e.clientX, s0: el.scrollLeft, moved: false, id: e.pointerId, vx: 0, lx: e.clientX, lt: performance.now() };
+});
+document.addEventListener('pointermove', e => {
+  if (!QKD || e.pointerId !== QKD.id) return;
+  const dx = e.clientX - QKD.x0;
+  if (!QKD.moved && Math.abs(dx) < 6) return;
+  if (!QKD.moved) { QKD.moved = true; QKD.el.classList.add('dragging'); try { QKD.el.setPointerCapture(e.pointerId); } catch (x) { } }
+  const t = performance.now(); QKD.vx = (e.clientX - QKD.lx) / Math.max(1, t - QKD.lt); QKD.lx = e.clientX; QKD.lt = t;
+  QKD.el.scrollLeft = QKD.s0 - dx; qkEdge(QKD.el); e.preventDefault();
+}, { passive: false });
+function qkEnd(e) {
+  if (!QKD || e.pointerId !== QKD.id) return;
+  const g = QKD; QKD = null; g.el.classList.remove('dragging');
+  if (!g.moved) return;
+  qkEnd.skipClick = Date.now();
+  let v = g.vx * 16; const el = g.el; (function glide() { if (Math.abs(v) < 0.5 || !el.isConnected) { if (g.pending) render(); return; } el.scrollLeft -= v; v *= 0.92; qkEdge(el); requestAnimationFrame(glide); })();
+}
+document.addEventListener('pointerup', qkEnd); document.addEventListener('pointercancel', qkEnd);
+document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('qk')) qkEdge(e.target); }, true);
 function segPick(el, x) { const r = el.getBoundingClientRect(), n = Object.keys(ML).length, w = (r.width - 6) / n; return { r, n, w, f: Math.max(0, Math.min(n - 1, (x - r.left - 3 - w / 2) / w)) }; }
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest && e.target.closest('.seg.drag'); if (!el) return;
@@ -706,9 +730,12 @@ function renderPhone() {
   const scr = $('scr'), dark = S.screen === 'call' || S.screen === 'talk';
   scr.className = 'scr yw' + (dark ? ' dark' : '');  // 폰 안 화면은 모두 같은 어두운 테마(yw)
   $('phone').classList.toggle('shake', S.screen === 'call');
+  if (QKD && QKD.moved) { QKD.pending = true; return; }
   const keep = S.screen === 'setup' ? scr.querySelector('.body') : null, top = keep ? keep.scrollTop : 0;
+  const oq = scr.querySelector('.qk'), qx = oq ? oq.scrollLeft : 0, qsig = oq ? oq.textContent : '';
   scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
   if (keep) { const b = scr.querySelector('.body'); if (b) b.scrollTop = top; }
+  const nq = scr.querySelector('.qk'); if (nq) { if (oq && nq.textContent === qsig) nq.scrollLeft = qx; qkEdge(nq); }
   const lg = scr.querySelector('details[open] .log'); if (lg) lg.scrollTop = lg.scrollHeight;
   const pv = pickV(), robo = 'speechSynthesis' in window && !useC() && !(pv && vscore(pv) >= 30) && !REC.ids;
   $('vnote').textContent = S.note || (robo && S.screen === 'talk' ? '지금 목소리는 이 브라우저의 기본 음성이라 딱딱하게 들려요. 마이크로소프트 엣지에서 열면 사람 목소리에 가까운 SunHi 자연 음성으로 자동으로 바뀌어요.' : '') || (DICT ? '마이크 버튼을 누르면 Claude 받아쓰기로 들어요. 글자로 입력해도 같은 엔진이 답해요.' : SR ? '마이크 버튼을 누르면 브라우저 음성 인식으로 들어요. 막혀 있으면 글자로 입력해 주세요.' : '이 브라우저는 음성 인식을 지원하지 않아요. 글자로 입력하면 같은 엔진이 답하고, 답은 소리로 읽어 줘요.');
@@ -751,6 +778,7 @@ function render() { renderPhone(); renderWatch(); renderDay(); renderRank(); ren
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
+  if (d.say && qkEnd.skipClick && Date.now() - qkEnd.skipClick < 400) return;
   if (d.mode && segEnd.skipClick && Date.now() - segEnd.skipClick < 400) return;
   if (d.go) { S.screen = d.go; S.note = ''; render(); return; }
   if (d.slot) { try { ac(); } catch (x) { } trigger(d.slot); return; }
