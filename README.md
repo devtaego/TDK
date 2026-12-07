@@ -247,6 +247,7 @@ python collect_kind_timed.py --start 2026-01-01 --end 2026-12-06
 cd shared\market-data
 python 11_kiwoom_daily_update.py      # 일봉·지수·5분봉 증분 갱신 (애프터마켓 종료 후 20:10 이후)
 python 10_build_clean_daily.py        # 클린 플래그 재생성 -> daily_clean.parquet
+python 13_build_beta.py               # 시장모형 β 재계산 -> beta_daily.parquet
 cd ..\..\flows\05-anomaly-daily
 python daily_check.py --config config.json --commit   # 판정 + 발송 장부 기록
 ```

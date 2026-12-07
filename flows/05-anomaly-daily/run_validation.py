@@ -23,6 +23,22 @@ FLAG_COLS = ["etf_etn", "spac", "fund", "low_vol_stock"]
 CLOSE_COL, VOLUME_COL = "close_regular", "volume_regular"  # 정규장 기준 (10_build_clean_daily.py)
 
 
+def load_betas(cfg: dict, base: Path, codes: list[str]) -> dict[str, pd.Series] | None:
+    """시장모형 β (shared/market-data/13_build_beta.py 산출물). market_model이 'adjusted'면 None (β=1)."""
+    model = cfg.get("market_model", "adjusted")
+    if model == "adjusted":
+        return None
+    if model != "beta":
+        raise SystemExit(f"market_model은 'beta' 또는 'adjusted'여야 합니다: {model}")
+    path = resolve_path(cfg["beta_path"], base)
+    if not path.exists():
+        raise SystemExit(f"β 파일이 없습니다: {path}\nshared/market-data/13_build_beta.py 를 먼저 돌리세요.")
+    b = pd.read_parquet(path, columns=["code", "date", "beta", "index_code"], filters=[("code", "in", codes)])
+    b["date"] = pd.to_datetime(b["date"])
+    return {c: g.set_index("date")["beta"].astype(float) for c, g in b.groupby("code")} | {
+        "_index": b.groupby("code")["index_code"].first().to_dict()}
+
+
 def period_mask(dates, period) -> np.ndarray:
     start, end = pd.Timestamp(period[0]), pd.Timestamp(period[1])
     return np.asarray((dates >= start) & (dates <= end))
@@ -70,6 +86,7 @@ def load_universe(cfg: dict, base: Path):
     clean = clean.rename(columns={CLOSE_COL: "close", VOLUME_COL: "volume"})
     clean["date"] = pd.to_datetime(clean["date"])
     index_cache: dict[str, pd.Series] = {}
+    betas = load_betas(cfg, base, [st["code"] for st in cfg["stocks"]])
     universe, skipped = {}, []
     for st in cfg["stocks"]:
         code = st["code"]
@@ -84,8 +101,16 @@ def load_universe(cfg: dict, base: Path):
         idx = st["index"]
         if idx not in index_cache:
             index_cache[idx] = load_close(data / "index_daily" / f"{idx}.parquet")
+        beta = None
+        if betas is not None:
+            if code not in betas:
+                skipped.append({"code": code, "name": st["name"], "reason": "β 없음"})
+                continue
+            if betas["_index"].get(code) != idx:
+                raise SystemExit(f"{code}: config 지수 {idx}와 β 추정 지수 {betas['_index'].get(code)}가 다릅니다")
+            beta = betas[code]
         series = build_series(c["close"], c["volume"], index_cache[idx],
-                              vol_min=cfg["vol_min"], jump=cfg["jump"], win=cfg["after_jump_window"])
+                              vol_min=cfg["vol_min"], jump=cfg["jump"], win=cfg["after_jump_window"], beta=beta)
         universe[code] = {"name": st["name"], "series": series, "index_code": idx}
     return universe, skipped
 
@@ -108,6 +133,7 @@ def prepare(universe: dict, cfg: dict) -> dict:
             "index_ret": (ser["index_ret"].to_numpy(dtype=float)
                           if "index_ret" in ser else np.full(len(eps_j), np.nan)),
             "index_code": item.get("index_code"),
+            "beta": (ser["beta"].to_numpy(dtype=float) if "beta" in ser else np.ones(len(eps_j))),
             "nxt": nxt,
             "sel": period_mask(ser.index, cfg["selection"]),
             "ev": period_mask(ser.index, cfg["evaluation"]),

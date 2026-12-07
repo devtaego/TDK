@@ -35,6 +35,7 @@
 | 15 | `index_reaction_profiles.stars` 잠금 해제. `CHECK (stars IS NULL)` → `1~3 또는 NULL` |
 | 16 | `'ready'` 요건에서 `median_abs_car_bps` 제거 — **잘못된 집계에 근거했다** |
 | 17 | **16을 되돌림.** 발행한 v4 실행은 별점 행 전부에 CAR 이 있어 완화가 필요 없었다 | `docs/07-open-items.md` D1~D3은 아직 미정이지만, `param_version` 이 키에 들어 있어 기준값이 바뀌어도 기존 행과 섞이지 않는다.
+| 18 | `anomaly_signals.beta` 추가 (시장모형 β, 판정 근거 15 → 16개) |
 
 ## queries/
 운영 점검용 조회다. 쓰기를 하지 않는다.

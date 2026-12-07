@@ -13,8 +13,9 @@
 | `10_build_clean_daily.py` | 분석용 클린 일봉 생성 (플래그만 추가, 행 삭제 없음) |
 | `11_kiwoom_daily_update.py` | 일봉·지수·5분봉 일일 갱신. **20:10 이후** 실행 (애프터마켓 종료 후) |
 | `regular_close.py` | 정규장 종가·거래량 계산 (`10`이 쓴다). 테스트 `test_regular_close.py` |
+| `13_build_beta.py` | 전 종목 일별 시장모형 β → `beta_daily.parquet` (약 25초). 계산은 `beta.py`, 테스트 `test_beta.py` |
 
-**일일 운영 순서**: `11` → `10` → `flows/05-anomaly-daily/daily_check.py` (모두 20:10 이후)
+**일일 운영 순서**: `11` → `10` → `13` → `flows/05-anomaly-daily/daily_check.py` (모두 20:10 이후)
 
 ## 정규장 종가
 

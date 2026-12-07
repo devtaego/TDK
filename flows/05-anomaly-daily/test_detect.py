@@ -62,6 +62,19 @@ class TestDetect(unittest.TestCase):
         self.assertTrue(np.isnan(ser["eps_b"].iloc[8]))           # 점프 후 5거래일
         self.assertFalse(np.isnan(ser["eps_b"].iloc[9]))          # 그 다음 날부터 복귀
 
+    def test_build_series_beta(self):
+        idx = pd.bdate_range("2026-01-01", periods=4)
+        i = pd.Series([100.0, 110.0, 110.0, 99.0], index=idx)
+        s = pd.Series([50.0, 52.5, 52.5, 51.0], index=idx)
+        v = pd.Series(1000.0, index=idx)
+        beta = pd.Series([0.5, 0.5, np.nan, 0.5], index=idx)
+        out = build_series(s, v, i, beta=beta)
+        exp1 = np.log(52.5 / 50) - 0.5 * np.log(110 / 100)
+        self.assertAlmostEqual(out["eps_j"].iloc[1], exp1)
+        self.assertTrue(np.isnan(out["eps_j"].iloc[2]))         # β 없는 날은 보류
+        base = build_series(s, v, i)                             # beta=None → β=1
+        self.assertAlmostEqual(base["eps_j"].iloc[1], np.log(52.5 / 50) - np.log(110 / 100))
+
 
 if __name__ == "__main__":
     unittest.main()

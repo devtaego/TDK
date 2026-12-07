@@ -2,29 +2,29 @@
   "data": "clean (분석용_데이터_규칙)",
   "chosen": {
     "N": 60.0,
-    "k_on": 3.0,
-    "k_off": 1.5,
+    "k_on": 3.5,
+    "k_off": 1.0,
     "cooldown": 0.0
   },
   "selection_metrics": {
-    "median_monthly": 0.6254794520547946,
-    "max_monthly": 1.1119634703196348,
-    "pooled_lift": 1.7784081281538267,
-    "total_alerts": 252.0
+    "median_monthly": 0.5142831050228311,
+    "max_monthly": 0.8339726027397261,
+    "pooled_lift": 2.0509244461592884,
+    "total_alerts": 181.0
   },
   "evaluation": {
-    "ours_median_monthly": 0.6271978021978022,
+    "ours_median_monthly": 0.459945054945055,
     "hantu_median_monthly": 2.717857142857143,
-    "ours_pooled_lift": 1.3207750590251475,
-    "hantu_pooled_lift": 1.2572929558130377,
-    "ours_alerts": 159,
+    "ours_pooled_lift": 1.582339258674074,
+    "hantu_pooled_lift": 1.31556987186909,
+    "ours_alerts": 109,
     "hantu_alerts": 629
   },
   "placebo": {
     "draws": 500,
-    "p5": 0.8689709057133598,
-    "p50": 0.9924347504141735,
-    "p95": 1.1422023115247568,
+    "p5": 0.8478491410762196,
+    "p50": 1.011830681877341,
+    "p95": 1.212560281034325,
     "p_value_ge_observed": 0.0
   },
   "skipped": []

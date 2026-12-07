@@ -13,7 +13,7 @@
 ## 실행
 ```powershell
 pip install -r requirements.txt
-python test_detect.py                                    # 단위 테스트 6개
+python test_detect.py                                    # 단위 테스트 7개
 
 # 운영
 python daily_check.py --config config.json               # 최신 거래일, 장부 미기록
@@ -45,10 +45,18 @@ python run_validation.py --config config.json            # 약 3초 (파일럿 1
 ```
 shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (20:10 이후)
   → shared/market-data/10_build_clean_daily.py  클린 플래그 재생성
+  → shared/market-data/13_build_beta.py         시장모형 β 재계산 → beta_daily.parquet
     → daily_check.py --commit                    판정 + 장부 기록
 ```
 수정주가가 바뀐 종목(권리락·액면분할)은 **전체 재수집**이 필요하다. `data/raw/daily_update_restated.csv`에 쌓인다.
 일봉 갱신 후 클린 파일을 다시 만들지 않으면 판정이 옛 데이터로 돌아간다.
+
+## 시장모형 β (2026-12-07)
+
+`config.json`의 `market_model`이 `"beta"`면 ε = r_종목 − β·r_지수, `"adjusted"`면 β=1 (이전 방식).
+β는 `beta_path`(`beta_daily.parquet`, `shared/market-data/13_build_beta.py`)에서 읽는다. 없는 종목은 건너뛰고, 그날 β가 없으면 보류.
+β 적용 후 격자 재선택으로 `k_on` 3.0 → 3.5, `k_off` 1.5 → 1.0. 근거와 코스피 전체 비교는 [docs/06-anomaly-rules.md](../../docs/06-anomaly-rules.md) "시장모형 β" 절.
+`python compare_market_model.py` — 코스피 보통주 전체로 β=1과 β를 같은 k에서 비교 (약 1분) → `results/market_model_comparison.csv`
 
 ## 종가 기준: 정규장 종가 (15:30)
 
@@ -89,9 +97,10 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 
 | 컬럼 | 뜻 |
 |---|---|
-| `excess_return` | 초과수익률 (판정 대상) |
+| `excess_return` | 초과수익률 = `stock_return − beta × index_return` (판정 대상) |
 | `raw_return`, `stock_return` | 단순 수익률, log 수익률 |
 | `index_code`, `index_return` | 기준 지수와 그날 지수 수익률 |
+| `beta` | 시장모형 β (그날 이전 250일 추정). 2026-12-07 추가 |
 | `z_score` | 정규화 값 |
 | `baseline_window` | 기준선 창 길이 N |
 | `baseline_median`, `baseline_scale` | 기준선 중앙값, 1.4826 × MAD |
@@ -99,7 +108,8 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 | `threshold_on`, `threshold_off`, `cooldown` | 판정 설정값 |
 | `param_version` | 설정값을 굳힌 문자열. 신호 테이블의 같은 이름 컬럼과 대응 |
 
-이 컬럼들이 운영 DB의 `air.anomaly_signals` 근거 15컬럼과 1:1로 맞는다 (마이그레이션 13).
+이 컬럼들이 운영 DB의 `air.anomaly_signals` 근거 16컬럼과 1:1로 맞는다 (마이그레이션 13, `beta`는 18).
+β 적용 후 `param_version`에 `-beta250d-`가 붙는다 (예: `price-exret-beta250d-N60-kon3.5-koff1-cd0-...`). β=1 시절 행과 섞이지 않는다.
 
 ## 원본과의 차이
 
@@ -117,6 +127,7 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 - `--verify-eval --sample 30`: 일별 판정 10건 = 검증 결과 10건, **일치**
 - `run_validation.py` 재실행: 선택 파라미터와 평가 결과가 수정 전과 같다 (164건, 상승비 1.3252)
 - **2026-12-07 정규장 종가 적용 후**: 선택 파라미터 같음 (N=60, k_on=3.0, k_off=1.5). 평가 159건, 상승비 1.3208, 한투식 629건. 2026-12-04 판정 10종목 `normal`, `--verify-eval --sample 40` 일치
+- **2026-12-07 시장모형 β 적용 후**: 재선택 N=60, k_on=3.5, k_off=1.0. 평가 109건, 상승비 1.5823 (β 잣대), 무작위 p95 1.21. 2026-12-04 판정 10종목 `normal` (삼성전자 −6.07%, 코스피 −5.14%, β 1.18 → 초과 −0.18%), `--verify-eval --sample 40` 일치
 
 ## 미완료
 - 파라미터 최종 확정 전 → [docs/07-open-items.md](../../docs/07-open-items.md) B절

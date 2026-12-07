@@ -29,7 +29,8 @@ def param_version(cfg: dict, params: tuple) -> str:
     if cfg.get("param_version"):
         return str(cfg["param_version"])
     N, k_on, k_off, cd = params
-    return (f"price-exret-N{N}-kon{k_on:g}-koff{k_off:g}-cd{cd}"
+    mm = "-beta250d" if cfg.get("market_model", "adjusted") == "beta" else ""
+    return (f"price-exret{mm}-N{N}-kon{k_on:g}-koff{k_off:g}-cd{cd}"
             f"-vol{cfg['vol_min']:g}-jump{cfg['jump']:g}-hist{cfg['min_history_ratio']:g}")
 
 
@@ -68,6 +69,7 @@ def judge_day(prep: dict, cfg: dict, params: tuple, day):
             "stock_return": _f(p.get("stock_ret", [np.nan] * (i + 1))[i]),
             "index_code": p.get("index_code"),
             "index_return": _f(p.get("index_ret", [np.nan] * (i + 1))[i]),
+            "beta": _f(p.get("beta", [np.nan] * (i + 1))[i]),
             "z_score": zi,
             "baseline_window": N,
             "baseline_median": _f(med[i]),
