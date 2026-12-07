@@ -1083,7 +1083,7 @@ function sayC(text, done, tries) {
     .catch(e => cfail(e, my, !tries ? () => { if (my === tok) sayC(text, done, 1); } : null, done));
 }
 function say(text, done) {
-  S.echoTxt = ((S.echoTxt || '') + ' ' + clean(String(text || ''))).slice(-400);
+  S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
   if (API.on && API.tts && S.sound && !say._noSrv) return sayServer(text, done);
   if (useC()) return sayC(text, done);
@@ -1108,8 +1108,8 @@ let rec = null, buf = '', bufT = null;
 function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMiss = 0; buf = ''; S.listening = false; S.interim = ''; clearTimeout(S.contT); if (!S.contOn) { try { DICT && DICT.stop().catch(() => { }); } catch (e) { } } if (t && !heardVoice()) { noiseOnly(); return; } if (t) submit(t); else render(); }
 function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDrop = (S.noiseDrop || 0) + 1; T.cap = '주변 소리만 들리고 말소리는 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말씀해 주세요.'; render(); say(T.cap, render); }
 function wireDict() {
-  DICT.onPartial(({ text }) => { pulse(); if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = (buf + ' ' + text).trim(); renderPhone(); });
-  DICT.onFinal(({ text }) => { pulse(); if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
+  DICT.onPartial(({ text }) => { pulse(); if (S.listening && !buf.trim() && selfHeard(text)) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = (buf + ' ' + text).trim(); renderPhone(); });
+  DICT.onFinal(({ text }) => { pulse(); if (S.listening && !buf.trim() && selfHeard(text)) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
  DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') { S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); } return; } if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
 }
 // ---------- 내 목소리만 알아듣기 (시연용 화자 확인)
@@ -1182,11 +1182,20 @@ function vpCard() {
 // 들린 말이 키바가 지금 읽는 문장(스피커 울림)과 다르면 사용자가 말한 걸로 보고 멈춘 뒤 그 말을 그대로 질문으로 받음
 let brec = null;
 const hangul = t => String(t || '').replace(/[^가-힣]/g, '');
-function isEcho(t) {
-  const h = hangul(t), e = hangul(S.echoTxt); if (h.length < 2) return true;
-  let hit = 0, n = 0; for (let i = 0; i < h.length - 1; i++) { n++; if (e.includes(h.slice(i, i + 2))) hit++; }
-  return hit / n >= 0.5;
+// 키바 자기 목소리(브리핑) 판별: 들린 말의 80% 이상이 키바가 읽는/읽은 문장에서 세 글자 이상 그대로 이어지는 조각이면 울림으로 봄.
+// 종목 이름만 겹치는 사용자 말("잠깐, 삼성전자는?")은 겹치는 비율이 낮아서 사용자 말로 남음
+function echoPool() {
+  const T = S.talk, segs = T && T.segs ? T.segs.map(g => g.t + ' ' + clean(g.t)).join(' ') : '';
+  return hangul((S.echoTxt || '') + ' ' + segs + ' ' + (T ? T.cap + ' ' + clean(T.cap || '') : ''));
 }
+function isEcho(t) {
+  const h = hangul(t); if (h.length < 3) return !/^(잠깐|멈춰|스톱|그만|정지)/.test(h);
+  const e = echoPool(); if (!e) return false;
+  let cov = 0, i = 0;
+  while (i < h.length) { let k = 0; for (let L = Math.min(h.length - i, 30); L >= 3; L--) if (e.includes(h.slice(i, i + L))) { k = L; break; } if (k) { cov += k; i += k; } else i++; }
+  return cov / h.length >= 0.8;
+}
+const selfHeard = t => (S.speaking || (S.talk && S.talk.playing) || Date.now() - (S.spokeAt || 0) < 2500) && isEcho(t);
 function contStart() {
   if (!S.set.voiceBarge || S.wakeOn || S.contOn) return;
   if (S.set.voiceOnly && VP.tpl) micStart(false);
@@ -1212,7 +1221,7 @@ function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기 (
 }
 function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function contHear(text, fin) {
-  if (S.listening) { S.interim = (buf + ' ' + text).trim(); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
+  if (S.listening) { if (!buf.trim() && selfHeard(text)) return; S.interim = (buf + ' ' + text).trim(); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
   const T = S.talk; if (!T || !(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) return;
   if (isEcho(text)) return;
   if (!voiceOk()) { if (fin) vpReject(); return; }
@@ -1258,7 +1267,7 @@ function wakeHit(rest) {
 }
 function wakeHear(text, fin) {
   S.heard = String(text).slice(-40); renderEng(); const hv = document.getElementById('wkheard'); if (hv) hv.textContent = '들은 말: “' + S.heard + '”';
-  if (S.speaking || Date.now() - (S.spokeAt || 0) < 500) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
+  if (S.speaking || Date.now() - (S.spokeAt || 0) < 1200 || (!S.awake && selfHeard(text))) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
   const cur = ((S.awake ? wbuf : wbuf) + ' ' + text).trim();
   if (!S.awake) {
     const r = wakeRest(cur);
@@ -1332,7 +1341,7 @@ function listen() {
   if (SR) {
     try {
       rec = new SR(); rec.lang = 'ko-KR'; rec.interimResults = true; rec.maxAlternatives = 5;
-      rec.onresult = e => { pulse(); const r = e.results[e.results.length - 1]; S.interim = r[0].transcript; if (r.isFinal) { S.interim = ''; S.listening = false; S.autoMiss = 0; if (!heardVoice()) { noiseOnly(); return; } const b = bestAlt(r); submit(b.transcript, b.confidence || null); } else renderPhone(); };
+      rec.onresult = e => { pulse(); const r = e.results[e.results.length - 1]; if (selfHeard(r[0].transcript)) return; S.interim = r[0].transcript; if (r.isFinal) { S.interim = ''; S.listening = false; S.autoMiss = 0; if (!heardVoice()) { noiseOnly(); return; } const b = bestAlt(r); submit(b.transcript, b.confidence || null); } else renderPhone(); };
       rec.onerror = e => { S.listening = false; if (auto || e.error === 'no-speech') { if (auto) S.autoMiss++; render(); return; } S.note = /not-allowed|service-not-allowed/.test(e.error) ? '이 화면에서는 마이크를 쓸 수 없어요. 아래 입력창에 글자로 말해 주세요.' : e.error === 'no-speech' ? '말소리가 들리지 않았어요. 다시 눌러 말해 주세요.' : '음성 인식 오류예요. 글자로도 말할 수 있어요.'; render(); };
       rec.onend = () => { S.listening = false; S.interim = ''; render(); };
       rec.start(); S.listening = true; S.note = '';
