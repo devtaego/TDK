@@ -107,12 +107,14 @@ def daily_share(members: list[str], weights: pd.DataFrame,
 
 
 def overlap_flags(share: pd.Series, threshold: float = SHARE_THRESHOLD) -> np.ndarray:
-    """노출도가 임계값 이상인 날. 값이 없는 날은 False (겹침으로 세지 않되 표본에 남긴다).
+    """안전하지 않은 날: 노출도가 임계값 이상이거나, 노출도를 계산하지 못한 날.
 
-    주의: 노출도를 계산하지 못한 날은 겹침이 없다고 가정한다. 호출하는 쪽이
-    섹터별 노출도 결측 비율을 보고해야 한다.
+    노출도를 못 구한 날(가중치 없음, 예: 2021-12 이전 대부분 종목)은 공시가 없었다고
+    가정하지 않는다. 이 날은 겹침으로 세고 대조군에서도 뺀다.
     """
-    return (share.fillna(0.0) >= threshold).to_numpy(dtype=bool)
+    flagged = (share >= threshold).fillna(False)
+    unknown = share.isna()
+    return (flagged | unknown).to_numpy(dtype=bool)
 
 
 def window_overlaps(flags: np.ndarray, first: int, horizon: int) -> bool:

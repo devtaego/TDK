@@ -59,8 +59,10 @@ def sector_disclosure_flags(calendar, index_codes, price_root, start, end):
         share=daily_share(members[code],weights,disclosing)
         flags[code]=overlap_flags(share,SHARE_THRESHOLD)
         stats[code]={'members':len(members[code]),'priced_members':sum(m in prices for m in members[code]),
-            'share_undefined_days':int(share.isna().sum()),'flagged_days':int(flags[code].sum()),
-            'flagged_share':round(float(flags[code].mean()),4)}
+            'unknown_days':int(share.isna().sum()),'flagged_days':int((share>=SHARE_THRESHOLD).sum()),
+            'unsafe_days':int(flags[code].sum()),
+            'flagged_share':round(float((share>=SHARE_THRESHOLD).mean()),4),
+            'unsafe_share':round(float(flags[code].mean()),4)}
     return flags,stats,{'rule_version':DISCLOSURE_RULE,'threshold':SHARE_THRESHOLD,
         'disclosure_rows_used':int(len(raw)),'universe_codes':len(universe),'priced_codes':len(prices)}
 
