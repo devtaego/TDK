@@ -94,6 +94,7 @@ function micTick() {
 
   if (MIC.hist.length >= 30) { const so = MIC.hist.slice().sort((a, b) => a - b); MIC.floor = so[Math.floor(so.length * 0.2)]; }
   const fl = MIC.floor == null ? -60 : MIC.floor, gate = db > fl + 9 && db > -62;
+  if (gate && !S.speaking) { MIC.vframes = MIC.vframes || []; MIC.vframes.push({ t: Date.now(), v: vpFrame() }); if (MIC.vframes.length > 120) MIC.vframes.shift(); }
   if ((S.listening || S.awake) && !S.speaking) {
     if (gate) { MIC.voiced = true; MIC.peak = Math.max(MIC.peak, db); }
     const bars = document.querySelectorAll('#scr .wave i'), lv = gate ? Math.min(1, (db - fl - 6) / 28) : 0;
@@ -295,6 +296,72 @@ function wireDict() {
   DICT.onFinal(({ text }) => { pulse(); if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = buf.trim(); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
  DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') { S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); } return; } if (S.wakeOn && state !== 'listening' && !S.listening) { if (S.wakeStopping) { S.wakeStopping = false; return; } if (state === 'idle') rearmWake(reason); return; } if (state !== 'listening' && S.listening && !buf.trim()) { S.listening = false; S.autoMiss++; S.interim = ''; render(); } });
 }
+// ---------- 내 목소리만 알아듣기 (시연용 화자 확인)
+// 말소리 구간의 주파수 모양(20개 대역 평균)을 '목소리 지문'으로 만들어, 등록한 목소리와 거리로 비교. 녹음 파일은 저장하지 않고 숫자 40개만 이 기기에 저장.
+// 성별·음색 차이는 잘 가르지만 비슷한 목소리나 녹음 재생은 못 막음 → 인증용이 아니라 '남의 말에 반응하지 않기' 용도.
+const VP = { tpl: null, thr: 0, enroll: null, test: null };
+try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v && v.tpl) { VP.tpl = v.tpl; VP.thr = v.thr; S.set.voiceOnly = v.on !== false; } } catch (e) { }
+function vpBands() {
+  if (MIC.bands) return MIC.bands;
+  const sr = MIC.ctx.sampleRate, n = MIC.an.frequencyBinCount, mel = f => 2595 * Math.log10(1 + f / 700), imel = m => 700 * (Math.pow(10, m / 2595) - 1);
+  const lo = mel(120), hi = mel(4500), B = []; for (let i = 0; i <= 20; i++) B.push(Math.round(imel(lo + (hi - lo) * i / 20) / (sr / 2) * n));
+  MIC.fbuf = new Float32Array(n); return (MIC.bands = B);
+}
+function vpFrame() {  // 지금 프레임의 대역별 세기 (전체 크기를 빼서 말소리 크기에 덜 흔들리게)
+  const B = vpBands(); MIC.an.getFloatFrequencyData(MIC.fbuf); const v = [];
+  for (let i = 0; i < 20; i++) { let s = 0, c = 0; for (let k = B[i]; k < Math.max(B[i] + 1, B[i + 1]); k++) { s += Math.max(-120, MIC.fbuf[k]); c++; } v.push(s / c); }
+  const m = v.reduce((a, b) => a + b, 0) / 20; return v.map(x => x - m);
+}
+function vpVec(frames) {
+  if (frames.length < 8) return null; const mu = Array(20).fill(0), sd = Array(20).fill(0);
+  frames.forEach(f => f.forEach((x, i) => mu[i] += x / frames.length)); frames.forEach(f => f.forEach((x, i) => sd[i] += (x - mu[i]) * (x - mu[i]) / frames.length));
+  return mu.concat(sd.map(x => Math.sqrt(x) * 0.5));
+}
+const vpDist = (a, b) => Math.sqrt(a.reduce((s, x, i) => s + (x - b[i]) * (x - b[i]), 0) / a.length);
+function vpRecent(ms) { const t = Date.now() - ms; return (MIC.vframes || []).filter(f => f.t >= t).map(f => f.v); }
+// 등록된 목소리인지: 판단할 말소리가 부족하면 막지 않음(마이크 레벨을 못 읽는 화면 포함)
+function voiceOk() {
+  if (!S.set.voiceOnly || !VP.tpl || !MIC.on) return true;
+  const v = vpVec(vpRecent(2500)); if (!v) return true;
+  const d = vpDist(v, VP.tpl); S.vpLast = d; return d <= VP.thr;
+}
+function vpReject() { S.vpRejectAt = Date.now(); const h = document.getElementById('wkheard'); if (h) h.textContent = '등록한 목소리가 아니라서 반응하지 않았어요'; if (S.talk && S.screen === 'talk') { S.talk.cap = S.talk.cap; } S.note = '등록한 목소리가 아니라서 반응하지 않았어요.'; renderPhone(); setTimeout(() => { if (Date.now() - S.vpRejectAt > 2500) { S.note = ''; renderPhone(); } }, 3000); }
+function vpRecord(sec) {  // sec초 동안 말소리 프레임 모으기
+  return (MIC.on ? Promise.resolve(true) : micStart(true)).then(ok => new Promise(res => { if (!ok || !MIC.on) return res(null); const t0 = Date.now(); setTimeout(() => res(vpRecent(Date.now() - t0 + 50)), sec * 1000); }));
+}
+async function vpEnroll() {
+  VP.enroll = { step: 0, vecs: [], msg: '' }; renderPhone();
+  for (let i = 0; i < 3; i++) {
+    VP.enroll.step = i + 1; VP.enroll.rec = true; VP.enroll.msg = ''; renderPhone();
+    const fr = await vpRecord(3); VP.enroll.rec = false;
+    if (fr == null) { VP.enroll = null; S.note = '이 화면에서는 마이크 소리를 직접 읽을 수 없어서 목소리를 등록할 수 없어요. 휴대폰 홈 화면 앱이나 서버 화면에서 해 주세요.'; renderPhone(); return; }
+    const v = vpVec(fr); if (!v) { VP.enroll.msg = '말소리가 잘 안 들렸어요. 조금 더 크게 다시 말해 주세요.'; i--; renderPhone(); await new Promise(r => setTimeout(r, 1200)); continue; }
+    VP.enroll.vecs.push(v);
+  }
+  const V = VP.enroll.vecs, tpl = V[0].map((_, k) => V.reduce((s, v) => s + v[k], 0) / V.length);
+  const spread = Math.max.apply(null, V.map(v => vpDist(v, tpl)));
+  VP.tpl = tpl; VP.thr = Math.max(1.6, spread * 1.8 + 0.6); VP.enroll = null; S.set.voiceOnly = true;
+  try { localStorage.setItem('kiba-voice', JSON.stringify({ tpl: VP.tpl.map(x => +x.toFixed(2)), thr: +VP.thr.toFixed(2), on: true })); } catch (e) { }
+  S.note = '목소리를 등록했어요. 이제 호출어와 끼어들기는 이 목소리에만 반응해요.'; renderPhone();
+}
+async function vpTest() {
+  VP.test = { rec: true }; renderPhone();
+  const fr = await vpRecord(3); const v = fr && vpVec(fr);
+  if (!v) { VP.test = { msg: fr == null ? '이 화면에서는 마이크 소리를 읽을 수 없어요.' : '말소리가 잘 안 들렸어요. 다시 해 주세요.' }; renderPhone(); return; }
+  const d = vpDist(v, VP.tpl), ok = d <= VP.thr, sim = Math.max(0, Math.min(100, Math.round(100 - d / VP.thr * 50)));
+  VP.test = { ok, msg: ok ? `등록한 목소리예요 · 일치도 ${sim}점` : `다른 목소리 같아요 · 일치도 ${sim}점 (50점 아래면 반응하지 않아요)` }; renderPhone();
+}
+function vpDel() { VP.tpl = null; VP.thr = 0; S.set.voiceOnly = false; VP.test = null; try { localStorage.removeItem('kiba-voice'); } catch (e) { } S.note = '등록한 목소리를 지웠어요.'; renderPhone(); }
+function vpCard() {
+  const E = VP.enroll, Tt = VP.test;
+  const body = E ? `<div class="vpstep"><b>${E.step} / 3</b> ${E.rec ? '<span class="vprec"><i></i>듣는 중</span>' : ''}<div style="margin-top:6px">“키바야, 오늘 수익률 어때?”라고 평소처럼 말해 주세요.</div>${E.msg ? `<div class="k" style="color:#ffb020;margin-top:4px">${esc(E.msg)}</div>` : ''}</div>`
+    : VP.tpl ? `<div class="row"><span>등록한 목소리에만 반응<br><span class="k">호출어 “키바야”와 말로 끼어들기에 적용돼요</span></span>${tg(!!S.set.voiceOnly, 'opt', 'voiceOnly')}</div>
+      <div style="display:flex;gap:6px;margin-top:8px"><button class="btn g" style="flex:1" data-act="vptest">${Tt && Tt.rec ? '듣는 중…' : '확인'}</button><button class="btn g" style="flex:1" data-act="vpenroll">다시 등록</button><button class="btn g" style="flex:1" data-act="vpdel">지우기</button></div>
+      ${Tt && Tt.msg ? `<div class="k" style="margin-top:6px;color:${Tt.ok ? '#4ade80' : '#ffb020'}">${esc(Tt.msg)}</div>` : ''}`
+    : `<button class="btn" style="width:100%;margin-top:4px" data-act="vpenroll">내 목소리 등록하기</button>`;
+  return `<div class="card"><h3>내 목소리만 알아듣기 <span class="pill" style="font-size:11px">시연용</span></h3><div class="k" style="margin-bottom:6px">“키바야, 오늘 수익률 어때?”를 세 번 말하면 목소리 특징을 숫자로만 이 기기에 저장해요. 녹음 파일은 저장하지 않아요. 주변 사람이나 TV 소리에 반응하지 않게 하는 용도이고, 본인 인증이나 주문 확인에는 쓰지 않아요.</div>${body}</div>`;
+}
+
 // ---------- 말로 끼어들기: 키바가 말하는 동안에도 받아쓰기를 계속 켜 두고,
 // 들린 말이 키바가 지금 읽는 문장(스피커 울림)과 다르면 사용자가 말한 걸로 보고 멈춘 뒤 그 말을 그대로 질문으로 받음
 let brec = null;
@@ -306,6 +373,7 @@ function isEcho(t) {
 }
 function contStart() {
   if (!S.set.voiceBarge || S.wakeOn || S.contOn) return;
+  if (S.set.voiceOnly && VP.tpl) micStart(false);
   if (DICT) { let p; try { p = DICT.start(); } catch (e) { p = Promise.reject(e); } S.contOn = 'dict'; Promise.resolve(p).catch(() => { S.contOn = false; }); return; }
   if (SR) {
     try {
@@ -331,6 +399,7 @@ function contHear(text, fin) {
   if (S.listening) { S.interim = (buf + ' ' + text).trim(); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
   const T = S.talk; if (!T || !(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) return;
   if (isEcho(text)) return;
+  if (!voiceOk()) { if (fin) vpReject(); return; }
   bargeIn(); S.listening = true; S.barged = Date.now(); buf = fin ? text : ''; S.interim = text;
   T.cap = '네, 듣고 있어요.'; render();
   if (fin) { clearTimeout(bufT); bufT = setTimeout(contFlush, 900); }
@@ -379,6 +448,7 @@ function wakeHear(text, fin) {
     const r = wakeRest(cur);
     if (r == null) { if (fin) wbuf = cur.slice(-40); return; }
     if (noisy() && !fin) return;
+    if (!voiceOk()) { if (fin) { wbuf = ''; vpReject(); } return; }
     wakeHit(fin ? r : ''); if (!fin) S.wakePartialSkip = cur.length; return;
   }
   const cmd = (wakeRest(cur) != null ? wakeRest(cur) : cur).trim();
@@ -397,7 +467,7 @@ function rearmWake(reason) {
   Promise.resolve(p).catch(() => wakeOff('호출어 대기가 멈췄어요' + (reason === 'hidden' ? '(화면이 가려졌어요)' : '') + '. 다시 켜 주세요.'));
 }
 function wakeOn() {
-  S.autoMiss = 0; contStop();
+  S.autoMiss = 0; contStop(); if (S.set.voiceOnly && VP.tpl) micStart(false);
   if (DICT) {
     let p; try { p = DICT.start(); } catch (e) { p = Promise.reject(e); }
     S.wakeOn = true; S.note = '“키바야”라고 부르면 바로 들어요. 키바가 말하는 동안에는 듣지 않아요.'; render();
@@ -534,6 +604,7 @@ async function submit(text, conf) {
   if (conf != null && conf > 0 && conf < (noisy() ? 0.3 : 0.45) && A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot }).intent === 'unknown') { answer('잘 못 알아들었어요. 한 번만 다시 말씀해 주세요.'); return; }
   const r = A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay, pendingResume: T.pendingResume, hasRest: T.resumeAt != null && T.resumeAt < T.segs.length });
   T.pendingResume = false;
+  favLearn(r.fixed || text, r.intent);
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
@@ -748,7 +819,8 @@ function scrSetup() {
   <div class="card"><h3>관심 종목</h3><div class="chips">${WL.map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>
   <div class="card"><h3>설명 방식</h3>${seg(S.mode, 'mode')}<div class="k" style="margin-top:6px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><h3>목소리와 말하기 속도</h3><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>자동 · 가장 자연스러운 한국어 음성</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  <div class="card"><h3>핸즈프리</h3><div class="row"><span>키바가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말로 끼어들기<br><span class="k">키바가 말하는 중에 말을 걸면 멈추고 들어요. 에어팟 같은 이어폰을 쓸 때 켜 주세요. 스피커로 들으면 키바 목소리에 스스로 멈출 수 있어요.</span></span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div></div>
+  <div class="card"><h3>핸즈프리</h3><div class="row"><span>키바가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말로 끼어들기<br><span class="k">키바가 말하는 중에 말을 걸면 멈추고 들어요. 스피커로 들을 때도 키바 자기 목소리는 걸러 내고, 에어팟 같은 이어폰이면 더 잘 돼요.</span></span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div></div>
+  ${vpCard()}
   <div class="card"><h3>중요 변화 알림</h3><div class="row"><span>이상 변동·주요 공시 알림<br><span class="k">하루 최대 2개. 두 번째는 더 큰 변동이 올 때를 위해 아껴 두고, 동시에 생긴 건 하나로 묶어요. 못 받은 소식은 다음 브리핑에서 들려줘요.</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div><div class="row"><span>근무 중엔 진동·알림만</span><span class="r" style="display:flex;gap:6px;align-items:center">${tg(S.set.workQuiet, 'opt', 'workQuiet')}</span></div><div class="row"><span class="k">근무 시간</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
   </div>`;
 }
@@ -759,7 +831,24 @@ function scrCall() {
   <div class="callbtns"><button class="cb" data-act="decline"><span style="background:#e5333c;transform:rotate(135deg)">${PH}</span>나중에</button><button class="cb" data-act="accept"><span style="background:#2fbf5b">${PH}</span>받기</button></div></div>`;
 }
 function topPick() { const r = (S.rows || A.rank(snap(), opts(), S.delivered)).filter(x => x.held)[0]; return r ? r.s : null; }
+// ---------- 자주 묻는 질문 학습: 물어본 질문을 이 기기에 세어 두고(2주마다 절반씩 잊음), 두 번 이상 물은 것을 추천 줄 맨 앞에 넣음
+const FAV_SKIP = /^(resume|skip|pause|rate|mode|noresume|repeat|end|unknown|order|nostock|greet|help|name|none)$/;
+let FAV = {}; try { FAV = JSON.parse(localStorage.getItem('kiba-fav') || '{}') || {}; } catch (e) { FAV = {}; }
+const favKey = t => String(t).replace(/[\s?!.,~]+/g, '').toLowerCase();
+function favLearn(text, intent) {
+  if (!text || FAV_SKIP.test(intent || '') || text.length > 30) return;
+  const k = favKey(text), now = Date.now(), f = FAV[k] || { t: text.trim().replace(/[.]+$/, ''), n: 0, at: now };
+  const age = (now - f.at) / 864e5; f.n = f.n * Math.pow(0.5, age / 14) + 1; f.at = now; f.t = text.trim().replace(/[.]+$/, ''); if (!/[?？]$/.test(f.t)) f.t += '?';
+  FAV[k] = f; const ks = Object.keys(FAV); if (ks.length > 40) { ks.sort((a, b) => FAV[a].n - FAV[b].n); delete FAV[ks[0]]; }
+  try { localStorage.setItem('kiba-fav', JSON.stringify(FAV)); } catch (e) { }
+}
 function quick() {
+  const base = quickBase(), T = S.talk; if (T.pendingResume || T.playing) return base;
+  const fav = favTop(3), seen = new Set(fav.map(favKey));
+  S.favSet = new Set(fav); return fav.concat(base.filter(q => !seen.has(favKey(q))));
+}
+function favTop(n) { const now = Date.now(); return Object.values(FAV).map(f => ({ t: f.t, sc: f.n * Math.pow(0.5, (now - f.at) / 864e5 / 14) })).filter(x => x.sc >= 1.8).sort((a, b) => b.sc - a.sc).slice(0, n).map(x => x.t); }
+function quickBase() {
   const T = S.talk;
   if (T.pendingResume) return ['응, 이어서', '건너뛰기', '아니, 됐어'];
   if (T.playing) return ['잠깐', '건너뛰기', '천천히 말해줘', '쉽게 말해줘'];
@@ -795,7 +884,7 @@ function scrTalk() {
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="text-align:center;color:#ffb020">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
   </div>
   ${stockCard()}
-  <div class="qk">${quick().map(q => `<button data-say="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+  <div class="qk">${quick().map(q => `<button data-say="${esc(q)}"${S.favSet && S.favSet.has(q) ? ' class="fav" title="자주 묻는 질문"' : ''}>${S.favSet && S.favSet.has(q) ? '<i aria-hidden="true">★</i> ' : ''}${esc(q)}</button>`).join('')}</div>
   <details><summary class="k" style="cursor:pointer">대화 기록 ${T.log.length}개</summary><div class="log" style="margin-top:8px">${T.log.map((m, i) => m.u != null ? `<div class="u">${esc(m.u)}${m.fx ? `<span style="display:block;font-size:12px;opacity:.75">알아들은 말: ${esc(m.fx)}</span>` : ''}</div>` : `<button class="a" data-relog="${i}" style="border:0;text-align:left;font:inherit" title="다시 듣기">${esc(m.a)} <span style="color:#ff8cc6;font-size:12px">▶ 다시 듣기</span></button>`).join('')}</div></details>
   <div>${seg(S.mode, 'mode')}</div>
   <div class="talkbar"><button class="endb" data-act="end" aria-label="대화 끝내기">✕</button><div style="text-align:center;font-size:12px;color:#a9a5b0;flex:1">${st}</div><button class="mic ${S.listening ? 'on' : ''}" data-act="mic" aria-label="${S.listening ? '말하기 끝' : '말하기'}">${MICSVG}</button></div>
@@ -923,7 +1012,7 @@ document.addEventListener('click', e => {
   if (d.relog != null && S.talk) { bargeIn(); const m = S.talk.log[+d.relog]; if (m && m.a) { S.talk.cap = m.a; render(); say(m.a, render); } return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; render(); return; }
-  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); render(); return; }
+  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
   if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
   if (d.order) { openOrder(d.order); return; }
@@ -949,6 +1038,9 @@ document.addEventListener('click', e => {
   else if (a === 'oconfirm') { if (S.order.qty > 0) { S.order.sheet = 'confirm'; renderPhone(); } }
   else if (a === 'osheetx') { S.order.sheet = null; renderPhone(); }
   else if (a === 'osend') { S.order.sheet = 'done'; renderPhone(); }
+  else if (a === 'vpenroll') { if (!VP.enroll) vpEnroll(); }
+  else if (a === 'vptest') { if (!(VP.test && VP.test.rec)) vpTest(); }
+  else if (a === 'vpdel') vpDel();
   else if (a === 'liveclose') { S.live = null; render(); }
   else if (a === 'notilisten') { S.noti = null; startBrief('work'); }
   else if (a === 'notilater') { S.noti = null; logHist('work', '놓침'); render(); }
