@@ -19,10 +19,7 @@
 | 파일 | 내용 |
 |---|---|
 | `report.json` | **현재 기준 (2026-12-07, 정규장 종가 + 시장모형 β).** 선택 파라미터(N=60, k_on=3.5, k_off=1.0, cooldown=0)와 평가 구간 결과 (109건, 상승비 1.5823) |
-| `report_before_beta.json` | 비교용. β=1 (정규장 종가) 결과 (159건, 상승비 1.3208) |
-| `market_model_comparison.csv` | 코스피 보통주 799종목, β=1 vs β 같은 k 비교 (`compare_market_model.py`) |
-| `report_before_regular_close.json` | 비교용. 일봉 20:00 종가를 쓰던 2026-12-06 결과 (164건, 상승비 1.3252) |
-| `report_before_clean.json` | 비교용. 클린 데이터 적용 **전** 결과 (선택 구간 알림 257건 → 적용 후 252건) |
+| `market_model_comparison.csv` | 코스피 보통주 799종목, β=1 vs β 같은 k 비교 (생성 코드는 커밋 `a6ef167`) |
 | `grid_selection.csv` | 격자 탐색 전체 결과 |
 | `eval_per_stock.csv` | 종목별 평가 구간 알림 수 (우리 규칙 vs 한투식 ±5%) |
 | `skipped_stocks.csv` | 이력 부족으로 제외된 종목. 전달 시점에는 비어 있다 |
@@ -31,3 +28,6 @@
 [`../../docs/07-open-items.md`](../../docs/07-open-items.md)
 
 재현 방법은 상위 [`README.md`](../README.md)를 본다. `AIR_DATA_ROOT`를 설정해야 실행된다.
+
+
+이전 기준 보고서(클린 적용 전 257건, 20:00 종가 164건·1.3252, β=1 159건·1.3208)는 정리했다. git 이력(커밋 `a6ef167` 이전)에 있다.

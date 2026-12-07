@@ -23,13 +23,8 @@ FLAG_COLS = ["etf_etn", "spac", "fund", "low_vol_stock"]
 CLOSE_COL, VOLUME_COL = "close_regular", "volume_regular"  # 정규장 기준 (10_build_clean_daily.py)
 
 
-def load_betas(cfg: dict, base: Path, codes: list[str]) -> dict[str, pd.Series] | None:
-    """시장모형 β (shared/market-data/13_build_beta.py 산출물). market_model이 'adjusted'면 None (β=1)."""
-    model = cfg.get("market_model", "adjusted")
-    if model == "adjusted":
-        return None
-    if model != "beta":
-        raise SystemExit(f"market_model은 'beta' 또는 'adjusted'여야 합니다: {model}")
+def load_betas(cfg: dict, base: Path, codes: list[str]) -> dict:
+    """시장모형 β (shared/market-data/13_build_beta.py 산출물). 종목코드 → 날짜별 β, '_index' → 종목별 추정 지수."""
     path = resolve_path(cfg["beta_path"], base)
     if not path.exists():
         raise SystemExit(f"β 파일이 없습니다: {path}\nshared/market-data/13_build_beta.py 를 먼저 돌리세요.")
@@ -101,16 +96,14 @@ def load_universe(cfg: dict, base: Path):
         idx = st["index"]
         if idx not in index_cache:
             index_cache[idx] = load_close(data / "index_daily" / f"{idx}.parquet")
-        beta = None
-        if betas is not None:
-            if code not in betas:
-                skipped.append({"code": code, "name": st["name"], "reason": "β 없음"})
-                continue
-            if betas["_index"].get(code) != idx:
-                raise SystemExit(f"{code}: config 지수 {idx}와 β 추정 지수 {betas['_index'].get(code)}가 다릅니다")
-            beta = betas[code]
-        series = build_series(c["close"], c["volume"], index_cache[idx],
-                              vol_min=cfg["vol_min"], jump=cfg["jump"], win=cfg["after_jump_window"], beta=beta)
+        if code not in betas:
+            skipped.append({"code": code, "name": st["name"], "reason": "β 없음"})
+            continue
+        if betas["_index"].get(code) != idx:
+            raise SystemExit(f"{code}: config 지수 {idx}와 β 추정 지수 {betas['_index'].get(code)}가 다릅니다")
+        beta = betas[code]
+        series = build_series(c["close"], c["volume"], index_cache[idx], beta,
+                              vol_min=cfg["vol_min"], jump=cfg["jump"], win=cfg["after_jump_window"])
         universe[code] = {"name": st["name"], "series": series, "index_code": idx}
     return universe, skipped
 
@@ -203,7 +196,8 @@ def choose_params(grid: pd.DataFrame, rule: dict) -> pd.Series:
     if cand.empty:
         mid = (lo + hi) / 2
         cand = grid.assign(_d=(grid["median_monthly"] - mid).abs()).nsmallest(5, "_d")
-    ranked = cand.sort_values(["pooled_lift", "total_alerts"], ascending=[False, True], na_position="last")
+    # 동률(선택 구간 알림이 같은 조합)이면 k_off가 큰 쪽. 더 까다로운 재무장 조건이 필요하다는 근거가 데이터에 없다.
+    ranked = cand.sort_values(["pooled_lift", "total_alerts", "k_off"], ascending=[False, True, False], na_position="last")
     return ranked.iloc[0]
 
 

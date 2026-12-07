@@ -53,10 +53,9 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 
 ## 시장모형 β (2026-12-07)
 
-`config.json`의 `market_model`이 `"beta"`면 ε = r_종목 − β·r_지수, `"adjusted"`면 β=1 (이전 방식).
-β는 `beta_path`(`beta_daily.parquet`, `shared/market-data/13_build_beta.py`)에서 읽는다. 없는 종목은 건너뛰고, 그날 β가 없으면 보류.
+ε = r_종목 − β·r_지수. β는 `config.json`의 `beta_path`(`beta_daily.parquet`, `shared/market-data/13_build_beta.py`)에서 읽는다. 없는 종목은 건너뛰고, 그날 β가 없으면 보류.
 β 적용 후 격자 재선택으로 `k_on` 3.0 → 3.5, `k_off` 1.5 → 1.0. 근거와 코스피 전체 비교는 [docs/06-anomaly-rules.md](../../docs/06-anomaly-rules.md) "시장모형 β" 절.
-`python compare_market_model.py` — 코스피 보통주 전체로 β=1과 β를 같은 k에서 비교 (약 1분) → `results/market_model_comparison.csv`
+β=1과의 코스피 전체 비교 결과는 `results/market_model_comparison.csv` (비교 코드와 β=1 경로는 정리했다. 커밋 `a6ef167`에 있다).
 
 ## 종가 기준: 정규장 종가 (15:30)
 
@@ -81,7 +80,7 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 | `results/grid_selection.csv` | 격자 탐색 결과 |
 | `results/eval_per_stock.csv` | 종목별 평가 구간 알림 수 (우리 규칙 vs 한투식) |
 
-`results/`의 두 보고서 중 **`report.json`(클린 데이터 적용 후)이 현재 기준**이다. `report_before_clean.json`은 비교용이다.
+`results/report.json`이 현재 기준이다. 이전 기준(클린 적용 전, 20:00 종가, β=1)의 보고서는 git 이력에 있다.
 
 `out/`과 `results/`는 역할이 다르다. `out/`은 실행할 때마다 덮어쓰는 작업 폴더로 **커밋하지 않고**, `results/`는 2026-12-06 전달 시점 고정본으로 깃에 들어간다. 전달 시점에는 내용이 같지만 한 번 실행하면 `out/`만 갱신된다. 자세한 설명은 [`results/README.md`](results/README.md)에 있다.
 

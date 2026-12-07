@@ -54,7 +54,7 @@ class TestDetect(unittest.TestCase):
         vol = pd.Series([1e5] * 12, index=idx)
         vol.iloc[2] = 5  # 거래량 10주 이하
         index_close = pd.Series(np.linspace(100, 110, 12), index=idx)
-        ser = build_series(close, vol, index_close, vol_min=10, jump=0.305, win=5)
+        ser = build_series(close, vol, index_close, pd.Series(1.0, index=close.index), vol_min=10, jump=0.305, win=5)
         self.assertTrue(np.isnan(ser["eps_j"].iloc[2]))          # 규칙 1
         self.assertTrue(ser["jump"].iloc[3])                      # 점프 37% 감지
         self.assertFalse(np.isnan(ser["eps_j"].iloc[3]))          # 판정에는 남김
@@ -68,12 +68,10 @@ class TestDetect(unittest.TestCase):
         s = pd.Series([50.0, 52.5, 52.5, 51.0], index=idx)
         v = pd.Series(1000.0, index=idx)
         beta = pd.Series([0.5, 0.5, np.nan, 0.5], index=idx)
-        out = build_series(s, v, i, beta=beta)
+        out = build_series(s, v, i, beta)
         exp1 = np.log(52.5 / 50) - 0.5 * np.log(110 / 100)
         self.assertAlmostEqual(out["eps_j"].iloc[1], exp1)
         self.assertTrue(np.isnan(out["eps_j"].iloc[2]))         # β 없는 날은 보류
-        base = build_series(s, v, i)                             # beta=None → β=1
-        self.assertAlmostEqual(base["eps_j"].iloc[1], np.log(52.5 / 50) - np.log(110 / 100))
 
 
 if __name__ == "__main__":

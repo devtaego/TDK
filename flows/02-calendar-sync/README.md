@@ -36,13 +36,9 @@ DB 변수는 `AIR_SCHEDULE_DATABASE_URL`이다. 뉴스의 `AIR_DATABASE_URL`과 
 - 거래일 캘린더는 `shared/universe` 에 있다. 다만 일정 안내 D-1 은 달력 하루 전이라 거래일 계산이 필요 없다
 - 일정 변경 시 사용자 알림 여부
 
-## 공시 예정일 (2026-12-06)
+## 공시 예정일
 
-회사가 공표한 결산실적 공시예정일 수집기가 생겼다 →
-[`../../shared/disclosure/collect_disclosure_schedule.py`](../../shared/disclosure/collect_disclosure_schedule.py)
-
-실측 30건 커버리지 100%. 다만 `events` 적재는 아직이다. 넣을 때 `source_documents` 와
-`event_evidence` 를 함께 만든다. **여전히 날짜를 계산하지 않는다** — 회사가 준 날짜를 옮긴다.
+KIND 기반 공시 예정일 수집기(`collect_disclosure_schedule.py`)는 삭제했다 (2026-12-07). 공시 예정일은 OpenDART를 원천으로 새로 만든다. **날짜를 계산하거나 예측하지 않는다** — 회사가 준 날짜를 옮긴다.
 
 ## 일정 키가 발표 family 를 담는다 (2026-12-06)
 

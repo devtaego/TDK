@@ -42,8 +42,6 @@
 
 | 파일 | 용도 |
 |---|---|
-| `verify_news_service.sql` | 뉴스 적재 상태 |
-| `verify_news_external_service.sql` | 외부 뉴스(참세상·GDELT) 적재 상태 |
 | `verify_yonhap_service.sql` | 연합뉴스 시각 적재 상태 |
 
 ## 적재 방식

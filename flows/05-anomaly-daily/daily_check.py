@@ -29,8 +29,7 @@ def param_version(cfg: dict, params: tuple) -> str:
     if cfg.get("param_version"):
         return str(cfg["param_version"])
     N, k_on, k_off, cd = params
-    mm = "-beta250d" if cfg.get("market_model", "adjusted") == "beta" else ""
-    return (f"price-exret{mm}-N{N}-kon{k_on:g}-koff{k_off:g}-cd{cd}"
+    return (f"price-exret-beta250d-N{N}-kon{k_on:g}-koff{k_off:g}-cd{cd}"
             f"-vol{cfg['vol_min']:g}-jump{cfg['jump']:g}-hist{cfg['min_history_ratio']:g}")
 
 

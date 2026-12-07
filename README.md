@@ -80,7 +80,6 @@ prototypes/       실험 코드. 운영 경로 아님
 | [06-anomaly-rules.md](docs/06-anomaly-rules.md)           | 이상치 판정 규칙과 데이터 정제 규칙                                     |
 | [07-open-items.md](docs/07-open-items.md)                 | **미완료·결정 대기 목록**                                        |
 | [08-missing-components.md](docs/08-missing-components.md) | 빠진 구성요소가 각각 무엇인가 (거래일 캘린더, 중요도 발행, 스케줄러 등) |
-| [docs/reference/](docs/reference)                         | 기존 인수인계 원문과 모듈별 상세 (갱신 안 함, 기록용)                   |
 
 ---
 
@@ -275,7 +274,7 @@ python daily_check.py --config config.json --commit   # 판정 + 발송 장부 �
 - **사건 → 업종 → 종목 중요도 사슬 완성** (2026-12-06). 업종 45 · 종목 2,782 · 분류 2,680 ·
   프로필 3,240 · 종목영향 8,040. 질의는 `db/queries/instrument_impact.sql`
 - **알림 테이블 5개 적용** (마이그레이션 13). 중복 발송 차단까지 확인
-- **공시 예정일 수집기**: 실측 30건 커버리지 100% (`shared/disclosure/collect_disclosure_schedule.py`)
+- **공시 예정일**: KIND 기반 공시 예정일 수집기(`collect_disclosure_schedule.py`)는 삭제했다 (2026-12-07). 공시 예정일은 OpenDART를 원천으로 새로 만든다
 - **보존 정책 코드**: `ops/retention.py` (허용 목록 방식)
 
 **안 되는 것**

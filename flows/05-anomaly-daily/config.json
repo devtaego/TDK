@@ -71,9 +71,13 @@
       2.0,
       2.5,
       3.0,
-      3.5
+      3.5,
+      4.0,
+      4.5,
+      5.0
     ],
     "k_off": [
+      0.5,
       1.0,
       1.5,
       2.0
@@ -97,7 +101,6 @@
     "cooldown": 0
   },
   "clean_path": "${AIR_DATA_ROOT}/daily_clean.parquet",
-  "market_model": "beta",
   "beta_path": "${AIR_DATA_ROOT}/beta_daily.parquet",
   "vol_min": 10,
   "jump": 0.305,
