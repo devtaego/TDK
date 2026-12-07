@@ -184,6 +184,7 @@ if (location.protocol.indexOf('http') === 0) {
   }).catch(() => { API.noServer = true; render(); });
   // 서버로 열면 가상 자산(4.8억)을 잠깐이라도 보여 주지 않음: 지난번 실제 잔고를 먼저 쓰고, 없으면 받을 때까지 '불러오는 중'
   try { const hc = JSON.parse(localStorage.getItem('kiba-hold') || 'null'); if (hc && A.setHoldings(hc)) API.pf = true; } catch (e) { }
+  try { S.rawLog = JSON.parse(localStorage.getItem('kiba-raw') || '[]').slice(0, 5); } catch (e) { }
 }
 /* 잔고·금액은 앱을 열 때·다시 볼 때·↻ 버튼으로만 받는다 (livePoll). 체결 스트림(/v1/stream, 키움 웹소켓 0B)은 장중 이상 변동 알림에만 쓴다 */
 const LIVE = { on: false, es: null, raf: 0 };
@@ -531,12 +532,31 @@ function speechWake(t) {
 function contShow(t) { S.contHeard = String(t).slice(-36); const e = document.getElementById('contheard'); if (e) e.textContent = '들은 말: “' + S.contHeard + '”'; }
 function strongWake(t) { const r = wakeRest(t); if (r == null) return null; const p0 = t.slice(0, t.length - r.length), pre = hangul(p0); return (pre.length >= 3 && /[야아여]$/.test(pre)) || /k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야|아)[\s,.!?~]*$/i.test(p0) ? r : null; }  // 영어로 적힌 Kiba야·KIBA ya도 부른 걸로
 // 질문 맨 앞의 호출어는 빼고 뒤의 말만 씀: "키바야 삼성전자 얼마야" → "삼성전자 얼마야". 받아쓰기가 틀린 기바야·키바아·키 바 야·Kiba야, 두 번 부른 것도 뺌. "키바가 뭐야"처럼 조사가 붙은 말은 그대로 둠
-const WAKE0 = /^[\s,.!?~"'“”]*(?:(?:키|기|끼|치|티|퀴)\s*(?:바|파|빠|봐|와)\s*(?:야|아|여|요)?|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야)?)(?=[\s,.!?~"'“”]|$)/i;
+const WAKE0 = /^[\s,.!?~"'“”]*(?:(?:키|기|끼|치|티|퀴)\s*(?:바|파|빠|봐|와)\s*(?:야아|야|아|여|요|예|얌)?|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야)?)(?=[\s,.!?~"'“”]|$)/i;
+/* 맨 앞 한두 어절이 소리로 '키바야'와 비슷하면 호출어로 보고 뺌 (아이폰이 피바야·키보야·키위야·Kiva야처럼 적는 경우). 뒤에 붙은 '요'·쉼표도 같이 */
+function fuzzyLead(s) {
+  const lat = s.match(/^k\s*[ie]{1,2}\s*[iy]?\s*[bvw]\s*b?\s*a\s*(?:y\s*a|야|아|요)?(?:요)?(?=[\s,.!?~가-힣]|$)/i);
+  if (lat) return s.slice(lat[0].length).replace(/^[\s,.!?~"'“”]+/, '');
+  for (const n of [1, 2]) {
+    const m = s.match(n === 1 ? /^([가-힣]{2,4})(?=[\s,.!?~]|$)/ : /^([가-힣]{1,2})\s([가-힣]{1,2})(?=[\s,.!?~]|$)/);
+    if (!m) continue;
+    let w = n === 1 ? m[1] : m[1] + m[2];
+    if (w.length > 3 && /요$/.test(w)) w = w.slice(0, -1);  // 키바야요
+    const d3 = w.length === 3 ? jdist(jamo(w), WJ3) : 9, d2 = w.length === 2 ? jdist(jamo(w), WJ2) : 9;
+    if ((d3 <= 1.2 && /[야아여요]$/.test(w)) || d2 <= 0.8 || /^(?:키위|기위)야$/.test(w)) return s.slice(m[0].length).replace(/^[\s,.!?~"'“”]+/, '');
+  }
+  return null;
+}
 function dropWake(t) {
   let s = String(t || '').trim();
+  // 키바 목소리나 앞말에 붙어 적힌 "…올랐어요키바야 삼성전자": 붙은 키바야도 마지막 것 뒤만 남김 (일반 문장에 '키바야' 글자가 붙어 나올 일은 거의 없음)
+  const glued = [...s.matchAll(/(?:키|기|끼)(?:바|봐|빠)(?:야|여)/g)].pop();
+  if (glued) s = s.slice(glued.index + 3).replace(/^[\s,.!?~"'“”]+/, '');
   for (let n = 0; n < 3; n++) {
     const g = s.match(/^(?:키|기)(?:바|봐)야(?=[가-힣]{2})/); if (g) { s = s.slice(3); continue; }  // 붙여 적은 "키바야삼성전자"
     const m = s.match(WAKE0); if (m) { s = s.slice(m[0].length).replace(/^[\s,.!?~"'“”]+/, ''); continue; }
+    const fz = fuzzyLead(s); if (fz != null) { s = fz; continue; }
+    const lone = s.match(/^(?:야|여|요)(?=[\s,.!?~]|$)/); if (lone) { s = s.slice(lone[0].length).replace(/^[\s,.!?~]+/, ''); continue; }  // "키바 / 야 삼성전자"처럼 호출어 끝 글자만 남은 경우
     const w = s.match(/^([가-힣]{3})(?=[\s,.!?~]|$)/);
     if (w && /[야아여]$/.test(w[1]) && jdist(jamo(w[1]), WJ3) <= 1) { s = s.slice(w[0].length).replace(/^[\s,.!?~]+/, ''); continue; }
     break;
@@ -580,7 +600,7 @@ const wakeRest = t => { const m = t.match(WAKE); if (m) return t.slice(m.index +
 function chime() { if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(988, t, .12, .08); tone(1319, t + .11, .16, .08); } catch (e) { } }
 function sleepWake(quiet) { clearTimeout(awT); clearTimeout(wT); S.awake = false; wbuf = ''; S.interim = ''; if (!quiet && S.talk && !S.speaking) { S.talk.cap = '필요하면 언제든 “키바야”라고 불러 주세요.'; } render(); }
 function wakeHit(rest) {
-  bargeIn(); chime(); S.awake = true; wbuf = rest || ''; S.noti = null; utterStart();
+  bargeIn(); chime(); S.awake = true; wbuf = dropWake(rest || ''); S.noti = null; utterStart();
   if (S.ring) { const k = S.ring; stopRing(); S.ring = null; logHist(k, '놓침'); }
   if (!S.talk) openTalk(null);
   S.screen = 'talk'; S.talk.cap = '네, ' + A.ME + ' 님. 말씀하세요.'; S.interim = wbuf; render();
@@ -756,6 +776,7 @@ function bestAlt(r) {
 }
 async function submit(text, conf) {
   const raw = String(text || '').trim(); text = dropWake(raw);
+  if (raw) { S.rawLog = [raw].concat(S.rawLog || []).slice(0, 5); try { localStorage.setItem('kiba-raw', JSON.stringify(S.rawLog)); } catch (x) { } }  // 진단용: 받아쓰기 원문 5개, 이 기기에만
   if (!text) { if (raw) answer('네, ' + A.ME + ' 님. 말씀하세요.'); return; }  // "키바야"만 들렸으면 질문으로 보내지 않고 다시 듣기
   if (S.screen === 'order' && S.order && !/(왜|뉴스|공시|수익률|브리핑)/.test(text)) { orderVoice(text); return; }
   if (S.ring) accept();
@@ -1106,6 +1127,7 @@ function scrSetup() {
   ${vpCard()}
   <div class="card"><div class="row"><span>근무 중엔 진동만</span>${tg(S.set.workQuiet, 'opt', 'workQuiet')}</div><div class="row"><span class="k">근무 시간</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
   <div class="card"><div class="row"><span>대화 기록<br><span class="k">이 기기에만 저장 · 최근 50개 · ${PAST_DAYS}일 뒤 자동 삭제</span></span><button class="btn g" data-act="${S.delAsk === 'all' ? 'delyes' : 'delall'}" style="height:44px;font-size:14px">${S.delAsk === 'all' ? '정말 삭제' : '전체 삭제'}</button></div></div>
+  <div class="card"><div class="k" style="margin-bottom:6px">최근 받아쓰기 원문 (호출어 빼기 전 · 이 기기에만)</div>${(S.rawLog || []).length ? S.rawLog.map(r => `<div style="font-size:14px;padding:3px 0">“${esc(r)}”</div>`).join('') : '<div class="k">아직 없어요</div>'}</div>
   </details>
   </div>${kfab()}`;
 }

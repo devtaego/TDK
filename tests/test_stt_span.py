@@ -45,3 +45,16 @@ def test_resolve_correction_and_held_prefix(monkeypatch):
     assert svc.resolve_code("삼성 얼마야") == "005930"  # 보유 중 '삼성'으로 시작하는 게 하나
     monkeypatch.setattr(m, "_held_names", {"삼성전자": "005930", "삼성바이오로직스": "207940"})
     assert svc.resolve_code("삼성 얼마야") is None  # 둘이면 고르지 않는다
+
+
+@pytest.mark.parametrize("raw,want", [
+    ("키바야 삼성전자 얼마야", "삼성전자 얼마야"),
+    ("올랐어요키바야 삼성전자 얼마야", "삼성전자 얼마야"),
+    ("키바야 키바야 하이닉스 왜 올랐어", "하이닉스 왜 올랐어"),
+    ("Kiba야 테슬라", "테슬라"),
+    ("키바가 뭐야", "키바가 뭐야"),
+    ("기바아, 내 수익률", "내 수익률"),
+])
+def test_strip_wake(raw, want):
+    from app.stt_fix import strip_wake
+    assert strip_wake(raw) == want

@@ -17,7 +17,7 @@ from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import is_us as market_is_us, market
 from .speech import gain, headline, krw, krw_approx, move, pct, price_text
-from .stt_fix import fix_transcript
+from .stt_fix import fix_transcript, strip_wake
 from . import budget
 from .insight import move_reason, upcoming
 from .analysis.event_impact import base_rate_speech
@@ -319,7 +319,7 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
     _prune_sessions()
     mode = storage.get_settings(req.user_id).mode
-    raw = req.message.strip()
+    raw = strip_wake(req.message) or req.message.strip()  # 앱이 못 뺀 '키바야'도 서버에서 한 번 더 뺌
     # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
     fixed = fix_transcript(raw)
     # 원문이 짧은 엉뚱한 종목에 걸려도("한미 서연 스" → '서연') 보정 문장이 다른 종목을 가리키면 보정을 씀 (긴 이름 우선으로 맞췄기 때문)
