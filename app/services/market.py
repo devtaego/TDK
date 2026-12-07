@@ -325,6 +325,28 @@ class MarketService:
                 log.warning("%s 미국 ETF 조회 실패: %s", code, r)
         return out
 
+    async def kr_indices(self) -> list[IndexQuote]:
+        """코스피·코스닥 지수 (키움 ka20001). 1분 동안 재사용."""
+        if not self.kiwoom:
+            return []
+
+        async def real():
+            res = await asyncio.gather(self.kiwoom.sector_index("0", "001", "코스피"),
+                                       self.kiwoom.sector_index("1", "101", "코스닥"), return_exceptions=True)
+            out = [r for r in res if isinstance(r, IndexQuote) and r.value]
+            for r in res:
+                if not isinstance(r, IndexQuote):
+                    log.warning("국내 지수 조회 실패: %s", r)
+            return out or None
+        return await self._cached("kr_indices", 60, real, [])
+
+    async def fx(self) -> IndexQuote | None:
+        """원·달러 환율 (FRED DEXKOUS, 전 영업일 기준). 1시간 동안 재사용."""
+        if not settings.fred_enabled:
+            return None
+        n, sid = index_fred.FX_SERIES
+        return await self._cached("fx", 3600, lambda: index_fred.fetch_index(n, sid, settings.fred_api_key), None)
+
     async def schedule(self) -> list[ScheduleEvent]:
         return await self._cached("schedule", 6 * 3600, lambda: calendar.upcoming_events(settings.fred_api_key), [])
 

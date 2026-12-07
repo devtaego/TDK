@@ -229,6 +229,20 @@ function livePoll(force) {
   }).catch(() => { API.pfErr = true; }).finally(() => { API.pfBusy = false; if (S.screen !== 'talk') renderPhone(); else renderWatch(); });
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && API.on && API.src.kiwoom === 'real') livePoll(); });
+// 백그라운드 듣기: 꺼 두면(기본) 다른 앱으로 가거나 화면을 끄는 순간 음성 인식·말하기를 멈추고, 돌아오면 "키바야" 대기만 다시 켬
+try { S.set.bgListen = localStorage.getItem('kiba-bg') === '1'; } catch (e) { S.set.bgListen = false; }
+document.addEventListener('visibilitychange', () => {
+  if (S.set.bgListen) return;
+  if (document.visibilityState === 'hidden') {
+    S.bgPaused = { wake: !!S.wakeOn };
+    try { if (S.listening) { S.listening = false; DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } } catch (e) { }
+    contStop(); if (S.wakeOn) wakeOff(''); hush();
+    if (S.talk && S.talk.playing) { S.talk.playing = false; S.talk.resumeAt = S.talk.i; }
+  } else if (S.bgPaused) {
+    const p = S.bgPaused; S.bgPaused = null;
+    S.note = '화면을 벗어나서 듣기를 멈췄어요.'; if (p.wake) wakeOn(); else render();
+  }
+});
 // 홈 화면 앱(아이폰)은 사파리와 저장소가 달라 토큰이 없을 수 있음 → 401이면 접속 코드를 한 번 물어 저장
 function askToken() {
   if (askToken.busy) return false; askToken.busy = true;
@@ -1092,7 +1106,7 @@ function scrSetup() {
   <div class="ksec">듣는 방식</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div></div>
+  <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div><div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
   <details class="kmore"><summary>더 보기 · 브리핑 내용, 관심 종목, 목소리 등록, 근무 시간, 대화 기록</summary>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
   <div class="card"><h3>관심 종목</h3><div class="chips">${WL.map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>
@@ -1395,7 +1409,7 @@ document.addEventListener('click', e => {
   if (d.relog != null && S.talk) { bargeIn(); const m = S.talk.log[+d.relog]; if (m && m.a) { S.talk.cap = m.a; render(); say(m.a, render); } return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; render(); return; }
-  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
+  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
   if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
   if (d.order) { openOrder(d.order); return; }

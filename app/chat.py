@@ -67,6 +67,8 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_overseas_market", "description": "미국 주요 지수 현황을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
+    {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러 환율(전 영업일 기준)을 조회한다.",
+     "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string", "description": "선택. 종목명"}}}},
     {"name": "end_conversation", "description": "사용자가 대화를 끝내려 할 때 호출한다.",
@@ -108,6 +110,10 @@ async def run_tool(name: str, args: dict) -> dict:
                 "streak": {"외국인": flow.streak(rows, "frgn"), "기관": flow.streak(rows, "orgn")}}
     if name == "get_overseas_market":
         return {"indices": [i.model_dump() for i in await market.overseas()]}
+    if name == "get_kr_market":
+        fx = await market.fx()
+        return {"indices": [i.model_dump() for i in await market.kr_indices()],
+                "usdkrw": fx.model_dump() if fx else None, "note": "환율은 전 영업일 기준"}
     if name == "get_schedule":
         code = market.resolve_code(args.get("stock", "")) if args.get("stock") else None
         kr = await upcoming(args.get("stock", ""), code)
@@ -154,6 +160,17 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not q:
             return "미국 종목 시세를 가져오지 못했어요.", ["get_quote"]
         return f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {move(q.change_rate)}.", ["get_quote"]
+    if any(k in t for k in ["환율", "달러", "원달러", "원화"]) and not code:
+        fx = await market.fx()
+        if not fx:
+            return "환율 데이터는 아직 연결되어 있지 않아요.", ["get_fx"]
+        return f"원·달러 환율은 전 영업일 기준 1달러에 {fx.value:,.1f}원이고, {move(fx.change_rate)}.", ["get_fx"]
+    if any(k in t for k in ["코스피", "코스닥", "국내증시", "국내시장", "우리나라증시", "한국증시", "지수"]) and not any(k in t for k in ["미국", "나스닥", "해외"]):
+        idx = await market.kr_indices()
+        want = [i for i in idx if i.name in t] or idx
+        if not want:
+            return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]
+        return " ".join(f"{josa(i.name, '은는')} {i.value:,.2f}, 오늘 {move(i.change_rate)}." for i in want), ["get_kr_market"]
     if any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "다우", "s&p"]):
         idx = await market.overseas()
         if not idx:
@@ -274,6 +291,9 @@ async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
 _PRICE_Q = re.compile(r"^(.{1,20}?)\s*(주가|가격|시세|현재가)?\s*(얼마|얼마야|얼마예요|얼마에요|얼마지|얼마니|어때|어때요|알려\s?줘|알려\s?주세요)?[\s?.!]*$")
 
 
+_MKT_Q = re.compile(r"^(오늘\s?)?(지금\s?)?(코스피|코스닥|코스피\s?코스닥|코스피랑\s?코스닥|환율|원\s?달러\s?환율|달러\s?환율|국내\s?증시)\s?(는|은|이|가)?\s?(얼마|얼마야|어때|어때요|어땠어|알려\s?줘)?[\s?.!]*$")
+
+
 def _simple_price(text: str) -> bool:
     """종목 하나 + '얼마/가격/시세'만 있는 짧은 질문. '왜·뉴스·공시·내·수익' 같은 말이 있으면 LLM이 답함."""
     t = text.strip()
@@ -282,6 +302,11 @@ def _simple_price(text: str) -> bool:
     if not re.search(r"얼마|가격|시세|현재가|주가", t):
         return False
     return bool(market.resolve_code(t)) and bool(_PRICE_Q.match(t))
+
+
+def _simple_market(text: str) -> bool:
+    """"코스피 어때", "환율 얼마야"처럼 지수·환율만 묻는 짧은 질문."""
+    return bool(_MKT_Q.match(text.strip()))
 
 
 async def handle_chat(req: ChatRequest) -> ChatResponse:
@@ -303,7 +328,7 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
         return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[], heard=heard)
 
     # 단순 시세 질문("삼성전자 얼마야")이나 하루 LLM 상한을 넘은 경우는 규칙 기반으로 바로 답함 (빠르고 비용 없음)
-    use_llm = settings.llm_enabled and not _simple_price(text) and budget.take_llm()
+    use_llm = settings.llm_enabled and not _simple_price(text) and not _simple_market(text) and budget.take_llm()
     if settings.llm_enabled and not use_llm:
         reply, used = await rule_based(text, mode)
         _sessions[session_id] = _trim(_sessions[session_id] + [{"role": "user", "content": text}, {"role": "assistant", "content": reply}])

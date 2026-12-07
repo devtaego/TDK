@@ -27,3 +27,6 @@ async def fetch_index(name: str, series_id: str, api_key: str) -> IndexQuote:
                                      "file_type": "json", "sort_order": "desc", "limit": 10})
     r.raise_for_status()
     return parse_latest(name, r.json().get("observations", []))
+
+
+FX_SERIES = ("원·달러 환율", "DEXKOUS")  # 1달러당 원화, 전 영업일 기준 (보통 하루 늦게 올라옴)

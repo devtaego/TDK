@@ -132,6 +132,12 @@ class KiwoomClient:
             change_rate=_num(d.get("flu_rt")),
         )
 
+    async def sector_index(self, mrkt_tp: str, inds_cd: str, name: str) -> IndexQuote:
+        """업종(지수) 현재가 ka20001. 코스피 mrkt_tp=0·inds_cd=001, 코스닥 mrkt_tp=1·inds_cd=101.
+        cur_prc는 부호가 붙은 지수값(예: "-2394.49")이라 절댓값, flu_rt는 등락률(%)."""
+        d = await self._post("/api/dostk/sect", "ka20001", {"mrkt_tp": mrkt_tp, "inds_cd": inds_cd})
+        return IndexQuote(name=name, value=abs(_num(d.get("cur_prc"))), change_rate=_num(d.get("flu_rt")))
+
     async def us_quote(self, code: str, exchange: str) -> IndexQuote:
         """미국 종목 현재가. exchange: ND=NASDAQ, NY=NYSE, NA=AMEX (QQQ=ND, SPY/DIA=NY로 확인됨)."""
         d = await self._post("/api/us/mrkcond", "usa20100", {"stex_tp": exchange, "stk_cd": code})
