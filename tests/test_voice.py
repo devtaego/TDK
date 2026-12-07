@@ -46,6 +46,15 @@ def test_qty_with_misheard_name(monkeypatch):
     assert r.heard == "하이닉스 몇 주 있어"
 
 
+@pytest.mark.parametrize("msg", ["내 가지고 있는 삼천량", "내가 가지고 있는 삼전 양", "삼전 보유량", "내가 갖고 있는 삼성전자"])
+def test_qty_casual_phrasing(msg, monkeypatch):
+    assert _ask(msg, monkeypatch).reply.startswith("삼성전자는 50주 갖고 계세요")
+
+
+def test_trading_volume_is_not_qty(monkeypatch):
+    assert "갖고 계세요" not in _ask("삼전 거래량 어때", monkeypatch).reply
+
+
 def test_qty_not_held(monkeypatch):
     assert "갖고 계신 주식이 없어요" in _ask("카카오 몇 주 있어", monkeypatch).reply
 

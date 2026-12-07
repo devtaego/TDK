@@ -332,7 +332,7 @@
       var keys = Object.keys(TERMS).sort(function (a, b) { return b.length - a.length; });
       for (var i = 0; i < keys.length; i++) if (n.indexOf(norm(keys[i])) >= 0) return { say: TERMS[keys[i]], intent: 'term', q: t };
     }
-    var QTY = /(몇\s?주|몇\s?개|수량|몇\s?株|얼마나\s?(갖|가지|들고|사)|주\s?(갖고|가지고|들고)\s?있)/;
+    var QTY = /(몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가지|들고|사)|주\s?(갖고|가지고|들고)\s?있|(갖고|가지고|들고)\s?있는|[가-힣](?<!거래)(?<!물)(?<!판매)(?<!생산)량(\s|$|[?.!])|(^|\s)양(\s|$|[?.!]))/;
     var hit = findStock(t);
     if (!hit && (QTY.test(t) || /(뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|목록)|어떤\s?종목\s?(갖|가지|있))/.test(t))) return { say: '지금 갖고 계신 건 ' + HOLD.map(function (x) { return x.name + ' ' + x.qty + '주'; }).join(', ') + '예요.' + (mode === 'easy' ? '' : ' 관심 종목으로 ' + WATCH.map(function (x) { return x.name; }).join(', ') + '도 보고 있어요.'), intent: 'qty', q: t };
     if (!hit && /(그거|그건|거기|그 종목|걔|아까 그)/.test(t) && st.last && st.last.ref) hit = findStock(st.last.ref);
