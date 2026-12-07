@@ -11,6 +11,7 @@ import uuid
 from collections import defaultdict
 
 from . import storage
+from .analysis import flow
 from .briefing import build_briefing, josa, josa_ro
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
@@ -61,6 +62,8 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_move_reason", "description": "종목이 오늘 왜 움직였는지(공시·뉴스·시장 흐름 중 근거)와, 같은 종류의 과거 공시 뒤 3거래일 주가 반응을 조회한다.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
+    {"name": "get_investor_flow", "description": "종목의 외국인·기관·개인 일자별 순매수 금액(백만원, 최신순)과 연속 순매수·순매도 일수를 조회한다. 사실만 말하고 앞으로의 주가는 말하지 않는다.",
+     "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_overseas_market", "description": "미국 주요 지수 현황을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
@@ -95,6 +98,13 @@ async def run_tool(name: str, args: dict) -> dict:
         if not code:
             return {"error": f"'{args.get('stock')}' 종목을 찾지 못했어요."}
         return await move_reason(code)
+    if name == "get_investor_flow":
+        code = market.resolve_code(args.get("stock", ""))
+        if not code:
+            return {"error": f"'{args.get('stock')}' 종목을 찾지 못했어요."}
+        rows = await market.investor_flow(code)
+        return {"days": rows[:5], "unit": "백만원, 양수=순매수", "suggested_speech": flow.flow_speech(rows),
+                "streak": {"외국인": flow.streak(rows, "frgn"), "기관": flow.streak(rows, "orgn")}}
     if name == "get_overseas_market":
         return {"indices": [i.model_dump() for i in await market.overseas()]}
     if name == "get_schedule":
@@ -152,6 +162,13 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not ev:
             return "다가오는 경제 일정 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
         return " ".join(f"{e.date}에 {e.title} 일정이 있어요." for e in ev[:2]), ["get_schedule"]
+    if code and any(k in t for k in ["수급", "외국인", "기관", "개인", "누가사", "누가팔"]):
+        q = await market.quote(code)
+        name = q.name if q else code
+        fl = flow.flow_speech(await market.investor_flow(code))
+        if not fl:
+            return f"{name} 투자자별 매매 정보는 아직 가져오지 못했어요.", ["get_investor_flow"]
+        return f"{name} 매매 동향이에요. {fl}", ["get_investor_flow"]
     if code and any(k in t for k in ["왜", "이유", "원인", "예전", "과거", "비슷한"]):
         r = await move_reason(code, mode)
         if not r["text"]:

@@ -184,6 +184,11 @@ class MarketService:
         real = (lambda: self.kiwoom.stock_info(code)) if self.kiwoom else None
         return await self._cached(f"quote:{code}", 10, real, None)
 
+    async def investor_flow(self, code: str) -> list[dict]:
+        """외국인·기관·개인 일자별 순매수 금액(백만원), 최신 → 과거."""
+        real = (lambda: self.kiwoom.investor_flow(code)) if self.kiwoom else None
+        return await self._cached(f"flow:{code}", 120, real, [])
+
     async def history(self, code: str, days: int = 20) -> list[float]:
         real = (lambda: self.kiwoom.daily_closes(code, days)) if self.kiwoom else None
         return await self._cached(f"hist:{code}", 600, real, [])

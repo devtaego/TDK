@@ -5,7 +5,7 @@
 import asyncio
 from datetime import date
 
-from .analysis import anomaly, cause, precedent
+from .analysis import anomaly, cause, flow, precedent
 from .services.market import market
 
 
@@ -16,7 +16,7 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
         market.quote(code), market.history(code), market.holdings(), market.disclosures([code]))
     if not q:
         return {"cause": "none", "text": "", "precedent": None}
-    news = await market.news(code, q.name)
+    news, flows = await asyncio.gather(market.news(code, q.name), market.investor_flow(code))
     a = anomaly.detect(hist, q.change_rate)
     peers = [h.change_rate for h in holdings if h.code != code]
     c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, peers)
@@ -26,7 +26,10 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
         prec = await market.precedent(code, c.item.title, today)
         if prec:
             text += " " + precedent.speech(prec, mode)
-    return {"cause": c.kind, "text": text, "precedent": prec.__dict__ if prec else None,
+    fl = flow.flow_speech(flows)
+    if fl:  # 수급은 원인 단정이 아니라 사실로 덧붙인다
+        text += " " + fl
+    return {"cause": c.kind, "text": text, "precedent": prec.__dict__ if prec else None, "flow": fl,
             "change_rate": q.change_rate, "name": q.name, "z": round(a.z, 2)}
 
 

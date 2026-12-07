@@ -4,6 +4,7 @@
 - 잔고: kt00018 계좌평가잔고내역요청, POST /api/dostk/acnt
 - 시세: ka10001 주식기본정보요청, POST /api/dostk/stkinfo
 - 일봉: ka10081 주식일봉차트조회요청, POST /api/dostk/chart
+- 투자자별 순매수: ka10059 종목별투자자기관별요청, POST /api/dostk/stkinfo (금액 백만원, 부호 포함)
 - 미국 종목 시세: usa20100 미국주식 현재가 종목정보, POST /api/us/mrkcond (지수 추종 ETF 조회용)
 
 주의: 응답 필드명은 키움 공식 문서(openapi.kiwoom.com) 기준으로 꼭 다시 확인할 것.
@@ -170,6 +171,24 @@ class KiwoomClient:
         )
         rows = d.get("stk_dt_pole_chart_qry", []) or []
         return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if r.get("dt"))
+
+    async def investor_flow(self, code: str) -> list[dict]:
+        """일자별 투자자 순매수 금액(백만원), 최신 → 과거. [{dt, ind, frgn, orgn}]
+
+        ka10059 응답 목록 stk_invsr_orgn의 ind_invsr(개인)·frgnr_invsr(외국인)·orgn(기관계).
+        필드가 없으면 빈 목록 (실응답으로 확인 전까지는 조용히 빠지게).
+        """
+        d = await self._post("/api/dostk/stkinfo", "ka10059", {
+            "dt": date.today().strftime("%Y%m%d"), "stk_cd": code,
+            "amt_qty_tp": "1", "trde_tp": "0", "unit_tp": "1000",
+        })
+        out = []
+        for r in d.get("stk_invsr_orgn", []) or []:
+            if not r.get("dt") or "frgnr_invsr" not in r:
+                continue
+            out.append({"dt": str(r["dt"]), "ind": _num(r.get("ind_invsr")),
+                        "frgn": _num(r.get("frgnr_invsr")), "orgn": _num(r.get("orgn"))})
+        return sorted(out, key=lambda x: x["dt"], reverse=True)
 
     async def aclose(self):
         await self._http.aclose()
