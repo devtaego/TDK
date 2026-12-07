@@ -1167,10 +1167,12 @@ function scrTalk() {
   ${stockCard()}
   ${true ? '' : `<div class="qk">${quick().slice(0, 3).map(q => `<button data-say="${esc(q)}"${S.favSet && S.favSet.has(q) ? ' class="fav" title="자주 묻는 질문"' : ''}>${S.favSet && S.favSet.has(q) ? '<i aria-hidden="true">★</i> ' : ''}${esc(q)}</button>`).join('')}</div>`}
   <details hidden><summary class="k" style="cursor:pointer">대화 기록 ${T.log.length}개</summary><div class="log" style="margin-top:8px">${T.log.map((m, i) => m.u != null ? `<div class="u">${esc(m.u)}${m.fx ? `<span style="display:block;font-size:12px;opacity:.75">알아들은 말: ${esc(m.fx)}</span>` : ''}</div>` : `<button class="a" data-relog="${i}" style="border:0;text-align:left;font:inherit" title="다시 듣기">${esc(m.a)} <span style="font-size:12px">▶ 다시 듣기</span></button>`).join('')}</div></details>
+  <div class="kfoot">
   ${hear && S.contOn === 'sr' && !S.contLive && (S.contFails || 0) >= 2 ? `<button class="kbtn" style="width:100%;height:56px;font-size:18px">${ki('mic', 20)} 탭해서 계속 말하기</button>` : ''}
   ${S.note ? `<div class="kinfo" role="status" style="color:var(--k-hi)">${ki('info', 15)}${esc(S.note)}</div>` : hear ? `<div class="kinfo">${ki('info', 15)}종목명·수량을 말하면 주문 전에 한 번 더 확인해요</div>` : ''}
   <div class="ktime"><span id="ktime">${ktime()}</span> · ${st}</div>
   <div class="kbar">${act}<button class="kstop" data-act="kstop"><i></i>${S.speaking || T.playing ? '정지' : '끝내기'}</button></div>
+  </div>
   </div>`;
 }
 // 답변의 숫자·등락은 분홍으로 강조, 실시간 자막의 종목 이름은 분홍 칩으로 (피그마 8·9)

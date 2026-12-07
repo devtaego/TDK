@@ -388,7 +388,9 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kinfo{display:flex;align-items:center;justify-content:center;gap:7px;min-height:37px;border-radius:18px;background:#fff;border:1px solid var(--k-line);box-shadow:var(--k-sh);font-size:13px;font-weight:500;color:var(--k-mut);padding:6px 14px;text-align:center;flex:none}
 .kinfo svg{color:var(--k-hi)}
 .ktime{text-align:center;font-size:14px;font-weight:500;color:var(--k-mut);flex:none}
-.kbar{display:flex;gap:10px;flex:none;position:sticky;bottom:-24px;margin:0 -21px -24px;padding:10px 21px 24px;background:linear-gradient(180deg,rgba(252,245,249,0),#fcf5f9 28%);z-index:2}
+.kbar{display:flex;gap:10px;flex:none}
+/* 말하기 끝·정지·안내·시간은 상태와 상관없이 항상 화면 맨 아래 같은 자리 (내용이 짧으면 아래로 밀고, 길면 아래에 붙어 있음) */
+.kfoot{margin-top:auto;position:sticky;bottom:-24px;z-index:2;display:flex;flex-direction:column;gap:10px;flex:none;margin-left:-21px;margin-right:-21px;margin-bottom:-24px;padding:12px 21px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(252,245,249,0),#fcf5f9 22%)}
 .kact{flex:1;display:flex;align-items:center;gap:12px;height:60px;border-radius:22px;background:#fff;border:1px solid var(--k-line);box-shadow:var(--k-sh);padding:0 10px 0 11px;text-align:left;color:var(--k-ink)}
 .kact .kchip{color:var(--k-a1)}.kact b{display:block;font-size:17px;font-weight:800;line-height:1.2}.kact small{font-size:13px;color:var(--k-mut);font-weight:500}
 .kact .txt{flex:1}.kact.on .kchip{background:var(--k-a1);color:#fff;box-shadow:0 0 0 calc(3px + var(--lv,0) * 10px) rgba(230,0,118,.22);transition:box-shadow .08s linear}
