@@ -583,7 +583,39 @@ function scrHome() {
   <div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>
   </div><nav class="nav"><button class="on"><i></i>홈</button><button><i></i>관심</button><button><i></i>주식</button><button data-go="air"><i></i>키바</button><button data-go="menu"><i></i>메뉴</button></nav>`;
 }
-function seg(cur, attr) { return `<div class="seg">${Object.keys(ML).map(m => `<button data-${attr}="${m}" class="${cur === m ? 'on' : ''}">${ML[m]}</button>`).join('')}</div>`; }
+// 설명 수준 바: 눌러도 되고, 손잡이를 끌어서 골라도 됨
+function seg(cur, attr) { const ks = Object.keys(ML), i = Math.max(0, ks.indexOf(cur)); return `<div class="seg drag" data-seg="${attr}" role="slider" tabindex="0" aria-label="설명 수준" aria-valuemin="0" aria-valuemax="${ks.length - 1}" aria-valuenow="${i}" aria-valuetext="${ML[ks[i]]}"><span class="thumb" style="--i:${i}"></span>${ks.map(m => `<button data-${attr}="${m}" class="${cur === m ? 'on' : ''}" tabindex="-1">${ML[m]}</button>`).join('')}</div>`; }
+let SEGD = null;
+function segPick(el, x) { const r = el.getBoundingClientRect(), n = Object.keys(ML).length, w = (r.width - 6) / n; return { r, n, w, f: Math.max(0, Math.min(n - 1, (x - r.left - 3 - w / 2) / w)) }; }
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest && e.target.closest('.seg.drag'); if (!el) return;
+  SEGD = { el, x0: e.clientX, moved: false, id: e.pointerId };
+});
+document.addEventListener('pointermove', e => {
+  if (!SEGD || e.pointerId !== SEGD.id) return;
+  if (!SEGD.moved && Math.abs(e.clientX - SEGD.x0) < 6) return;
+  if (!SEGD.moved) { try { SEGD.el.setPointerCapture(e.pointerId); } catch (x) { } }
+  SEGD.moved = true; SEGD.el.classList.add('dragging');
+  const p = segPick(SEGD.el, e.clientX), k = Object.keys(ML)[Math.round(p.f)];
+  SEGD.el.querySelector('.thumb').style.setProperty('--i', p.f.toFixed(3));
+  SEGD.el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[SEGD.el.dataset.seg] === k));
+  e.preventDefault();
+}, { passive: false });
+function segEnd(e) {
+  if (!SEGD || e.pointerId !== SEGD.id) return;
+  const g = SEGD; SEGD = null; g.el.classList.remove('dragging');
+  if (!g.moved) { if (g.pending) render(); return; }
+  segEnd.skipClick = Date.now();
+  const k = Object.keys(ML)[Math.round(segPick(g.el, e.clientX).f)];
+  g.el.querySelector('.thumb').style.setProperty('--i', Object.keys(ML).indexOf(k));
+  if (k !== S.mode) setMode(k); else if (g.pending) render();
+}
+document.addEventListener('pointerup', segEnd); document.addEventListener('pointercancel', segEnd);
+document.addEventListener('keydown', e => {
+  const el = e.target.closest && e.target.closest('.seg.drag'); if (!el || !/^Arrow(Left|Right)$/.test(e.key)) return;
+  const ks = Object.keys(ML), i = ks.indexOf(S.mode) + (e.key === 'ArrowRight' ? 1 : -1); if (i < 0 || i >= ks.length) return;
+  e.preventDefault(); setMode(ks[i]); setTimeout(() => { const n = document.querySelector('.seg.drag'); if (n) n.focus(); }, 0);
+});
 function scrAir() {
   const al = S.set.alarms, rowsA = ['morning', 'lunch', 'evening', 'night', 'sat', 'sun'].map(k => `<div class="row"><span>${esc(SL[k].label)}<br><span class="k">${k === 'sat' ? '토' : k === 'sun' ? '일' : S.set.days.filter(d => '월화수목금'.includes(d)).join('')} · ${esc(SL[k].ctx)}</span></span><span class="r"><b>${esc(al[k].t)}</b> <span class="k">${al[k].on ? '켜짐' : '꺼짐'}</span></span></div>`).join('');
   const hist = S.history.length ? S.history.map(h => `<div class="row"><span>${esc(SL[h.slot].label)} <span class="k">${esc(h.t)}</span><br><span class="k">${esc(h.sum || '')}</span></span><span class="r">${h.st === '들음' ? '<span class="k">들음</span>' : `<button class="pill" style="border:0" data-replay="${h.slot}">${esc(h.st)} · 다시 듣기</button>`}</span></div>`).join('') : '<div class="k">아직 받은 브리핑이 없어요.</div>';
@@ -670,6 +702,7 @@ function liveHTML() {
   return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 장중 이상 변동 · 실시간</div><b>${esc(a.name)} ${sign(a.change_rate, v => v.toFixed(1) + '%')}, 평소의 ${Math.abs(a.z).toFixed(1)}배</b><div style="font-size:13px;color:#55515b">${esc(a.speech)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="livelisten">듣고 이유 묻기</button><button class="btn" style="height:36px;font-size:13px;flex:1;background:#eee;color:#17151a" data-act="liveclose">닫기</button></div></div></div>`;
 }
 function renderPhone() {
+  if (SEGD && SEGD.moved) { SEGD.pending = true; return; }
   const scr = $('scr'), dark = S.screen === 'call' || S.screen === 'talk';
   scr.className = 'scr yw' + (dark ? ' dark' : '');  // 폰 안 화면은 모두 같은 어두운 테마(yw)
   $('phone').classList.toggle('shake', S.screen === 'call');
@@ -718,6 +751,7 @@ function render() { renderPhone(); renderWatch(); renderDay(); renderRank(); ren
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
+  if (d.mode && segEnd.skipClick && Date.now() - segEnd.skipClick < 400) return;
   if (d.go) { S.screen = d.go; S.note = ''; render(); return; }
   if (d.slot) { try { ac(); } catch (x) { } trigger(d.slot); return; }
   if (d.mode) { setMode(d.mode); return; }

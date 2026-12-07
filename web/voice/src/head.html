@@ -131,6 +131,12 @@ button{cursor:pointer}
 .yw .btn{background:var(--p-acc)}.yw .btn.g{background:var(--p-card2);color:var(--p-ink)}
 .yw .tg{background:#3a3a40}.yw .tg.on{background:var(--p-acc)}
 .yw .seg,.yw.dark .seg{background:var(--p-card2)}.yw .seg button{color:var(--p-mut)}.yw .seg button.on,.yw.dark .seg button.on{background:#3d3d44;color:#fff;box-shadow:none}
+.seg.drag{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+.seg.drag .thumb{position:absolute;top:3px;bottom:3px;left:calc(3px + var(--i) * (100% - 6px) / 3);width:calc((100% - 6px) / 3);border-radius:9px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08);transition:left .22s cubic-bezier(.3,.7,.2,1);pointer-events:none}
+.dark .seg.drag .thumb{background:#44404b}.yw .seg.drag .thumb,.yw.dark .seg.drag .thumb{background:#3d3d44;box-shadow:none}
+.seg.drag.dragging{cursor:grabbing}.seg.drag.dragging .thumb,.yw .seg.drag.dragging .thumb{transition:none;box-shadow:0 0 0 2px var(--p-acc,#e0157f)}
+.seg.drag button{position:relative;z-index:1;transition:color .15s}.seg.drag button.on,.dark .seg.drag button.on,.yw .seg.drag button.on,.yw.dark .seg.drag button.on{background:none;box-shadow:none}
+.seg.drag:focus-visible{outline:2px solid var(--p-acc,#e0157f);outline-offset:2px}
 .yw .set input[type=time]{background:var(--p-card2);border-color:#35353b;color:var(--p-ink);color-scheme:dark}
 .yw .chips button,.yw.dark .chips button{background:var(--p-card2);border-color:#35353b;color:var(--p-ink)}
 .yw .chips button.on,.yw.dark .chips button.on{background:var(--p-soft);border-color:var(--p-acc);color:#ff7ab8}
