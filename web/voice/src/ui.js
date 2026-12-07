@@ -10,7 +10,7 @@ const S = {
   set: {
     alarms: { morning: { on: true, t: '06:30' }, lunch: { on: true, t: '12:20' }, evening: { on: true, t: '18:40' }, night: { on: true, t: '23:00' }, sat: { on: true, t: '11:00' }, sun: { on: true, t: '20:00' } },
     days: ['월', '화', '수', '목', '금'], info: { overseas: true, hold: true, watch: true, news: true, sched: true },
-    watchList: ['035720', '012450', '엔비디아', '테슬라'], voice: 'b:', rate: 1.0, alertOn: true, handsfree: true, workQuiet: true, workFrom: '09:00', workTo: '18:00'
+    watchList: ['035720', '012450', '엔비디아', '테슬라'], voice: 'b:', rate: 1.0, alertOn: true, handsfree: true, voiceBarge: true, workQuiet: true, workFrom: '09:00', workTo: '18:00'
   },
   delivered: {}, history: [], ring: null, noti: null, talk: null, rows: null,
   listening: false, interim: '', note: '', speaking: false, autoMiss: 0, auto: false
@@ -45,8 +45,23 @@ function pulse(strong) {
 }
 function speakPulse(on) { clearInterval(spkT); spkT = null; if (on) spkT = setInterval(() => { if (S.speaking) pulse(false); else { clearInterval(spkT); spkT = null; } }, 150); }
 
+// ---------- 말로 끼어들기: 키바가 말하는 동안 마이크 레벨이 키바 목소리(스피커 울림) 수준보다 확 커지면 멈추고 듣기
+// 이어폰(에어팟)이면 울림이 거의 없어 잘 맞고, 스피커면 울림 기준을 따라 올라가서 조금 크게 말해야 해요.
+function bargeTick(db) {
+  MIC.echo = MIC.echo || []; MIC.echo.push(db); if (MIC.echo.length > 40) MIC.echo.shift();
+  if (Date.now() - (S.saidAt || 0) < 700 || MIC.echo.length < 10) return;
+  const so = MIC.echo.slice().sort((a, b) => a - b), base = so[Math.floor(so.length * 0.5)];
+  const hot = db > Math.max(MIC.floor + 15, base + 10) && db > -55;
+  MIC.hot = hot ? (MIC.hot || 0) + 1 : Math.max(0, (MIC.hot || 0) - 1);
+  if (MIC.hot >= 6) { MIC.hot = 0; MIC.echo = []; voiceBarge(); }
+}
+function voiceBarge() {
+  if (!S.talk || S.listening || S.wakeOn) return;
+  S.talk.cap = '네, 말씀하세요.'; S.barged = Date.now(); listen();
+}
+
 // ---------- 잡음 체크: 마이크 레벨로 주변 소음 바닥값을 재고, 실제 말소리가 있을 때만 파형·인식을 받음
-const MIC = { on: false, blocked: false, db: -90, floor: null, hist: [], voiced: false, peak: -90, t: null, st: null, ctx: null, an: null, buf: null, lastUi: 0 };
+const MIC = { echo: [], hot: 0, on: false, blocked: false, db: -90, floor: null, hist: [], voiced: false, peak: -90, t: null, st: null, ctx: null, an: null, buf: null, lastUi: 0 };
 const noiseLv = f => f == null ? '' : f < -58 ? '조용함' : f < -46 ? '보통' : '시끄러움';
 function micStart(manual) {
   if (MIC.on) { if (manual) { MIC.hist = []; MIC.floor = null; S.note = '주변 소음을 다시 재고 있어요. 2초만 조용히 계세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } return Promise.resolve(true); }
@@ -63,7 +78,8 @@ function micStart(manual) {
 function micTick() {
   MIC.an.getFloatTimeDomainData(MIC.buf); let sum = 0; for (let i = 0; i < MIC.buf.length; i++) sum += MIC.buf[i] * MIC.buf[i];
   const db = Math.max(-90, 10 * Math.log10(sum / MIC.buf.length + 1e-12)); MIC.db = db;
-  if (!S.speaking) { MIC.hist.push(db); if (MIC.hist.length > 80) MIC.hist.shift(); }
+  if (!S.speaking) { MIC.hist.push(db); if (MIC.hist.length > 80) MIC.hist.shift(); MIC.echo = []; MIC.hot = 0; }
+  else if (S.set.voiceBarge && S.talk && MIC.floor != null) bargeTick(db);
   if (MIC.hist.length >= 30) { const so = MIC.hist.slice().sort((a, b) => a - b); MIC.floor = so[Math.floor(so.length * 0.2)]; }
   const fl = MIC.floor == null ? -60 : MIC.floor, gate = db > fl + 9 && db > -62;
   if ((S.listening || S.awake) && !S.speaking) {
@@ -196,7 +212,7 @@ function apiMode(m) {
 }
 const TTSA = { au: null, url: null };
 function sayServer(text, done) {
-  hush(); const my = tok; S.speaking = true; speakPulse(true);
+  hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   const fall = () => { if (my !== tok) return; S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
   fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify({ text: clean(text), rate: S.set.rate }) }).then(r => {
@@ -215,7 +231,7 @@ const REC = { ids: null, speaker: '', au: null };
 fetch('voice/manifest.json').then(r => r.ok ? r.json() : null).then(m => { if (m && m.ids && m.ids.length) { REC.ids = new Set(m.ids); REC.speaker = m.speaker || ''; if (typeof render === 'function') render(); } }).catch(() => { });
 const recId = text => { if (!REC.ids || !S.sound || S.set.voice === 'b:only') return null; const id = fnv(clean(text).trim()); return REC.ids.has(id) ? id : null; };
 function sayRec(id, done) {
-  hush(); const my = tok; S.speaking = true; speakPulse(true);
+  hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const au = new Audio('voice/' + id + '.mp3'); REC.au = au; au.playbackRate = S.set.rate; try { au.preservesPitch = true; } catch (e) { }
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   au.onended = fin; au.onerror = () => { if (my !== tok) return; REC.ids.delete(id); S.speaking = false; say._noRec = true; say(REC.lastText || '', done); say._noRec = false; };
@@ -232,7 +248,7 @@ function cfail(e, my, retry, done) {
   S.speaking = false; setTimeout(() => { if (my === tok) done && done(); }, 800);
 }
 function sayC(text, done, tries) {
-  hush(); const my = tok; S.speaking = true; speakPulse(true);
+  hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   TTSC.speak(clean(text), copt()).then(() => { if (my !== tok) return; S.speaking = false; done && done(); })
     .catch(e => cfail(e, my, !tries ? () => { if (my === tok) sayC(text, done, 1); } : null, done));
 }
@@ -240,7 +256,7 @@ function say(text, done) {
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
   if (API.on && API.tts && S.sound && !say._noSrv) return sayServer(text, done);
   if (useC()) return sayC(text, done);
-  hush(); const my = tok; S.speaking = true; speakPulse(true);
+  hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   let wd = null;
   const fin = () => { if (my !== tok) return; clearTimeout(wd); S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   const tts = S.sound && 'speechSynthesis' in window;
@@ -366,6 +382,7 @@ function listen() {
 function openTalk(slot) { S.talk = { slot: slot, title: slot ? SL[slot].label : '키바와 대화', segs: [], i: 0, log: [], cap: '무엇이든 물어보세요.', playing: false, resumeAt: null, pendingResume: false, last: null, lastSay: '', before: null }; S.screen = 'talk'; }
 function startBrief(slot) {
   hush(); stopRing();
+  if (S.set.voiceBarge && (DICT || SR) && S.sound) micStart(false);
   openTalk(slot);
   if (API.on) {
     const T = S.talk; T.cap = '브리핑을 준비하고 있어요…'; render();
@@ -384,7 +401,7 @@ function playFrom() {
   const T = S.talk; if (!T || !T.playing) return;
   if (!useC() || REC.ids || API.on) return playSeg();
   if (T.i >= T.segs.length) return finishBrief(T);
-  hush(); const my = tok, start = T.i; S.speaking = true; speakPulse(true); showSeg(start);
+  hush(); const my = tok, start = T.i; S.speaking = true; S.saidAt = Date.now(); speakPulse(true); showSeg(start);
   const lines = T.segs.slice(start).map((g, j) => ({ text: clean(g.t), id: String(start + j) }));
   TTSC.speak(lines, copt()).then(() => { if (my !== tok || S.talk !== T || !T.playing) return; finishBrief(T); })
     .catch(e => cfail(e, my, null, () => { if (S.talk === T && T.playing) { T.i++; playSeg(); } }));
@@ -408,6 +425,19 @@ function answer(t, after) {
   T.cap = full; T.lastSay = t; T.log.push({ a: full }); render();
   say(full, () => { render(); if (after) after(); else maybeAuto(); });
 }
+// 답을 찾는 데 시간이 걸리면 먼저 "잠시만요"라고 말해 두고, 답이 오면 그 말이 끝난 뒤 이어서 말함
+const HOLD_LINES = ['잠시만요, 확인해 볼게요.', '네, 찾아볼게요.', '잠깐만요, 살펴볼게요.'];
+function holdOn(T) {
+  const h = { said: false, done: true, cb: null };
+  h.t = setTimeout(() => {
+    if (S.talk !== T || S.listening) return;
+    h.said = true; h.done = false; const line = HOLD_LINES[(S.holdN = ((S.holdN || 0) + 1)) % HOLD_LINES.length];
+    T.cap = line; render();
+    say(line, () => { h.done = true; if (h.cb) { const c = h.cb; h.cb = null; c(); } });
+  }, 600);
+  h.after = fn => { clearTimeout(h.t); if (h.done) fn(); else { h.cb = fn; setTimeout(() => { if (h.cb) { const c = h.cb; h.cb = null; c(); } }, 3000); } };
+  return h;
+}
 // 인식 후보 여러 개 중 키바가 알아듣는 문장을 고름 (첫 후보가 엉뚱해도 두 번째가 맞는 경우가 많음)
 function bestAlt(r) {
   const alts = []; for (let i = 0; i < r.length; i++) alts.push(r[i]);
@@ -427,8 +457,10 @@ async function submit(text, conf) {
   T.pendingResume = false;
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
-    let j; try { j = await apiChat(text); } catch (e) { if (S.talk === T) answer('서버에 연결하지 못했어요. 잠시 뒤 다시 말씀해 주세요.'); return; }
-    if (S.talk !== T) return;
+    const h = holdOn(T);
+    let j; try { j = await apiChat(text); } catch (e) { h.after(() => { if (S.talk === T) answer('서버에 연결하지 못했어요. 잠시 뒤 다시 말씀해 주세요.'); }); return; }
+    if (S.talk !== T) { clearTimeout(h.t); return; }
+    await new Promise(r => h.after(r)); if (S.talk !== T) return;
     if (j.heard) { T.log[T.log.length - 1].fx = j.heard; T.me = text + ' → ' + j.heard; }
     T.miss = 0;
     if (j.end_conversation) { T.resumeAt = null; answer(j.reply, () => setTimeout(endTalk, 300)); return; }
@@ -445,8 +477,10 @@ async function submit(text, conf) {
   if (r.act === 'end') { T.resumeAt = null; answer(r.say, () => setTimeout(endTalk, 300)); return; }
   if (r.intent === 'unknown') {
     T.cap = '생각하는 중…'; render();
+    const h = holdOn(T);
     const ai = await askAI(text);
-    if (S.talk !== T) return;
+    if (S.talk !== T) { clearTimeout(h.t); return; }
+    await new Promise(r => h.after(r)); if (S.talk !== T) return;
     if (ai) { T.miss = 0; answer(ai); return; }
     T.miss = (T.miss || 0) + 1;
     if (noisy()) { answer('주변이 좀 시끄러워서 잘 못 들었어요. 휴대폰을 입 가까이 대고 한 번만 다시 말씀해 주세요.'); return; }
@@ -578,7 +612,7 @@ function scrSetup() {
   <div class="card"><h3>관심 종목</h3><div class="chips">${WL.map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>
   <div class="card"><h3>설명 방식</h3>${seg(S.mode, 'mode')}<div class="k" style="margin-top:6px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><h3>목소리와 말하기 속도</h3><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>자동 · 가장 자연스러운 한국어 음성</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  <div class="card"><h3>핸즈프리</h3><div class="row"><span>키바가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div></div>
+  <div class="card"><h3>핸즈프리</h3><div class="row"><span>키바가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말로 끼어들기<br><span class="k">키바가 말하는 중에 말을 걸면 멈추고 들어요. 에어팟 같은 이어폰에서 가장 잘 돼요.</span></span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div></div>
   <div class="card"><h3>중요 변화 알림</h3><div class="row"><span>이상 변동·주요 공시 알림<br><span class="k">하루 최대 2개. 두 번째는 더 큰 변동이 올 때를 위해 아껴 두고, 동시에 생긴 건 하나로 묶어요. 못 받은 소식은 다음 브리핑에서 들려줘요.</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div><div class="row"><span>근무 중엔 진동·알림만</span><span class="r" style="display:flex;gap:6px;align-items:center">${tg(S.set.workQuiet, 'opt', 'workQuiet')}</span></div><div class="row"><span class="k">근무 시간</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
   </div>`;
 }
