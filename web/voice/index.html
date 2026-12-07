@@ -1352,10 +1352,9 @@ function sayC(text, done, tries) {
   TTSC.speak(clean(text), copt()).then(() => { if (my !== tok) return; S.speaking = false; done && done(); })
     .catch(e => cfail(e, my, !tries ? () => { if (my === tok) sayC(text, done, 1); } : null, done));
 }
-// 아이폰: 받아쓰기가 켜져 있으면 iOS가 소리를 수화기(귀에 대는 스피커)로 아주 작게 보내서 안 들림 → 키바가 말하는 동안엔 받아쓰기를 끄고, 말이 끝나면 다시 켬
+// (쓰지 않음) 아이폰 홈 화면 앱은 손 없이 받아쓰기를 다시 켜지 못해서, 말하는 동안 끄면 그 뒤로 못 들음 → 받아쓰기는 계속 켜 두고, 소리 줄어듦은 소리 재기용 마이크를 안 여는 것으로 줄임
 function iosMicOff() { if (!IOS) return; if (S.contOn === 'sr' && brec) { clearTimeout(S.contRT); S.contLive = false; try { brec.abort(); } catch (e) { } } if (rec && !S.listening) { try { rec.abort(); } catch (e) { } } }
 function say(text, done) {
-  iosMicOff();
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
   if (API.on && API.tts && S.sound && !say._noSrv) return sayServer(text, done);
@@ -1491,7 +1490,6 @@ function contStart() {
 }
 function contRestart() {
   clearTimeout(S.contRT);
-  if (IOS && S.speaking) { S.contRT = setTimeout(contRestart, 400); return; }  // 아이폰은 말이 끝난 뒤에 다시 켬
   const wait = Math.min(2000, 150 * Math.pow(2, S.contFails || 0));
   S.contRT = setTimeout(() => {
     if (S.contOn !== 'sr' || !brec || S.contLive) return;
