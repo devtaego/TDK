@@ -14,17 +14,17 @@
   },
   "evaluation": {
     "ours_median_monthly": 0.6271978021978022,
-    "hantu_median_monthly": 2.7805769230769233,
-    "ours_pooled_lift": 1.3251564414346815,
-    "hantu_pooled_lift": 1.2458529298117624,
-    "ours_alerts": 164,
-    "hantu_alerts": 634
+    "hantu_median_monthly": 2.717857142857143,
+    "ours_pooled_lift": 1.3207750590251475,
+    "hantu_pooled_lift": 1.2572929558130377,
+    "ours_alerts": 159,
+    "hantu_alerts": 629
   },
   "placebo": {
     "draws": 500,
-    "p5": 0.8693288206554757,
-    "p50": 0.9882113662971677,
-    "p95": 1.1430922977843154,
+    "p5": 0.8689709057133598,
+    "p50": 0.9924347504141735,
+    "p95": 1.1422023115247568,
     "p_value_ge_observed": 0.0
   },
   "skipped": []

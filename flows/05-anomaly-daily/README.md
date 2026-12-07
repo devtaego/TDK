@@ -30,7 +30,7 @@ python run_validation.py --config config.json            # 약 3초 (파일럿 1
 |---|---|
 | `<data_dir>/hist_daily/<종목코드>.parquet` | `date`, `close` (수정주가) |
 | `<data_dir>/index_daily/<001\|101>.parquet` | `date`, `close` (원본은 100배 정수) |
-| `<clean_path>` | 클린 플래그 포함 |
+| `<clean_path>` | 클린 플래그 + **`close_regular`, `volume_regular`** (정규장 종가·거래량). 판정은 이 두 컬럼을 쓴다 |
 
 **데이터는 이 저장소에 없다.** 드라이브에서 `analysis-data`를 받고 `config.json`의 두 줄을 고친다.
 
@@ -43,12 +43,19 @@ python run_validation.py --config config.json            # 약 3초 (파일럿 1
 
 ## 앞단 의존 (순서를 지킨다)
 ```
-shared/market-data/11_kiwoom_daily_update.py   일봉 갱신 (15:40 이후)
+shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (20:10 이후)
   → shared/market-data/10_build_clean_daily.py  클린 플래그 재생성
     → daily_check.py --commit                    판정 + 장부 기록
 ```
 수정주가가 바뀐 종목(권리락·액면분할)은 **전체 재수집**이 필요하다. `data/raw/daily_update_restated.csv`에 쌓인다.
 일봉 갱신 후 클린 파일을 다시 만들지 않으면 판정이 옛 데이터로 돌아간다.
+
+## 종가 기준: 정규장 종가 (15:30)
+
+종목·지수 모두 KRX 정규장 종가로 수익률을 낸다. 상세는 [docs/06-anomaly-rules.md](../../docs/06-anomaly-rules.md) "종가 기준" 절.
+- 2026-09-14 이후 정규장 종가는 5분봉에서 나온다. **5분봉이 없는 종목은 그날 판정 보류**다
+- 일봉 갱신은 **애프터마켓 종료(20:00) 이후** 돌린다. 그 전에 오늘 일봉을 받으면 미확정 20:00 종가가 저장되어 다음날 겹침 비교에서 수정주가 변경으로 잘못 걸린다. 그래서 판정도 20:10 이후가 된다
+- 클린 파일이 옛 버전(정규장 컬럼 없음)이면 `run_validation.py`가 안내하며 멈춘다
 
 ## 기준선을 미리 계산할 필요가 있는가
 사용자 구상은 "장마감 후 기준선 산출 → **다음 날** 전날 기준으로 판정"이었다.
@@ -109,6 +116,7 @@ shared/market-data/11_kiwoom_daily_update.py   일봉 갱신 (15:40 이후)
 - 2026-12-04 판정: 10종목 전부 `normal`, 알림 후보 0건. 발송 장부는 아직 없다
 - `--verify-eval --sample 30`: 일별 판정 10건 = 검증 결과 10건, **일치**
 - `run_validation.py` 재실행: 선택 파라미터와 평가 결과가 수정 전과 같다 (164건, 상승비 1.3252)
+- **2026-12-07 정규장 종가 적용 후**: 선택 파라미터 같음 (N=60, k_on=3.0, k_off=1.5). 평가 159건, 상승비 1.3208, 한투식 629건. 2026-12-04 판정 10종목 `normal`, `--verify-eval --sample 40` 일치
 
 ## 미완료
 - 파라미터 최종 확정 전 → [docs/07-open-items.md](../../docs/07-open-items.md) B절

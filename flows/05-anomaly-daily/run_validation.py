@@ -20,6 +20,7 @@ from air_anomaly.detect import detect_alerts, load_close, min_valid, robust_z_ma
 from air_anomaly.series import build_series
 
 FLAG_COLS = ["etf_etn", "spac", "fund", "low_vol_stock"]
+CLOSE_COL, VOLUME_COL = "close_regular", "volume_regular"  # 정규장 기준 (10_build_clean_daily.py)
 
 
 def period_mask(dates, period) -> np.ndarray:
@@ -57,7 +58,16 @@ def resolve_path(value: str, base: Path) -> Path:
 def load_universe(cfg: dict, base: Path):
     data = resolve_path(cfg["data_dir"], base)
     clean_path = resolve_path(cfg["clean_path"], base)
-    clean = pd.read_parquet(clean_path, columns=["code", "date", "close", "volume"] + FLAG_COLS)
+    # 종가 기준 = KRX 정규장 종가 (15:30). 지수 일봉도 정규장 종가라 시각이 맞는다.
+    # 일봉 close는 2026-09-14 애프터마켓 시행 후 20:00 가격이라 쓰지 않는다.
+    # close_regular가 NaN인 날(5분봉 없음)은 수익률이 NaN → 판정 보류.
+    try:
+        clean = pd.read_parquet(clean_path, columns=["code", "date", CLOSE_COL, VOLUME_COL] + FLAG_COLS)
+    except Exception as e:
+        raise SystemExit(
+            f"클린 파일에 {CLOSE_COL}/{VOLUME_COL} 컬럼이 없습니다: {clean_path}\n"
+            f"shared/market-data/10_build_clean_daily.py 를 다시 돌려 정규장 종가를 넣으세요. ({e})")
+    clean = clean.rename(columns={CLOSE_COL: "close", VOLUME_COL: "volume"})
     clean["date"] = pd.to_datetime(clean["date"])
     index_cache: dict[str, pd.Series] = {}
     universe, skipped = {}, []

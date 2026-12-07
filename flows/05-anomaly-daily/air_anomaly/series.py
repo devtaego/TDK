@@ -16,7 +16,7 @@ def build_series(stock_close: pd.Series, stock_volume: pd.Series, index_close: p
     s, i = stock_close.align(index_close, join="inner")
     v = stock_volume.reindex(s.index).to_numpy(dtype=float)
     eps = (np.log(s) - np.log(s).shift(1) - (np.log(i) - np.log(i).shift(1))).to_numpy(dtype=float)
-    simple = s.pct_change().to_numpy(dtype=float)
+    simple = s.pct_change(fill_method=None).to_numpy(dtype=float)  # 결측(정규장 종가 없음)을 앞 값으로 채우지 않는다
     vol_ok = v > vol_min
     jump_days = np.abs(simple) > jump  # NaN은 False
     n = len(eps)
