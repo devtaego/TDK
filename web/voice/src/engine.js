@@ -352,7 +352,13 @@
       if (NO.test(t) && !/그만해|종료|끝/.test(t)) return { say: '알겠어요. 브리핑은 여기서 멈출게요. 더 궁금한 게 있으면 말씀하세요.', intent: 'noresume', act: 'drop' };
     }
     if (/(그만|종료|끝내|끝낼|됐어|고마워|수고|끊어)/.test(t)) return { say: '네, 대화를 마칠게요. ' + (SLOTS[st.slot] && SLOTS[st.slot].snap === 'pre' ? '좋은 하루 보내세요.' : '언제든 다시 불러 주세요.'), intent: 'end', act: 'end' };
-    if (/(사\s?줘|사\s?줄래|살래|팔아|팔래|매수|매도|주문|자동\s?매매)/.test(t)) return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
+    if (/(사\s?줘|사\s?줄래|살래|팔아|팔래|매수|매도|주문|자동\s?매매)/.test(t)) {
+      // 주문은 대신 하지 않음. 종목을 알면 영웅문 주문 화면을 그 종목으로 열어 단계만 줄여 줌
+      if (/자동\s?매매/.test(t)) return { say: '자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
+      var oh = findStock(t) || (st.last && st.last.ref ? findStock(st.last.ref) : null);
+      if (oh && !oh.us) return { say: '주문은 키바가 대신 하지 않아요. ' + oh.s.name + ' 주문 화면을 열어 둘게요. 수량과 가격은 직접 확인해 주세요.', intent: 'order', act: 'order', ref: oh.s.al[0], q: t, code: oh.s.code, side: /(팔|매도)/.test(t) ? 'sell' : 'buy' };
+      return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
+    }
     if (/(다시|한\s?번\s?더|뭐라고)/.test(t) && st.lastSay) return { say: st.lastSay, intent: 'repeat' };
     var m2 = /(쉽게|쉬운|어려워)/.test(t) ? 'easy' : /(자세히|전문|투자자\s?모드|숫자로)/.test(t) ? 'pro' : /(보통|일반\s?모드)/.test(t) ? 'normal' : null;
     if (m2 && !/뭐야|뜻/.test(t)) {
@@ -398,7 +404,7 @@
       if (/(수익|벌|손익|손해|잃)/.test(t)) {
         if (!s.qty) return { say: josa(s.name, '은', '는') + ' 관심 종목이라 보유 수익률은 없어요. ' + REF[snap] + ' ' + pct(r.c) + ' ' + upw(r.c, mode) + '.', intent: 'ret', ref: s.al[0], q: t };
         var px = priceAt(s, snap), pl = s.qty * (px - s.avg), rr = (px / s.avg - 1) * 100;
-        return { say: mode === 'easy' ? s.name + '는 ' + s.qty + '주 갖고 계시고, 산 가격보다 ' + kmoney(pl) + ' ' + (pl >= 0 ? '벌고 있어요.' : '잃고 있어요.') + ' 퍼센트로는 ' + pct(rr) + '예요.' : mode === 'pro' ? s.name + ' ' + s.qty + '주, 평균 매입가 ' + won(s.avg) + ', 평가손익 ' + (pl >= 0 ? '+' : '−') + won(Math.abs(pl)) + ', 수익률 ' + spct(rr) + '.' : josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계세요. 평균 매입가가 ' + won(s.avg) + '이라, 지금 평가손익은 ' + (pl >= 0 ? '플러스 ' : '마이너스 ') + won(Math.abs(pl)) + ', 수익률은 ' + pct(rr) + '예요.', intent: 'ret', ref: s.al[0], q: t };
+        return { say: mode === 'easy' ? josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계시고, 산 가격보다 ' + kmoney(Math.abs(pl)) + ' ' + (pl >= 0 ? '벌고 있어요.' : '잃고 있어요.') + ' 퍼센트로는 ' + (rr < 0 ? '마이너스 ' : '') + pct(rr) + '예요.' : mode === 'pro' ? s.name + ' ' + s.qty + '주, 평균 매입가 ' + won(s.avg) + ', 평가손익 ' + (pl >= 0 ? '+' : '−') + won(Math.abs(pl)) + ', 수익률 ' + spct(rr) + '.' : josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계세요. 평균 매입가가 ' + won(s.avg) + '이라, 지금 평가손익은 ' + (pl >= 0 ? '플러스 ' : '마이너스 ') + won(Math.abs(pl)) + ', 수익률은 ' + (rr < 0 ? '마이너스 ' : '') + pct(rr) + '예요.', intent: 'ret', ref: s.al[0], q: t };
       }
       return { say: stockLine(r, snap, mode), intent: 'price', ref: s.al[0], q: t };
     }

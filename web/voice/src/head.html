@@ -238,6 +238,51 @@ html.app .kbdbtn{display:flex;position:fixed;right:0;top:32%;z-index:60;width:18
 html.app .bar{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);transform:translateY(110%);transition:transform .2s}
 html.app.kbd .bar{transform:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* 영웅문 주식주문 예시 화면 (매수 빨강·매도 파랑) */
+.ogo{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px;border:1px solid #3a3a42;background:var(--p-card2,#26262b);color:var(--p-ink,#fff);border-radius:10px;padding:10px 12px;font-size:14px;font-weight:700}
+.ogo span{color:var(--p-mut,#9b9aa2);font-size:18px;line-height:1}
+.od .ofrom{display:flex;align-items:center;gap:8px;background:var(--p-soft,#3a1428);color:#ffb3d6;border-radius:10px;padding:7px 10px;font-size:12px}.od .ofrom img{border-radius:50%}
+.od .ohead{display:flex;align-items:baseline;gap:8px}.od .ohead>b{font-size:18px}
+.od .otabs{display:flex;border-bottom:1px solid var(--p-line,#2a2a2e)}
+.od .otabs button{flex:1;border:0;background:none;color:var(--p-mut,#9b9aa2);font-size:14px;padding:9px 0;border-bottom:2px solid transparent;margin-bottom:-1px}
+.od .otabs button.on{color:#fff;font-weight:800}.od .otabs button.on.buy{border-color:#f0434f;color:#ff5a64}.od .otabs button.on.sell{border-color:#3b82f6;color:#5b9bff}.od .otabs .off{opacity:.45;font-size:12px}
+.od .ogrid{display:grid;grid-template-columns:44% 1fr;gap:10px;align-items:start}
+.od .obook{display:flex;flex-direction:column;gap:2px}
+.od .obk{position:relative;display:flex;justify-content:space-between;align-items:center;border:0;border-radius:6px;padding:6px 7px;font-size:13px;overflow:hidden;color:var(--p-ink,#fff);text-align:left}
+.od .obk.ask{background:rgba(59,130,246,.10)}.od .obk.bid{background:rgba(240,67,79,.10)}
+.od .obk i{position:absolute;top:0;bottom:0;right:0;opacity:.28}.od .obk.ask i{background:#3b82f6}.od .obk.bid i{background:#f0434f}
+.od .obk span,.od .obk em{position:relative;font-style:normal}.od .obk em{font-size:11px;color:var(--p-mut,#9b9aa2)}
+.od .obk.cur{box-shadow:inset 0 0 0 1px #8b8b95}.od .obk.sel{box-shadow:inset 0 0 0 2px var(--p-acc,#e0157f)}
+.od .oform{display:flex;flex-direction:column;gap:7px}.od .oform label{margin-top:2px}
+.od .osm button{height:30px;font-size:12px}
+.od .ostep{display:flex;align-items:center;background:var(--p-card2,#26262b);border-radius:9px;overflow:hidden}
+.od .ostep button{width:34px;height:38px;border:0;background:none;color:#fff;font-size:18px;flex:none}
+.od .ostep input{flex:1;min-width:0;height:38px;border:0;background:none;color:#fff;text-align:center;font-size:15px;font-weight:700}
+.od .ostep input:disabled{color:var(--p-mut,#9b9aa2)}
+.od .opct{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.od .opct button{border:1px solid #35353b;background:none;color:var(--p-ink,#fff);border-radius:7px;font-size:11px;height:28px}
+.od .oamt{display:flex;justify-content:space-between;align-items:baseline;margin-top:2px}.od .oamt b{font-size:15px}
+.od .obtn{border:0;border-radius:10px;height:46px;font-size:16px;font-weight:800;color:#fff;background:#f0434f}.od .obtn.sell{background:#3b82f6}.od .obtn:disabled{opacity:.35}
+.od .osheet{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;z-index:5}
+.od .ocard{width:100%;background:var(--p-card,#1c1c1f);border-radius:18px 18px 0 0;padding:18px 18px 22px}.od .ocard h3{margin:0 0 10px;font-size:17px}
+.od dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0 0 16px;font-size:14px}.od dt{color:var(--p-mut,#9b9aa2)}.od dd{margin:0;text-align:right}
+.od .obtns{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}.od .obtns button{height:46px;border-radius:10px;border:0;font-size:15px;font-weight:700;background:var(--p-card2,#26262b);color:#fff}
+
+.od .obtns .obtn{background:#f0434f}.od .obtns .obtn.sell{background:#3b82f6}
+/* 말할 때 인식 표시 */
+.hear{display:flex;flex-direction:column;gap:6px}
+.hearst{display:flex;align-items:center;gap:6px;font-size:12px;color:#c9c6cf}
+.hearst .dot{width:8px;height:8px;border-radius:50%;background:#6b6a72;flex:none;animation:hdot 1.2s ease-in-out infinite}
+.hearst .dot.ok{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.25)}.hearst .dot.low{background:#f5b301}
+@keyframes hdot{50%{opacity:.45}}
+.me.live{font-size:19px;font-weight:700;color:#fff;line-height:1.4;min-height:27px;word-break:keep-all}
+.me.live .ph{color:#6f6d76;font-weight:600}
+.me.live .nw{color:#ff8cc6;animation:nwin .35s ease-out}
+@keyframes nwin{from{opacity:.2}to{opacity:1}}
+.me.live .caret{display:inline-block;width:2px;height:1.05em;background:var(--p-acc,#e0157f);margin-left:3px;vertical-align:-.15em;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.mic.on{box-shadow:0 0 0 calc(6px + var(--lv,0) * 16px) rgba(224,21,127,.28);transition:box-shadow .08s linear}
+@media (prefers-reduced-motion:reduce){.hearst .dot,.me.live .caret,.me.live .nw{animation:none}}
 </style>
 </head>
 <body>

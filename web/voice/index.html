@@ -238,6 +238,51 @@ html.app .kbdbtn{display:flex;position:fixed;right:0;top:32%;z-index:60;width:18
 html.app .bar{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);transform:translateY(110%);transition:transform .2s}
 html.app.kbd .bar{transform:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* 영웅문 주식주문 예시 화면 (매수 빨강·매도 파랑) */
+.ogo{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px;border:1px solid #3a3a42;background:var(--p-card2,#26262b);color:var(--p-ink,#fff);border-radius:10px;padding:10px 12px;font-size:14px;font-weight:700}
+.ogo span{color:var(--p-mut,#9b9aa2);font-size:18px;line-height:1}
+.od .ofrom{display:flex;align-items:center;gap:8px;background:var(--p-soft,#3a1428);color:#ffb3d6;border-radius:10px;padding:7px 10px;font-size:12px}.od .ofrom img{border-radius:50%}
+.od .ohead{display:flex;align-items:baseline;gap:8px}.od .ohead>b{font-size:18px}
+.od .otabs{display:flex;border-bottom:1px solid var(--p-line,#2a2a2e)}
+.od .otabs button{flex:1;border:0;background:none;color:var(--p-mut,#9b9aa2);font-size:14px;padding:9px 0;border-bottom:2px solid transparent;margin-bottom:-1px}
+.od .otabs button.on{color:#fff;font-weight:800}.od .otabs button.on.buy{border-color:#f0434f;color:#ff5a64}.od .otabs button.on.sell{border-color:#3b82f6;color:#5b9bff}.od .otabs .off{opacity:.45;font-size:12px}
+.od .ogrid{display:grid;grid-template-columns:44% 1fr;gap:10px;align-items:start}
+.od .obook{display:flex;flex-direction:column;gap:2px}
+.od .obk{position:relative;display:flex;justify-content:space-between;align-items:center;border:0;border-radius:6px;padding:6px 7px;font-size:13px;overflow:hidden;color:var(--p-ink,#fff);text-align:left}
+.od .obk.ask{background:rgba(59,130,246,.10)}.od .obk.bid{background:rgba(240,67,79,.10)}
+.od .obk i{position:absolute;top:0;bottom:0;right:0;opacity:.28}.od .obk.ask i{background:#3b82f6}.od .obk.bid i{background:#f0434f}
+.od .obk span,.od .obk em{position:relative;font-style:normal}.od .obk em{font-size:11px;color:var(--p-mut,#9b9aa2)}
+.od .obk.cur{box-shadow:inset 0 0 0 1px #8b8b95}.od .obk.sel{box-shadow:inset 0 0 0 2px var(--p-acc,#e0157f)}
+.od .oform{display:flex;flex-direction:column;gap:7px}.od .oform label{margin-top:2px}
+.od .osm button{height:30px;font-size:12px}
+.od .ostep{display:flex;align-items:center;background:var(--p-card2,#26262b);border-radius:9px;overflow:hidden}
+.od .ostep button{width:34px;height:38px;border:0;background:none;color:#fff;font-size:18px;flex:none}
+.od .ostep input{flex:1;min-width:0;height:38px;border:0;background:none;color:#fff;text-align:center;font-size:15px;font-weight:700}
+.od .ostep input:disabled{color:var(--p-mut,#9b9aa2)}
+.od .opct{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.od .opct button{border:1px solid #35353b;background:none;color:var(--p-ink,#fff);border-radius:7px;font-size:11px;height:28px}
+.od .oamt{display:flex;justify-content:space-between;align-items:baseline;margin-top:2px}.od .oamt b{font-size:15px}
+.od .obtn{border:0;border-radius:10px;height:46px;font-size:16px;font-weight:800;color:#fff;background:#f0434f}.od .obtn.sell{background:#3b82f6}.od .obtn:disabled{opacity:.35}
+.od .osheet{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;z-index:5}
+.od .ocard{width:100%;background:var(--p-card,#1c1c1f);border-radius:18px 18px 0 0;padding:18px 18px 22px}.od .ocard h3{margin:0 0 10px;font-size:17px}
+.od dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0 0 16px;font-size:14px}.od dt{color:var(--p-mut,#9b9aa2)}.od dd{margin:0;text-align:right}
+.od .obtns{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}.od .obtns button{height:46px;border-radius:10px;border:0;font-size:15px;font-weight:700;background:var(--p-card2,#26262b);color:#fff}
+
+.od .obtns .obtn{background:#f0434f}.od .obtns .obtn.sell{background:#3b82f6}
+/* 말할 때 인식 표시 */
+.hear{display:flex;flex-direction:column;gap:6px}
+.hearst{display:flex;align-items:center;gap:6px;font-size:12px;color:#c9c6cf}
+.hearst .dot{width:8px;height:8px;border-radius:50%;background:#6b6a72;flex:none;animation:hdot 1.2s ease-in-out infinite}
+.hearst .dot.ok{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.25)}.hearst .dot.low{background:#f5b301}
+@keyframes hdot{50%{opacity:.45}}
+.me.live{font-size:19px;font-weight:700;color:#fff;line-height:1.4;min-height:27px;word-break:keep-all}
+.me.live .ph{color:#6f6d76;font-weight:600}
+.me.live .nw{color:#ff8cc6;animation:nwin .35s ease-out}
+@keyframes nwin{from{opacity:.2}to{opacity:1}}
+.me.live .caret{display:inline-block;width:2px;height:1.05em;background:var(--p-acc,#e0157f);margin-left:3px;vertical-align:-.15em;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.mic.on{box-shadow:0 0 0 calc(6px + var(--lv,0) * 16px) rgba(224,21,127,.28);transition:box-shadow .08s linear}
+@media (prefers-reduced-motion:reduce){.hearst .dot,.me.live .caret,.me.live .nw{animation:none}}
 </style>
 </head>
 <body>
@@ -633,7 +678,13 @@ html.app.kbd .bar{transform:none}
       if (NO.test(t) && !/그만해|종료|끝/.test(t)) return { say: '알겠어요. 브리핑은 여기서 멈출게요. 더 궁금한 게 있으면 말씀하세요.', intent: 'noresume', act: 'drop' };
     }
     if (/(그만|종료|끝내|끝낼|됐어|고마워|수고|끊어)/.test(t)) return { say: '네, 대화를 마칠게요. ' + (SLOTS[st.slot] && SLOTS[st.slot].snap === 'pre' ? '좋은 하루 보내세요.' : '언제든 다시 불러 주세요.'), intent: 'end', act: 'end' };
-    if (/(사\s?줘|사\s?줄래|살래|팔아|팔래|매수|매도|주문|자동\s?매매)/.test(t)) return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
+    if (/(사\s?줘|사\s?줄래|살래|팔아|팔래|매수|매도|주문|자동\s?매매)/.test(t)) {
+      // 주문은 대신 하지 않음. 종목을 알면 영웅문 주문 화면을 그 종목으로 열어 단계만 줄여 줌
+      if (/자동\s?매매/.test(t)) return { say: '자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
+      var oh = findStock(t) || (st.last && st.last.ref ? findStock(st.last.ref) : null);
+      if (oh && !oh.us) return { say: '주문은 키바가 대신 하지 않아요. ' + oh.s.name + ' 주문 화면을 열어 둘게요. 수량과 가격은 직접 확인해 주세요.', intent: 'order', act: 'order', ref: oh.s.al[0], q: t, code: oh.s.code, side: /(팔|매도)/.test(t) ? 'sell' : 'buy' };
+      return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
+    }
     if (/(다시|한\s?번\s?더|뭐라고)/.test(t) && st.lastSay) return { say: st.lastSay, intent: 'repeat' };
     var m2 = /(쉽게|쉬운|어려워)/.test(t) ? 'easy' : /(자세히|전문|투자자\s?모드|숫자로)/.test(t) ? 'pro' : /(보통|일반\s?모드)/.test(t) ? 'normal' : null;
     if (m2 && !/뭐야|뜻/.test(t)) {
@@ -679,7 +730,7 @@ html.app.kbd .bar{transform:none}
       if (/(수익|벌|손익|손해|잃)/.test(t)) {
         if (!s.qty) return { say: josa(s.name, '은', '는') + ' 관심 종목이라 보유 수익률은 없어요. ' + REF[snap] + ' ' + pct(r.c) + ' ' + upw(r.c, mode) + '.', intent: 'ret', ref: s.al[0], q: t };
         var px = priceAt(s, snap), pl = s.qty * (px - s.avg), rr = (px / s.avg - 1) * 100;
-        return { say: mode === 'easy' ? s.name + '는 ' + s.qty + '주 갖고 계시고, 산 가격보다 ' + kmoney(pl) + ' ' + (pl >= 0 ? '벌고 있어요.' : '잃고 있어요.') + ' 퍼센트로는 ' + pct(rr) + '예요.' : mode === 'pro' ? s.name + ' ' + s.qty + '주, 평균 매입가 ' + won(s.avg) + ', 평가손익 ' + (pl >= 0 ? '+' : '−') + won(Math.abs(pl)) + ', 수익률 ' + spct(rr) + '.' : josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계세요. 평균 매입가가 ' + won(s.avg) + '이라, 지금 평가손익은 ' + (pl >= 0 ? '플러스 ' : '마이너스 ') + won(Math.abs(pl)) + ', 수익률은 ' + pct(rr) + '예요.', intent: 'ret', ref: s.al[0], q: t };
+        return { say: mode === 'easy' ? josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계시고, 산 가격보다 ' + kmoney(Math.abs(pl)) + ' ' + (pl >= 0 ? '벌고 있어요.' : '잃고 있어요.') + ' 퍼센트로는 ' + (rr < 0 ? '마이너스 ' : '') + pct(rr) + '예요.' : mode === 'pro' ? s.name + ' ' + s.qty + '주, 평균 매입가 ' + won(s.avg) + ', 평가손익 ' + (pl >= 0 ? '+' : '−') + won(Math.abs(pl)) + ', 수익률 ' + spct(rr) + '.' : josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계세요. 평균 매입가가 ' + won(s.avg) + '이라, 지금 평가손익은 ' + (pl >= 0 ? '플러스 ' : '마이너스 ') + won(Math.abs(pl)) + ', 수익률은 ' + (rr < 0 ? '마이너스 ' : '') + pct(rr) + '예요.', intent: 'ret', ref: s.al[0], q: t };
       }
       return { say: stockLine(r, snap, mode), intent: 'price', ref: s.al[0], q: t };
     }
@@ -801,6 +852,18 @@ function pulse(strong) {
 }
 function speakPulse(on) { clearInterval(spkT); spkT = null; if (on) spkT = setInterval(() => { if (S.speaking) pulse(false); else { clearInterval(spkT); spkT = null; } }, 150); }
 
+// ---------- 내가 말할 때 잘 듣고 있는지 보여주기: 목소리 크기 표시 + 받아쓰는 글자를 실시간으로 크게
+function hearText() {
+  if (S.interim) return '<i class="dot ok"></i>받아쓰는 중';
+  if (!MIC.on || MIC.floor == null) return '<i class="dot"></i>듣고 있어요';
+  const d = MIC.db - MIC.floor;
+  return d > 9 ? '<i class="dot ok"></i>잘 들려요' : d > 4 ? '<i class="dot low"></i>조금 더 크게 말해 주세요' : '<i class="dot"></i>듣고 있어요 · 말씀하세요';
+}
+function hearTick(lv) {
+  const m = document.querySelector('#scr .mic'); if (m) m.style.setProperty('--lv', lv.toFixed(2));
+  const h = document.getElementById('hearst'); if (h && Date.now() - (hearTick.t || 0) > 150) { hearTick.t = Date.now(); const x = hearText(); if (h.innerHTML !== x) h.innerHTML = x; }
+}
+
 // ---------- 말로 끼어들기: 키바가 말하는 동안 마이크 레벨이 키바 목소리(스피커 울림) 수준보다 확 커지면 멈추고 듣기
 // 이어폰(에어팟)이면 울림이 거의 없어 잘 맞고, 스피커면 울림 기준을 따라 올라가서 조금 크게 말해야 해요.
 function bargeTick(db) {
@@ -841,6 +904,7 @@ function micTick() {
   if ((S.listening || S.awake) && !S.speaking) {
     if (gate) { MIC.voiced = true; MIC.peak = Math.max(MIC.peak, db); }
     const bars = document.querySelectorAll('#scr .wave i'), lv = gate ? Math.min(1, (db - fl - 6) / 28) : 0;
+    hearTick(lv);
     bars.forEach((b, i) => { const c = 1 - Math.abs(i - bars.length / 2) / (bars.length / 1.6); b.style.transform = 'scaleY(' + Math.max(.15, Math.min(1, lv * (.5 + Math.random() * .5) * (.55 + c * .6))).toFixed(2) + ')'; });
   }
   if (Date.now() - MIC.lastUi > 700) { MIC.lastUi = Date.now(); const e = document.getElementById('noise'); if (e) e.innerHTML = noiseHtml(); }
@@ -1211,7 +1275,7 @@ async function submit(text, conf) {
   if (conf != null && conf > 0 && conf < (noisy() ? 0.3 : 0.45) && A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot }).intent === 'unknown') { answer('잘 못 알아들었어요. 한 번만 다시 말씀해 주세요.'); return; }
   const r = A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay, pendingResume: T.pendingResume, hasRest: T.resumeAt != null && T.resumeAt < T.segs.length });
   T.pendingResume = false;
-  if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat)$/.test(r.intent)) {
+  if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
     let j; try { j = await apiChat(text); } catch (e) { h.after(() => { if (S.talk === T) answer('서버에 연결하지 못했어요. 잠시 뒤 다시 말씀해 주세요.'); }); return; }
@@ -1231,6 +1295,7 @@ async function submit(text, conf) {
   if (r.act === 'mode') setMode(r.mode, true);
   if (r.q && r.intent !== 'mode') T.last = { q: r.q, ref: r.ref };
   if (r.act === 'end') { T.resumeAt = null; answer(r.say, () => setTimeout(endTalk, 300)); return; }
+  if (r.act === 'order') { T.resumeAt = null; T.miss = 0; answer(r.say, () => { if (S.talk === T) openOrder(r.code, r.side); }); return; }
   if (r.intent === 'unknown') {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
@@ -1443,16 +1508,20 @@ function quick() {
   if (T.slot === 'night') return ['엔비디아 얼마야?', '카카오는 왜 내렸어?', '내일 일정은?', '그만'];
   if (T.slot === 'sat' || T.slot === 'sun') return ['다음 주 일정은?', 'FOMC가 뭐야?', '이번 주 수익률은?', '그만'];
   const tp = topPick(), tn = tp ? tp.name.replace('SK', '').replace('NAVER', '네이버') : '하이닉스', tc = tp ? A.chgAt(tp, snap()) : 1;
-  return [tn + (tc >= 0 ? ' 왜 올랐어?' : ' 왜 내렸어?'), '그건 수익률은?', '삼전 몇 주 있어?', '제일 많이 오른 종목은?', '손해 보는 종목 있어?', '내 비중 어때?', '중요한 일정 뭐야?', '오늘 수익률 어때?', '삼성전자 사줘', '그만'];
+  // 추천 질문은 대명사('그건') 없이 종목 이름을 넣어서, 눌렀을 때 무엇을 묻는지 바로 보이게
+  const ctx = T.last && T.last.ref ? A.findStock(T.last.ref) : null, cs = ctx && !ctx.us && ctx.s.qty ? ctx.s : tp, cn = cs ? cs.name.replace('SK', '').replace('NAVER', '네이버') : tn;
+  return [tn + (tc >= 0 ? ' 왜 올랐어?' : ' 왜 내렸어?'), cn + ' 내 수익률은?', cn + ' 몇 주 갖고 있어?', '오늘 내 수익률 어때?', '제일 많이 오른 종목은?', '손해 보는 종목 있어?', '중요한 일정 뭐야?', cn + ' 주문 화면 열어줘', '그만'];
 }
 function stockCard() {
-  if (API.on) return '';
+  const apiH = API.on && S.talk && !S.talk.playing && S.talk.me ? A.findStock(S.talk.me) : null;
+  if (API.on && (!apiH || apiH.us)) return '';
   const T = S.talk, g = T.playing ? T.segs[T.i] : null;
   let st = g && g.ref ? A.find(g.ref) : null;
   if (!st && !T.playing && T.last && T.last.ref) { const h = A.findStock(T.last.ref); st = h && !h.us ? h.s : null; }
+  if (!st && apiH) st = apiH.s;
   if (!st) return '';
   const sn = snap(), px = A.priceAt(st, sn), c = A.chgAt(st, sn), n = A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];
-  return `<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>${esc(st.name)}</b><span><b>${A.won(px)}</b> <span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${st.qty ? `<div class="k">${st.qty}주 · 평가손익 <span class="${cls(px - st.avg)}">${sign(Math.round(st.qty * (px - st.avg)), A.won)}</span></div>` : '<div class="k">관심 종목</div>'}${n ? `<div style="font-size:13px;margin-top:4px;color:#d9d6de">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}</div>`;
+  return `<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>${esc(st.name)}</b><span><b>${A.won(px)}</b> <span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${st.qty ? `<div class="k">${st.qty}주 · 평가손익 <span class="${cls(px - st.avg)}">${sign(Math.round(st.qty * (px - st.avg)), A.won)}</span></div>` : '<div class="k">관심 종목</div>'}${n ? `<div style="font-size:13px;margin-top:4px;color:#d9d6de">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}<button class="ogo" data-order="${st.code}">영웅문 주문 화면 열기 <span>›</span></button></div>`;
 }
 function scrTalk() {
   const T = S.talk, on = S.speaking || S.listening || S.awake;
@@ -1463,7 +1532,7 @@ function scrTalk() {
   <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:200px">
     <div class="wave">${'<i></i>'.repeat(26)}</div>
     <div class="cap" aria-live="polite">${esc(T.cap)}</div>
-    <div class="me">${S.awake && !S.interim ? '듣고 있어요…' : S.interim ? '… ' + esc(S.interim) : T.me ? '나: “' + esc(T.me) + '”' : ''}</div>
+    ${S.listening || S.awake ? `<div class="hear" aria-live="polite"><div class="hearst" id="hearst">${hearText()}</div><div class="me live">${S.interim ? esc(S.interim).replace(/(\S+)$/, '<span class="nw">$1</span>') : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : `<div class="me">${T.me ? '나: “' + esc(T.me) + '”' : ''}</div>`}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="text-align:center;color:#ffb020">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
   </div>
   ${stockCard()}
@@ -1473,6 +1542,56 @@ function scrTalk() {
   <div class="talkbar"><button class="endb" data-act="end" aria-label="대화 끝내기">✕</button><div style="text-align:center;font-size:12px;color:#a9a5b0;flex:1">${st}</div><button class="mic ${S.listening ? 'on' : ''}" data-act="mic" aria-label="${S.listening ? '말하기 끝' : '말하기'}">${MICSVG}</button></div>
   </div>`;
 }
+// ---------- 영웅문 주식주문 예시 화면
+// 키바에서 종목을 넘겨받아 '메뉴 → 주식 → 주문 → 종목 검색 → 선택' 단계를 건너뜀. 수량·가격·최종 확인은 사용자가 직접. 시연 화면이라 실제 주문은 나가지 않음.
+const OCASH = 3000000; // 가상 주문가능 현금
+const otick = p => p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000;
+const ojosa = w => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 ? ((c - 0xac00) % 28 ? '을' : '를') : /([aeiouy]|er)$/i.test(w) ? '를' : '을'; };
+const owon = n => Math.round(n).toLocaleString('ko-KR');
+function openOrder(code, side) {
+  const s = A.find(code); if (!s) return;
+  hush(); if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } }
+  const px = A.priceAt(s, snap());
+  S.order = { code, side: side || 'buy', type: 'limit', price: px, qty: 0, sheet: null, taps: 1, typed: false, back: S.screen === 'order' ? (S.order && S.order.back) : S.screen };
+  S.screen = 'order'; render();
+}
+function oMax(o, s) { if (o.side === 'sell') return s.qty || 0; const p = o.type === 'market' ? A.priceAt(s, snap()) : o.price; return p > 0 ? Math.floor(OCASH / p) : 0; }
+function oBook(s) {
+  const px = A.priceAt(s, snap()), t = otick(px), v = k => 300 + ((parseInt(s.code, 10) * 7 + k * 131) % 97) * 41;
+  const ask = [4, 3, 2, 1, 0].map(k => ({ p: px + t * k, v: v(k + 1) })), bid = [1, 2, 3, 4, 5].map(k => ({ p: px - t * k, v: v(k + 9) }));
+  return { px, ask, bid, max: Math.max.apply(null, ask.concat(bid).map(x => x.v)) };
+}
+function scrOrder() {
+  const o = S.order, s = A.find(o.code), sn = snap(), px = A.priceAt(s, sn), c = A.chgAt(s, sn), B = oBook(s), buy = o.side === 'buy';
+  const mx = oMax(o, s), p = o.type === 'market' ? px : o.price, amt = p * o.qty;
+  const row = (x, kind) => `<button class="obk ${kind}${o.type === 'limit' && x.p === o.price ? ' sel' : ''}${x.p === px ? ' cur' : ''}" data-oprice="${x.p}"><i style="width:${Math.round(x.v / B.max * 100)}%"></i><span class="${cls(x.p - (px / (1 + c / 100)))}">${owon(x.p)}</span><em>${owon(x.v)}</em></button>`;
+  return sb() + `<div class="body od" style="gap:10px">
+  <div class="hd"><button class="ywic" data-act="oback" aria-label="뒤로">‹</button><h2 style="font-size:17px;flex:1">주식주문</h2></div>
+  <div class="ofrom"><img src="kiba-face.png" alt="" width="22" height="22"><span>키바에서 <b>${esc(s.name)}</b>${ojosa(s.name)} 불러왔어요 · 종목 검색 없이 바로 주문</span></div>
+  <div class="ohead"><b>${esc(s.name)}</b><span class="k">${s.code} · 코스피</span><span style="margin-left:auto;text-align:right"><b class="${cls(c)}">${owon(px)}</b> <span class="${cls(c)}" style="font-size:12px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>
+  <div class="otabs">${[['buy', '매수'], ['sell', '매도']].map(([k, n]) => `<button data-oside="${k}" class="${o.side === k ? 'on ' + k : ''}">${n}</button>`).join('')}<button class="off" disabled>정정·취소</button><button class="off" disabled>잔고</button></div>
+  <div class="ogrid">
+    <div class="obook" aria-label="호가">${B.ask.map(x => row(x, 'ask')).join('')}${B.bid.map(x => row(x, 'bid')).join('')}</div>
+    <div class="oform">
+      <div class="seg osm">${[['limit', '지정가'], ['market', '시장가']].map(([k, n]) => `<button data-otype="${k}" class="${o.type === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <label class="k">수량 <span style="float:right">${buy ? '가능' : '보유'} <b style="color:var(--p-ink)">${owon(mx)}</b>주</span></label>
+      <div class="ostep"><button data-oq="-1" aria-label="수량 빼기">−</button><input id="oqty" inputmode="numeric" value="${o.qty || ''}" placeholder="0" aria-label="주문 수량"><button data-oq="1" aria-label="수량 더하기">+</button></div>
+      <div class="opct">${[10, 25, 50, 100].map(v => `<button data-opct="${v}">${v === 100 ? '최대' : v + '%'}</button>`).join('')}</div>
+      <label class="k">가격</label>
+      ${o.type === 'market' ? `<div class="ostep"><input value="시장가" disabled aria-label="주문 가격"></div>` : `<div class="ostep"><button data-op="-1" aria-label="가격 내리기">−</button><input id="oprice" inputmode="numeric" value="${owon(o.price)}" aria-label="주문 가격"><button data-op="1" aria-label="가격 올리기">+</button></div>`}
+      <div class="oamt"><span class="k">주문금액</span><b id="oamt">${owon(amt)}원</b></div>
+      <button class="obtn ${o.side}" data-act="oconfirm" ${o.qty > 0 ? '' : 'disabled'}>${buy ? '현금매수' : '현금매도'}</button>
+    </div>
+  </div>
+  <div class="k" style="text-align:center">호가를 누르면 그 가격이 들어가요 · 시연 화면이라 실제 주문은 나가지 않아요</div>
+  ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수' : '매도'} 주문 확인</h3>
+    <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수' : '매도'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>
+    <div class="obtns"><button data-act="osheetx">취소</button><button class="obtn ${o.side}" data-act="osend">확인</button></div></div></div>` : ''}
+  ${o.sheet === 'done' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문 확인까지 끝났어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">시연 화면이라 실제 주문은 나가지 않았어요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.<br>메뉴에서 들어오면 종목 검색부터 시작해야 해요.</p>
+    <div class="obtns"><button data-act="osheetx">주문 화면</button><button class="obtn" style="background:var(--p-acc)" data-act="oback">키바로 돌아가기</button></div></div></div>` : ''}
+  </div>`;
+}
+function oSet(patch) { Object.assign(S.order, patch); const s = A.find(S.order.code), mx = oMax(S.order, s); if (S.order.qty > mx) S.order.qty = mx; if (S.order.qty < 0) S.order.qty = 0; renderPhone(); }
 function notiHTML() {
   const r = A.rank('am', opts(), {}).filter(x => x.s.code === '000660')[0];
   return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 중요 변화 · 진동으로 알림</div><b>SK하이닉스 ${sign(r.c, v => v.toFixed(1) + '%')}, 평소의 ${r.anom.toFixed(1)}배</b><div style="font-size:13px;color:#55515b">HBM 장기 공급 계약 공시가 나왔어요. 내 자산 영향 ${sign(Math.round(r.dw), A.kmoney)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="notilisten">이어폰으로 듣기</button><button class="btn g" style="height:36px;font-size:13px" data-act="notilater">나중에</button></div></div></div>`;
@@ -1487,9 +1606,10 @@ function renderPhone() {
   scr.className = 'scr yw' + (dark ? ' dark' : '');  // 폰 안 화면은 모두 같은 어두운 테마(yw)
   $('phone').classList.toggle('shake', S.screen === 'call');
   if (QKD && QKD.moved) { QKD.pending = true; return; }
+  if (S.screen === 'order' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#scr .ostep')) return;
   const keep = S.screen === 'setup' ? scr.querySelector('.body') : null, top = keep ? keep.scrollTop : 0;
   const oq = scr.querySelector('.qk'), qx = oq ? oq.scrollLeft : 0, qsig = oq ? oq.textContent : '';
-  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
+  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'order' && S.order ? scrOrder() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
   if (keep) { const b = scr.querySelector('.body'); if (b) b.scrollTop = top; }
   const nq = scr.querySelector('.qk'); if (nq) { if (oq && nq.textContent === qsig) nq.scrollLeft = qx; qkEdge(nq); }
   const lg = scr.querySelector('details[open] .log'); if (lg) lg.scrollTop = lg.scrollHeight;
@@ -1547,6 +1667,17 @@ document.addEventListener('click', e => {
   if (d.opt) { S.set[d.opt] = !S.set[d.opt]; render(); return; }
   if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
+  if (d.order) { openOrder(d.order); return; }
+  if (S.order && S.screen === 'order') {
+    const o = S.order, s = A.find(o.code);
+    if (/^(oside|otype|oprice|oq|op|opct)$/.test(Object.keys(d)[0] || '') || /^(oconfirm|osend)$/.test(d.act || '')) o.taps++;
+    if (d.oside) { oSet({ side: d.oside, qty: 0, sheet: null }); return; }
+    if (d.otype) { oSet({ type: d.otype }); return; }
+    if (d.oprice) { oSet({ type: 'limit', price: +d.oprice }); return; }
+    if (d.oq) { oSet({ qty: (o.qty || 0) + (+d.oq) }); return; }
+    if (d.op) { const t = otick(o.price); oSet({ price: Math.max(t, o.price + t * (+d.op)) }); return; }
+    if (d.opct) { oSet({ qty: Math.floor(oMax(o, s) * (+d.opct) / 100) }); return; }
+  }
   const a = d.act;
   if (a === 'mic') { S.autoMiss = 0; listen(); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
@@ -1555,6 +1686,10 @@ document.addEventListener('click', e => {
   else if (a === 'decline') decline();
   else if (a === 'end') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
   else if (a === 'livelisten') { const L = S.live; S.live = null; if (!S.talk) openTalk(null); submit(L.name + ' 왜 ' + (L.change_rate > 0 ? '올랐어' : '내렸어')); }
+  else if (a === 'oback') { const b = S.order && S.order.back; S.order = null; S.screen = b === 'talk' && S.talk ? 'talk' : b && b !== 'order' ? b : 'air'; render(); }
+  else if (a === 'oconfirm') { if (S.order.qty > 0) { S.order.sheet = 'confirm'; renderPhone(); } }
+  else if (a === 'osheetx') { S.order.sheet = null; renderPhone(); }
+  else if (a === 'osend') { S.order.sheet = 'done'; renderPhone(); }
   else if (a === 'liveclose') { S.live = null; render(); }
   else if (a === 'notilisten') { S.noti = null; startBrief('work'); }
   else if (a === 'notilater') { S.noti = null; logHist('work', '놓침'); render(); }
@@ -1562,9 +1697,18 @@ document.addEventListener('click', e => {
   else if (a === 'noise') { micStart(true); }
   else if (a === 'sound') { S.sound = !S.sound; if (!S.sound) { hush(); stopRing(); } render(); }
 });
+document.addEventListener('input', e => {
+  const t = e.target; if (!S.order || (t.id !== 'oqty' && t.id !== 'oprice')) return;
+  const n = parseInt(String(t.value).replace(/[^0-9]/g, ''), 10) || 0, o = S.order, s = A.find(o.code);
+  if (!o.typed) { o.typed = true; o.taps++; }
+  if (t.id === 'oqty') o.qty = Math.min(n, oMax(o, s)); else o.price = n;
+  const p = o.type === 'market' ? A.priceAt(s, snap()) : o.price, el = document.getElementById('oamt'); if (el) el.textContent = owon(p * o.qty) + '원';
+  const b = document.querySelector('#scr [data-act=oconfirm]'); if (b) b.disabled = !(o.qty > 0);
+});
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.al) { S.set.alarms[t.dataset.al].t = t.value || S.set.alarms[t.dataset.al].t; render(); }
+  else if (t.id === 'oqty' || t.id === 'oprice') { const o = S.order; if (t.id === 'oprice') { const tk = otick(o.price || 1); o.price = Math.max(tk, Math.round(o.price / tk) * tk); t.value = owon(o.price); } else t.value = o.qty || ''; const el = document.getElementById('oamt'); if (el) el.textContent = owon((o.type === 'market' ? A.priceAt(A.find(o.code), snap()) : o.price) * o.qty) + '원'; }
   else if (t.id === 'voice') S.set.voice = t.value;
   else if (t.id === 'wf') S.set.workFrom = t.value;
   else if (t.id === 'wt') S.set.workTo = t.value;
