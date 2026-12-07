@@ -1104,7 +1104,29 @@ function wireDict() {
 // ---------- 호출어 "키바야"
 const WAKE = /(?:^|[^가-힣])(?:키|기|끼|치|티)\s*(?:바|파|빠|봐|와)\s*(?:야|아|여)?(?![가-힣])|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야)?(?![a-z가-힣])/i;  // 호출어 "키바야" (받아쓰기가 흔히 틀리는 기바야·키 바 야·키봐야·치바야·Kiba야, 그리고 맨 앞의 "키바"도 받음. "키바가 뭐야"처럼 바로 조사가 붙으면 안 받음)
 let wbuf = '', wT = null, awT = null, wrec = null;
-const wakeRest = t => { const m = t.match(WAKE); return m ? t.slice(m.index + m[0].length).replace(/^[\s,.!?~]+/, '') : null; };
+// 받아쓰기가 "키바야"를 엉뚱하게 적어도 자모(ㅋㅣㅂㅏㅇㅑ)가 거의 같으면 호출로 봄. 비슷한 소리(ㅋ·ㄱ·ㅊ·ㅌ, ㅂ·ㅍ·ㅁ, ㅏ·ㅑ·ㅘ)는 조금만 틀린 걸로 셈
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+const jamo = w => { let o = []; for (const ch of w) { const c = ch.charCodeAt(0) - 0xac00; if (c < 0 || c > 11171) continue; o.push(CHO[Math.floor(c / 588)], JUNG[Math.floor(c % 588 / 28)]); if (c % 28) o.push(JONG[c % 28]); } return o; };
+const NEAR = ['ㅋㄱㄲㅊㅌㅎ', 'ㅂㅍㅃㅁ', 'ㅏㅑㅘㅓ', 'ㅑㅏㅕㅒ', 'ㅣㅟㅢ'];
+const jcost = (a, b) => a === b ? 0 : NEAR.some(g => g.includes(a) && g.includes(b)) ? 0.4 : 1;
+const jgap = x => x === 'ㅇ' ? 0.3 : 1;  // 받침이 다음 글자로 넘어가는 경우(킵아야) ㅇ은 싸게
+function jdist(a, b) { const d = [[0]]; for (let j = 1; j <= b.length; j++) d[0][j] = d[0][j - 1] + jgap(b[j - 1]); for (let i = 1; i <= a.length; i++) { d[i] = [d[i - 1][0] + jgap(a[i - 1])]; for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + jgap(a[i - 1]), d[i][j - 1] + jgap(b[j - 1]), d[i - 1][j - 1] + jcost(a[i - 1], b[j - 1])); } return d[a.length][b.length]; }
+const WJ3 = jamo('키바야'), WJ2 = jamo('키바');
+function wakeFuzzy(t) {
+  const sy = []; for (let i = 0; i < t.length; i++) if (/[가-힣]/.test(t[i])) sy.push(i);
+  for (let k = 0; k < sy.length; k++) {
+    const i = sy[k]; if (i > 0 && /[가-힣]/.test(t[i - 1])) continue;          // 낱말 첫 글자에서만 시작
+    for (const n of [3, 2]) {
+      if (k + n > sy.length) continue;
+      const end = sy[k + n - 1]; if (end - i > n + 1) continue;                  // 띄어 적은 "키 바 야"까지만
+      if (end + 1 < t.length && /[가-힣]/.test(t[end + 1])) continue;          // 뒤에 조사가 바로 붙으면 아님 ("키바가")
+      const w = sy.slice(k, k + n).map(x => t[x]).join(''), dd = jdist(jamo(w), n === 3 ? WJ3 : WJ2);
+      if (n === 3 ? dd <= 1 : (dd <= 0.4 && k === 0)) return end + 1;          // "키바" 두 글자는 말 맨 앞에서만
+    }
+  }
+  return -1;
+}
+const wakeRest = t => { const m = t.match(WAKE); if (m) return t.slice(m.index + m[0].length).replace(/^[\s,.!?~]+/, ''); const e = wakeFuzzy(t); return e >= 0 ? t.slice(e).replace(/^[\s,.!?~]+/, '') : null; };
 function chime() { if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(988, t, .12, .08); tone(1319, t + .11, .16, .08); } catch (e) { } }
 function sleepWake(quiet) { clearTimeout(awT); clearTimeout(wT); S.awake = false; wbuf = ''; S.interim = ''; if (!quiet && S.talk && !S.speaking) { S.talk.cap = '필요하면 언제든 “키바야”라고 불러 주세요.'; } render(); }
 function wakeHit(rest) {
