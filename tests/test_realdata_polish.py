@@ -42,3 +42,13 @@ def test_resolve_code_does_not_wait_for_listing(monkeypatch):
     monkeypatch.setitem(market_mod._held_names, "한미사이언스", "008930")
     assert market_mod.market.resolve_code("삼성전자 왜 내렸어") == "005930"
     assert market_mod.market.resolve_code("한미사이언스 어때") == "008930"
+
+
+def test_english_duplicate_news_dropped():
+    assert relevant("KT&G, 무역의 날 9억불 수출의 탑 수상", "KT&G")
+    assert not relevant("KT&G wins $900 mil. export award on overseas cigarette growth", "KT&G")
+
+
+def test_news_does_not_repeat_name():
+    from app.briefing import news_speech
+    assert news_speech("investor", "KT&G", "KT&G, 무역의 날 9억불 수출의 탑 수상") == "KT&G 뉴스, 무역의 날 9억불 수출의 탑 수상."

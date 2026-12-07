@@ -151,6 +151,8 @@ def disclosure_speech(mode: Mode, name: str, title: str) -> str:
 
 def news_speech(mode: Mode, name: str, title: str) -> str:
     t = headline(title)
+    if t.replace(" ", "").startswith(name.replace(" ", "")):  # "KT&G 뉴스, KT&G, 무역의 날…" 처럼 이름을 두 번 읽지 않게
+        t = t[len(name):].lstrip(" ,.:·-") or t
     return f"{name} 소식이에요. {t}." if mode != "investor" else f"{name} 뉴스, {t}."
 
 

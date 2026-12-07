@@ -24,9 +24,16 @@ def _keys(name: str) -> list[str]:
     return keys
 
 
+def _korean(title: str) -> bool:
+    """영문 기사(같은 내용의 영어판)는 귀로 듣기 어려워 뺀다. 한글이 글자의 절반이 안 되면 영문으로 본다."""
+    letters = [c for c in title if c.isalpha()]
+    hangul = sum(1 for c in letters if "가" <= c <= "힣")
+    return bool(letters) and hangul * 2 >= len(letters)
+
+
 def relevant(title: str, name: str) -> bool:
     t = title.replace(" ", "").lower()
-    return any(k in t for k in _keys(name))
+    return _korean(title) and any(k in t for k in _keys(name))
 
 
 async def search_news(client_id: str, client_secret: str, code: str, name: str, limit: int = 5) -> list[NewsItem]:

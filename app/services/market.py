@@ -36,10 +36,16 @@ LISTED_CACHE = "listed_names.json"  # 종목 목록 디스크 캐시 (하루 유
 
 
 _corp: dict[str, str] | None = None
+_corp_lock = threading.Lock()
 
 
 def _corp_codes() -> dict[str, str]:
     """종목코드 → DART corp_code, 프로세스당 한 번만 받는다."""
+    with _corp_lock:
+        return _corp_codes_locked()
+
+
+def _corp_codes_locked() -> dict[str, str]:
     global _corp
     if _corp is None:
         try:
@@ -93,10 +99,10 @@ def _listed_names() -> dict[str, str]:
 
 def warm_up() -> None:
     """서버 시작 때 백그라운드에서 종목 목록과 DART 고유번호를 미리 받아 첫 질문이 느리지 않게 한다."""
+    if settings.dart_enabled:  # '왜 내렸어'가 바로 쓰는 고유번호 표부터 (종목 목록은 받는 중에도 보유 종목으로 찾을 수 있음)
+        _corp_codes()
     if settings.dart_enabled or settings.krx_enabled:
         _listed_names()
-    if settings.dart_enabled:
-        _corp_codes()
 
 
 class _TTLCache:
