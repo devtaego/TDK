@@ -14,7 +14,7 @@ from .briefing import josa, josa_ro
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import market
-from .speech import gain, krw, krw_approx, move, pct
+from .speech import gain, krw_approx, move, pct, price_text
 
 END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고맙", "수고", "잘자", "바이바이"]  # "바이"는 "바이오"와 겹쳐서 제외
 ORDER_WORDS = ["사줘", "팔아", "매수해", "매도해", "주문해", "사 줘", "팔아줘", "구매해"]
@@ -107,6 +107,12 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     t = message.replace(" ", "")
     code = market.resolve_code(message)
 
+    ticker = market.resolve_us(message)  # 개별 미국 종목은 '미국' 지수 질문보다 먼저 본다
+    if ticker:
+        q = await market.us_quote(ticker)
+        if not q:
+            return "미국 종목 시세를 가져오지 못했어요.", ["get_quote"]
+        return f"{josa(q.name, '은는')} 지금 {q.value:,.2f}달러, 오늘 {move(q.change_rate)}.", ["get_quote"]
     if any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "다우", "s&p"]):
         idx = await market.overseas()
         if not idx:
@@ -136,7 +142,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not q:
             return "시세를 가져오지 못했어요.", ["get_quote"]
         hs = {h.code: h for h in await market.holdings()}
-        msg = f"{josa(q.name, '은는')} 지금 {krw(q.price)}, 오늘 {move(q.change_rate)}."
+        msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {move(q.change_rate)}."
         if code in hs:
             h = hs[code]
             msg += f" 보유하신 {h.qty}주 기준 수익률은 {pct(h.profit_rate)} {'수익' if h.profit_rate >= 0 else '손실'}이에요."

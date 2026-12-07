@@ -14,6 +14,13 @@ def _group(n: int) -> str:
     return str(rest)
 
 
+def price_text(price: float, currency: str = "KRW") -> str:
+    """주가 읽기. 미국 종목은 달러로 읽는다 (예: 410.08 -> '410.08달러')."""
+    if currency == "USD":
+        return f"{price:,.2f}달러"
+    return krw(price)
+
+
 def krw(amount: float) -> str:
     """정확한 금액(주가 등). 212000 -> '21만 2천 원'"""
     n = int(round(abs(amount)))

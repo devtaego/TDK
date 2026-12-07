@@ -45,6 +45,16 @@ def _code(v: str) -> str:
     return v[1:] if v[:1].isalpha() else v
 
 
+def _us_exchange(name: str) -> str:
+    """잔고 응답의 거래소 이름(stex_nm)을 시세 TR의 거래소 코드로. 모르면 나스닥(ND)."""
+    n = (name or "").upper()
+    if "NYSE" in n and "AMERICAN" not in n and "AMEX" not in n:
+        return "NY"
+    if "AMEX" in n or "AMERICAN" in n:
+        return "NA"
+    return "ND"
+
+
 class KiwoomError(RuntimeError):
     pass
 
@@ -116,6 +126,40 @@ class KiwoomClient:
         """미국 종목 현재가. exchange: ND=NASDAQ, NY=NYSE, NA=AMEX (QQQ=ND, SPY/DIA=NY로 확인됨)."""
         d = await self._post("/api/us/mrkcond", "usa20100", {"stex_tp": exchange, "stk_cd": code})
         return IndexQuote(name=d.get("stk_nm", code), value=abs(_num(d.get("cur_prc"))), change_rate=_num(d.get("flu_rt")))
+
+    async def us_daily_closes(self, ticker: str, days: int = 20, exchange: str = "ND") -> list[float]:
+        """미국 종목 일별 종가 (usa06012 미국주식 일봉, 오늘 제외, 오래된 것 → 최근). 모의 서버에서 응답 확인."""
+        d = await self._post("/api/us/chart", "usa06012",
+                             {"stex_tp": exchange, "stk_cd": ticker, "base_dt": date.today().strftime("%Y%m%d")})
+        rows = d.get("result_list", []) or []
+        today = date.today().strftime("%Y%m%d")
+        rows = sorted((r for r in rows if r.get("dt") != today), key=lambda r: r.get("dt", ""))
+        return [abs(_num(r.get("cur_prc"))) for r in rows][-days:]
+
+    async def us_balance(self) -> list[Holding]:
+        """미국 보유 종목 (ust21070). 금액은 원화(_krw 필드)로 바꿔 국내 종목과 합산 가능하게 한다."""
+        d = await self._post("/api/us/acnt", "ust21070", {"stex_tp": "", "stk_cd": ""})
+        rows = d.get("result_list", []) or []
+        holdings = [
+            Holding(
+                code=row.get("stk_cd", ""),
+                name=row.get("frgn_stk_nm") or row.get("stk_cd", ""),
+                qty=int(_num(row.get("qty"))),
+                avg_price=abs(_num(row.get("frgn_stk_book_uv_krw"))),
+                price=abs(_num(row.get("now_pric_krw"))),
+                change_rate=0.0,
+            )
+            for row in rows if row.get("stk_cd")
+        ]
+        quotes = await asyncio.gather(
+            *(self.us_quote(h.code, _us_exchange(r.get("stex_nm", ""))) for h, r in zip(holdings, rows)),
+            return_exceptions=True)
+        for h, q in zip(holdings, quotes):
+            if isinstance(q, IndexQuote):
+                h.change_rate = q.change_rate
+            else:
+                log.warning("%s 미국 등락률 조회 실패: %s", h.code, q)
+        return holdings
 
     async def balance(self) -> list[Holding]:
         d = await self._post("/api/dostk/acnt", "kt00018", {"qry_tp": "1", "dmst_stex_tp": "KRX"})

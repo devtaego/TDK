@@ -3,7 +3,7 @@ import asyncio
 import logging
 import time
 
-from ..clients import calendar, dart, krx, macro, news
+from ..clients import calendar, dart, index_fred, krx, macro, news
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -23,7 +23,17 @@ NAME_TO_CODE = {
 
 
 # (음성에 읽을 이름, ETF 티커, 키움 거래소 코드) — 키움 usa20100으로 조회 확인 완료
-US_INDEX_ETFS = [("나스닥100", "QQQ", "ND"), ("S&P500", "SPY", "NY"), ("다우", "DIA", "NY")]
+US_INDEX_ETFS = [("S&P500", "SPY", "NY"), ("다우", "DIA", "NY")]  # 나스닥은 index_fred 실지수로 바꿨다
+
+# 음성 이름 → 미국 티커. 아래 종목은 모두 나스닥(ND) 상장이라 거래소를 따로 두지 않는다.
+US_STOCKS = {
+    "테슬라": "TSLA", "tesla": "TSLA", "tsla": "TSLA",
+    "엔비디아": "NVDA", "nvidia": "NVDA", "nvda": "NVDA",
+    "애플": "AAPL", "apple": "AAPL", "aapl": "AAPL",
+    "마이크로소프트": "MSFT", "microsoft": "MSFT", "msft": "MSFT",
+    "아마존": "AMZN", "amazon": "AMZN", "amzn": "AMZN",
+    "구글": "GOOGL", "알파벳": "GOOGL", "googl": "GOOGL",
+}
 
 _listed: dict[str, str] | None = None
 
@@ -61,10 +71,15 @@ class _TTLCache:
         self._d[key] = (time.time() + ttl, value)
 
 
+def is_us(code: str) -> bool:
+    """국내 종목코드는 숫자 6자리, 미국 티커는 영문이다."""
+    return not code.isdigit()
+
+
 def _mentions(title: str, code: str, name: str) -> bool:
     """기사 제목에 종목 이름이나 별칭(예: 'SK하이닉스' → '하이닉스')이 들어 있는지."""
     t = title.replace(" ", "").lower()
-    names = {name} | {alias for alias, c in NAME_TO_CODE.items() if c == code}
+    names = {name} | {alias for alias, c in {**NAME_TO_CODE, **US_STOCKS}.items() if c == code}
     return any(n.replace(" ", "").lower() in t for n in names if n)
 
 
@@ -110,22 +125,48 @@ class MarketService:
         t = text.replace(" ", "").lower()
         if t.isdigit() and len(t) == 6:
             return t
+        us = self.resolve_us(text)
+        if us:
+            return us
         names = dict(NAME_TO_CODE)
         if settings.dart_enabled or settings.krx_enabled:  # 별칭과 상장사 목록을 합쳐서 가장 긴 이름이 이기게 (별칭 '카카오' vs '카카오뱅크')
             names = {**_listed_names(), **NAME_TO_CODE}
         return _find(t, names)
 
+    def resolve_us(self, text: str) -> str | None:
+        """음성 문장에서 미국 종목 티커를 찾는다. 없으면 None."""
+        return _find(text.replace(" ", "").lower(), US_STOCKS)
+
+    async def us_quote(self, ticker: str) -> IndexQuote | None:
+        real = (lambda: self.kiwoom.us_quote(ticker, "ND")) if self.kiwoom else None
+        return await self._cached(f"usq:{ticker}", 300, real, None)
+
     async def holdings(self) -> list[Holding]:
-        real = self.kiwoom.balance if self.kiwoom else None
+        real = self._all_holdings if self.kiwoom else None
         return await self._cached("holdings", 15, real, [])
 
     async def quote(self, code: str) -> Quote | None:
+        if is_us(code):
+            iq = await self.us_quote(code)
+            return Quote(code=code, name=iq.name, price=iq.value, change_rate=iq.change_rate, currency="USD") if iq else None
         real = (lambda: self.kiwoom.stock_info(code)) if self.kiwoom else None
         return await self._cached(f"quote:{code}", 10, real, None)
 
     async def history(self, code: str, days: int = 20) -> list[float]:
+        if is_us(code):
+            real = (lambda: self.kiwoom.us_daily_closes(code, days)) if self.kiwoom else None
+            return await self._cached(f"hist:{code}", 600, real, [])
         real = (lambda: self.kiwoom.daily_closes(code, days)) if self.kiwoom else None
         return await self._cached(f"hist:{code}", 600, real, [])
+
+    async def _all_holdings(self) -> list[Holding]:
+        """국내 + 미국 보유 종목. 미국 조회가 실패해도 국내 잔고는 보여준다."""
+        out = await self.kiwoom.balance()
+        try:
+            out += await self.kiwoom.us_balance()
+        except Exception as e:
+            log.warning("미국 잔고 조회 실패: %s", e)
+        return out
 
     # ----- 뉴스·공시 -----
     async def news(self, code: str, name: str) -> list[NewsItem]:
@@ -138,6 +179,9 @@ class MarketService:
         return [i for i in items if _mentions(i.title, code, name)]  # 종목과 무관한 기사는 음성으로 읽지 않는다
 
     async def disclosures(self, codes: list[str]) -> list[NewsItem]:
+        codes = [c for c in codes if not is_us(c)]  # 미국 종목 공시(SEC)는 아직 연결하지 않았다
+        if not codes:
+            return []
         key = "disc:" + ",".join(sorted(codes))
         real = (lambda: dart.recent_disclosures(settings.dart_api_key, codes)) if settings.dart_enabled else None
         return await self._cached(key, 300, real, [])
@@ -146,10 +190,24 @@ class MarketService:
         results = await asyncio.gather(*(self.news(c, n) for c, n in codes_names))
         return [i for r in results for i in r]
 
-    # ----- 해외 지수: 지수 추종 ETF 시세로 대신함 (지수 값이 아니라 ETF 가격·등락률이다) -----
+    # ----- 해외 지수: 나스닥은 FRED 종가(실지수), S&P500·다우는 추종 ETF 시세 -----
     async def overseas(self) -> list[IndexQuote]:
-        real = self._us_etfs if self.kiwoom else None
+        real = self._us_indices if (self.kiwoom or settings.fred_enabled) else None
         return await self._cached("overseas", 300, real, [])
+
+    async def _us_indices(self) -> list[IndexQuote]:
+        out: list[IndexQuote] = []
+        if settings.fred_enabled:
+            res = await asyncio.gather(*(index_fred.fetch_index(n, s, settings.fred_api_key) for n, s in index_fred.SERIES),
+                                       return_exceptions=True)
+            for (n, s), r in zip(index_fred.SERIES, res):
+                if isinstance(r, IndexQuote):
+                    out.append(r)
+                else:
+                    log.warning("%s(FRED) 조회 실패: %s", s, r)
+        if self.kiwoom:
+            out += await self._us_etfs()
+        return out
 
     async def _us_etfs(self) -> list[IndexQuote]:
         res = await asyncio.gather(*(self.kiwoom.us_quote(code, ex) for _, code, ex in US_INDEX_ETFS), return_exceptions=True)
