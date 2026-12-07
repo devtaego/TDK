@@ -2350,6 +2350,21 @@ function liveHTML() {
   const a = S.live;
   return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 장중 이상 변동 · 실시간</div><b>${esc(a.name)} ${sign(a.change_rate, v => v.toFixed(1) + '%')}, 평소의 ${Math.abs(a.z).toFixed(1)}배</b><div style="font-size:13px;color:#55515b">${esc(a.speech)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="livelisten">듣고 이유 묻기</button><button class="btn" style="height:36px;font-size:13px;flex:1;background:#eee;color:#17151a" data-act="liveclose">닫기</button></div></div></div>`;
 }
+// 새 HTML(to)을 지금 화면(from)에 맞춰 넣기: 같은 자리 같은 태그면 속성·글자만 바꾸고 아니면 그 칸만 교체
+function morph(from, to) {
+  const b = Array.from(to.childNodes);
+  for (let i = 0; i < b.length; i++) {
+    const n = b[i], o = from.childNodes[i];
+    if (!o) { from.appendChild(n); continue; }
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.nodeType === 1 && o.id !== n.id)) { from.replaceChild(n, o); continue; }
+    if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; continue; }
+    for (const at of Array.from(o.attributes)) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+    for (const at of Array.from(n.attributes)) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+    morph(o, n);
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(o.nodeName) && o !== document.activeElement) { if (o.value !== n.value) o.value = n.value; if (o.type === 'checkbox' || o.type === 'radio') o.checked = n.checked; }
+  }
+  while (from.childNodes.length > b.length) from.removeChild(from.lastChild);
+}
 function renderPhone() {
   if (SEGD && SEGD.moved) { SEGD.pending = true; return; }
   const scr = $('scr'), dark = S.screen === 'call' || S.screen === 'talk', yw = S.screen === 'menu' || (S.screen === 'order' && S.order);
@@ -2357,10 +2372,16 @@ function renderPhone() {
   $('phone').classList.toggle('shake', S.screen === 'call');
   if (QKD && QKD.moved) { QKD.pending = true; return; }
   if (S.screen === 'order' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#scr .ostep')) return;
-  const keep = S.screen === 'setup' || S.screen === 'air' ? scr.querySelector('.body') : null, top = keep ? keep.scrollTop : 0;
   const oq = scr.querySelector('.qk'), qx = oq ? oq.scrollLeft : 0, qsig = oq ? oq.textContent : '';
-  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'order' && S.order ? scrOrder() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
-  if (keep) { const b = scr.querySelector('.body'); if (b) b.scrollTop = top; }
+  const html = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'order' && S.order ? scrOrder() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
+  // 같은 화면 안에서는 바뀐 글자·속성만 고쳐서(깜빡임·그림 다시 불러오기·스크롤 튐 없음) 자연스럽게 바꾸고, 다른 화면·탭으로 갈 때만 새로 그리면서 살짝 페이드
+  const key = S.screen + '|' + (S.screen === 'air' ? (S.ktab || 'home') + '|' + (S.thread != null) : '');
+  if (key === renderPhone.key && scr.firstChild) { const t = document.createElement('div'); t.innerHTML = html; morph(scr, t); }
+  else {
+    scr.innerHTML = html; const bd = scr.querySelector('.body');
+    if (renderPhone.key && bd && bd.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) bd.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
+  }
+  renderPhone.key = key;
   const nq = scr.querySelector('.qk'); if (nq) { if (oq && nq.textContent === qsig) nq.scrollLeft = qx; qkEdge(nq); }
   const lg = scr.querySelector('details[open] .log'); if (lg) lg.scrollTop = lg.scrollHeight;
   const pv = pickV(), robo = 'speechSynthesis' in window && !useC() && !(pv && vscore(pv) >= 30) && !REC.ids;
