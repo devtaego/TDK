@@ -76,12 +76,12 @@ class Share(unittest.TestCase):
 
     def test_threshold_and_window(self):
         share = pd.Series([0.0, 0.09, 0.10, np.nan, 0.5])
-        flags = sd.overlap_flags(share, 0.10)
-        # 노출도 NaN 날(index 3)은 안전하지 않은 날로 본다.
-        self.assertEqual(flags.tolist(), [False, False, True, True, True])
-        self.assertTrue(sd.window_overlaps(flags, 1, 2))   # days 1..2 include day 2
-        self.assertFalse(sd.window_overlaps(flags, 0, 2))  # days 0..1 are clean
-        self.assertTrue(sd.window_overlaps(flags, 3, 1))   # unknown coverage is unsafe
+        flagged, unknown = sd.disclosure_masks(share, 0.10)
+        self.assertEqual(flagged.tolist(), [False, False, True, False, True])
+        self.assertEqual(unknown.tolist(), [False, False, False, True, False])
+        self.assertTrue(sd.window_overlaps(flagged, 1, 2))   # days 1..2 include day 2
+        self.assertFalse(sd.window_overlaps(flagged, 0, 2))  # days 0..1 are clean
+        self.assertFalse(sd.window_overlaps(flagged, 3, 1))  # unknown is NOT a flagged day
 
 
 class Cohort(unittest.TestCase):

@@ -38,6 +38,16 @@ class DisclosureOverlap(unittest.TestCase):
         self.assertTrue(r['disclosure_overlap'])
         self.assertFalse(r['macro_and_disclosure_isolated'])
 
+    def test_unknown_days_break_isolation_but_not_controls(self):
+        f = frame()
+        unknown = np.zeros(len(f), dtype=bool)
+        unknown[151] = True
+        rows, _, controls_u, _, _ = measure_all(f, [target(150)], CONFIG, disclosure_unknown=unknown)
+        rows0, _, controls0, _, _ = measure_all(f, [target(150)], CONFIG)
+        r = [x for x in rows if x['horizon'] == 2][0]
+        self.assertTrue(r['disclosure_overlap'])
+        self.assertEqual(len(controls_u), len(controls0))  # controls unchanged for unknown days
+
     def test_no_flags_matches_old_behaviour(self):
         f = frame()
         rows_a, _, ctrl_a, _, _ = measure_all(f, [target(150)], CONFIG)

@@ -12,7 +12,7 @@ from analyze_daily import HERE,KST,file_hash,resolve_path,save_parquet,validate_
 from analyze_all_ecos import measure_all,profiles_for
 from air_paths import duckdb_path
 from sector_disclosure import (RULE_VERSION as DISCLOSURE_RULE, SHARE_THRESHOLD, build_weights,
-    daily_share, is_price_impact_report, map_to_trading_day, overlap_flags)
+    daily_share, disclosure_masks, is_price_impact_report, map_to_trading_day)
 
 MARKET=HERE/'data/full-ecos-v2'
 OUTPUT=HERE/'data/sectors-v3'
@@ -54,16 +54,15 @@ def sector_disclosure_flags(calendar, index_codes, price_root, start, end):
     raw=raw.dropna(subset=['date'])
     disclosing=pd.DataFrame(False,index=calendar,columns=universe)
     for code,date in zip(raw.stock_code,raw.date): disclosing.at[date,code]=True
-    flags,stats={},{}
+    flags,unknown,stats={},{},{}
     for code in index_codes:
         share=daily_share(members[code],weights,disclosing)
-        flags[code]=overlap_flags(share,SHARE_THRESHOLD)
+        flags[code],unknown[code]=disclosure_masks(share,SHARE_THRESHOLD)
         stats[code]={'members':len(members[code]),'priced_members':sum(m in prices for m in members[code]),
-            'unknown_days':int(share.isna().sum()),'flagged_days':int((share>=SHARE_THRESHOLD).sum()),
-            'unsafe_days':int(flags[code].sum()),
-            'flagged_share':round(float((share>=SHARE_THRESHOLD).mean()),4),
-            'unsafe_share':round(float(flags[code].mean()),4)}
-    return flags,stats,{'rule_version':DISCLOSURE_RULE,'threshold':SHARE_THRESHOLD,
+            'unknown_days':int(unknown[code].sum()),'flagged_days':int(flags[code].sum()),
+            'flagged_share':round(float(flags[code].mean()),4),
+            'event_unsafe_share':round(float((flags[code]|unknown[code]).mean()),4)}
+    return (flags,unknown),stats,{'rule_version':DISCLOSURE_RULE,'threshold':SHARE_THRESHOLD,
         'disclosure_rows_used':int(len(raw)),'universe_codes':len(universe),'priced_codes':len(prices)}
 
 
@@ -94,7 +93,7 @@ def run():
         calendar=pd.DatetimeIndex(dates)
         price_root=Path(os.environ['AIR_PRICE_ROOT']).expanduser().resolve() if os.environ.get('AIR_PRICE_ROOT') else None
         if price_root is None: raise SystemExit('AIR_PRICE_ROOT 을 설정하세요 (analysis-data/parquet/prices 폴더).')
-        disclosure_flags,disclosure_stats,disclosure_meta=sector_disclosure_flags(
+        (disclosure_flags,disclosure_unknown),disclosure_stats,disclosure_meta=sector_disclosure_flags(
             calendar,[p.stem for p in paths],price_root,
             config['archive_start'].replace('-',''),config['archive_end'].replace('-',''))
         for k,path in enumerate(paths,1):
@@ -111,7 +110,7 @@ def run():
             sources.append(source);source_hashes[code]=before
             save_parquet(c,parts/f'input-{code}.parquet',frame.to_dict('records'))
             aligned=align_index(frame,calendar,code)
-            exact,uncertain,controls,edges,bundles=measure_all(aligned,records,config,shared_overlaps,disclosure_flags=disclosure_flags[code])
+            exact,uncertain,controls,edges,bundles=measure_all(aligned,records,config,shared_overlaps,disclosure_flags=disclosure_flags[code],disclosure_unknown=disclosure_unknown[code])
             one_config=dict(config,indices={code:config['indices'][code]})
             profiles.extend(profiles_for(exact,records,one_config))
             for name,rows in [('exact',exact),('uncertain',uncertain),('controls',controls),('edges',edges),('bundles',bundles)]:

@@ -51,8 +51,10 @@ def full_forbidden(records, length, horizons):
         for step in range(max(horizons)) if i+step<length}),dtype=int)
 
 
-def measure_all(frame, records, config, overlap_cache=None, disclosure_flags=None):
-    """disclosure_flags: 거래일별 bool 배열. 섹터 구성 종목 공시 겹침일. None 이면 공시를 보지 않는다."""
+def measure_all(frame, records, config, overlap_cache=None, disclosure_flags=None, disclosure_unknown=None):
+    """disclosure_flags: 거래일별 겹침 날(노출도 >= 임계값). 대조군 제외와 사건 판정에 쓴다.
+    disclosure_unknown: 노출도를 못 구한 날. 사건 판정에만 겹침으로 쓴다 (대조군은 건드리지 않아 기존 결과가 유지된다).
+    둘 다 None 이면 공시를 보지 않는다."""
     calendar=pd.DatetimeIndex(frame['date'])
     close=frame['close'].to_numpy(dtype=float)
     volume=frame['volume'].to_numpy(dtype=float)
@@ -91,7 +93,7 @@ def measure_all(frame, records, config, overlap_cache=None, disclosure_flags=Non
                 if len(ctrl)<config['control_minimum']: reasons.append('insufficient_past_controls')
                 if baseline is None or baseline<=1e-12: reasons.append('zero_or_missing_control_baseline')
                 definite,possible=cached_overlap(target['calendar_key'],i,horizon)
-                disc_overlap=bool(disclosure_flags[i:i+horizon].any()) if disclosure_flags is not None else False
+                disc_overlap=(bool(disclosure_flags[i:i+horizon].any()) if disclosure_flags is not None else False) or (bool(disclosure_unknown[i:i+horizon].any()) if disclosure_unknown is not None else False)
                 value=float(returns[i]) if np.isfinite(returns[i]) else None
                 row={'calendar_key':target['calendar_key'],'priority_release_key':target['priority_release_key'],
                     'family':target['analysis_family'],'index_code':code,'horizon':horizon,
