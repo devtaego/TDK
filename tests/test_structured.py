@@ -230,8 +230,10 @@ def test_llm_failure_falls_back(monkeypatch):
 
 def test_endpoint_and_dedup_marking():
     client = TestClient(app)
-    first = client.get("/v1/briefing/structured", params={"slot": "lunch", "llm": "false"})
-    assert first.status_code == 200 and first.json()["facts"]
-    shown = lambda b: any("[공시] SK하이닉스" in f["display"] for f in b["facts"])  # noqa: E731
-    second = client.get("/v1/briefing/structured", params={"slot": "lunch", "llm": "false"}).json()
-    assert shown(first.json()) and not shown(second)
+    r = client.get("/v1/briefing/structured", params={"slot": "lunch", "llm": "false", "mark": "false"})
+    assert r.status_code == 200 and r.json()["facts"]
+    # 전달 기록은 시각을 고정해서 본다 (실행 시각에 따라 공시가 창 밖으로 나가지 않게)
+    shown = lambda b: any("[공시] SK하이닉스" in f.display for f in b.facts)  # noqa: E731
+    first = run(build_structured_briefing("demo", "lunch", mark=True, use_llm=False, now=NOON))
+    second = run(build_structured_briefing("demo", "lunch", mark=True, use_llm=False, now=NOON))
+    assert shown(first) and not shown(second)

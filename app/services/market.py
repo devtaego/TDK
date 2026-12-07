@@ -306,8 +306,16 @@ class MarketService:
         if not codes:
             return []
         key = "disc:" + ",".join(sorted(codes))
-        real = (lambda: dart.recent_disclosures(settings.dart_api_key, codes)) if settings.dart_enabled else None
-        return await self._cached(key, 300, real, [])
+
+        async def real():
+            corp = await asyncio.to_thread(_corp_codes)
+            # 직전 평일까지 본다 (월요일 아침에 금요일 장 마감 뒤 공시를 놓치지 않게)
+            back, d = 1, date.today() - timedelta(days=1)
+            while d.weekday() >= 5:
+                d -= timedelta(days=1)
+                back += 1
+            return await dart.recent_disclosures(settings.dart_api_key, codes, back, corp)
+        return await self._cached(key, 300, real if settings.dart_enabled else None, [])
 
     async def posted_times(self, day: date) -> dict:
         """DART 웹 목록의 {접수번호: 게시 시각}. 오늘은 10분, 지난 날은 하루 재사용."""

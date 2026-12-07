@@ -93,3 +93,23 @@ def test_naver_news_http_error_raises(monkeypatch):
     _mock_http(monkeypatch, lambda r: httpx.Response(401, json={"errorMessage": "Authentication failed"}))
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(news.search_news("bad", "bad", "005930", "삼성전자"))
+
+
+def test_dart_queries_each_company_by_corp_code(monkeypatch):
+    """전 종목 목록은 쪽 상한에서 잘린다 → 고유번호가 있으면 종목별로 조회한다."""
+    seen = []
+
+    def handler(request):
+        corp = request.url.params.get("corp_code")
+        seen.append(corp)
+        rows = {"00126380": [{"stock_code": "005930", "report_nm": "공급계약", "rcept_no": "20261208000001",
+                              "rcept_dt": "20261208"}],
+                "00164779": [{"stock_code": "000660", "report_nm": "배당", "rcept_no": "20261208000002",
+                              "rcept_dt": "20261208"}]}.get(corp, [])
+        return httpx.Response(200, json={"status": "000" if rows else "013", "total_page": 1, "list": rows})
+
+    _mock_http(monkeypatch, handler)
+    items = asyncio.run(dart.recent_disclosures("k", ["005930", "000660"], 3,
+                                                {"005930": "00126380", "000660": "00164779"}))
+    assert sorted(seen) == ["00126380", "00164779"]  # 전체 목록(코드 없음)은 부르지 않는다
+    assert [i.code for i in items] == ["000660", "005930"]  # 최근 접수번호부터
