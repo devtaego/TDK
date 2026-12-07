@@ -266,13 +266,28 @@ async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
     return "죄송해요, 답변을 만드는 데 시간이 걸리고 있어요. 다시 한 번 말씀해 주세요.", used, ended
 
 
+_PRICE_Q = re.compile(r"^(.{1,20}?)\s*(주가|가격|시세|현재가)?\s*(얼마|얼마야|얼마예요|얼마에요|얼마지|얼마니|어때|어때요|알려\s?줘|알려\s?주세요)?[\s?.!]*$")
+
+
+def _simple_price(text: str) -> bool:
+    """종목 하나 + '얼마/가격/시세'만 있는 짧은 질문. '왜·뉴스·공시·내·수익' 같은 말이 있으면 LLM이 답함."""
+    t = text.strip()
+    if len(t) > 24 or re.search(r"왜|뉴스|공시|내 |내가|수익|비교|랑|하고|보다|살까|팔까|사야|팔아|사 줘|사줘|주문|매수|매도|전망|예측|추천", t):
+        return False
+    if not re.search(r"얼마|가격|시세|현재가|주가", t):
+        return False
+    return bool(market.resolve_code(t)) and bool(_PRICE_Q.match(t))
+
+
 async def handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
     mode = storage.get_settings(req.user_id).mode
     raw = req.message.strip()
     # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
     fixed = fix_transcript(raw)
-    text = fixed if fixed != raw and not market.resolve_code(raw) else raw
+    # 원문이 짧은 엉뚱한 종목에 걸려도("한미 서연 스" → '서연') 보정 문장이 다른 종목을 가리키면 보정을 씀 (긴 이름 우선으로 맞췄기 때문)
+    r_raw, r_fix = market.resolve_code(raw), (market.resolve_code(fixed) if fixed != raw else None)
+    text = fixed if fixed != raw and (not r_raw or (r_fix and r_fix != r_raw)) else raw
     heard = text if text != raw else None
 
     # 빠른 처리: 종료·주문은 LLM을 거치지 않아 즉시 응답 (음성은 지연이 체감되기 쉬움)
@@ -281,6 +296,12 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
         return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)
     if _wants_order(text):
         return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[], heard=heard)
+
+    # 단순 시세 질문("삼성전자 얼마야")은 LLM 없이 바로 답함: 1~2초 빨라지고 LLM 비용도 안 듦
+    if settings.llm_enabled and _simple_price(text):
+        reply, used = await rule_based(text, mode)
+        _sessions[session_id] = _trim(_sessions[session_id] + [{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
+        return ChatResponse(session_id=session_id, reply=reply, end_conversation=False, tools_used=used, heard=heard)
 
     if settings.llm_enabled:
         history = _sessions[session_id]

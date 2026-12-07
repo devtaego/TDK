@@ -172,7 +172,7 @@ const API_SLOT = { morning: 'morning', commute: 'morning', work: 'lunch', lunch:
 const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
-    if (!h || h.status !== 'ok') return;
+    if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
     API.on = true; API.src = h.sources || {}; API.tts = /^(clova|macos)/.test(API.src.tts || '');
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
@@ -180,12 +180,14 @@ if (location.protocol.indexOf('http') === 0) {
       if (st) { S.mode = ({ easy: 'easy', normal: 'normal', investor: 'pro' })[st.mode] || 'normal'; if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
       render();
     }).catch(() => render());
-    if (API.src.kiwoom === 'real') { livePoll(); liveStream(); }
-  }).catch(() => { });
+    if (API.src.kiwoom === 'real') { livePoll(); liveStream(); } else { API.pf = true; render(); }
+  }).catch(() => { API.noServer = true; render(); });
+  // 서버로 열면 가상 자산(4.8억)을 잠깐이라도 보여 주지 않음: 지난번 실제 잔고를 먼저 쓰고, 없으면 받을 때까지 '불러오는 중'
+  try { const hc = JSON.parse(localStorage.getItem('kiba-hold') || 'null'); if (hc && A.setHoldings(hc)) API.pf = true; } catch (e) { }
 }
 /* 실시간 시세: 서버(키움 잔고 kt00018 + 현재가 ka10001)를 LIVE_MS마다 다시 받아 화면 숫자를 바꾼다.
    화면이 꺼져 있거나 다른 앱으로 가 있으면 멈춘다 (키움 호출 제한 보호). 초 단위 체결은 키움 웹소켓(0B)으로 확장 */
-const LIVE_MS = 5000;
+const LIVE_MS = 15000;  // 스트림이 없을 때 잔고 조회 간격 (키움 호출·휴대폰 데이터 절약)
 /* 체결 스트림(/v1/stream, 키움 웹소켓 0B): 체결될 때마다 가격을 바꾸고, 장중 이상 변동 알림을 띄운다.
    스트림이 살아 있으면 잔고 조회는 30초 간격으로 줄인다 (수량·평균가 변화만 확인) */
 const LIVE = { on: false, es: null, raf: 0 };
@@ -221,6 +223,7 @@ function livePoll() {
   if (document.visibilityState !== 'visible') { liveT = setTimeout(livePoll, LIVE_MS); return; }
   if (!API.schedAt || Date.now() - API.schedAt > 600000) { API.schedAt = Date.now(); fetch('/v1/schedule', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.events) { API.sched = j.events; if (S.screen !== 'talk') renderPhone(); } }).catch(() => { }); }
   fetch('/v1/portfolio', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => {
+    if (j && Array.isArray(j.holdings) && j.holdings.length) { API.pf = true; try { localStorage.setItem('kiba-hold', JSON.stringify(j.holdings)); } catch (e) { } }
     if (j && A.setHoldings(j.holdings)) {
       S.snapAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
       if (S.screen !== 'talk') renderPhone(); else renderWatch();
@@ -880,6 +883,7 @@ const KI = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'
 };
 const ki = (n, z) => `<svg class="kic" width="${z || 19}" height="${z || 19}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KI[n]}</svg>`;
+const pfWait = () => location.protocol.indexOf('http') === 0 && !API.pf && !API.noServer;
 const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만 원';
 // 키바 화면 공통 머리: 뒤로 · KIBA · 음성 · 내 정보 · 메뉴, 그 아래 탭 (홈·대화·브리핑·알림·설정)
 function kbHead(tab, back) {
@@ -909,7 +913,7 @@ function scrHome() {
   return sb() + `<div class="body kyw kpad">
   <div class="ywtop"><b class="ywname">키움<small>영웅문S#</small></b><button class="ywic" aria-label="검색">${ki('search', 22)}</button><button class="ywic" aria-label="알림">${ki('bell', 22)}</button><button class="ywic" aria-label="설정" data-go="setup">${ki('user', 22)}</button></div>
   <div class="kytabs"><span class="on">주식</span><span>커뮤니티</span><span>상품</span><span>혜택</span></div>
-  <div class="card"><div class="k" style="display:flex;justify-content:space-between"><span>위탁종합 · 평가금액</span><span>${A.HOLD.some(x => x.live) ? (API.on ? (LIVE.on ? '실시간 체결 · ' : '실시간 · ') : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div><div class="big">${A.won(P.val)}</div><div style="font-size:14px;font-weight:600" class="${cls(P.d)}">오늘 ${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</div></div>
+  <div class="card"><div class="k" style="display:flex;justify-content:space-between"><span>위탁종합 · 평가금액</span><span>${A.HOLD.some(x => x.live) ? (API.on ? (LIVE.on ? '실시간 체결 · ' : '실시간 · ') : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>${pfWait() ? '<div class="big kwait">불러오는 중…</div>' : `<div class="big">${A.won(P.val)}</div><div style="font-size:14px;font-weight:600" class="${cls(P.d)}">오늘 ${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</div>`}</div>
   <button class="kyban" data-go="air"><img src="kiba-wave.png" alt="" width="62" height="62"><span style="flex:1"><em>NEW</em><b>키바 음성 비서</b><small>키바가 내 투자를 말로 알려드려요</small><small style="white-space:nowrap">다음 브리핑 · ${esc(nextBrief())}</small></span></button>
   <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${stockRows(A.HOLD, sn)}</div>
   ${API.on ? '' : `<div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>`}
@@ -1050,7 +1054,7 @@ function scrAir() {
     main = `<div class="kwel"><h1>키바에 오신 것을 환영합니다</h1><p>휴대폰·워치·이어폰으로 내 투자를 듣고 물어보세요</p></div>
   <div class="klive"><b>라이브 대화</b><p>${S.talk ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${S.talk ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
   <button class="card knext" data-go="air" data-ktab="brief"><span class="kchip">${ki('cal', 21)}</span><span style="flex:1"><b>${esc(nextBrief())} 브리핑</b><span>해외 증시 · 보유 종목 · 오늘 일정</span></span>${ki('cr')}</button>
-  <div class="card kasset s"><div class="klbl">내 자산</div><div class="kv"><b>${eok(P.val)}</b><span class="${cls(P.dp)}">오늘 ${sign(P.dp, v => v.toFixed(2) + '%')}</span></div></div>`;
+  <div class="card kasset s"><div class="klbl">내 자산${API.on && A.HOLD.some(x => x.live) && S.snapAt ? ` <small class="ksrc">키움 ${OMOCK() ? '모의계좌' : '계좌'} · ${esc(S.snapAt.slice(0, 5))} 기준</small>` : ''}</div><div class="kv">${pfWait() ? '<b class="kwait">불러오는 중…</b>' : `<b>${eok(P.val)}</b><span class="${cls(P.dp)}">오늘 ${sign(P.dp, v => v.toFixed(2) + '%')}</span>`}</div></div>`;
   }
   return sb() + `<div class="body kpad">${kbHead(tab, 'home')}${main}</div>${fab ? kfab() : ''}`;
 }

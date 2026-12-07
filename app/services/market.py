@@ -217,6 +217,12 @@ class MarketService:
     async def holdings(self) -> list[Holding]:
         real = self._all_holdings if self.kiwoom else None
         hs = await self._cached("holdings", 4, real, [])
+        # 키움 잔고 조회가 잠깐 실패하면 빈 잔고 대신 마지막으로 받은 잔고를 씀 (화면 금액이 왔다 갔다 하지 않게)
+        if hs:
+            self._last_holdings = hs
+        elif getattr(self, "_last_holdings", None):
+            self.cache.drop("holdings")
+            hs = self._last_holdings
         for h in hs:
             if h.name:
                 _held_names[h.name] = h.code
