@@ -991,7 +991,7 @@ if (location.protocol.indexOf('http') === 0) {
     API.on = true; API.src = h.sources || {}; API.tts = /^clova/.test(API.src.tts || '');
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
-    fetch('/v1/users/' + API.user + '/settings', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(st => {
+    apiFetch('/v1/users/' + API.user + '/settings', {}).then(r => r.ok ? r.json() : null).then(st => {
       if (st) { S.mode = ({ easy: 'easy', normal: 'normal', investor: 'pro' })[st.mode] || 'normal'; if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
       render();
     }).catch(() => render());
@@ -1042,13 +1042,25 @@ function livePoll() {
   }).catch(() => { }).finally(() => { liveT = setTimeout(livePoll, LIVE.on ? 30000 : LIVE_MS); });
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && API.on && API.src.kiwoom === 'real') livePoll(); });
+// 홈 화면 앱(아이폰)은 사파리와 저장소가 달라 토큰이 없을 수 있음 → 401이면 접속 코드를 한 번 물어 저장
+function askToken() {
+  if (askToken.busy) return false; askToken.busy = true;
+  let t = ''; try { t = (window.prompt('키바 서버 접속 코드를 입력해 주세요 (주소의 token= 뒤 값)') || '').trim(); } catch (e) { }
+  askToken.busy = false; if (!t) return false;
+  API.token = t; try { localStorage.setItem('air-token', t); } catch (e) { } return true;
+}
+async function apiFetch(url, opt) {
+  let r = await fetch(url, Object.assign({}, opt, { headers: apiH() }));
+  if (r.status === 401 && askToken()) r = await fetch(url, Object.assign({}, opt, { headers: apiH() }));
+  return r;
+}
 async function apiChat(text) {
-  const r = await fetch('/v1/chat', { method: 'POST', headers: apiH(), body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid }) });
+  const r = await apiFetch('/v1/chat', { method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid }) });
   if (!r.ok) throw new Error('chat ' + r.status);
   const j = await r.json(); API.sid = j.session_id; return j;
 }
 async function apiBrief(slot) {
-  const r = await fetch('/v1/briefing?user_id=' + API.user + '&slot=' + API_SLOT[slot], { headers: apiH() });
+  const r = await apiFetch('/v1/briefing?user_id=' + API.user + '&slot=' + API_SLOT[slot], {});
   if (!r.ok) throw new Error('briefing ' + r.status);
   const j = await r.json();
   const KL = { summary: '자산', impact: '영향', anomaly: '이상 변동', disclosure: '공시', news: '뉴스', overseas: '미국 증시', schedule: '일정', weekly: '이번 주', watch: '관심' };
