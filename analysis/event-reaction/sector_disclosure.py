@@ -26,8 +26,8 @@ import pandas as pd
 
 RULE_VERSION = "sector-disclosure-overlap-v1"
 
-#: 잠정 임계값. 근거는 없다. 발송 전 민감도로 다시 본다 (README 참조).
-SHARE_THRESHOLD = 0.10
+#: 잠정 임계값 20%. 과거 사건 수익률 분산으로 정하는 검증을 아직 하지 않았다 (README 참조).
+SHARE_THRESHOLD = 0.20
 WEIGHT_WINDOW = 60      # 사전 거래일 수
 WEIGHT_MIN = 20         # 이보다 적으면 가중치 없음 (상장 직후 종목)
 
@@ -70,6 +70,55 @@ def map_to_trading_day(dates: pd.Series, calendar: pd.DatetimeIndex) -> pd.Serie
     out = pd.Series(pd.NaT, index=dates.index)
     out[valid] = calendar[positions[valid]]
     return out
+
+
+#: 장 마감 시각. 이 전에 난 공시는 당일 주가에 반영되고, 그 뒤이거나 시각을 모르면 다음 거래일에 반영된다.
+MARKET_CLOSE = "15:30"
+
+
+def next_trading_day(dates: pd.Series, calendar: pd.DatetimeIndex) -> pd.Series:
+    """공시일 '다음' 거래일. 공시일 자체가 거래일이어도 그 다음 날을 준다. 캘린더 밖이면 NaT."""
+    values = pd.to_datetime(dates).to_numpy()
+    positions = calendar.searchsorted(values, side="right")
+    valid = positions < len(calendar)
+    out = pd.Series(pd.NaT, index=dates.index)
+    out[valid] = calendar[positions[valid]]
+    return out
+
+
+def effective_trading_day(raw: pd.DataFrame, kind: pd.DataFrame, calendar: pd.DatetimeIndex) -> pd.Series:
+    """DART 공시 한 건의 주가 반영 거래일.
+
+    raw:  stock_code, disc_date (공시일, Timestamp) 열. 행 순서를 유지한다.
+    kind: stock_code, time (KIND 공시 시각, Timestamp) 열. 주가 영향 유형만 들어 있어야 한다.
+    같은 종목·같은 날 KIND 시각이 여럿이면 가장 늦은 시각을 쓴다 (보수적).
+    시각이 15:30 전이면 당일, 15:30 이후이거나 시각이 없으면 다음 거래일.
+    """
+    raw = raw.reset_index(drop=True)
+    k = (kind.assign(disc_date=kind["time"].dt.normalize())
+             .groupby(["stock_code", "disc_date"])["time"].max()
+             .rename("kind_time").reset_index())
+    m = raw[["stock_code", "disc_date"]].merge(k, on=["stock_code", "disc_date"], how="left")
+    before_close = m["kind_time"].notna() & (m["kind_time"].dt.strftime("%H:%M") < MARKET_CLOSE)
+    same_day = map_to_trading_day(m["disc_date"], calendar)
+    next_day = next_trading_day(m["disc_date"], calendar)
+    return same_day.where(before_close, next_day)
+
+
+def disclosing_matrix(raw: pd.DataFrame, kind: pd.DataFrame, calendar: pd.DatetimeIndex, universe: list[str]):
+    """(행=거래일, 열=종목) 공시 여부 행렬과, 반영 거래일을 붙인 raw 를 돌려준다.
+
+    raw: stock_code, rcept_dt (YYYYMMDD 문자열), report_nm. 주가 영향 유형으로 이미 거른 행.
+    """
+    raw = raw.copy().reset_index(drop=True)
+    raw["disc_date"] = pd.to_datetime(raw["rcept_dt"], format="%Y%m%d")
+    raw["date"] = effective_trading_day(raw, kind, calendar)
+    raw = raw.dropna(subset=["date"])
+    matrix = pd.DataFrame(False, index=calendar, columns=universe)
+    for code, date in zip(raw["stock_code"], raw["date"]):
+        if code in matrix.columns:
+            matrix.at[date, code] = True
+    return matrix, raw
 
 
 def build_weights(prices: dict[str, pd.DataFrame], calendar: pd.DatetimeIndex) -> pd.DataFrame:

@@ -240,7 +240,7 @@ def report(profiles,records,manifest,comparison):
         if family=='TRADE_DETAIL': continue
         cells=[]
         for code in ('001','101'):
-            p=lookup[(code,family,1,'without_other_ecos_in_window','pooled')]
+            p=lookup[(code,family,1,'without_macro_and_disclosure_in_window','pooled')]
             cells.append(f"{number(p['reaction_multiple_median'])} ({p['scored_event_dates']})")
             cells.append(f"{p['reaction_multiple_ci95_low']:.2f}–{p['reaction_multiple_ci95_high']:.2f}" if p['reaction_multiple_ci95_low'] is not None else '표본 부족')
         lines.append(f'| {NAMES[family]} | '+' | '.join(cells)+' |')
@@ -248,7 +248,7 @@ def report(profiles,records,manifest,comparison):
         '아래는 같은 현재 시세로 기존 네 지표 달력 규칙을 재계산한 기준값과, 전체 달력으로 비교일을 다시 고르고 복합 구간을 제외한 결과다. 비교일 변경 효과와 중복 표본 제외 효과가 함께 반영된다. 최초 발행 결과도 비교 JSON에 보존했다.','',
         '| 지수 | 발표 | 기존 배율 (회차) | 전체 달력 내 단독 배율 (회차) |', '|---|---|---|---|']
     for row in comparison:
-        if row['cohort']!='without_other_ecos_in_window': continue
+        if row['cohort']!='without_macro_and_disclosure_in_window': continue
         lines.append(f"| {manifest['config']['indices'][row['index_code']]['name']} | {NAMES[row['family']]} | {number(row['old_reaction_multiple'])} ({row['old_scored_count']}) | {number(row['new_reaction_multiple'])} ({row['new_scored_count']}) |")
     lines+=['','## 해석 범위와 산출물','',
         '- 확실·가능 중복을 제외하면 표본이 작아진다. 단독일이 특수한 달력·국면에 집중될 수 있으므로 이 결과를 모든 발표 회차로 일반화하지 않는다.',

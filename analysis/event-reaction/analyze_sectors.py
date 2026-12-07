@@ -12,7 +12,7 @@ from analyze_daily import HERE,KST,file_hash,resolve_path,save_parquet,validate_
 from analyze_all_ecos import measure_all,profiles_for
 from air_paths import duckdb_path
 from sector_disclosure import (RULE_VERSION as DISCLOSURE_RULE, SHARE_THRESHOLD, build_weights,
-    daily_share, disclosure_masks, is_price_impact_report, map_to_trading_day)
+    daily_share, disclosing_matrix, disclosure_masks, is_price_impact_report)
 
 MARKET=HERE/'data/full-ecos-v2'
 OUTPUT=HERE/'data/sectors-v3'
@@ -37,6 +37,19 @@ def sector_members(stock_list, index_codes):
     return members
 
 
+def load_kind_times():
+    """KIND 주가 영향 유형 공시의 종목·시각. 시각은 분 단위다. KIND 회사코드는 matched 매핑으로 종목코드에 잇는다."""
+    rows=json.loads(Path(os.environ['AIR_EVIDENCE_ROOT'],'disclosure','kind_full_map.json').read_text(encoding='utf-8'))
+    kind_to_stock={r['kind_code']:r['stock_code'] for r in rows if r.get('status')=='matched'}
+    with duckdb.connect(str(duckdb_path('kind_timed_v2.duckdb',must_exist=True)),read_only=True) as c:
+        k=c.execute("select kind_code,time,title from kind_timed where time is not null").df()
+    k=k[k.title.map(is_price_impact_report)].copy()
+    k['stock_code']=k.kind_code.map(kind_to_stock)
+    k=k.dropna(subset=['stock_code'])
+    k['time']=pd.to_datetime(k['time'])
+    return k[['stock_code','time']]
+
+
 def sector_disclosure_flags(calendar, index_codes, price_root, start, end):
     """섹터별 거래일 겹침 플래그와 점검 통계. 규칙은 sector_disclosure.py 에 있다."""
     stock_list=pd.read_csv(price_root/'stock_list_full_kiwoom.csv',dtype=str,encoding='utf-8-sig')
@@ -50,10 +63,7 @@ def sector_disclosure_flags(calendar, index_codes, price_root, start, end):
     with duckdb.connect(str(duckdb_path('dart_all.duckdb',must_exist=True)),read_only=True) as c:
         raw=c.execute("select stock_code,rcept_dt,report_nm from dart_list where rcept_dt between ? and ? and stock_code<>''",[start,end]).df()
     raw=raw[raw.report_nm.map(is_price_impact_report)&raw.stock_code.isin(universe)].copy()
-    raw['date']=map_to_trading_day(pd.to_datetime(raw.rcept_dt,format='%Y%m%d'),calendar)
-    raw=raw.dropna(subset=['date'])
-    disclosing=pd.DataFrame(False,index=calendar,columns=universe)
-    for code,date in zip(raw.stock_code,raw.date): disclosing.at[date,code]=True
+    disclosing,raw=disclosing_matrix(raw,load_kind_times(),calendar,universe)
     flags,unknown,stats={},{},{}
     for code in index_codes:
         share=daily_share(members[code],weights,disclosing)
@@ -152,7 +162,7 @@ def run():
             'disclosure_overlap':disclosure_meta,'disclosure_stats':disclosure_stats,
             'stars_status':'not_calibrated_or_validated','market_adjusted_residual_status':'not_estimated'}
         write_json(OUTPUT/'manifest.json',manifest);write_json(OUTPUT/'profiles.json',profiles)
-        lookup={(p['index_code'],p['family']):p for p in profiles if p['horizon']==1 and p['split']=='pooled' and p['cohort']=='without_other_ecos_in_window'}
+        lookup={(p['index_code'],p['family']):p for p in profiles if p['horizon']==1 and p['split']=='pooled' and p['cohort']=='without_macro_and_disclosure_in_window'}
         lines=['# 추가 업종·그룹 지수의 전체 ECOS 중복 반영 분석','',
             f"시장지수와 별도로 로컬 추가 지수 {len(paths)}개를 같은 규칙으로 분석했다. 업종명은 공식 키움 ka10101 목록과 연결했으며 현재 명칭을 사용한다.",
             '전체 12개 발표 유형·1일과 2일·전체/단독/복합·기간 분할 프로필을 저장했다. 아래 표는 최초 분석 대상 네 발표의 단독 1일 배율이다. 괄호는 유효 독립 발표일 수다.',

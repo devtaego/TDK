@@ -179,7 +179,7 @@ def summarize_adjusted(observations,code,config):
 def render_report(profiles,manifest):
     sources=manifest['sources'];config=manifest['config']
     lookup={(p['index_code'],p['family']):p for p in profiles if p['horizon']==1
-        and p['cohort']=='without_other_ecos_in_window' and p['split']=='pooled'}
+        and p['cohort']=='without_macro_and_disclosure_in_window' and p['split']=='pooled'}
     def cell(p):
         v=p['adjusted_reaction_multiple_median']
         return f"{v:.2f}배 ({p['scored_event_dates']})" if v is not None else '산출 보류'
