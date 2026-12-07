@@ -35,6 +35,11 @@ class Settings(BaseSettings):
 
     db_path: str = "air.db"
 
+    # Supabase (supabase.com) - SQL로 만든 테이블을 올릴 프로젝트. 키는 .env에만 넣는다
+    supabase_url: str = ""
+    supabase_key: str = ""
+    supabase_demo_user_id: str = ""  # 데모 사용자의 UUID (Authentication → Users에서 확인)
+
     @property
     def kiwoom_enabled(self) -> bool:
         return bool(self.kiwoom_appkey and self.kiwoom_secretkey)
@@ -58,6 +63,10 @@ class Settings(BaseSettings):
     @property
     def llm_enabled(self) -> bool:
         return bool(self.anthropic_api_key)
+
+    @property
+    def supabase_enabled(self) -> bool:
+        return bool(self.supabase_url and self.supabase_key and self.supabase_demo_user_id)
 
 
 settings = Settings()

@@ -61,6 +61,13 @@ class _TTLCache:
         self._d[key] = (time.time() + ttl, value)
 
 
+def _mentions(title: str, code: str, name: str) -> bool:
+    """기사 제목에 종목 이름이나 별칭(예: 'SK하이닉스' → '하이닉스')이 들어 있는지."""
+    t = title.replace(" ", "").lower()
+    names = {name} | {alias for alias, c in NAME_TO_CODE.items() if c == code}
+    return any(n.replace(" ", "").lower() in t for n in names if n)
+
+
 def _find(t: str, names: dict[str, str]) -> str | None:
     """긴 이름부터 찾되, 이름 바로 뒤에 '우'가 붙으면(우선주 '삼성전자우') 보통주로 잘못 잡지 않는다."""
     for name in sorted(names, key=len, reverse=True):
@@ -127,7 +134,8 @@ class MarketService:
             if settings.naver_enabled
             else None
         )
-        return await self._cached(f"news:{code}", 300, real, [])
+        items = await self._cached(f"news:{code}", 300, real, [])
+        return [i for i in items if _mentions(i.title, code, name)]  # 종목과 무관한 기사는 음성으로 읽지 않는다
 
     async def disclosures(self, codes: list[str]) -> list[NewsItem]:
         key = "disc:" + ",".join(sorted(codes))

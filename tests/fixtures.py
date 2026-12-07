@@ -103,5 +103,5 @@ def install(monkeypatch) -> None:
     for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "schedule"):
         monkeypatch.setattr(market, attr, globals()[attr])
     for key in ("kiwoom_appkey", "kiwoom_secretkey", "dart_api_key", "krx_api_key",
-                "naver_client_id", "naver_client_secret", "anthropic_api_key"):
+                "naver_client_id", "naver_client_secret", "anthropic_api_key", "supabase_key"):
         monkeypatch.setattr(settings, key, "")
