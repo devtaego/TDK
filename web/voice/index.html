@@ -1582,7 +1582,7 @@ function contHear(text, fin) {
 }
 // 브리핑·답변 중 "키바야" → 바로 멈추고 듣기. "키바야, 삼성전자는?"처럼 이어 말하면 그 질문을 바로 받음
 function kibaBarge(rest, fin) {
-  const T = S.talk; bargeIn(); chime(); S.listening = true; S.barged = Date.now(); buf = fin && rest ? rest : ''; S.interim = rest || '';
+  const T = S.talk; bargeIn(); chime(); S.listening = true; S.barged = Date.now(); rest = dropWake(rest || ''); buf = fin && rest ? rest : ''; S.interim = rest;
   T.cap = '네, 말씀하세요.'; render();
   clearTimeout(bufT); clearTimeout(S.contT);
   if (fin && rest) bufT = setTimeout(contFlush, 1000);
@@ -1606,7 +1606,7 @@ function speechWake(t) {
   return null;
 }
 function contShow(t) { S.contHeard = String(t).slice(-36); const e = document.getElementById('contheard'); if (e) e.textContent = '들은 말: “' + S.contHeard + '”'; }
-function strongWake(t) { const r = wakeRest(t); if (r == null) return null; const pre = hangul(t.slice(0, t.length - r.length)); return pre.length >= 3 && /[야아여]$/.test(pre) ? r : null; }
+function strongWake(t) { const r = wakeRest(t); if (r == null) return null; const p0 = t.slice(0, t.length - r.length), pre = hangul(p0); return (pre.length >= 3 && /[야아여]$/.test(pre)) || /k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야|아)[\s,.!?~]*$/i.test(p0) ? r : null; }  // 영어로 적힌 Kiba야·KIBA ya도 부른 걸로
 // 질문 맨 앞의 호출어는 빼고 뒤의 말만 씀: "키바야 삼성전자 얼마야" → "삼성전자 얼마야". 받아쓰기가 틀린 기바야·키바아·키 바 야·Kiba야, 두 번 부른 것도 뺌. "키바가 뭐야"처럼 조사가 붙은 말은 그대로 둠
 const WAKE0 = /^[\s,.!?~"'“”]*(?:(?:키|기|끼|치|티|퀴)\s*(?:바|파|빠|봐|와)\s*(?:야|아|여|요)?|k\s*e{0,2}\s*[iy]\s*[bv]\s*b?\s*a\s*(?:y\s*a|야)?)(?=[\s,.!?~"'“”]|$)/i;
 function dropWake(t) {
@@ -1619,10 +1619,12 @@ function dropWake(t) {
     break;
   }
   const r = s.length > 3 ? strongWake(s) : null;  // 키바 목소리가 앞에 섞여 적힌 경우("…올랐어요 키바야 삼성전자는"): 마지막 "키바야" 뒤만
-  if (r != null && r !== s && isEcho(s.slice(0, s.length - r.length))) return dropWake(r);
+  if (r != null && r !== s && (isEcho(s.slice(0, s.length - r.length)) || prevQ(s.slice(0, s.length - r.length)))) return dropWake(r);
   // 문장 가운데에 따로 떨어져 적힌 "키바야"도 뺌 ("삼성전자 키바야 얼마야" → "삼성전자 얼마야"). "키바가·키바는"처럼 조사가 붙은 말은 그대로
   return s.replace(WAKEG, ' ').replace(/\s{2,}/g, ' ').trim();
 }
+// 아이폰 받아쓰기가 앞 질문까지 이어 붙여 돌려준 경우: 호출어 앞부분이 이미 보낸 질문이면 버림
+function prevQ(p) { const h = hangul(p).replace(/(?:키|기|끼|퀴)(?:바|봐|빠|버)(?:야|아|여)$/, ''); if (h.length < 2 || !S.talk) return false; const L = S.talk.log.filter(m => m.u).map(m => hangul(m.u)).join('|'); return L.includes(h.slice(-Math.min(h.length, 8))) || L.includes(h.slice(0, Math.min(h.length, 8))); }
 const WAKEG = /(^|[\s,.!?~"'“”])(?:키|기|끼|퀴)\s?(?:바|봐|빠)\s?(?:야|아|여)(?![가-힣])|(^|[\s,.!?~])k\s?[iy]\s?bb?a\s?ya(?![a-z가-힣])/gi;
 function wakeStrip(t) { const r = wakeRest(t); if (r == null) return t; return hangul(t.slice(0, t.length - r.length)).length <= 4 ? r : t; }
 
