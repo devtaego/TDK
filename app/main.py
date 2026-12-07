@@ -257,12 +257,33 @@ async def reset_delivered(user_id: str):
     return {"ok": True}
 
 
-# 앱 프로토타입(web/)과 키워바라 마스코트(mascot/)를 같은 서버에서 서빙 → http://localhost:8000/app/
+# 앱 프로토타입(web/)과 마스코트(mascot/)를 같은 서버에서 서빙.
+# 기본 화면은 키바 음성 앱(/app/voice/). 홈 화면 아이콘이 주소 맨 앞(/)으로 저장돼도 키바로 가도록
+# /, /app, /app/ 는 쿼리(token 등)를 그대로 붙여 /app/voice/ 로 보낸다. 예전 앱은 /app/index.html.
 ROOT = Path(__file__).resolve().parent.parent
-app.mount("/app", StaticFiles(directory=ROOT / "web", html=True), name="web")
-app.mount("/mascot", StaticFiles(directory=ROOT / "mascot"), name="mascot")
+
+
+def _to_voice(request: Request) -> RedirectResponse:
+    q = request.url.query
+    return RedirectResponse("/app/voice/" + ("?" + q if q else ""))
 
 
 @app.get("/", include_in_schema=False)
-async def index():
-    return RedirectResponse("/app/")
+async def index(request: Request):
+    return _to_voice(request)
+
+
+@app.get("/app", include_in_schema=False)
+@app.get("/app/", include_in_schema=False)
+async def app_index(request: Request):
+    return _to_voice(request)
+
+
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+@app.get("/apple-touch-icon-precomposed.png", include_in_schema=False)
+async def touch_icon():
+    return Response((ROOT / "web" / "voice" / "apple-touch-icon.png").read_bytes(), media_type="image/png")
+
+
+app.mount("/app", StaticFiles(directory=ROOT / "web", html=True), name="web")
+app.mount("/mascot", StaticFiles(directory=ROOT / "mascot"), name="mascot")

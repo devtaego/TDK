@@ -1328,7 +1328,7 @@ async function apiFetch(url, opt) {
 }
 async function apiChat(text) {
   const r = await apiFetch('/v1/chat', { method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid }) });
-  if (!r.ok) throw new Error('chat ' + r.status);
+  if (!r.ok) { const e = new Error('chat ' + r.status); e.status = r.status; throw e; }
   const j = await r.json(); API.sid = j.session_id; return j;
 }
 async function apiBrief(slot) {
@@ -1839,7 +1839,7 @@ async function submit(text, conf) {
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
-    let j; try { j = await apiChat(text); } catch (e) { h.after(() => { if (S.talk === T) answer('서버에 연결하지 못했어요. 잠시 뒤 다시 말씀해 주세요.'); }); return; }
+    let j; try { j = await apiChat(text); } catch (e) { h.after(() => { if (S.talk === T) answer(e.status === 401 ? '접속 코드가 맞지 않아서 서버가 받아 주지 않았어요. 키바 링크를 다시 열어 주세요.' : e.status ? '서버에서 답을 만들지 못했어요. 잠시 뒤 다시 말씀해 주세요.' : '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 말씀해 주세요.'); }); return; }
     if (S.talk !== T) { clearTimeout(h.t); return; }
     await new Promise(r => h.after(r)); if (S.talk !== T) return;
     if (j.heard) { T.log[T.log.length - 1].fx = j.heard; T.me = text + ' → ' + j.heard; }
