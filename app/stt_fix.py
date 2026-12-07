@@ -22,6 +22,7 @@ _PRE = [
     (re.compile(r"삼성\s?전자"), "삼성전자"),
     (re.compile(r"(\d|몇)\s?쭈"), r"\1주"),
     (re.compile(r"에스\s?케이"), "SK"),
+    (re.compile(r"[싸사]\s?이\s?언\s?[스쓰]"), "사이언스"),
     (re.compile(r"에이치\s?비\s?엠"), "HBM"),
     (re.compile(r"^(헤이|해이|에이|hey)\s?(키바|기바|kiba)[\s,.!?]*", re.I), ""),
     (re.compile(r"^(키|기|끼)\s?(바|파|빠)\s?(야|아)(?![가-힣])[\s,.!?]*"), ""),  # 호출어 "키바야"
@@ -29,7 +30,7 @@ _PRE = [
 
 KEYWORDS = ["수익률", "엔비디아", "테슬라", "코스피", "코스닥", "나스닥", "일정", "공시", "뉴스",
             "포트폴리오", "환율", "미국", "브리핑"]
-_SHORT_OK = {"삼전", "하닉", "현차", "엔솔"}  # 두 글자 별칭은 줄임말만 (현대·한화 같은 일반어는 제외)
+_SHORT_OK = {"삼전", "하닉", "현차", "엔솔", "삼바", "셀트"}  # 두 글자 별칭은 줄임말만 (현대·한화 같은 일반어는 제외)
 _SAFE = re.compile(r"^(현재|삼성|현대|한화|오늘|내일|어제|이번|다음|지금|얼마|몇주|그거|그건)")
 
 
@@ -83,9 +84,68 @@ def _fix_token(tok: str) -> str:
     return tok
 
 
+# 띄어 적힌 종목 이름 맞추기: "한미 서연 스" → "한미사이언스".
+# 별칭 + 보유 종목 + 미국 종목 + (받아 둔 경우) 상장사 목록의 네 글자 이상 이름과, 붙인 말을 자모로 비교.
+# 첫 글자가 같은 이름만 비교해서 빠르고, 보유 종목·별칭을 먼저 고르며, 더 긴 이름이 이긴다 ("서연"보다 "한미사이언스")
+_SPAN_IDX: dict = {"n": -1, "idx": {}, "pri": set()}
+
+
+def _span_index() -> tuple[dict, set]:
+    from .services import market as m
+    pri = {k for k in list(NAME_TO_CODE) + list(m._held_names) + list(m.US_STOCKS) if re.fullmatch(r"[가-힣]{3,}", k)}
+    listed = {k for k in (m._listed or {}) if re.fullmatch(r"[가-힣]{4,10}", k)}
+    n = len(pri) * 100000 + len(listed)
+    if _SPAN_IDX["n"] != n:
+        idx: dict[str, list] = {}
+        for w in pri | listed:
+            idx.setdefault(w[0], []).append((w, jamo(w)))
+        _SPAN_IDX.update(n=n, idx=idx, pri=pri)
+    return _SPAN_IDX["idx"], _SPAN_IDX["pri"]
+
+
+def _fix_spans(t: str) -> str:
+    toks = t.split()
+    if len(toks) < 2:
+        return t
+    idx, pri = _span_index()
+    out, i = [], 0
+    while i < len(toks):
+        best = None  # (점수, 단어, 덮은 토큰 수, 남는 꼬리)
+        for k in (4, 3, 2):
+            if i + k > len(toks):
+                continue
+            span = toks[i:i + k]
+            joined = "".join(span)
+            if not re.match(r"[가-힣]{2}", joined):
+                continue
+            head = len("".join(span[:-1]))  # 마지막 토큰까지 들어가야 띄어 쓴 이름을 맞춘 것
+            for w, wj in idx.get(joined[0], ()):
+                n = len(w)
+                d_head = _lev(jamo(joined[:head]), wj)  # 마지막 토큰을 붙였을 때 더 가까워져야 함 ("하이닉쓰 왜"의 '왜'는 안 붙임)
+                for pl in range(max(head + 1, n - 2), min(len(joined), n + 2) + 1):
+                    pre = joined[:pl]
+                    if not re.fullmatch(r"[가-힣]+", pre):
+                        continue
+                    d = _lev(jamo(pre), wj)
+                    lim = max(2, round(len(wj) * 0.3))
+                    if d > lim or d >= d_head:
+                        continue
+                    score = d - (0.6 if w in pri else 0) - n * 0.05
+                    if best is None or score < best[0]:
+                        best = (score, w, k, joined[pl:])
+        if best and best[1] != toks[i]:
+            out.append(best[1] + best[3])
+            i += best[2]
+        else:
+            out.append(toks[i])
+            i += 1
+    return " ".join(out)
+
+
 def fix_transcript(text: str) -> str:
     """받아쓰기 문장을 보정해서 돌려준다. 바꿀 게 없으면 그대로."""
     t = text.strip()
     for pat, rep in _PRE:
         t = pat.sub(rep, t)
+    t = _fix_spans(t)
     return "".join(_fix_token(p) if not p.isspace() else p for p in re.split(r"(\s+)", t)).strip()

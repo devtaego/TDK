@@ -30,8 +30,16 @@ from . import tts
 async def lifespan(_app: FastAPI):
     from .services.market import warm_up
     warm = asyncio.create_task(asyncio.to_thread(warm_up))  # 종목 목록 미리 받기 (첫 질문 20초 → 바로)
+
+    async def _warm_quotes():  # 잔고를 한 번 받아 두면 보유 종목 이름·시세가 바로 잡힘 (첫 시세 질문 4~6초 → 즉시)
+        try:
+            await market.holdings()
+        except Exception:
+            pass
+    wq = asyncio.create_task(_warm_quotes())
     yield
     warm.cancel()
+    wq.cancel()
     if market.kiwoom:  # 서버 종료 시 HTTP 커넥션 정리
         await market.kiwoom.aclose()
 

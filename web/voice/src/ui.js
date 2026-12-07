@@ -341,7 +341,7 @@ function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMi
 function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDrop = (S.noiseDrop || 0) + 1; T.cap = '주변 소리만 들리고 말소리는 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말씀해 주세요.'; render(); say(T.cap, render); }
 function wireDict() {
   DICT.onPartial(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = dropWake(buf + ' ' + text); renderPhone(); });
-  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = dropWake(buf); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 900); });
+  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = dropWake(buf); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, 650); });
  DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') {
     S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); }
     // 받아쓰기가 저절로 멈추면(침묵·시간 제한) 대화 중인 동안 다시 켬. 사용자가 끈 경우·너무 잦으면 멈춤
@@ -481,7 +481,7 @@ function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기. 
 }
 function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function contHear(text, fin) {
-  if (S.listening) { text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = dropWake(buf + ' ' + text); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 900); } renderPhone(); return; }
+  if (S.listening) { text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = dropWake(buf + ' ' + text); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 650); } renderPhone(); return; }
   const T = S.talk; if (!T) return;
   if (!(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) {  // 답이 끝난 뒤 조용할 때·끊고 8초 지난 뒤에도 '키바야'는 받음
     const q = strongWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
@@ -499,7 +499,7 @@ function kibaBarge(rest, fin) {
   const T = S.talk; bargeIn(); chime(); S.listening = true; S.barged = Date.now(); rest = dropWake(rest || ''); buf = fin && rest ? rest : ''; S.interim = rest;
   T.cap = '네, 말씀하세요.'; render();
   clearTimeout(bufT); clearTimeout(S.contT);
-  if (fin && rest) bufT = setTimeout(contFlush, 1000);
+  if (fin && rest) bufT = setTimeout(contFlush, 700);
   else S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; T.cap = '필요하면 다시 “키바야”라고 불러 주세요.'; render(); } }, 8000);
 }
 // "키바야"(세 글자)로 부른 경우만: 키바가 스스로 말하는 "키바예요·키바의"와 헷갈리지 않게
@@ -595,7 +595,7 @@ function wakeHear(text, fin) {
   S.interim = cmd; renderPhone(); renderWatch();
   if (fin && cmd) {
     clearTimeout(wT); clearTimeout(awT);
-    wT = setTimeout(() => { const c = wbuf.trim(); S.awake = false; wbuf = ''; S.interim = ''; if (c && !heardVoice()) { noiseOnly(); return; } if (c) submit(c); }, 1000);
+    wT = setTimeout(() => { const c = wbuf.trim(); S.awake = false; wbuf = ''; S.interim = ''; if (c && !heardVoice()) { noiseOnly(); return; } if (c) submit(c); }, 700);
   }
 }
 let lastRearm = 0;
@@ -730,8 +730,9 @@ function holdOn(T) {
     h.said = true; h.done = false; const line = HOLD_LINES[(S.holdN = ((S.holdN || 0) + 1)) % HOLD_LINES.length];
     T.cap = line; render();
     say(line, () => { h.done = true; if (h.cb) { const c = h.cb; h.cb = null; c(); } });
-  }, 600);
-  h.after = fn => { clearTimeout(h.t); if (h.done) fn(); else { h.cb = fn; setTimeout(() => { if (h.cb) { const c = h.cb; h.cb = null; c(); } }, 3000); } };
+  }, 1300);
+  // 답이 오면 '잠시만요'를 끝까지 기다리지 않고 바로 끊고 답함 (응답이 빨라 보이게)
+  h.after = fn => { clearTimeout(h.t); h.cb = null; if (!h.done) { h.done = true; hush(); } fn(); };
   return h;
 }
 // 인식 후보 여러 개 중 키바가 알아듣는 문장을 고름 (첫 후보가 엉뚱해도 두 번째가 맞는 경우가 많음)
