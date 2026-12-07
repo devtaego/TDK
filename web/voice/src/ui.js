@@ -185,13 +185,8 @@ if (location.protocol.indexOf('http') === 0) {
   // 서버로 열면 가상 자산(4.8억)을 잠깐이라도 보여 주지 않음: 지난번 실제 잔고를 먼저 쓰고, 없으면 받을 때까지 '불러오는 중'
   try { const hc = JSON.parse(localStorage.getItem('kiba-hold') || 'null'); if (hc && A.setHoldings(hc)) API.pf = true; } catch (e) { }
 }
-/* 실시간 시세: 서버(키움 잔고 kt00018 + 현재가 ka10001)를 LIVE_MS마다 다시 받아 화면 숫자를 바꾼다.
-   화면이 꺼져 있거나 다른 앱으로 가 있으면 멈춘다 (키움 호출 제한 보호). 초 단위 체결은 키움 웹소켓(0B)으로 확장 */
-const LIVE_MS = 15000;  // 스트림이 없을 때 잔고 조회 간격 (키움 호출·휴대폰 데이터 절약)
-/* 체결 스트림(/v1/stream, 키움 웹소켓 0B): 체결될 때마다 가격을 바꾸고, 장중 이상 변동 알림을 띄운다.
-   스트림이 살아 있으면 잔고 조회는 30초 간격으로 줄인다 (수량·평균가 변화만 확인) */
+/* 잔고·금액은 앱을 열 때·다시 볼 때·↻ 버튼으로만 받는다 (livePoll). 체결 스트림(/v1/stream, 키움 웹소켓 0B)은 장중 이상 변동 알림에만 쓴다 */
 const LIVE = { on: false, es: null, raf: 0 };
-S.flash = {};
 function liveStream() {
   if (!window.EventSource || LIVE.es) return;
   const es = new EventSource('/v1/stream?user_id=' + API.user + (API.token ? '&token=' + encodeURIComponent(API.token) : ''));
@@ -208,8 +203,7 @@ function liveStream() {
 function liveDraw() {
   if (LIVE.raf) return;
   LIVE.raf = setTimeout(() => {
-    LIVE.raf = 0; const now = Date.now();
-    for (const k in S.flash) if (now - S.flash[k] > 900) delete S.flash[k];
+    LIVE.raf = 0;
     if (S.screen !== 'talk' && S.screen !== 'call') renderPhone(); else renderWatch();
   }, 250);
 }
@@ -328,7 +322,6 @@ function sayC(text, done, tries) {
     .catch(e => cfail(e, my, !tries ? () => { if (my === tok) sayC(text, done, 1); } : null, done));
 }
 // (쓰지 않음) 아이폰 홈 화면 앱은 손 없이 받아쓰기를 다시 켜지 못해서, 말하는 동안 끄면 그 뒤로 못 들음 → 받아쓰기는 계속 켜 두고, 소리 줄어듦은 소리 재기용 마이크를 안 여는 것으로 줄임
-function iosMicOff() { if (!IOS) return; if (S.contOn === 'sr' && brec) { clearTimeout(S.contRT); S.contLive = false; try { brec.abort(); } catch (e) { } } if (rec && !S.listening) { try { rec.abort(); } catch (e) { } } }
 function say(text, done) {
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
@@ -1083,8 +1076,7 @@ function scrAir() {
   } else {
     main = `<div class="kwel"><h1>KIBA에 오신 것을 환영합니다</h1><p>휴대폰·워치·이어폰으로 내 투자를 듣고 물어보세요</p></div>
   <div class="klive"><b>라이브 대화</b><p>${S.talk ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${S.talk ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
-  <button class="card knext" data-go="air" data-ktab="brief"><span class="kchip">${ki('cal', 21)}</span><span style="flex:1"><b>${esc(nextBrief())} 브리핑</b><span>해외 증시 · 보유 종목 · 오늘 일정</span></span>${ki('cr')}</button>
-  <div class="card kasset s">${pfHead('내 자산')}${pfWait() ? '<div class="kv"><b class="kwait">불러오는 중…</b></div>' : `<div class="kv"><b>${A.won(P.val)}</b></div><div class="kdy ${cls(P.d)}">오늘 ${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</div>`}</div>`;
+  <button class="card knext" data-go="air" data-ktab="brief"><span class="kchip">${ki('cal', 21)}</span><span style="flex:1"><b>${esc(nextBrief())} 브리핑</b><span>해외 증시 · 보유 종목 · 오늘 일정</span></span>${ki('cr')}</button>`;
   }
   return sb() + `<div class="body kpad">${kbHead(tab === 'alarm' ? 'brief' : tab, tab === 'alarm' ? 'air' : 'home')}${main}</div>${fab ? kfab() : ''}`;
 }

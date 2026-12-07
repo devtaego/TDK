@@ -29,6 +29,12 @@ ORDER_WORDS = ["사줘", "팔아", "매수해", "매도해", "주문해", "사 �
 MAX_TURNS = 10
 
 _sessions: dict[str, list] = defaultdict(list)  # 세션별 대화 기록 (메모리. 운영 시 Redis 등으로)
+_SESSIONS_MAX = 200  # 오래된 대화 세션부터 지움 (서버 메모리가 끝없이 늘지 않게, 대화 원문을 오래 들고 있지 않게)
+
+
+def _prune_sessions() -> None:
+    while len(_sessions) > _SESSIONS_MAX:
+        _sessions.pop(next(iter(_sessions)))
 
 MODE_GUIDE = {
     "easy": "투자 초보에게 말하듯 전문 용어를 풀어서 설명한다.",
@@ -311,6 +317,7 @@ def _simple_market(text: str) -> bool:
 
 async def handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
+    _prune_sessions()
     mode = storage.get_settings(req.user_id).mode
     raw = req.message.strip()
     # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
