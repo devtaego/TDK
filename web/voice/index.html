@@ -154,7 +154,7 @@ input[type=range]{accent-color:var(--acc);width:130px}
 </head>
 <body>
 <header class="top"><img src="kiba-face.png" alt="" class="av" width="44" height="44" style="align-self:center"><h1>KIWOOM <b>AIR</b> 음성 프로토타입</h1><p>음성 비서 <b style="color:var(--acc)">키바</b>(키움 + 카피바라)와 화면 없이 듣고 묻는 증권 인터페이스 · 2026.12.05 초기 기획안 기준</p></header>
-<div class="disc"><div>기획 검증용 프로토타입이에요. 키움증권의 실제 서비스가 아니며, 시세·뉴스·공시·계좌는 모두 가상 데이터예요. 음성 주문과 자동매매는 기획 범위에서 제외했어요.</div></div>
+<div class="disc"><div id="discT">기획 검증용 프로토타입이에요. 키움증권의 실제 서비스가 아니며, 시세·뉴스·공시·계좌는 모두 가상 데이터예요. 음성 주문과 자동매매는 기획 범위에서 제외했어요.</div></div>
 <main class="wrap">
   <section class="phonecol" aria-label="휴대폰 화면">
     <div class="phone" id="phone"><div class="scr" id="scr"></div></div>
@@ -717,7 +717,13 @@ const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') return;
-    API.on = true; API.src = h.sources || {}; API.tts = /^clova/.test(API.src.tts || ''); render();
+    API.on = true; API.src = h.sources || {}; API.tts = /^clova/.test(API.src.tts || '');
+    const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
+    const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. KIWOOM AIR 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
+    fetch('/v1/users/' + API.user + '/settings', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(st => {
+      if (st) { S.mode = ({ easy: 'easy', normal: 'normal', investor: 'pro' })[st.mode] || 'normal'; if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
+      render();
+    }).catch(() => render());
   }).catch(() => { });
 }
 async function apiChat(text) {

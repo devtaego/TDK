@@ -122,7 +122,13 @@ const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') return;
-    API.on = true; API.src = h.sources || {}; API.tts = /^clova/.test(API.src.tts || ''); render();
+    API.on = true; API.src = h.sources || {}; API.tts = /^clova/.test(API.src.tts || '');
+    const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
+    const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. KIWOOM AIR 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
+    fetch('/v1/users/' + API.user + '/settings', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(st => {
+      if (st) { S.mode = ({ easy: 'easy', normal: 'normal', investor: 'pro' })[st.mode] || 'normal'; if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
+      render();
+    }).catch(() => render());
   }).catch(() => { });
 }
 async function apiChat(text) {
