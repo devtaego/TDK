@@ -277,6 +277,13 @@ class MarketService:
         real = (lambda: self.kiwoom.daily_series(code)) if self.kiwoom else None
         return await self._cached(f"series:{code}", 6 * 3600, real, [])
 
+    async def dated_closes(self, code: str) -> list[tuple[str, float]]:
+        """(거래일 YYYYMMDD, 종가) — 국내는 원, 미국은 달러. 주간 변화처럼 날짜 기준이 필요한 계산용."""
+        if not is_us(code):
+            return await self.series(code)
+        real = (lambda: self.kiwoom.us_daily_series(code)) if self.kiwoom else None
+        return await self._cached(f"usseries:{code}", 6 * 3600, real, [])
+
     async def past_disclosures(self, code: str) -> list[tuple[str, str]]:
         """한 종목의 최근 3년 공시 [(접수일, 제목)]."""
         async def real():

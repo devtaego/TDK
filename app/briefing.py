@@ -4,7 +4,7 @@
 → 4) 설명 방식(쉬움/일반/투자자)에 맞춰 TTS 문장 생성
 """
 import asyncio
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import storage
@@ -66,6 +66,19 @@ def josa_ro(word: str) -> str:
 def _end(s: str) -> str:
     s = s.strip()
     return s if s.endswith((".", "?", "!")) else s + "."
+
+
+def week_change(series: list[tuple[str, float]], today: date) -> float | None:
+    """이번 주 주가 변화율(%) = 이번 주 마지막 종가 / 지난주 마지막 종가 - 1.
+    주말에는 막 끝난 주(월~금)를 본다. 이번 주 종가나 지난주 종가가 없으면 None (지어내지 않는다).
+    예전에는 '20일 종가 중 끝에서 5번째' 를 기준으로 써서 주 경계와 맞지 않았고, 미국 종목은 원화 현재가를 달러 종가와 나눴다."""
+    monday = (today - timedelta(days=today.weekday())).strftime("%Y%m%d")
+    end_day = today.strftime("%Y%m%d")
+    before = [c for d, c in series if d < monday]
+    within = [c for d, c in series if monday <= d <= end_day]
+    if not before or not within or not before[-1]:
+        return None
+    return (within[-1] / before[-1] - 1) * 100
 
 
 def auto_slot(now: datetime | None = None) -> Slot:
@@ -349,19 +362,31 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
 
     # 주간 변동 (주말)
     if "weekly" in kinds and holdings:
-        weekly = []
-        for h, hist in zip(holdings, histories):
-            base = hist[-5] if len(hist) >= 5 else h.price
-            weekly.append((h, (h.price / base - 1) * 100, h.qty * (h.price - base)))
-        wk_delta = sum(w[2] for w in weekly)
-        best = max(weekly, key=lambda w: w[1])
-        worst = min(weekly, key=lambda w: w[1])
-        items.append(BriefingItem(
-            key=f"weekly:{today}", kind="weekly", title="이번 주 자산 변화", score=95,
-            speech=(f"이번 주 자산은 {gain(wk_delta)}. 가장 강했던 종목은 {josa_ro(best[0].name)}, {move(best[1])}. "
-                    f"가장 약했던 종목은 {josa_ro(worst[0].name)}, {move(worst[1])}."),
-            data={"weekly_delta": wk_delta},
-        ))
+        series = await asyncio.gather(*(market.dated_closes(h.code) for h in holdings))
+        weekly, skipped = [], []
+        for h, ser in zip(holdings, series):
+            r = week_change(ser, date.today())
+            if r is None:
+                skipped.append(h.name)
+                continue
+            # 원화 금액은 지금 평가액에 주가 변화율을 적용한 값 (미국 종목의 환율 변화는 넣지 않는다)
+            weekly.append((h, r, h.value - h.value / (1 + r / 100)))
+        if weekly:
+            wk_delta = sum(w[2] for w in weekly)
+            best = max(weekly, key=lambda w: w[1])
+            worst = min(weekly, key=lambda w: w[1])
+            sp = f"이번 주 자산은 {gain(wk_delta)}."
+            if len(weekly) > 1:
+                sp += (f" 가장 강했던 종목은 {josa_ro(best[0].name)}, {move(best[1])}. "
+                       f"가장 약했던 종목은 {josa_ro(worst[0].name)}, {move(worst[1])}.")
+            if skipped:
+                label = ", ".join(skipped[:2]) + (" 등" if len(skipped) > 2 else "")
+                sp += f" {josa(label, '은는')} 이번 주 시세를 받지 못해 빼고 계산했어요."
+            items.append(BriefingItem(
+                key=f"weekly:{today}", kind="weekly", title="이번 주 자산 변화", score=95, speech=sp,
+                data={"weekly_delta": wk_delta, "rates": {w[0].code: round(w[1], 2) for w in weekly},
+                      "skipped": [h.code for h in holdings if h.name in skipped]},
+            ))
 
     # 일정: 국내(팀 AIR DB, 내 종목 업종의 과거 반응 포함) 먼저, 7일 안의 것만
     if "schedule" in kinds:

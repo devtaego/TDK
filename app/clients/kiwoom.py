@@ -70,6 +70,7 @@ class KiwoomClient:
         self._token: str | None = None
         self._token_exp: datetime | None = None
         self._lock = asyncio.Lock()
+        self.us_exchange: dict[str, str] = {}  # 미국 보유 종목 티커 → 거래소(ND/NY/NA). 잔고를 받을 때 채운다
         self._call_sem = asyncio.Semaphore(1)  # 모의서버는 동시 요청에 429를 주므로 모든 호출을 한 번에 하나씩
         # 호출 사이 최소 간격. 모의서버는 연달아 부르면 429가 자주 나서(실측 9번 중 4번), 미리 띄워 재시도 대기를 줄인다
         self._gap = 0.25 if use_mock_server else 0.06
@@ -150,14 +151,19 @@ class KiwoomClient:
         d = await self._post("/api/us/mrkcond", "usa20100", {"stex_tp": exchange, "stk_cd": code})
         return IndexQuote(name=d.get("stk_nm", code), value=abs(_num(d.get("cur_prc"))), change_rate=_num(d.get("flu_rt")))
 
-    async def us_daily_closes(self, ticker: str, days: int = 20, exchange: str = "ND") -> list[float]:
-        """미국 종목 일별 종가 (usa06012 미국주식 일봉, 오늘 제외, 오래된 것 → 최근). 팀 backend 브랜치에서 모의 서버 응답 확인."""
+    async def us_daily_series(self, ticker: str, exchange: str | None = None) -> list[tuple[str, float]]:
+        """미국 종목 (거래일 YYYYMMDD, 종가 USD), 오래된 것 → 최근 (usa06012 미국주식 일봉).
+        거래소를 안 주면 잔고에서 본 거래소, 그것도 없으면 나스닥(ND)."""
+        exchange = exchange or self.us_exchange.get(ticker, "ND")
         d = await self._post("/api/us/chart", "usa06012",
                              {"stex_tp": exchange, "stk_cd": ticker, "base_dt": date.today().strftime("%Y%m%d")})
         rows = d.get("result_list", []) or []
+        return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if r.get("dt"))
+
+    async def us_daily_closes(self, ticker: str, days: int = 20, exchange: str | None = None) -> list[float]:
+        """미국 종목 일별 종가 (오늘 제외, 오래된 것 → 최근). 팀 backend 브랜치에서 모의 서버 응답 확인."""
         today = date.today().strftime("%Y%m%d")
-        rows = sorted((r for r in rows if r.get("dt") != today), key=lambda r: r.get("dt", ""))
-        return [abs(_num(r.get("cur_prc"))) for r in rows][-days:]
+        return [c for d, c in await self.us_daily_series(ticker, exchange) if d != today][-days:]
 
     async def us_balance(self) -> list[Holding]:
         """미국 보유 종목 (ust21070). 금액은 원화(_krw 필드)로 바꿔 국내 종목과 합산 가능하게 한다."""
@@ -169,7 +175,9 @@ class KiwoomClient:
                     price=abs(_num(row.get("now_pric_krw"))), change_rate=0.0)
             for row in rows
         ]
-        quotes = await asyncio.gather(*(self.us_quote(h.code, _us_exchange(r.get("stex_nm", ""))) for h, r in zip(holdings, rows)),
+        for h, r in zip(holdings, rows):
+            self.us_exchange[h.code] = _us_exchange(r.get("stex_nm", ""))
+        quotes = await asyncio.gather(*(self.us_quote(h.code, self.us_exchange[h.code]) for h in holdings),
                                       return_exceptions=True)
         for h, q in zip(holdings, quotes):
             if isinstance(q, IndexQuote):
