@@ -521,6 +521,10 @@ html.app:not(.scr-talk) .kbdbtn,html.app.scr-talk .kbdbtn{display:none}html.app 
 .kchart{margin-top:12px;padding:12px 4px 4px;border-top:1px solid var(--k-line)}.kchart svg{display:block;width:100%;height:90px}.kchart.kwait{font-size:14px;color:var(--k-mut);text-align:center;padding:18px 0}
 .kchl{display:flex;justify-content:space-between;font-size:12px;color:var(--k-mut);margin-top:6px;gap:6px}
 .kmicdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#c8c4cf;margin-left:6px;vertical-align:middle}.kmicdot.on{background:#19b787;box-shadow:0 0 0 3px rgba(25,183,135,.18)}
+.kmet{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kmet .card{padding:12px 10px;margin:0;display:flex;flex-direction:column;gap:2px;min-width:0}.kmet small{font-size:12px;color:var(--k-mut);font-weight:600}.kmet b{font-size:19px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kmet span{font-size:11px;color:var(--k-mut)}
+.kptr{position:absolute;left:0;right:0;top:calc(52px + env(safe-area-inset-top));text-align:center;font-size:13px;font-weight:600;color:var(--k-mut);pointer-events:none;z-index:3}
+.knew{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px;border-radius:18px;border:0;background:#1d1f5e;color:#fff;font-size:13px;font-weight:600;box-shadow:0 6px 14px -6px rgba(29,31,94,.4)}.knew svg{transform:rotate(90deg)}
+html.kbup .kcomp{transform:translateY(calc(-1 * var(--kb) + env(safe-area-inset-bottom)));transition:transform .2s}html.kbup .knew{display:none}html.kbup.app .nav{visibility:hidden}
 </style>
 </head>
 <body>
@@ -1370,7 +1374,8 @@ async function apiFetch(url, opt) {
   return r;
 }
 async function apiChat(text) {
-  const r = await apiFetch('/v1/chat', { method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid }) });
+  const ac = window.AbortController ? new AbortController() : null, to = ac && setTimeout(() => ac.abort(), 15000);  // 서버가 응답 없이 멈추면 15초 뒤 포기 (무한 대기 방지)
+  let r; try { r = await apiFetch('/v1/chat', Object.assign({ method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid }) }, ac ? { signal: ac.signal } : {})); } finally { clearTimeout(to); }
   if (!r.ok) { const e = new Error('chat ' + r.status); e.status = r.status; throw e; }
   const j = await r.json(); API.sid = j.session_id; return j;
 }
@@ -1914,7 +1919,7 @@ async function submit(text, conf) {
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
-    let j; try { j = await apiChat(text); } catch (e) { h.after(() => { if (S.talk === T) answer(e.status === 429 ? '질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.' : e.status === 401 ? '접속 코드가 맞지 않아서 서버가 받아 주지 않았어요. 키바 링크를 다시 열어 주세요.' : e.status ? '서버에서 답을 만들지 못했어요. 잠시 뒤 다시 말씀해 주세요.' : '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 말씀해 주세요.'); }); return; }
+    let j; try { j = await apiChat(text); } catch (e) { if (!e.status && r.say && r.intent !== 'unknown') { h.after(() => { if (S.talk === T) answer('연결이 잠깐 끊겨서 마지막으로 받은 정보로 답할게요. ' + r.say); }); return; }  /* 시연 중 터널이 끊겨도 멈추지 않게: 휴대폰에 남은 잔고·시세로 답함 */ h.after(() => { if (S.talk === T) answer(e.status === 429 ? '질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.' : e.status === 401 ? '접속 코드가 맞지 않아서 서버가 받아 주지 않았어요. 키바 링크를 다시 열어 주세요.' : e.status ? '서버에서 답을 만들지 못했어요. 잠시 뒤 다시 말씀해 주세요.' : '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 말씀해 주세요.'); }); return; }
     if (S.talk !== T) { clearTimeout(h.t); return; }
     await new Promise(r => h.after(r)); if (S.talk !== T) return;
     if (j.heard) { T.log[T.log.length - 1].fx = j.heard; T.me = text + ' → ' + j.heard; }
@@ -2102,7 +2107,45 @@ function qkEnd(e) {
   let v = g.vx * 16; const el = g.el; (function glide() { if (Math.abs(v) < 0.5 || !el.isConnected) { if (g.pending) render(); return; } el.scrollLeft -= v; v *= 0.92; qkEdge(el); requestAnimationFrame(glide); })();
 }
 document.addEventListener('pointerup', qkEnd); document.addEventListener('pointercancel', qkEnd);
+/* 당겨서 새로고침: 홈·키바 화면 맨 위에서 아래로 당기면 잔고·브리핑·알림을 다시 받음 (↻ 버튼과 같은 동작, 10초 안 연속 호출은 livePoll이 막음) */
+let PTR = null;
+document.addEventListener('touchstart', e => {
+  const bd = e.target.closest && e.target.closest('.body.kpad');
+  if (!bd || bd.scrollTop > 0 || S.screen === 'talk' || S.screen === 'order') return;
+  PTR = { bd, y0: e.touches[0].clientY, dy: 0, ind: null };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!PTR) return;
+  const dy = e.touches[0].clientY - PTR.y0;
+  if (dy <= 0 || PTR.bd.scrollTop > 0) { if (PTR.dy) ptrReset(); PTR = null; return; }
+  PTR.dy = Math.min(90, dy * 0.45);
+  if (!PTR.ind && PTR.dy > 8) { const i = document.createElement('div'); i.className = 'kptr'; PTR.bd.parentElement.appendChild(i); PTR.ind = i; }
+  PTR.bd.style.transform = `translateY(${PTR.dy}px)`; PTR.bd.style.transition = 'none';
+  if (PTR.ind) { PTR.ind.textContent = PTR.dy >= 56 ? '놓으면 새로고침' : '당겨서 새로고침'; PTR.ind.style.opacity = Math.min(1, PTR.dy / 56); }
+}, { passive: true });
+document.addEventListener('touchend', () => {
+  if (!PTR) return;
+  const go = PTR.dy >= 56, P0 = PTR; PTR = null;
+  if (go && P0.ind) P0.ind.textContent = '새로 받는 중…';
+  ptrReset(P0);
+  if (go) { if (API.on) { delete PV.brief; delete PV.alert; livePoll(true); } renderPhone(); }
+});
+function ptrReset(P0) {
+  const p = P0 || PTR; if (!p) return;
+  p.bd.style.transition = 'transform .25s ease'; p.bd.style.transform = '';
+  const i = p.ind; if (i) setTimeout(() => i.remove(), 600);
+}
+/* 아이폰 키보드가 올라오면 아래 입력창(.kcomp·글자 입력)을 키보드 바로 위로 올림. 홈 화면 앱(PWA)에서는 화면 높이가 줄지 않아 입력창이 키보드에 가려지기 때문 */
+if (window.visualViewport) {
+  const vv = window.visualViewport, kbFit = () => {
+    const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    document.documentElement.style.setProperty('--kb', kb + 'px');
+    document.documentElement.classList.toggle('kbup', kb > 80);
+  };
+  vv.addEventListener('resize', kbFit); vv.addEventListener('scroll', kbFit);
+}
 document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('qk')) qkEdge(e.target); if (e.target.classList && e.target.classList.contains('kpad')) { const k = e.target.querySelector('.kstick'); if (k) k.classList.toggle('sh', e.target.scrollTop > 6); const f = document.querySelector('#scr .kfab'); if (f) f.classList.toggle('mini', e.target.scrollTop > 24); } }, true);
+document.addEventListener('scroll', e => { const t = e.target; if (S.newMsg && t.classList && t.classList.contains('kthread') && t.scrollHeight - t.scrollTop - t.clientHeight < 60) { S.newMsg = false; renderPhone(); } }, true);
 function segPick(el, x) { const r = el.getBoundingClientRect(), n = Object.keys(ML).length, w = (r.width - 6) / n; return { r, n, w, f: Math.max(0, Math.min(n - 1, (x - r.left - 3 - w / 2) / w)) }; }
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest && e.target.closest('.seg.drag'); if (!el) return;
@@ -2187,7 +2230,7 @@ function scrAir() {
       const thd = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button><button class="kmodep" data-go="setup">설명 · ${ML[S.mode]}</button>${S.thread !== 'cur' ? `<button class="kib" data-act="threaddel" aria-label="이 대화 삭제">${ki('trash')}</button>` : ''}<button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>`;
       main = `${S.delAsk === S.thread ? `<div class="card kdelc"><b>이 대화를 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">삭제</button></div></div>` : ''}
       <div class="kmsgs">${th.log.map(m => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바</small>${esc(m.a)}<em>키움 데이터 · 설명 ${ML[S.mode]}</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
-      return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home', thd)}${main}</div>
+      return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home', thd)}${main}</div>${S.newMsg ? `<button class="knew" data-act="tonew">${ki('ar', 16)} 새 메시지</button>` : ''}
       <form class="kcomp" id="kcomp"><button type="button" class="kmic" data-act="talknow" aria-label="말로 묻기">${ki('mic', 22)}</button><input id="kctxt" placeholder="메시지…" autocomplete="off" enterkeyhint="send" aria-label="메시지"><button class="ksend" aria-label="보내기">${ki('up', 22)}</button></form>`;
     }
     main = `<div class="kwel"><h1>지난 대화</h1><p>대화는 이 기기에만 저장되고, ${PAST_DAYS}일이 지나면 자동으로 지워져요.</p></div>
@@ -2196,7 +2239,13 @@ function scrAir() {
       : `<div class="card kemptyc"><img src="kiba-talk.png" alt="" width="72" height="72"><b>아직 대화가 없어요</b><p>“삼성전자 왜 내렸어?”처럼 말로 물어보세요.</p><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button></div>`}`;
   } else if (tab === 'brief') {
     const it = PV._brief = pvItems('brief');
-    main = `<div class="ksec">${esc(SL[pvSlot()].label)}</div>
+    const wt = pfWait(), dd = wt ? null : P.d, dp = wt ? null : P.dp, nAl = (S.liveLog || []).length;
+    main = `<div class="kmet" role="group" aria-label="오늘 한눈에">
+      <div class="card"><small>오늘 손익</small><b class="${dd == null ? '' : cls(dd)}">${dd == null ? '—' : sign(dd, v => owon(Math.abs(v)))}</b><span>원</span></div>
+      <div class="card"><small>오늘 등락</small><b class="${dp == null ? '' : cls(dp)}">${dp == null || !isFinite(dp) ? '—' : sign(dp, v => Math.abs(v).toFixed(2))}</b><span>%</span></div>
+      <div class="card"><small>새 소식</small><b>${it == null ? '—' : it.length + nAl}</b><span>건</span></div>
+    </div>
+    <div class="ksec">${esc(SL[pvSlot()].label)}</div>
     <div class="card kpv">${it == null ? '<p class="kempty">브리핑 내용을 불러오는 중이에요…</p>' : it.length ? it.slice(0, 3).map((x, i) => kpv(x, i, 'brief')).join('') : '<p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p>'}</div>
     <button class="kbtn kfull" data-replay="${pvSlot()}">${ki('play', 20)} 지금 듣기</button>
     <button class="card knext" data-go="air" data-ktab="alarm"><span class="kchip">${ki('cal', 21)}</span><span style="flex:1"><b>${esc(nextBrief())} 브리핑</b><span>알람 시간·요일 바꾸기</span></span>${ki('cr')}</button>`;
@@ -2513,9 +2562,10 @@ function renderPhone() {
   // 같은 화면 안에서는 바뀐 글자·속성만 고쳐서(깜빡임·그림 다시 불러오기·스크롤 튐 없음) 자연스럽게 바꾸고, 다른 화면·탭으로 갈 때만 새로 그리면서 살짝 페이드
   const key = S.screen + '|' + (S.screen === 'air' ? (S.ktab || 'home') + '|' + (S.thread != null) : S.screen === 'setup' ? S.ssub || '' : '');
   if (key === renderPhone.key && scr.firstChild) {
-    const ob = scr.querySelector('.kthread'), atEnd = ob && ob.scrollHeight - ob.scrollTop - ob.clientHeight < 120;
+    const ob = scr.querySelector('.kthread'), atEnd = ob && ob.scrollHeight - ob.scrollTop - ob.clientHeight < 120, oh = ob ? ob.scrollHeight : 0;
     const t = document.createElement('div'); t.innerHTML = html; morph(scr, t);
     if (atEnd) ob.scrollTop = ob.scrollHeight;  // 대화를 맨 아래에서 보고 있을 때만 새 말풍선 쪽으로 따라 내려감
+    else if (ob && ob.scrollHeight > oh + 4 && !S.newMsg) { S.newMsg = true; setTimeout(renderPhone, 0); }  // 위쪽 대화를 보는 중에 새 말이 오면 '↓ 새 메시지' 버튼
   }
   else {
     scr.innerHTML = html; const bd = scr.querySelector('.body');
@@ -2575,7 +2625,7 @@ document.addEventListener('click', e => {
   if (d.mode) { setMode(d.mode); return; }
   if (d.say) { submit(d.say); return; }
   if (d.replay) { startBrief(d.replay); return; }
-  if (d.thread) { S.thread = d.thread === 'cur' ? 'cur' : +d.thread; render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = bd.scrollHeight; return; }
+  if (d.thread) { S.newMsg = false; S.thread = d.thread === 'cur' ? 'cur' : +d.thread; render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = bd.scrollHeight; return; }
   if (d.pv) { const [k, i] = d.pv.split(':'), x = (k === 'brief' ? PV._brief : PV._alert || [])[+i]; if (x) playOne(x.speech); return; }
   if (d.bday) { S.bday = d.bday; render(); return; }
   if (d.relog != null && S.talk) { bargeIn(); const m = S.talk.log[+d.relog]; if (m && m.a) { S.talk.cap = m.a; render(); say(m.a, render); } return; }
@@ -2615,6 +2665,7 @@ document.addEventListener('click', e => {
   else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) $('txt').focus(); }
   else if (a === 'pfref') livePoll(true);
   else if (a === 'chart') chartToggle(b.dataset.code);
+  else if (a === 'tonew') { S.newMsg = false; const ob = $('scr').querySelector('.kthread'); if (ob) ob.scrollTo({ top: ob.scrollHeight, behavior: 'smooth' }); renderPhone(); }
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
   else if (a === 'ssub') { S.ssub = b.dataset.sub; S.note = ''; render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = 0; }
   else if (a === 'ssubx') { S.ssub = null; S.note = ''; render(); }
