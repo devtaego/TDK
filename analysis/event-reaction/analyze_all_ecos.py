@@ -17,7 +17,22 @@ from analyze_daily import (HERE, KST, block_interval, control_indices, file_hash
     measure, resolve_path, select_releases, summarize)
 from full_ecos_calendar import NAMES, build_calendar
 
-COHORTS = ('all_exact_clock', 'without_other_ecos_in_window', 'with_other_ecos_in_window')
+COHORTS = ('all_exact_clock', 'without_other_ecos_in_window', 'with_other_ecos_in_window',
+           'without_macro_and_disclosure_in_window')
+
+
+def cohort_rows(group, cohort):
+    """코호트별 행. `without_macro_and_disclosure_in_window` 은 섹터 구성 종목 공시까지 뺀다.
+
+    이 열은 disclosure 플래그를 넣고 측정한 섹터에만 값이 다르다. 시장지수는 항상 거시 기준과 같다.
+    """
+    if cohort == 'all_exact_clock':
+        return group
+    if cohort == 'without_macro_and_disclosure_in_window':
+        if 'macro_and_disclosure_isolated' not in group.columns:
+            raise ValueError('macro_and_disclosure_isolated 열이 없다. 섹터 분석을 다시 돌리세요.')
+        return group[group.macro_and_disclosure_isolated.astype(bool)]
+    return group[group.ecos_isolated == (cohort == 'without_other_ecos_in_window')]
 
 
 def overlap_for(target_key, first, horizon, records):
@@ -36,13 +51,17 @@ def full_forbidden(records, length, horizons):
         for step in range(max(horizons)) if i+step<length}),dtype=int)
 
 
-def measure_all(frame, records, config, overlap_cache=None):
+def measure_all(frame, records, config, overlap_cache=None, disclosure_flags=None):
+    """disclosure_flags: 거래일별 bool 배열. 섹터 구성 종목 공시 겹침일. None 이면 공시를 보지 않는다."""
     calendar=pd.DatetimeIndex(frame['date'])
     close=frame['close'].to_numpy(dtype=float)
     volume=frame['volume'].to_numpy(dtype=float)
     pre_vol=pd.Series(forward_return(close,1)).shift(1).rolling(
         config['pre_event_volatility_sessions'],min_periods=config['pre_event_volatility_sessions']).std(ddof=1).to_numpy()
     forbidden=full_forbidden(records,len(calendar),config['horizons'])
+    if disclosure_flags is not None:
+        if len(disclosure_flags)!=len(calendar): raise ValueError('disclosure_flags 길이가 캘린더와 다르다')
+        forbidden=np.union1d(forbidden,np.flatnonzero(disclosure_flags)).astype(int)
     observations,date_only,controls,edges,bundles=[],[],[],[],[]
     control_cache={}
     if overlap_cache is None: overlap_cache={}
@@ -72,6 +91,7 @@ def measure_all(frame, records, config, overlap_cache=None):
                 if len(ctrl)<config['control_minimum']: reasons.append('insufficient_past_controls')
                 if baseline is None or baseline<=1e-12: reasons.append('zero_or_missing_control_baseline')
                 definite,possible=cached_overlap(target['calendar_key'],i,horizon)
+                disc_overlap=bool(disclosure_flags[i:i+horizon].any()) if disclosure_flags is not None else False
                 value=float(returns[i]) if np.isfinite(returns[i]) else None
                 row={'calendar_key':target['calendar_key'],'priority_release_key':target['priority_release_key'],
                     'family':target['analysis_family'],'index_code':code,'horizon':horizon,
@@ -89,6 +109,8 @@ def measure_all(frame, records, config, overlap_cache=None):
                     'other_definite_calendar_keys':json.dumps(definite),
                     'other_possible_calendar_keys':json.dumps(possible),
                     'ecos_isolated':not definite and not possible,
+                    'disclosure_overlap':disc_overlap,
+                    'macro_and_disclosure_isolated':(not definite and not possible) and not disc_overlap,
                     'score_status':'measured' if not reasons else ';'.join(reasons),
                     'split':'validation' if calendar[i].date().isoformat()>=config['validation_start'] else 'training'}
                 if exact:
@@ -127,9 +149,9 @@ def profiles_for(observations, records, config):
             for horizon in config['horizons']:
                 group=data[(data.index_code==code)&(data.family==family)&(data.horizon==horizon)]
                 for cohort in COHORTS:
-                    cohort_rows=group if cohort=='all_exact_clock' else group[group.ecos_isolated==(cohort=='without_other_ecos_in_window')]
+                    selected=cohort_rows(group,cohort)
                     for split in ('pooled','training','validation'):
-                        sample=cohort_rows if split=='pooled' else cohort_rows[cohort_rows.split==split]
+                        sample=selected if split=='pooled' else selected[selected.split==split]
                         valid=sample[sample.reaction_multiple.notna()]
                         # Multiple documents of one type on one date never add independent samples.
                         independent=valid.groupby('event_date',sort=True).reaction_multiple.median()

@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from analyze_daily import HERE,KST,block_interval,file_hash,forward_return,save_parquet,write_json
-from analyze_all_ecos import COHORTS
+from analyze_all_ecos import COHORTS, cohort_rows
 from full_ecos_calendar import NAMES
 
 SECTORS=HERE/'data/sectors-v3'
@@ -148,7 +148,7 @@ def summarize_adjusted(observations,code,config):
         for h in config['horizons']:
             group=data[(data.family==family)&(data.horizon==h)]
             for cohort in COHORTS:
-                sample=group if cohort=='all_exact_clock' else group[group.ecos_isolated==(cohort=='without_other_ecos_in_window')]
+                sample=cohort_rows(group,cohort)
                 for split in ('pooled','training','validation'):
                     subset=sample if split=='pooled' else sample[sample.split==split]
                     valid=subset[subset.adjusted_reaction_multiple.notna()]
