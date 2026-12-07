@@ -12,7 +12,7 @@ from .analysis import anomaly, cause, importance, precedent
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
 from .services.market import market
-from .speech import gain, krw_approx, move, pct
+from .speech import gain, headline, krw_approx, move, pct, signed_krw
 
 KST = ZoneInfo("Asia/Seoul")
 
@@ -108,7 +108,7 @@ def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: floa
     if mode == "easy":
         return f"{josa(name)} {move(rate)}. 이 종목 때문에 자산이 {gain(delta)}."
     if mode == "investor":
-        return f"{name} {_signed(rate)}, 비중 {w}%, 손익 기여 {krw_approx(delta)}."
+        return f"{name} {_signed(rate)}, 비중 {w}%, 손익 기여 {signed_krw(delta)}."
     return f"{josa(name)} {move(rate)}. 비중이 {w}%라 자산이 {gain(delta)}."
 
 
@@ -118,7 +118,7 @@ def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta
         return (f"{pre}{josa(name)} 오늘 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
                 f"보통 하루에 {a.daily_vol:.1f}% 정도 움직이는 종목이에요. 자산은 {gain(delta)}.")
     if mode == "investor":
-        return f"{pre}{name} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}."
+        return f"{pre}{name} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {signed_krw(delta)}."
     return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
 
 
@@ -150,7 +150,8 @@ def disclosure_speech(mode: Mode, name: str, title: str) -> str:
 
 
 def news_speech(mode: Mode, name: str, title: str) -> str:
-    return f"{name} 소식이에요. {title}." if mode != "investor" else f"{name} 뉴스, {title}."
+    t = headline(title)
+    return f"{name} 소식이에요. {t}." if mode != "investor" else f"{name} 뉴스, {t}."
 
 
 def overseas_speech(mode: Mode, indices, slot: str) -> str:

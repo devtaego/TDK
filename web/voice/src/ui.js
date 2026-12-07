@@ -678,6 +678,7 @@ async function submit(text, conf) {
   const r = A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay, pendingResume: T.pendingResume, hasRest: T.resumeAt != null && T.resumeAt < T.segs.length });
   T.pendingResume = false;
   favLearn(r.fixed || text, r.intent);
+  if (r.act === 'brief') { startBrief(S.slot); return; }  // "오늘 브리핑 해줘" → 항목별로 끊어 읽는 브리핑으로
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);

@@ -6,6 +6,7 @@
 from dataclasses import dataclass
 
 from ..schemas import NewsItem
+from ..speech import headline
 from . import importance
 
 
@@ -29,7 +30,7 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
             return Cause("disclosure", f"오늘 나온 {_clean(d.title)} 공시 영향으로 보여요", d)
     if news:
         n = max(news, key=importance.base_score)
-        return Cause("news", f"관련해서 '{n.title}'라는 보도가 있었어요", n)
+        return Cause("news", f"관련해서 {headline(n.title)}, 이런 보도가 있었어요", n)
     same = [r for r in peer_rates if (r > 0) == (rate > 0) and abs(r) >= abs(rate) * 0.5]
     if peer_rates and len(same) >= max(2, len(peer_rates) * 0.6):
         return Cause("market", "개별 이슈보다는 시장 전체 흐름을 따라 움직인 것으로 보여요")

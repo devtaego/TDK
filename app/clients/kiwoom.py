@@ -58,6 +58,9 @@ class KiwoomClient:
         self._token_exp: datetime | None = None
         self._lock = asyncio.Lock()
         self._call_sem = asyncio.Semaphore(1)  # 모의서버는 동시 요청에 429를 주므로 모든 호출을 한 번에 하나씩
+        # 호출 사이 최소 간격. 모의서버는 연달아 부르면 429가 자주 나서(실측 9번 중 4번), 미리 띄워 재시도 대기를 줄인다
+        self._gap = 0.25 if use_mock_server else 0.06
+        self._last = 0.0
         self._http = httpx.AsyncClient(timeout=10)
 
     async def _get_token(self) -> str:
@@ -85,6 +88,9 @@ class KiwoomClient:
         token = await self._get_token()
         async with self._call_sem:
             for attempt in range(3):  # 429(요청 과다)면 잠시 쉬고 재시도
+                wait = self._last + self._gap - asyncio.get_running_loop().time()
+                if wait > 0:
+                    await asyncio.sleep(wait)
                 r = await self._http.post(
                     f"{self.base}{path}",
                     headers={
@@ -94,6 +100,7 @@ class KiwoomClient:
                     },
                     json=body,
                 )
+                self._last = asyncio.get_running_loop().time()
                 if r.status_code != 429 or attempt == 2:
                     break
                 await asyncio.sleep(0.5 * (attempt + 1))

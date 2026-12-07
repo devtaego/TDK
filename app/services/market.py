@@ -1,6 +1,8 @@
 """데이터 소스를 한곳에 모은 서비스. 키가 없거나 호출이 실패하면 빈 값을 돌려준다 (목업 없음)."""
 import asyncio
+import json
 import logging
+import threading
 import time
 from datetime import date, timedelta
 
@@ -28,6 +30,9 @@ NAME_TO_CODE = {
 US_INDEX_ETFS = [("나스닥100", "QQQ", "ND"), ("S&P500", "SPY", "NY"), ("다우", "DIA", "NY")]
 
 _listed: dict[str, str] | None = None
+_listed_lock = threading.Lock()
+_held_names: dict[str, str] = {}  # 보유 종목 이름 → 코드 (잔고를 받을 때마다 채움, 종목 목록이 없어도 바로 찾게)
+LISTED_CACHE = "listed_names.json"  # 종목 목록 디스크 캐시 (하루 유효). KRX 목록은 처음 받는 데 15초쯤 걸림
 
 
 _corp: dict[str, str] | None = None
@@ -45,23 +50,53 @@ def _corp_codes() -> dict[str, str]:
     return _corp
 
 
+def _load_listed_cache() -> dict[str, str] | None:
+    try:
+        with open(LISTED_CACHE, encoding="utf-8") as f:
+            d = json.load(f)
+        if d.get("day") == date.today().isoformat() and d.get("names"):
+            return d["names"]
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def _listed_names() -> dict[str, str]:
-    """DART 상장사 + KRX 종목 목록을 합쳐서 프로세스당 한 번만 받는다 (DART 우선)."""
+    """DART 상장사 + KRX 종목 목록을 합쳐서 하루 한 번만 받는다 (DART 우선). 받은 목록은 파일에 저장해 재시작에도 다시 쓴다."""
     global _listed
-    if _listed is None:
-        _listed = {}
-        if settings.dart_enabled:
-            try:
-                _listed.update(dart.listed_names(settings.dart_api_key))
-            except Exception as e:  # shortcut: 실패하면 재시작 전까지 빈 목록 유지, 재시도 간격 두기로 upgrade
-                log.warning("DART 상장사 목록 로드 실패: %s", e)
-        if settings.krx_enabled:
-            try:
-                for name, code in krx.latest_listed_names(settings.krx_api_key).items():
-                    _listed.setdefault(name, code)  # DART에 있으면 DART 값을 유지
-            except Exception as e:
-                log.warning("KRX 종목 목록 로드 실패: %s", e)
-    return _listed
+    with _listed_lock:
+        if _listed is not None:
+            return _listed
+        names = _load_listed_cache()
+        if names is None:
+            names = {}
+            if settings.dart_enabled:
+                try:
+                    names.update(dart.listed_names(settings.dart_api_key))
+                except Exception as e:
+                    log.warning("DART 상장사 목록 로드 실패: %s", e)
+            if settings.krx_enabled:
+                try:
+                    for name, code in krx.latest_listed_names(settings.krx_api_key).items():
+                        names.setdefault(name, code)  # DART에 있으면 DART 값을 유지
+                except Exception as e:
+                    log.warning("KRX 종목 목록 로드 실패: %s", e)
+            if names:
+                try:
+                    with open(LISTED_CACHE, "w", encoding="utf-8") as f:
+                        json.dump({"day": date.today().isoformat(), "names": names}, f, ensure_ascii=False)
+                except OSError as e:
+                    log.warning("종목 목록 캐시 저장 실패: %s", e)
+        _listed = names
+        return _listed
+
+
+def warm_up() -> None:
+    """서버 시작 때 백그라운드에서 종목 목록과 DART 고유번호를 미리 받아 첫 질문이 느리지 않게 한다."""
+    if settings.dart_enabled or settings.krx_enabled:
+        _listed_names()
+    if settings.dart_enabled:
+        _corp_codes()
 
 
 class _TTLCache:
@@ -120,14 +155,24 @@ class MarketService:
         t = text.replace(" ", "").lower()
         if t.isdigit() and len(t) == 6:
             return t
-        names = dict(NAME_TO_CODE)
-        if settings.dart_enabled or settings.krx_enabled:  # 별칭과 상장사 목록을 합쳐서 가장 긴 이름이 이기게 (별칭 '카카오' vs '카카오뱅크')
-            names = {**_listed_names(), **NAME_TO_CODE}
+        names = {**_held_names, **NAME_TO_CODE}
+        if _listed is not None:  # 별칭과 상장사 목록을 합쳐서 가장 긴 이름이 이기게 (별칭 '카카오' vs '카카오뱅크')
+            names = {**_listed, **names}
+        elif settings.dart_enabled or settings.krx_enabled:
+            # 목록을 아직 받는 중이면 기다리지 않는다 (서버 전체가 15초 멈추던 문제). 보유 종목·별칭에 없을 때만 받는다
+            hit = _find(t, names)
+            if hit:
+                return hit
+            names = {**_listed_names(), **names}
         return _find(t, names)
 
     async def holdings(self) -> list[Holding]:
         real = self.kiwoom.balance if self.kiwoom else None
-        return await self._cached("holdings", 4, real, [])
+        hs = await self._cached("holdings", 4, real, [])
+        for h in hs:
+            if h.name:
+                _held_names[h.name] = h.code
+        return hs
 
     async def quote(self, code: str) -> Quote | None:
         real = (lambda: self.kiwoom.stock_info(code)) if self.kiwoom else None

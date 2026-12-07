@@ -57,3 +57,28 @@ def gain(amount: float) -> str:
     if abs(amount) < 1:
         return "변동이 거의 없어요"
     return f"{krw_approx(amount)} {'늘었어요' if amount > 0 else '줄었어요'}"
+
+
+def headline(title: str) -> str:
+    """뉴스·공시 제목을 귀로 듣기 좋게 다듬는다. 말줄임표·가운뎃점·따옴표·대괄호 머리말을 정리하고, 잘린 꼬리는 버린다.
+
+    예) "[단독] D램값 급등의 부메랑…스마트폰·PC 수요 위축" -> "D램값 급등의 부메랑, 스마트폰, PC 수요 위축"
+    """
+    import re
+    t = (title or "").strip()
+    t = re.sub(r"^\s*(\[[^\]]{1,12}\]|【[^】]{1,12}】|<[^>]{1,12}>)\s*", "", t)  # [단독] [속보] 같은 머리말
+    t = re.sub(r"\s*(…|\.{2,}|·{2,})\s*$", "", t)  # 잘린 끝의 말줄임표
+    t = re.sub(r"[,·]\s*$", "", t)
+    t = re.sub(r"\s*(…|\.{2,})\s*", ", ", t)
+    t = re.sub(r"\s*[·ㆍ]\s*", ", ", t)
+    t = re.sub(r"[\"'“”‘’「」『』]", "", t)
+    t = re.sub(r"\s*[\[\]()<>【】]\s*", " ", t)
+    t = re.sub(r"\s{2,}", " ", t)
+    return t.strip(" ,")
+
+
+def signed_krw(amount: float) -> str:
+    """부호를 귀로 구분되게. -2740000 -> '마이너스 약 274만 원'"""
+    if abs(amount) < 1:
+        return "0원"
+    return ("플러스 " if amount > 0 else "마이너스 ") + krw_approx(amount)

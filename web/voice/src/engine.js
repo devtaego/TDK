@@ -374,6 +374,7 @@
     else if (/(잠깐|멈춰|일시\s?정지|스톱|기다려)/.test(t)) return { say: '네, 잠시 멈출게요. "계속"이라고 하시면 이어서 읽어 드릴게요.', intent: 'pause', act: 'pause' };
     if (/(천천히|느리게|빨리|빠르게)/.test(t) && !/(얼마|왜)/.test(t)) { var slow = /(천천히|느리게)/.test(t); return { say: slow ? '네, 조금 천천히 말할게요.' : '네, 조금 빠르게 말할게요.', intent: 'rate', act: 'rate', delta: slow ? -0.15 : 0.15 }; }
     if (/(계속|이어서|브리핑\s?(계속|이어))/.test(t) && st.hasRest) return { say: '', intent: 'resume', act: 'resume' };
+    if (/브리핑/.test(t) && /(해|들려|시작|틀어|부탁|줘|다시|듣고|들을)/.test(t) && !/(언제|몇\s?시|설정|그만|멈춰|끝|계속|이어)/.test(t)) return { say: '', intent: 'brief', act: 'brief' };
     if (/(뭐야|뜻|무슨\s?말|뭔데|뭐예요|뭐에요|설명해)/.test(t)) {
       var keys = Object.keys(TERMS).sort(function (a, b) { return b.length - a.length; });
       for (var i = 0; i < keys.length; i++) if (n.indexOf(norm(keys[i])) >= 0) return { say: TERMS[keys[i]], intent: 'term', q: t };

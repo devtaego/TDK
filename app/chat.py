@@ -11,11 +11,11 @@ import uuid
 from collections import defaultdict
 
 from . import storage
-from .briefing import josa, josa_ro
+from .briefing import build_briefing, josa, josa_ro
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import market
-from .speech import gain, krw, krw_approx, move, pct
+from .speech import gain, headline, krw, krw_approx, move, pct
 from .stt_fix import fix_transcript
 from .insight import move_reason, upcoming
 from .analysis.event_impact import base_rate_speech
@@ -130,6 +130,10 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     t = message.replace(" ", "")
     code = market.resolve_code(message)
 
+    if "브리핑" in t and not code and not any(k in t for k in ["언제", "몇시", "설정", "바꿔", "그만", "멈춰", "끝"]):
+        b = await build_briefing("demo", mark=False)
+        return (b.script or "지금은 전해 드릴 새 소식이 없어요."), ["get_briefing"]
+
     if any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "다우", "s&p"]):
         idx = await market.overseas()
         if not idx:
@@ -166,7 +170,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         name = q.name if q else code
         if not n:
             return f"{name} 관련 새 소식은 아직 없어요.", ["get_news"]
-        return f"{name} 최신 소식이에요. {n[0].title}.", ["get_news"]
+        return f"{name} 최신 소식이에요. {headline(n[0].title)}.", ["get_news"]
     if QTY_RE.search(message) and not any(k in t for k in ["수익", "손익", "벌", "잃"]) or (not code and LIST_RE.search(message)):
         hs = await market.holdings()
         if not code:
@@ -193,10 +197,20 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         return msg, ["get_quote"]
     if any(k in t for k in ["수익", "잔고", "보유", "내주식", "내종목", "자산", "계좌", "포트폴리오", "움직인"]):
         hs = await market.holdings()
+        if not hs:
+            return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
         total = sum(h.value for h in hs)
         day = sum(h.value - h.value / (1 + h.change_rate / 100) for h in hs)
+        cost = sum(h.value / (1 + h.profit_rate / 100) for h in hs if h.profit_rate > -100)
+        pr = (total / cost - 1) * 100 if cost else 0.0
         best = max(hs, key=lambda h: h.change_rate)
-        msg = f"총 평가금액은 {krw_approx(total)}이고, 오늘 {gain(day)}. 가장 많이 오른 종목은 {josa_ro(best.name)}, {move(best.change_rate)}."
+        worst = min(hs, key=lambda h: h.change_rate)
+        whole = f"산 가격 대비 {pct(pr)} {'수익' if pr >= 0 else '손실'}이에요" if abs(pr) >= 0.05 else "산 가격과 거의 같아요"
+        if best.change_rate > 0:
+            pick = f"가장 많이 오른 종목은 {josa_ro(best.name)}, {move(best.change_rate)}."
+        else:
+            pick = f"오늘은 오른 종목이 없고, {josa(worst.name, '이가')} {move(worst.change_rate)}."
+        msg = f"총 평가금액은 {krw_approx(total)}이고, {whole}. 오늘은 {gain(day)}. {pick}"
         if mode == "easy":
             msg += " 종목 이름을 말씀하시면 자세히 알려드릴게요."
         return msg, ["get_portfolio"]
