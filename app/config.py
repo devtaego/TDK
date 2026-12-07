@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # 네이버 클로바 보이스 Premium (console.ncloud.com) - 서버 음성 합성. 없으면 앱이 기기 TTS 사용
     ncp_clova_id: str = ""
     ncp_clova_secret: str = ""
+    tts_engine: str = "auto"  # auto: 클로바 키가 있으면 클로바, 없고 맥이면 맥 내장 목소리 / clova / macos / off
+    macos_voice: str = "Yuna"  # 맥 say 목소리 (한국어: Yuna)
     clova_speaker: str = "vyuna"  # vyuna 유나, vara 아라, vgoeun 고은, vdaeseong 대성 등
 
     # 팀 AIR 데이터베이스 (Supabase Postgres, 스키마 air). 서버 측 연결 문자열. 읽기 전용으로만 연다
@@ -72,8 +74,20 @@ class Settings(BaseSettings):
         return bool(self.fred_api_key)
 
     @property
+    def tts_kind(self) -> str:
+        """서버 음성 합성 엔진: clova / macos / '' (없음 → 앱이 기기 TTS로 읽음)."""
+        import shutil
+        import sys
+        eng = (self.tts_engine or "auto").lower()
+        if eng in ("auto", "clova") and self.ncp_clova_id and self.ncp_clova_secret:
+            return "clova"
+        if eng in ("auto", "macos") and sys.platform == "darwin" and shutil.which("say") and shutil.which("afconvert"):
+            return "macos"
+        return ""
+
+    @property
     def tts_enabled(self) -> bool:
-        return bool(self.ncp_clova_id and self.ncp_clova_secret)
+        return bool(self.tts_kind)
 
     @property
     def air_db_enabled(self) -> bool:

@@ -110,3 +110,31 @@ def test_tts_returns_mp3_and_caches(monkeypatch):
         assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3fake"
     assert len(calls) == 1  # 같은 문장은 캐시
     assert calls[0]["text"] == "삼성전자는 50주, 보유, 갖고 계세요." and calls[0]["speed"] == "-2"
+
+
+def test_tts_macos_engine(monkeypatch):
+    """클로바 키가 없고 맥이면 say로 만든 m4a(audio/mp4)를 보낸다."""
+    import sys
+    import shutil
+    from fastapi.testclient import TestClient
+    from app.main import app
+    monkeypatch.setattr(settings, "ncp_clova_id", "")
+    monkeypatch.setattr(settings, "tts_engine", "auto")
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/" + n)
+    runs = []
+
+    def fake_run(cmd, **kw):
+        runs.append(cmd)
+        if cmd[0] == "afconvert":
+            open(cmd[-1], "wb").write(b"m4a-bytes")
+
+    monkeypatch.setattr(tts.subprocess, "run", fake_run)
+    tts._cache.clear()
+    c = TestClient(app)
+    assert c.get("/health").json()["sources"]["tts"].startswith("macos:")
+    r = c.post("/v1/tts", json={"text": "-삼성전자는 7만 원이에요.", "rate": 1.0})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mp4" and r.content == b"m4a-bytes"
+    assert runs[0][:3] == ["say", "-v", settings.macos_voice] and "-f" in runs[0]  # 문장은 파일로 넘김
+    monkeypatch.setattr(settings, "tts_engine", "off")
+    assert c.post("/v1/tts", json={"text": "안녕"}).status_code == 503

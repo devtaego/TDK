@@ -59,7 +59,7 @@ async def health():
             "dart": "real" if settings.dart_enabled else "off",
             "naver_news": "real" if settings.naver_enabled else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
-            "tts": f"clova:{settings.clova_speaker}" if settings.tts_enabled else "device",
+            "tts": {"clova": f"clova:{settings.clova_speaker}", "macos": f"macos:{settings.macos_voice}"}.get(settings.tts_kind, "device"),
             "air_db": "real" if settings.air_db_enabled else "off",
             "realtime": realtime.status if settings.kiwoom_enabled else "off",
             "order": "mock" if settings.order_ready else "off",
@@ -91,16 +91,16 @@ class TTSRequest(BaseModel):
     speaker: str | None = Field(default=None, pattern=r"^[a-z_]{2,20}$")
 
 
-@app.post("/v1/tts", dependencies=[Depends(auth)], responses={200: {"content": {"audio/mpeg": {}}}})
+@app.post("/v1/tts", dependencies=[Depends(auth)], responses={200: {"content": {"audio/mpeg": {}, "audio/mp4": {}}}})
 async def speak(body: TTSRequest):
-    """문장을 클로바 목소리 mp3로. 키가 없거나 실패하면 503 → 앱은 기기 TTS로 읽는다."""
+    """문장을 클로바 mp3(또는 맥 내장 목소리 m4a)로. 엔진이 없거나 실패하면 503 → 앱은 기기 TTS로 읽는다."""
     if not settings.tts_enabled:
-        raise HTTPException(status_code=503, detail="서버 음성 합성이 꺼져 있어요 (NCP_CLOVA_ID/SECRET 없음)")
+        raise HTTPException(status_code=503, detail="서버 음성 합성이 꺼져 있어요 (클로바 키 없음, 맥 아님)")
     try:
         audio = await tts.synthesize(body.text, body.rate, body.speaker)
     except Exception:
         raise HTTPException(status_code=503, detail="음성 합성에 실패했어요")
-    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+    return Response(content=audio, media_type=tts.media_type(), headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/v1/alerts", response_model=AlertsResponse, dependencies=[Depends(auth)])

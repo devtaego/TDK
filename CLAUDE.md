@@ -23,7 +23,7 @@ pytest -q
 - app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
 - app/speech.py: TTS용 숫자 표현
 - app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)
-- app/tts.py: 클로바 보이스 서버 합성 (/v1/tts, 키 없으면 503)
+- app/tts.py: 서버 음성 합성 (/v1/tts). 클로바 키가 있으면 클로바 mp3, 없고 맥이면 say(Yuna) m4a, 둘 다 없으면 503
 - web/voice/: 음성 화면(키바). 서버에서 열면 /v1 API 사용, 파일로 열면 내장 가상 엔진. 소스는 web/voice/src (head.html·engine.js·ui.js), 수정 후 build.sh로 index.html 생성. 휴대폰에선 html.app 전체 화면 모드 + PWA(manifest.webmanifest, sw.js)
 
 ## 규칙
