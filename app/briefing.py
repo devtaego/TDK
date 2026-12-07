@@ -369,6 +369,11 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
                                        data={"code": d.code, "title": d.title, "url": d.url}))
     seen = storage.already_delivered(user_id, [a.key for a in alerts])
     alerts = sorted([a for a in alerts if a.key not in seen], key=lambda x: x.score, reverse=True)
+    # 하루 알림은 최대 alerts_daily_max개 (기본 2). 중요도 순으로 남은 칸만큼만 보내고,
+    # 못 보낸 건 전달 표시를 하지 않아 다음 브리핑에서 들려준다
+    room = max(0, s.alerts_daily_max - storage.pushes_today(user_id))
+    alerts = alerts[:room]
     if mark:
+        alerts = [a for a in alerts if storage.claim_push(user_id, a.key, s.alerts_daily_max)]
         storage.mark_delivered(user_id, [a.key for a in alerts])
     return alerts

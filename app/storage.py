@@ -21,6 +21,11 @@ def _conn() -> sqlite3.Connection:
         " user_id TEXT NOT NULL, item_key TEXT NOT NULL, delivered_at TEXT NOT NULL,"
         " PRIMARY KEY (user_id, item_key))"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS push_log ("
+        " user_id TEXT NOT NULL, day TEXT NOT NULL, item_key TEXT NOT NULL, sent_at TEXT NOT NULL,"
+        " PRIMARY KEY (user_id, day, item_key))"
+    )
     return conn
 
 
@@ -78,6 +83,26 @@ def mark_delivered(user_id: str, keys: list[str]) -> None:
 def reset_delivered(user_id: str) -> None:
     with _lock, _db() as conn:
         conn.execute("DELETE FROM delivered WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM push_log WHERE user_id = ?", (user_id,))
+
+
+def pushes_today(user_id: str) -> int:
+    day = datetime.now().date().isoformat()
+    with _lock, _db() as conn:
+        return conn.execute("SELECT COUNT(*) FROM push_log WHERE user_id = ? AND day = ?", (user_id, day)).fetchone()[0]
+
+
+def claim_push(user_id: str, key: str, cap: int) -> bool:
+    """하루 알림 예산에서 한 칸을 쓴다. 이미 오늘 보낸 키면 True(다시 보여줘도 됨), 예산이 없으면 False."""
+    day, now = datetime.now().date().isoformat(), datetime.now().isoformat()
+    with _lock, _db() as conn:
+        if conn.execute("SELECT 1 FROM push_log WHERE user_id = ? AND day = ? AND item_key = ?", (user_id, day, key)).fetchone():
+            return True
+        n = conn.execute("SELECT COUNT(*) FROM push_log WHERE user_id = ? AND day = ?", (user_id, day)).fetchone()[0]
+        if n >= cap:
+            return False
+        conn.execute("INSERT INTO push_log (user_id, day, item_key, sent_at) VALUES (?, ?, ?, ?)", (user_id, day, key, now))
+        return True
 
 
 def dump(obj) -> str:

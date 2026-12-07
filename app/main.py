@@ -131,6 +131,11 @@ async def stream(request: Request, user_id: str = "demo", token: str = ""):
         codes.setdefault(c, q.name if q else c)
     await realtime.ensure(codes)
     q = realtime.subscribe()
+    cap = storage.get_settings(user_id).alerts_daily_max
+
+    def allowed(a: dict) -> bool:  # 실시간 이상 변동도 같은 하루 알림 예산(기본 2개)을 쓴다
+        return storage.get_settings(user_id).alerts_enabled and storage.claim_push(
+            user_id, f"live:{a['code']}:{a['date']}:{'up' if a['change_rate'] > 0 else 'down'}", cap)
 
     def sse(event: str, data: dict) -> str:
         return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
@@ -143,11 +148,13 @@ async def stream(request: Request, user_id: str = "demo", token: str = ""):
                     yield sse("quote", realtime.last[c])
             today = datetime.now(KST).date().isoformat()
             for a in realtime.alerts[-1:]:  # 접속 전에 울린 오늘 알림 중 가장 최근 것
-                if a["date"] == today and a["code"] in codes:
+                if a["date"] == today and a["code"] in codes and allowed(a):
                     yield sse("alert", a)
             while not await request.is_disconnected():
                 try:
                     event, data = await asyncio.wait_for(q.get(), timeout=15)
+                    if event == "alert" and (data.get("code") not in codes or not allowed(data)):
+                        continue  # 예산을 다 썼으면 알림 대신 다음 브리핑에서
                     yield sse(event, data)
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"  # 프록시·터널이 연결을 끊지 않게

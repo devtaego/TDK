@@ -82,6 +82,17 @@ def test_alerts():
     assert any(x["kind"] == "anomaly" for x in a)
     assert any(x["kind"] == "disclosure" for x in a)
     assert client.get("/v1/alerts").json()["alerts"] == []  # 한 번 알린 건 다시 안 알림
+    assert len(a) <= 2  # 하루 알림은 기본 최대 2개
+
+
+def test_alerts_daily_cap():
+    client.put("/v1/users/demo/settings", json={"mode": "normal", "alerts_daily_max": 1})
+    a = client.get("/v1/alerts").json()["alerts"]
+    assert len(a) == 1 and a[0]["kind"] == "anomaly"  # 가장 중요한 것 하나만
+    assert client.get("/v1/alerts").json()["alerts"] == []  # 예산을 다 써서 더는 안 옴
+    from app import storage
+    assert storage.claim_push("demo", "live:000660:x:up", 1) is False  # 실시간 알림도 같은 예산
+    assert storage.claim_push("demo", a[0]["key"], 1) is True  # 이미 보낸 건 다시 보여줄 수 있음
 
 
 @pytest.mark.parametrize("msg,expect", [

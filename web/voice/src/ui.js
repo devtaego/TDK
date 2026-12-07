@@ -190,7 +190,7 @@ async function apiBrief(slot) {
 }
 function apiMode(m) {
   fetch('/v1/users/' + API.user + '/settings', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(cur => {
-    if (!cur) return; cur.mode = API_MODE[m] || 'normal'; cur.speech_rate = S.set.rate; cur.handsfree = !!S.set.handsfree; cur.wake_word = !!S.wakeOn; cur.work_quiet = !!S.set.workQuiet; cur.work_hours = [S.set.workFrom, S.set.workTo];
+    if (!cur) return; cur.mode = API_MODE[m] || 'normal'; cur.speech_rate = S.set.rate; cur.handsfree = !!S.set.handsfree; cur.wake_word = !!S.wakeOn; cur.work_quiet = !!S.set.workQuiet; cur.work_hours = [S.set.workFrom, S.set.workTo]; cur.alerts_enabled = !!S.set.alertOn;
     return fetch('/v1/users/' + API.user + '/settings', { method: 'PUT', headers: apiH(), body: JSON.stringify(cur) });
   }).catch(() => { });
 }
@@ -555,7 +555,7 @@ function scrAir() {
   const hist = S.history.length ? S.history.map(h => `<div class="row"><span>${esc(SL[h.slot].label)} <span class="k">${esc(h.t)}</span><br><span class="k">${esc(h.sum || '')}</span></span><span class="r">${h.st === '들음' ? '<span class="k">들음</span>' : `<button class="pill" style="border:0" data-replay="${h.slot}">${esc(h.st)} · 다시 듣기</button>`}</span></div>`).join('') : '<div class="k">아직 받은 브리핑이 없어요.</div>';
   return sb() + `<div class="body">
   <div class="hd"><button class="back" data-go="home" aria-label="영웅문 홈으로">‹</button><h2>KIWOOM AIR</h2><button class="btn g" style="height:36px;font-size:13px" data-go="setup">이용 설정</button></div>
-  <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 4px;text-align:center"><img src="kiba.png" alt="키바" width="150" style="border-radius:26px;display:block" class="${S.speaking ? 'bob' : ''}"><b style="font-size:19px">키바에게 무엇이든 물어보세요</b><span class="k">시세 · 수익률 · 뉴스·공시 · 미국 증시 · 일정</span><button class="btn" data-act="talknow" style="width:100%">${MICSVG.replace('28', '20').replace('28', '20')} 지금 대화하기</button></div>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 4px;text-align:center"><span class="airhero" style="display:block;border-radius:26px;padding:6px"><img src="kiba.png" alt="키바" width="150" style="border-radius:26px;display:block" class="${S.speaking ? 'bob' : ''}"></span><b style="font-size:19px">키바에게 무엇이든 물어보세요</b><span class="k">시세 · 수익률 · 뉴스·공시 · 미국 증시 · 일정</span><button class="btn" data-act="talknow" style="width:100%">${MICSVG.replace('28', '20').replace('28', '20')} 지금 대화하기</button></div>
   <div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><b>“헤이 키바”로 부르기</b><div class="k">켜 두면 시리처럼 부르는 말만 듣고 바로 대화를 시작해요</div></div>${tg(!!S.wakeOn, 'act', 'wake')}</div>
   <div class="card"><div class="k">이번 주 중요 일정</div>${A.SCHED.week.concat(A.SCHED.today).sort((a, b) => b.imp - a.imp).map(x => `<div class="row"><span>${esc(x.n)}<br><span class="k">${esc(x.t)}</span></span><span class="r" style="color:var(--acc);letter-spacing:1px" aria-label="중요도 ${x.imp}">${'★'.repeat(x.imp)}<span style="color:#d6d3db">${'★'.repeat(3 - x.imp)}</span></span></div>`).join('')}</div>
   <div class="card"><div class="k">다음 브리핑</div><b style="font-size:18px">${esc(nextBrief())}</b></div>
@@ -579,7 +579,7 @@ function scrSetup() {
   <div class="card"><h3>설명 방식</h3>${seg(S.mode, 'mode')}<div class="k" style="margin-top:6px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><h3>목소리와 말하기 속도</h3><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>자동 · 가장 자연스러운 한국어 음성</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   <div class="card"><h3>핸즈프리</h3><div class="row"><span>AIR가 말을 마치면 바로 듣기<br><span class="k">대답이 두 번 없으면 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div></div>
-  <div class="card"><h3>중요 변화 알림</h3><div class="row"><span>이상 변동·주요 공시 알림</span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div><div class="row"><span>근무 중엔 진동·알림만</span><span class="r" style="display:flex;gap:6px;align-items:center">${tg(S.set.workQuiet, 'opt', 'workQuiet')}</span></div><div class="row"><span class="k">근무 시간</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
+  <div class="card"><h3>중요 변화 알림</h3><div class="row"><span>이상 변동·주요 공시 알림<br><span class="k">하루 최대 2개, 중요한 순서로만 와요. 나머지는 다음 브리핑에서 들려줘요.</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div><div class="row"><span>근무 중엔 진동·알림만</span><span class="r" style="display:flex;gap:6px;align-items:center">${tg(S.set.workQuiet, 'opt', 'workQuiet')}</span></div><div class="row"><span class="k">근무 시간</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
   </div>`;
 }
 function scrCall() {
@@ -637,8 +637,7 @@ function liveHTML() {
 }
 function renderPhone() {
   const scr = $('scr'), dark = S.screen === 'call' || S.screen === 'talk';
-  const yw = !S.screen || S.screen === 'home' || S.screen === 'menu' || (S.screen === 'talk' && !S.talk) || (S.screen === 'call' && !S.ring);
-  scr.className = 'scr' + (dark ? ' dark' : '') + (yw && !dark ? ' yw' : '');
+  scr.className = 'scr yw' + (dark ? ' dark' : '');  // 폰 안 화면은 모두 같은 어두운 테마(yw)
   $('phone').classList.toggle('shake', S.screen === 'call');
   const keep = S.screen === 'setup' ? scr.querySelector('.body') : null, top = keep ? keep.scrollTop : 0;
   scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');

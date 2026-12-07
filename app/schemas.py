@@ -61,6 +61,7 @@ class UserSettings(BaseModel):
     voice: str = "default"
     speech_rate: float = 1.0
     alerts_enabled: bool = True
+    alerts_daily_max: int = Field(default=2, ge=0, le=5)  # 하루 알림(푸시) 최대 개수. 넘친 건 다음 브리핑으로
     handsfree: bool = True  # 답한 뒤 자동으로 다시 듣기
     wake_word: bool = False  # "헤이 키바" 호출어 대기
     work_quiet: bool = True  # 근무 시간엔 소리 대신 진동·알림만
