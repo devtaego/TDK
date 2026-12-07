@@ -31,6 +31,17 @@
     week: [{ t: '수요일(9일) 새벽', n: '미국 FOMC 금리 결정', imp: 3, why: '미국 기준금리가 정해지는 날이라 시장이 크게 움직일 수 있어요' }, { t: '목요일(10일) 밤', n: '미국 11월 소비자물가(CPI) 발표', imp: 3, why: '물가가 예상보다 높으면 금리 인하 기대가 줄어들 수 있어요' }],
     next: [{ t: '화요일', n: '미국 11월 소매판매', imp: 2 }, { t: '목요일', n: '마이크론 실적 발표', imp: 2, why: '메모리 업황을 보여줘서 SK하이닉스·삼성전자와 관련이 커요' }, { t: '금요일', n: '일본은행 금리 결정', imp: 2 }]
   };
+  // 팀 AIR DB(Supabase air 스키마) 2026-12-07 조회값. 서버 연결 시에는 /v1 API가 같은 표를 실시간으로 읽는다
+  // r: 그 발표 다음 거래일 업종이 시장 대비 평소보다 몇 배 움직였나 (1일, 다른 발표와 겹치지 않은 날), n: 표본, st: 결합 별점, ok: 근거 충분(ready)
+  var KRSCHED = [
+    { d: '2026-12-08', n: '국제수지 발표', im: {} },
+    { d: '2026-12-09', n: '국민소득 발표', im: {} },
+    { d: '2026-12-15', n: '통화량 발표', im: {} },
+    { d: '2026-12-22', n: '생산자물가 발표', k: 'PPI', im: { '005930': ['전기·전자', 0.97, 28, 1, 1], '000660': ['전기·전자', 0.97, 28, 1, 1], '005380': ['운송장비·부품', 1.97, 33, 2, 1], '012450': ['운송장비·부품', 1.97, 33, 2, 1], '035420': ['IT서비스', null, 0, 1, 0], '035720': ['IT서비스', null, 0, 1, 0] } },
+    { d: '2026-12-31', n: '소비자물가 발표', k: 'CPI', im: { '005930': ['전기·전자', 1.38, 25, 2.5, 1], '000660': ['전기·전자', 1.38, 25, 2.5, 1], '005380': ['운송장비·부품', 1.35, 27, 2.5, 1], '012450': ['운송장비·부품', 1.35, 27, 2.5, 1], '035420': ['IT서비스', 1.16, 1, 3, 0], '035720': ['IT서비스', 1.16, 1, 3, 0] } },
+    { d: '2027-01-14', n: '한국은행 기준금리 결정', k: 'RATE', im: { '005930': ['전기·전자', 1.11, 14, 2, 1], '000660': ['전기·전자', 1.11, 14, 2, 1], '005380': ['운송장비·부품', 0.50, 17, 2, 1], '012450': ['운송장비·부품', 0.50, 17, 2, 1], '035420': ['IT서비스', null, 0, 3, 0], '035720': ['IT서비스', null, 0, 3, 0] } }
+  ];
+  var BASERATE = { rate: 3.25, before: 3.0, since: '11월 26일' };
   var TERMS = {
     '공시': '회사가 투자자에게 중요한 일을 공식적으로 알리는 거예요.',
     'hbm': '인공지능 서버에 들어가는 고성능 메모리 반도체예요. SK하이닉스의 주력 제품이에요.',
@@ -184,6 +195,31 @@
     var last = list[list.length - 1].n;
     return head + ' ' + list.map(function (x) { return x.t + ' ' + x.n; }).join(', ') + josa(last, '이', '가').slice(last.length) + (mode === 'pro' ? ' 예정돼 있습니다.' : mode === 'easy' ? ' 있어요.' : ' 예정돼 있어요.');
   }
+  function krDate(d) { var p = d.split('-'); var x = new Date(+p[0], +p[1] - 1, +p[2]), t = new Date(2026, 11, 7); var n = Math.round((x - t) / 864e5); return n === 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : (+p[1]) + '월 ' + (+p[2]) + '일에'; }
+  function krEvLine(ev, mode, codes) {
+    var head = krDate(ev.d) + ' ' + josa(ev.n, '이', '가') + ' 있어요.';
+    var mine = (codes || HOLD.map(function (h) { return h.code; })).filter(function (c) { return ev.im[c]; });
+    var ok = mine.filter(function (c) { return ev.im[c][4] && ev.im[c][2] >= 10; });
+    if (!ok.length) return head + (mine.length && mode !== 'easy' ? ' 내 종목 업종에 대한 과거 반응 기록은 아직 부족해요.' : '');
+    ok.sort(function (a, b) { return (ev.im[b][3] - ev.im[a][3]) || (ev.im[b][1] - ev.im[a][1]); });
+    var top = ev.im[ok[0]], sec = top[0], r = top[1];
+    var who = ok.filter(function (c) { return ev.im[c][0] === sec; }).map(function (c) { return find(c).name; }).join('·');
+    if (mode === 'pro') return head + ' ' + who + ': 과거 이 발표 다음 날 ' + sec + ' 업종 반응은 평소의 ' + r.toFixed(1) + '배, 표본 ' + top[2] + '회, 별 ' + top[3] + '개.';
+    var feel = r >= 1.5 ? (mode === 'easy' ? '평소보다 확실히 크게 움직였어요' : '평소보다 ' + r.toFixed(1) + '배 크게 움직였어요') : r >= 1.15 ? (mode === 'easy' ? '평소보다 조금 더 크게 움직였어요' : '평소보다 ' + r.toFixed(1) + '배 움직였어요') : '평소와 비슷하게 움직였어요';
+    return head + ' 과거 이 발표 다음 날, ' + josa(who, '이', '가') + ' 속한 ' + sec + ' 업종은 ' + feel + '. ' + top[2] + '번의 기록이에요.' + (r >= 1.15 ? ' 지난 기록이라 이번에도 그렇다는 뜻은 아니에요.' : '');
+  }
+  function krSched(t, mode, s) {
+    var want = /(금통위|금리)/.test(t) ? 'RATE' : /생산자\s?물가/.test(t) ? 'PPI' : /(소비자\s?)?물가/.test(t) ? 'CPI' : '';
+    var codes = s ? [s.code] : null;
+    var list = KRSCHED.filter(function (e) { return !want || e.k === want || (want === 'CPI' && /물가/.test(t) && !/소비자/.test(t) && e.k === 'PPI'); });
+    if (!list.length) return '';
+    var first = list[0], out = [krEvLine(first, mode, codes)];
+    var hasMine = function (e) { return (codes || HOLD.map(function (h) { return h.code; })).some(function (c) { return e.im[c] && e.im[c][4]; }); };
+    if (!hasMine(first)) { var nx = list.slice(1).filter(hasMine)[0]; if (nx) out.push(krEvLine(nx, mode, codes)); }
+    return out.join(' ');
+  }
+  function baseRateLine() { return '한국은행 기준금리는 지금 연 ' + BASERATE.rate + '%예요. ' + BASERATE.since + '에 ' + BASERATE.before + '%에서 ' + (BASERATE.rate - BASERATE.before) + '%포인트 올린 거예요.'; }
+  function krNextKey(mode) { var e = KRSCHED.filter(function (x) { return HOLD.some(function (h) { return x.im[h.code] && x.im[h.code][4] && x.im[h.code][1] >= 1.15; }); })[0]; return e ? krEvLine(e, mode) : ''; }
   function keyEvent(mode) {
     var k = SCHED.week.filter(function (x) { return x.imp >= 3; });
     if (!k.length) return '';
@@ -220,7 +256,7 @@
     if (slot === 'morning') {
       if (info.overseas !== false) add('해외 증시', usLine(mode, false));
       picks.forEach(function (r, j) { add('보유·관심 종목', lead(j, picks.length, mode) + stockLine(r, snap, mode), r.s.code); });
-      if (info.sched !== false) { add('오늘 일정', schedLine(SCHED.today, '오늘은', mode)); add('중요 일정', keyEvent(mode)); }
+      if (info.sched !== false) { add('오늘 일정', schedLine(SCHED.today, '오늘은', mode)); add('중요 일정', keyEvent(mode)); add('국내 일정', krNextKey(mode)); }
     } else if (slot === 'lunch' || slot === 'evening') {
       add('국내 시장', krLine(snap, mode));
       add('내 자산', pfLine(snap, mode));
@@ -333,6 +369,8 @@
       for (var i = 0; i < keys.length; i++) if (n.indexOf(norm(keys[i])) >= 0) return { say: TERMS[keys[i]], intent: 'term', q: t };
     }
     var QTY = /(몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가지|들고|사)|주\s?(갖고|가지고|들고)\s?있|(갖고|가지고|들고)\s?있는|[가-힣](?<!거래)(?<!물)(?<!판매)(?<!생산)량(\s|$|[?.!])|(^|\s)양(\s|$|[?.!]))/;
+    if (/기준\s?금리/.test(t) && /(몇|얼마|지금|현재)/.test(t) && !/(언제|발표|결정|일정)/.test(t)) return { say: baseRateLine(), intent: 'rate0', q: t };
+    if (!/(미국|연준|fomc)/i.test(t) && /(금통위|금리\s?(결정|발표)|물가\s?(발표|지표)|소비자\s?물가|생산자\s?물가|국내\s?(일정|발표))/.test(t) || (/(금리|물가)/.test(t) && /(영향|발표|결정|언제)/.test(t) && !/(미국|연준|fomc)/i.test(t))) { var fs = findStock(t), kl = krSched(t, mode, fs && !fs.us ? fs.s : null); if (kl) return { say: kl, intent: 'krsched', q: t }; }
     var hit = findStock(t);
     if (!hit && (QTY.test(t) || /(뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|목록)|어떤\s?종목\s?(갖|가지|있))/.test(t))) return { say: '지금 갖고 계신 건 ' + HOLD.map(function (x) { return x.name + ' ' + x.qty + '주'; }).join(', ') + '예요.' + (mode === 'easy' ? '' : ' 관심 종목으로 ' + WATCH.map(function (x) { return x.name; }).join(', ') + '도 보고 있어요.'), intent: 'qty', q: t };
     if (!hit && /(그거|그건|거기|그 종목|걔|아까 그)/.test(t) && st.last && st.last.ref) hit = findStock(st.last.ref);
@@ -404,7 +442,7 @@
     return n;
   }
   function resetSnapshot() { var o = JSON.parse(ORIG); all().forEach(function (x, i) { x.p = o[i]; x.live = false; }); }
-  var api = { applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
+  var api = { KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
     won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, fix: fix, newsFor: newsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Air = api;
 })(this);

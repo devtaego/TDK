@@ -656,4 +656,18 @@ if (window.claude && window.claude.use) {
   window.claude.use('tts').then(x => { if (x) { TTSC = x; try { x.onLine(({ id }) => { const T = S.talk; if (T && T.playing && id != null && +id !== T.i) showSeg(+id); }); x.onState(({ state }) => { const sp = state !== 'idle'; if (sp !== S.speaking) { S.speaking = sp; renderPhone(); renderWatch(); } }); } catch (e) { } render(); } }).catch(() => { });
   window.claude.use('sample').then(x => { if (x) { SAMPLE = x; renderEng(); } }).catch(() => { });
 }
+/* 휴대폰 시연 앱: 글자 입력 토글, 화면 꺼짐 방지, 오프라인 캐시(서버나 HTTPS로 열었을 때만) */
+if (document.documentElement.classList.contains('app')) {
+  const kb = document.createElement('button');
+  kb.className = 'kbdbtn'; kb.type = 'button'; kb.setAttribute('aria-label', '글자로 말하기 열기'); kb.textContent = 'Aa';
+  kb.addEventListener('click', () => { const on = document.documentElement.classList.toggle('kbd'); kb.setAttribute('aria-label', on ? '글자 입력 닫기' : '글자로 말하기 열기'); if (on) $('txt').focus(); });
+  document.body.appendChild(kb);
+  $('form').addEventListener('submit', () => document.documentElement.classList.remove('kbd'));
+  let lock = null;
+  const keepAwake = () => { try { if (navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then(l => { lock = l; }).catch(() => { }); } catch (e) { } };
+  keepAwake(); document.addEventListener('visibilitychange', keepAwake);
+}
+if ('serviceWorker' in navigator && !window.claude && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => { });
+}
 }

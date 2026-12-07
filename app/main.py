@@ -53,6 +53,7 @@ async def health():
             "naver_news": "real" if settings.naver_enabled else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
             "tts": f"clova:{settings.clova_speaker}" if settings.tts_enabled else "device",
+            "air_db": "real" if settings.air_db_enabled else "off",
         },
     }
 

@@ -28,3 +28,42 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
             text += " " + precedent.speech(prec, mode)
     return {"cause": c.kind, "text": text, "precedent": prec.__dict__ if prec else None,
             "change_rate": q.change_rate, "name": q.name, "z": round(a.z, 2)}
+
+
+SCHED_FILTERS = [
+    (("금통위", "금리결정", "금리발표", "금리"), ("RATE_DECISION", "RATE_MEETING")),
+    (("소비자물가", "cpi"), ("CPI",)),
+    (("생산자물가", "ppi"), ("PPI",)),
+    (("물가",), ("CPI", "PPI")),
+    (("gdp", "성장률", "국내총생산"), ("GDP",)),
+    (("국민소득", "gni"), ("GNI",)),
+    (("국제수지", "경상수지"), ("BOP",)),
+]
+
+
+async def upcoming(message: str = "", code: str | None = None, mode: str = "normal", limit: int = 2) -> dict:
+    """다가오는 국내 경제 일정 + 내 종목 업종의 과거 반응 (팀 AIR DB). 대화·브리핑 공용.
+
+    code가 있으면 그 종목 기준, 없으면 보유 종목 전체 기준. 메시지에 '금리', '물가' 같은 말이 있으면 그 일정만.
+    """
+    from .analysis.event_impact import event_speech, pick
+
+    hs = await market.holdings()
+    names = {h.code: h.name for h in hs}
+    codes = [code] if code else list(names)
+    if code and code not in names:
+        q = await market.quote(code)
+        names[code] = q.name if q else code
+    events = await market.kr_schedule(codes) if codes else await market.kr_schedule([])
+    t = message.replace(" ", "").lower()
+    wanted = next((inds for keys, inds in SCHED_FILTERS if any(k in t for k in keys)), None)
+    if wanted:
+        events = [e for e in events if e["indicator"] in wanted]
+    chosen: list[dict] = []
+    if events:
+        chosen.append(events[0])
+        nxt = next((e for e in events[1:] if pick(e, codes)), None)  # 가장 가까운 일정 + 내 종목 근거가 있는 다음 일정
+        if limit > 1 and nxt and not pick(events[0], codes):
+            chosen.append(nxt)
+    texts = [event_speech(e, names, mode, codes=codes, note=(i == len(chosen) - 1)) for i, e in enumerate(chosen)]
+    return {"events": events, "chosen": chosen, "text": " ".join(texts), "names": names, "codes": codes}

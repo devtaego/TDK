@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     ncp_clova_secret: str = ""
     clova_speaker: str = "vyuna"  # vyuna 유나, vara 아라, vgoeun 고은, vdaeseong 대성 등
 
+    # 팀 AIR 데이터베이스 (Supabase Postgres, 스키마 air). 서버 측 연결 문자열. 읽기 전용으로만 연다
+    # 예정 경제 일정 × 내 종목 업종 반응(별점), 기준금리, 이상치 판정을 여기서 읽는다
+    air_database_url: str = ""
+
     # 앱 → 서버 인증 토큰. 비워두면 인증 없이 열림(로컬 개발용)
     api_token: str = ""
 
@@ -63,6 +67,10 @@ class Settings(BaseSettings):
     @property
     def tts_enabled(self) -> bool:
         return bool(self.ncp_clova_id and self.ncp_clova_secret)
+
+    @property
+    def air_db_enabled(self) -> bool:
+        return bool(self.air_database_url)
 
     @property
     def llm_enabled(self) -> bool:

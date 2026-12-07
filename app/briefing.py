@@ -160,13 +160,14 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     impacts, total, day_delta = portfolio_impacts(holdings)
     weights = {i.holding.code: i.weight for i in impacts}
 
-    histories, discs, news, indices, sched, watch_quotes = await asyncio.gather(
+    histories, discs, news, indices, sched, watch_quotes, kr_sched = await asyncio.gather(
         asyncio.gather(*(market.history(c) for c in codes)),
         market.disclosures(codes + s.watchlist),
         market.news_for([(h.code, h.name) for h in holdings]),
         market.overseas(),
         market.schedule(),
         asyncio.gather(*(market.quote(c) for c in s.watchlist)),
+        market.kr_schedule(codes),
     )
     for q in watch_quotes:
         if q:
@@ -298,8 +299,16 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             data={"weekly_delta": wk_delta},
         ))
 
-    # 일정
+    # 일정: 국내(팀 AIR DB, 내 종목 업종의 과거 반응 포함) 먼저, 7일 안의 것만
     if "schedule" in kinds:
+        from .analysis.event_impact import event_speech, pick
+        week = [e for e in kr_sched if (e["date"] - date.today()).days <= 7]
+        for i, ev in enumerate(week[:2]):
+            has = pick(ev, codes) is not None
+            items.append(BriefingItem(key=f"krsched:{ev['case_key']}", kind="schedule", title=ev["title"],
+                                      score=(30 if has else 6) - i,
+                                      speech=event_speech(ev, names, mode, codes=codes),
+                                      data={**ev, "date": ev["date"].isoformat()}))
         for i, ev in enumerate(sched[:2]):
             items.append(BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title,
                                       score=5 - i, speech=f"{ev.date}에 {ev.title} 일정이 있어요.",

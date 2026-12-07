@@ -2,7 +2,23 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="키바">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+/* 휴대폰 시연 모드: 홈 화면 앱으로 열었거나(?app=1, standalone), 폰 크기 터치 화면이면 폰 화면만 전체 화면으로 */
+(function () {
+  var q = location.search, m = function (x) { return window.matchMedia && matchMedia(x).matches; };
+  var on = /[?&]app=1/.test(q) || m('(display-mode: standalone)') || navigator.standalone === true || (m('(max-width:600px)') && m('(pointer:coarse)'));
+  if (/[?&]app=0/.test(q)) on = false;
+  if (on) document.documentElement.classList.add('app');
+})();
+</script>
 <title>KIWOOM AIR 음성 프로토타입</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -149,6 +165,20 @@ button{cursor:pointer}
 select{border:1px solid #e0dee4;border-radius:10px;padding:6px 8px;background:#fff;max-width:170px}
 input[type=range]{accent-color:var(--acc);width:130px}
 @media(max-width:600px){.top h1{font-size:24px}.phone{border-radius:40px}.cap{font-size:19px}}
+/* 휴대폰 시연 모드 (html.app): 설명 패널·목업 테두리를 숨기고 화면을 꽉 채운다 */
+html.app,html.app body{height:100%;background:#fff;overscroll-behavior:none}
+html.app body{overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html.app .top,html.app .disc,html.app .side,html.app #vnote{display:none}
+html.app .wrap{display:block;max-width:none;padding:0;margin:0;height:100%}
+html.app .phonecol{width:100%;height:100%;gap:0}
+html.app .phone{aspect-ratio:auto;width:100%;height:100vh;height:100dvh;max-height:none;border-radius:0;padding:0;box-shadow:none;background:#fff}
+html.app .scr{border-radius:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+html.app .scr.dark{background:#141217}
+html.app .sb{display:none}
+.kbdbtn{display:none}
+html.app .kbdbtn{display:flex;position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;width:34px;height:34px;border-radius:50%;border:0;align-items:center;justify-content:center;background:rgba(128,128,128,.16);color:#888;font-size:12px;font-weight:700;opacity:.6}
+html.app .bar{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);transform:translateY(110%);transition:transform .2s}
+html.app.kbd .bar{transform:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>

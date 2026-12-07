@@ -133,9 +133,37 @@ async def past_disclosures(code: str) -> list[tuple[str, str]]:
     return [(days[i], t) for i, t in PAST_DISCLOSURES.get(code, [])]
 
 
+# 팀 AIR DB(2026-12-07 조회값)를 본뜬 국내 일정. 날짜만 오늘 기준으로 옮긴다
+def _kr_events() -> list[dict]:
+    from datetime import timedelta
+    from app.clients.air_db import group_events
+    t = date.today()
+    rows = [
+        (t + timedelta(days=1), "KR:BOK:BOP:2026-10:preliminary", "2026년 10월 국제수지(잠정)", None, None, None, None, 0, None),
+        (t + timedelta(days=5), "KR:MODS:CPI:2026-12:release", "2026년 12월 및 연간 소비자물가동향", "000660", "전기/전자 (거래소)", 2.5, "ready", 25, 1.376173),
+        (t + timedelta(days=5), "KR:MODS:CPI:2026-12:release", "2026년 12월 및 연간 소비자물가동향", "005930", "전기/전자 (거래소)", 2.5, "ready", 25, 1.376173),
+        (t + timedelta(days=5), "KR:MODS:CPI:2026-12:release", "2026년 12월 및 연간 소비자물가동향", "035420", "IT 서비스 (거래소)", 3, "research_prior", 1, 1.163),
+        (t + timedelta(days=20), "KR:BOK:RATE_DECISION:2027-01-14", "한국은행 기준금리 결정 (2027-01-14)", "039490", "증권 (거래소)", 3, "ready", 12, 2.829877),
+        (t + timedelta(days=20), "KR:BOK:RATE_DECISION:2027-01-14", "한국은행 기준금리 결정 (2027-01-14)", "000660", "전기/전자 (거래소)", 2, "ready", 14, 1.105083),
+    ]
+    keys = ("d", "case_key", "title", "symbol", "sector", "impact_score", "estimate_status", "sample_count", "relative_reaction")
+    return group_events([{**dict(zip(keys, r)), "type_code": "", "mean_signed_car_bps": None} for r in rows])
+
+
+async def kr_schedule(codes: list[str], days: int = 45) -> list[dict]:
+    evs = _kr_events()
+    for e in evs:
+        e["impacts"] = [i for i in e["impacts"] if not codes or i["code"] in codes]
+    return evs
+
+
+async def base_rate() -> dict | None:
+    return {"rate": 3.25, "asof": date.today(), "before": 3.0, "since": date(2026, 11, 26)}
+
+
 def install(monkeypatch) -> None:
     """외부 API 호출을 고정 데이터로 바꾸고, 키를 비워 실제 네트워크 호출이 나가지 않게 한다."""
-    for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "schedule", "series", "past_disclosures"):
+    for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "schedule", "series", "past_disclosures", "kr_schedule", "base_rate"):
         monkeypatch.setattr(market, attr, globals()[attr])
     for key in ("kiwoom_appkey", "kiwoom_secretkey", "dart_api_key", "krx_api_key",
                 "naver_client_id", "naver_client_secret", "anthropic_api_key"):

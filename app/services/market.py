@@ -2,8 +2,9 @@
 import asyncio
 import logging
 import time
+from datetime import date, timedelta
 
-from ..clients import calendar, dart, krx, news
+from ..clients import air_db, calendar, dart, krx, news
 from ..analysis import precedent
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
@@ -191,6 +192,25 @@ class MarketService:
 
     async def schedule(self) -> list[ScheduleEvent]:
         return await self._cached("schedule", 6 * 3600, lambda: calendar.upcoming_events(settings.fred_api_key), [])
+
+    # ----- 팀 AIR DB: 국내 경제 일정 × 내 종목 업종 반응, 기준금리, 이상치 판정 -----
+    async def kr_schedule(self, codes: list[str], days: int = 45) -> list[dict]:
+        """앞으로 days일 안의 국내 경제 발표 일정과, 내 종목(codes)이 속한 업종의 과거 반응."""
+        today = date.today()
+        key = f"krsched:{today}:{days}:" + ",".join(sorted(codes))
+        real = (lambda: air_db.upcoming_events(settings.air_database_url, codes, today, today + timedelta(days=days))) \
+            if settings.air_db_enabled else None
+        return await self._cached(key, 1800, real, [])
+
+    async def base_rate(self) -> dict | None:
+        real = (lambda: air_db.base_rate(settings.air_database_url)) if settings.air_db_enabled else None
+        return await self._cached("baserate", 3600, real, None)
+
+    async def anomaly_signals(self, codes: list[str], days: int = 3) -> list[dict]:
+        """흐름 5(장마감 후 이상치 판정)가 올린 판정. 아직 적재 전이면 빈 목록."""
+        since = date.today() - timedelta(days=days)
+        real = (lambda: air_db.anomalies(settings.air_database_url, codes, since)) if settings.air_db_enabled else None
+        return await self._cached("anom:" + ",".join(sorted(codes)), 600, real, [])
 
 
 market = MarketService()
