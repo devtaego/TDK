@@ -129,12 +129,41 @@ if (location.protocol.indexOf('http') === 0) {
       if (st) { S.mode = ({ easy: 'easy', normal: 'normal', investor: 'pro' })[st.mode] || 'normal'; if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
       render();
     }).catch(() => render());
-    if (API.src.kiwoom === 'real') livePoll();
+    if (API.src.kiwoom === 'real') { livePoll(); liveStream(); }
   }).catch(() => { });
 }
 /* 실시간 시세: 서버(키움 잔고 kt00018 + 현재가 ka10001)를 LIVE_MS마다 다시 받아 화면 숫자를 바꾼다.
    화면이 꺼져 있거나 다른 앱으로 가 있으면 멈춘다 (키움 호출 제한 보호). 초 단위 체결은 키움 웹소켓(0B)으로 확장 */
 const LIVE_MS = 5000;
+/* 체결 스트림(/v1/stream, 키움 웹소켓 0B): 체결될 때마다 가격을 바꾸고, 장중 이상 변동 알림을 띄운다.
+   스트림이 살아 있으면 잔고 조회는 30초 간격으로 줄인다 (수량·평균가 변화만 확인) */
+const LIVE = { on: false, es: null, raf: 0 };
+S.flash = {};
+function liveStream() {
+  if (!window.EventSource || LIVE.es) return;
+  const es = new EventSource('/v1/stream?user_id=' + API.user + (API.token ? '&token=' + encodeURIComponent(API.token) : ''));
+  LIVE.es = es;
+  es.addEventListener('status', e => { try { LIVE.on = JSON.parse(e.data).status === 'live'; } catch (x) { } liveDraw(); });
+  es.addEventListener('quote', e => {
+    let q; try { q = JSON.parse(e.data); } catch (x) { return; }
+    if (A.tick(q.code, q.price, q.change_rate)) { S.flash[q.code] = Date.now(); }
+    LIVE.on = true; S.snapAt = q.time || S.snapAt; liveDraw();
+  });
+  es.addEventListener('alert', e => { let a; try { a = JSON.parse(e.data); } catch (x) { return; } liveAlert(a); });
+  es.onerror = () => { LIVE.on = false; };
+}
+function liveDraw() {
+  if (LIVE.raf) return;
+  LIVE.raf = setTimeout(() => {
+    LIVE.raf = 0; const now = Date.now();
+    for (const k in S.flash) if (now - S.flash[k] > 900) delete S.flash[k];
+    if (S.screen !== 'talk' && S.screen !== 'call') renderPhone(); else renderWatch();
+  }, 250);
+}
+function liveAlert(a) {
+  S.live = a; buzz(); try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch (e) { }
+  if (S.screen !== 'talk' && S.screen !== 'call') renderPhone();
+}
 let liveT = 0;
 function livePoll() {
   clearTimeout(liveT);
@@ -144,7 +173,7 @@ function livePoll() {
       S.snapAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
       if (S.screen !== 'talk') renderPhone(); else renderWatch();
     }
-  }).catch(() => { }).finally(() => { liveT = setTimeout(livePoll, LIVE_MS); });
+  }).catch(() => { }).finally(() => { liveT = setTimeout(livePoll, LIVE.on ? 30000 : LIVE_MS); });
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && API.on && API.src.kiwoom === 'real') livePoll(); });
 async function apiChat(text) {
@@ -485,12 +514,12 @@ function nextBrief() {
 // ---------- 화면
 function sb() { return `<div class="sb"><span>${esc(S.clock.time)}</span><span class="isl"></span><span>${S.wakeOn ? '<span class="wk"><i></i>' + (S.awake ? '듣는 중' : '헤이 키바') + '</span>' : (S.clock.day === '평일' ? '월' : esc(S.clock.day)) + ' · 5G'}</span></div>`; }
 function stockRows(list, sn) {
-  return list.map(s => { const c = A.chgAt(s, sn); return `<div class="row"><span><b>${esc(s.name)}</b>${s.qty ? `<br><span class="k">${s.qty}주 · 평균 ${A.won(s.avg)}</span>` : ''}</span><span class="r">${A.won(A.priceAt(s, sn))}<br><span class="${cls(c)}" style="font-size:13px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>`; }).join('');
+  return list.map(s => { const c = A.chgAt(s, sn); return `<div class="row"><span><b>${esc(s.name)}</b>${s.qty ? `<br><span class="k">${s.qty}주 · 평균 ${A.won(s.avg)}</span>` : ''}</span><span class="r"><span class="px${s.rt && s.rt.prev != null && S.flash[s.code] ? (s.rt.cur > s.rt.prev ? ' fu' : s.rt.cur < s.rt.prev ? ' fd' : '') : ''}">${A.won(A.priceAt(s, sn))}</span><br><span class="${cls(c)}" style="font-size:13px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>`; }).join('');
 }
 function scrHome() {
   const sn = snap(), P = A.portfolio(sn);
   return sb() + `<div class="body">
-  <div class="hd"><h2 style="font-size:20px">영웅문<span style="color:var(--acc)">S#</span></h2><span class="pill">${A.HOLD.some(x => x.live) ? (API.on ? '실시간 · ' : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>
+  <div class="hd"><h2 style="font-size:20px">영웅문<span style="color:var(--acc)">S#</span></h2><span class="pill">${A.HOLD.some(x => x.live) ? (API.on ? (LIVE.on ? '실시간 체결 · ' : '실시간 · ') : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>
   <div class="card"><div class="k">총 평가금액</div><div class="big">${A.won(P.val)}</div><div style="font-size:14px">오늘 <b class="${cls(P.d)}">${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</b> · 수익률 <b class="${cls(P.ret)}">${sign(P.ret, v => v.toFixed(2) + '%')}</b></div></div>
   <button class="airban" data-go="air"><img src="kiba-face.png" alt="키바" class="av " width="56" height="56"><span style="flex:1"><b style="font-size:17px">KIWOOM AIR · 키바</b><br><span style="font-size:13px;color:#cfc9d6">“헤이 키바”라고 부르면 바로 들어요</span><br><span style="font-size:12px;color:#ff8cc6">다음 브리핑 · ${esc(nextBrief())}</span></span><span style="font-size:20px">›</span></button>
   <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${stockRows(A.HOLD, sn)}</div>
@@ -579,12 +608,16 @@ function notiHTML() {
   const r = A.rank('am', opts(), {}).filter(x => x.s.code === '000660')[0];
   return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 중요 변화 · 진동으로 알림</div><b>SK하이닉스 ${sign(r.c, v => v.toFixed(1) + '%')}, 평소의 ${r.anom.toFixed(1)}배</b><div style="font-size:13px;color:#55515b">HBM 장기 공급 계약 공시가 나왔어요. 내 자산 영향 ${sign(Math.round(r.dw), A.kmoney)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="notilisten">이어폰으로 듣기</button><button class="btn g" style="height:36px;font-size:13px" data-act="notilater">나중에</button></div></div></div>`;
 }
+function liveHTML() {
+  const a = S.live;
+  return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 장중 이상 변동 · 실시간</div><b>${esc(a.name)} ${sign(a.change_rate, v => v.toFixed(1) + '%')}, 평소의 ${Math.abs(a.z).toFixed(1)}배</b><div style="font-size:13px;color:#55515b">${esc(a.speech)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="livelisten">듣고 이유 묻기</button><button class="btn" style="height:36px;font-size:13px;flex:1;background:#eee;color:#17151a" data-act="liveclose">닫기</button></div></div></div>`;
+}
 function renderPhone() {
   const scr = $('scr'), dark = S.screen === 'call' || S.screen === 'talk';
   scr.className = 'scr' + (dark ? ' dark' : '');
   $('phone').classList.toggle('shake', S.screen === 'call');
   const keep = S.screen === 'setup' ? scr.querySelector('.body') : null, top = keep ? keep.scrollTop : 0;
-  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : scrHome()) + (S.noti && !dark ? notiHTML() : '');
+  scr.innerHTML = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
   if (keep) { const b = scr.querySelector('.body'); if (b) b.scrollTop = top; }
   const lg = scr.querySelector('details[open] .log'); if (lg) lg.scrollTop = lg.scrollHeight;
   const pv = pickV(), robo = 'speechSynthesis' in window && !useC() && !(pv && vscore(pv) >= 30) && !REC.ids;
@@ -646,6 +679,8 @@ document.addEventListener('click', e => {
   else if (a === 'accept') accept();
   else if (a === 'decline') decline();
   else if (a === 'end') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
+  else if (a === 'livelisten') { const L = S.live; S.live = null; if (!S.talk) openTalk(null); submit(L.name + ' 왜 ' + (L.change_rate > 0 ? '올랐어' : '내렸어')); }
+  else if (a === 'liveclose') { S.live = null; render(); }
   else if (a === 'notilisten') { S.noti = null; startBrief('work'); }
   else if (a === 'notilater') { S.noti = null; logHist('work', '놓침'); render(); }
   else if (a === 'preview') say('안녕하세요, 인애 님. 저는 키바예요. 이 목소리와 속도로 브리핑해 드릴게요.', render);

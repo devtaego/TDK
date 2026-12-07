@@ -449,6 +449,13 @@
     ALIAS.sort(function (x, y) { return y.a.length - x.a.length; });
     return next.length;
   }
+  // 실시간 체결 한 건 반영. 바뀌었으면 true
+  function tick(code, price, chg) {
+    var st = find(String(code)); if (!st || !(+price > 0)) return false;
+    var old = st.rt ? st.rt.cur : null;
+    st.rt = { cur: +price, chg: +chg || 0, prev: old }; st.live = true;
+    return old !== +price;
+  }
   var ORIG = JSON.stringify(all().map(function (x) { return x.p; }));
   function applySnapshot(snap) {
     var n = 0, list = snap && Array.isArray(snap.stocks) ? snap.stocks : [];
@@ -460,7 +467,7 @@
     return n;
   }
   function resetSnapshot() { var o = JSON.parse(ORIG); all().forEach(function (x, i) { x.p = o[i]; x.live = false; }); }
-  var api = { setHoldings: setHoldings, KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
+  var api = { tick: tick, setHoldings: setHoldings, KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
     won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, fix: fix, newsFor: newsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Air = api;
 })(this);

@@ -14,6 +14,7 @@ pytest -q
 
 ## 구조
 - app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio)
+- app/services/realtime.py: 키움 웹소켓 0B 실시간 체결 → /v1/stream(SSE) + 장중 이상 변동 알림
 - app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
 - app/clients/: kiwoom.py(키움 REST), dart.py(OpenDART), news.py(네이버 뉴스), air_db.py(팀 Supabase air 스키마 읽기 전용: 예정 일정·업종 반응·기준금리·이상치)
 - app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도), cause(왜 움직였나), precedent(과거 비슷한 공시 뒤 3거래일 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응)

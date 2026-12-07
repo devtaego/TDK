@@ -3,14 +3,16 @@
 실행:  uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 문서:  http://localhost:8000/docs  (Swagger에서 바로 호출해볼 수 있음)
 """
+import asyncio
+import json
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime
 
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import RedirectResponse, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
@@ -20,6 +22,7 @@ from .chat import handle_chat
 from .config import settings
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
 from .services.market import market
+from .services.realtime import realtime
 from . import tts
 
 @asynccontextmanager
@@ -54,6 +57,7 @@ async def health():
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
             "tts": f"clova:{settings.clova_speaker}" if settings.tts_enabled else "device",
             "air_db": "real" if settings.air_db_enabled else "off",
+            "realtime": realtime.status if settings.kiwoom_enabled else "off",
         },
     }
 
@@ -109,6 +113,49 @@ async def portfolio():
             {**h.model_dump(), "value": round(h.value), "profit_rate": round(h.profit_rate, 2)} for h in hs
         ],
     }
+
+
+@app.get("/v1/stream")
+async def stream(request: Request, user_id: str = "demo", token: str = ""):
+    """실시간 체결 시세·장중 이상 변동 알림 (Server-Sent Events).
+
+    브라우저 EventSource는 헤더를 못 붙여서, API_TOKEN을 켰다면 ?token= 으로 받는다.
+    이벤트: quote {code, price, change_rate, time} / alert {code, name, change_rate, z, speech} / status {status}
+    """
+    if settings.api_token and not secrets.compare_digest(token, settings.api_token):
+        raise HTTPException(status_code=401, detail="인증 실패")
+    hs = await market.holdings()
+    codes = {h.code: h.name for h in hs}
+    for c in storage.get_settings(user_id).watchlist:
+        q = await market.quote(c)
+        codes.setdefault(c, q.name if q else c)
+    await realtime.ensure(codes)
+    q = realtime.subscribe()
+
+    def sse(event: str, data: dict) -> str:
+        return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    async def gen():
+        try:
+            yield "retry: 3000\n\n" + sse("status", {"status": realtime.status if settings.kiwoom_enabled else "off"})
+            for c in codes:
+                if c in realtime.last:
+                    yield sse("quote", realtime.last[c])
+            today = datetime.now(KST).date().isoformat()
+            for a in realtime.alerts[-1:]:  # 접속 전에 울린 오늘 알림 중 가장 최근 것
+                if a["date"] == today and a["code"] in codes:
+                    yield sse("alert", a)
+            while not await request.is_disconnected():
+                try:
+                    event, data = await asyncio.wait_for(q.get(), timeout=15)
+                    yield sse(event, data)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"  # 프록시·터널이 연결을 끊지 않게
+        finally:
+            realtime.unsubscribe(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.get("/v1/users/{user_id}/settings", response_model=UserSettings, dependencies=[Depends(auth)])
