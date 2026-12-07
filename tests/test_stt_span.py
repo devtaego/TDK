@@ -35,3 +35,13 @@ def test_resolve_short_names():
 def test_end_words(t, want):
     from app.chat import _wants_end
     assert _wants_end(t) is want
+
+
+def test_resolve_correction_and_held_prefix(monkeypatch):
+    from app.services import market as m
+    monkeypatch.setattr(m, "_held_names", {"삼성전자": "005930", "SK하이닉스": "000660"})
+    svc = m.market
+    assert svc.resolve_code("아니 삼성전자 말고 하이닉스") == "000660"  # 고쳐 말한 쪽
+    assert svc.resolve_code("삼성 얼마야") == "005930"  # 보유 중 '삼성'으로 시작하는 게 하나
+    monkeypatch.setattr(m, "_held_names", {"삼성전자": "005930", "삼성바이오로직스": "207940"})
+    assert svc.resolve_code("삼성 얼마야") is None  # 둘이면 고르지 않는다

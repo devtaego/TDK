@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 from datetime import date, timedelta
@@ -180,6 +181,24 @@ class MarketService:
 
     # ----- 종목 -----
     def resolve_code(self, text: str) -> str | None:
+        # 'A 말고 B', 'A 아니고 B'는 고쳐 말한 B를 먼저 찾는다
+        m = re.search(r"(?:말고|아니고|아니라)\s*(.+)$", text or "")
+        if m:
+            hit = self._resolve(m.group(1))
+            if hit:
+                return hit
+        return self._resolve(text) or self._held_prefix(text)
+
+    def _held_prefix(self, text: str) -> str | None:
+        """'삼성 얼마야'처럼 이름 앞부분만 말했을 때, 보유 종목 중 그 말로 시작하는 게 하나뿐이면 그 종목."""
+        for w in re.findall(r"[가-힣A-Za-z]{2,}", text or ""):
+            w = w.lower()
+            hits = {c for n, c in _held_names.items() if n.replace(" ", "").lower().startswith(w)}
+            if len(hits) == 1:
+                return hits.pop()
+        return None
+
+    def _resolve(self, text: str) -> str | None:
         t = text.replace(" ", "").lower()
         if t.isdigit() and len(t) == 6:
             return t

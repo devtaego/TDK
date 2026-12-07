@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import ssl
 import time
 from datetime import date
 
@@ -25,6 +26,15 @@ from ..config import settings
 from ..speech import move
 
 log = logging.getLogger("air.realtime")
+
+
+def _ssl_ctx() -> ssl.SSLContext:
+    """certifi CA 묶음으로 검증한다. python.org 맥 파이썬은 시스템 인증서를 못 읽어 CERTIFICATE_VERIFY_FAILED가 난다."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
 
 WS_REAL = "wss://api.kiwoom.com:10000/api/dostk/websocket"
 WS_MOCK = "wss://mockapi.kiwoom.com:10000/api/dostk/websocket"
@@ -167,7 +177,7 @@ class Realtime:
             try:
                 self.status = "connecting"
                 token = await market.kiwoom._get_token()
-                async with websockets.connect(url, ping_interval=None, open_timeout=10) as ws:
+                async with websockets.connect(url, ping_interval=None, open_timeout=10, ssl=_ssl_ctx()) as ws:
                     self._ws = ws
                     await ws.send(json.dumps({"trnm": "LOGIN", "token": token}))
                     while True:

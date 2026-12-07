@@ -176,6 +176,14 @@ async def orderbook(code: str):
         raise HTTPException(status_code=502, detail=f"호가 조회 실패: {e}")
 
 
+@app.get("/v1/chart/{code}", dependencies=[Depends(auth)])
+async def chart(code: str):
+    """답변 화면 [차트 보기]: 최근 20거래일 종가 (오래된 것 → 최근). 10분 캐시라 눌러도 키움을 매번 부르지 않는다."""
+    if not (code.isdigit() and len(code) == 6):
+        raise HTTPException(status_code=404, detail="차트를 가져올 수 없어요")
+    return {"code": code, "closes": await market.history(code, 20)}
+
+
 @app.post("/v1/order", dependencies=[Depends(auth)])
 async def order(req: OrderReq):
     """모의계좌 현금 주문. 주문 화면의 확인 창에서만 부른다 (음성 대화는 이 경로를 쓰지 않는다)."""

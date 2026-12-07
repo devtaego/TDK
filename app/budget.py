@@ -1,4 +1,4 @@
-"""유료 API 하루 사용 상한 (비용 관리). 서버 메모리에만 세고 날짜가 바뀌면 0으로.
+"""유료 API 하루 사용 상한 (비용 관리). 숫자만 파일에 남기고 날짜가 바뀌면 0으로.
 
 DAILY_LLM_LIMIT: 하루 LLM 대화 호출 수. 넘으면 규칙 기반으로 답한다.
 DAILY_TTS_CHARS: 하루 클로바 음성 합성 글자 수. 넘으면 맥 목소리나 기기 음성으로 대신한다.
@@ -12,7 +12,7 @@ from datetime import date
 
 from .config import settings
 
-_FILE = "budget_usage.json"  # 서버가 자동 업데이트로 재시작돼도 하루 사용량이 0으로 돌아가지 않게 파일에 둠 (숫자만, 대화 내용 없음)
+_FILE = os.environ.get("BUDGET_FILE", "budget_usage.json")  # 서버가 자동 업데이트로 재시작돼도 하루 사용량이 0으로 돌아가지 않게 파일에 둠 (숫자만, 대화 내용 없음)
 
 
 def _load() -> dict:

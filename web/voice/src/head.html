@@ -516,6 +516,10 @@ button.knext>svg:last-child{color:var(--k-mut);flex:none}
 html.app:not(.scr-talk) .kbdbtn,html.app.scr-talk .kbdbtn{display:none}html.app .kbdbtn{width:22px;height:64px;opacity:.7}
 .ywic{min-width:44px;min-height:44px;justify-content:center;align-items:center}
 .kyw .ywtop{gap:0}
+/* 떠 있는 버튼이 목록 마지막 줄을 가리지 않게: 버튼 높이 + 16px 여백 */
+.scr .body.kpad{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
+.kchart{margin-top:12px;padding:12px 4px 4px;border-top:1px solid var(--k-line)}.kchart svg{display:block;width:100%;height:90px}.kchart.kwait{font-size:14px;color:var(--k-mut);text-align:center;padding:18px 0}
+.kchl{display:flex;justify-content:space-between;font-size:12px;color:var(--k-mut);margin-top:6px;gap:6px}
 </style>
 </head>
 <body>

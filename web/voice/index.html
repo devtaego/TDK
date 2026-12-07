@@ -516,6 +516,10 @@ button.knext>svg:last-child{color:var(--k-mut);flex:none}
 html.app:not(.scr-talk) .kbdbtn,html.app.scr-talk .kbdbtn{display:none}html.app .kbdbtn{width:22px;height:64px;opacity:.7}
 .ywic{min-width:44px;min-height:44px;justify-content:center;align-items:center}
 .kyw .ywtop{gap:0}
+/* 떠 있는 버튼이 목록 마지막 줄을 가리지 않게: 버튼 높이 + 16px 여백 */
+.scr .body.kpad{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
+.kchart{margin-top:12px;padding:12px 4px 4px;border-top:1px solid var(--k-line)}.kchart svg{display:block;width:100%;height:90px}.kchart.kwait{font-size:14px;color:var(--k-mut);text-align:center;padding:18px 0}
+.kchl{display:flex;justify-content:space-between;font-size:12px;color:var(--k-mut);margin-top:6px;gap:6px}
 </style>
 </head>
 <body>
@@ -2268,7 +2272,29 @@ function stockCard() {
   if (!st && apiH) st = apiH.s;
   if (!st) return '';
   const sn = snap(), px = A.priceAt(st, sn), c = A.chgAt(st, sn), n = API.on ? null : A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];  // 서버 연결 시 가상 뉴스·수급 문구는 숨김
-  return `<div><div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? ` · 보유 ${st.qty}주` : ' · 관심 종목'}</span></span><span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(1) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}<div class="kbtns"><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div></div>`;
+  return `<div><div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? ` · 보유 ${st.qty}주` : ' · 관심 종목'}</span></span><span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(1) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${st.code}" aria-expanded="${S.chart && S.chart.code === st.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === st.code ? '차트 닫기' : '차트 보기'}</button><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div>${S.chart && S.chart.code === st.code ? kchart(S.chart, px) : ''}</div>`;
+}
+/* [차트 보기]: 최근 20거래일 종가 선 그래프. 누를 때만 받아 오고 서버가 10분 캐시 (실시간 갱신 없음) */
+function kchart(C, now) {
+  if (C.busy) return '<div class="kchart kwait">차트 불러오는 중…</div>';
+  const v = (C.closes || []).filter(x => x > 0);
+  if (now > 0 && v.length) v.push(now);
+  if (v.length < 2) return `<div class="kchart kwait">${esc(C.err || '차트 자료가 없어요')}</div>`;
+  const W = 300, H = 90, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
+  const pts = v.map((x, i) => `${(i * W / (v.length - 1)).toFixed(1)},${(H - 6 - (x - lo) / r * (H - 12)).toFixed(1)}`).join(' ');
+  const up = v[v.length - 1] >= v[0], ch = (v[v.length - 1] / v[0] - 1) * 100;
+  return `<div class="kchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="최근 ${v.length}거래일 종가 그래프, 기간 등락 ${ch.toFixed(1)}%"><polyline points="${pts}" fill="none" stroke="${up ? '#e5342d' : '#2f6fe4'}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg><div class="kchl"><span>${v.length}거래일 전</span><span>최저 ${owon(lo)} · 최고 ${owon(hi)}</span><span>지금</span></div></div>`;
+}
+function chartToggle(code) {
+  if (S.chart && S.chart.code === code) { S.chart = null; renderPhone(); return; }
+  if (!API.on) { S.chart = { code, closes: [], err: '서버에 연결하면 차트를 보여드려요' }; renderPhone(); return; }
+  const C = S.chart = { code, busy: true };
+  renderPhone();
+  apiFetch('/v1/chart/' + code, {}).then(r => r.ok ? r.json() : null).then(d => {
+    if (S.chart !== C) return;
+    C.busy = false; C.closes = d ? d.closes : []; if (!d) C.err = '차트를 가져오지 못했어요';
+    renderPhone();
+  }).catch(() => { if (S.chart === C) { C.busy = false; C.err = '차트를 가져오지 못했어요'; renderPhone(); } });
 }
 function scrTalk() {
   const T = S.talk, hear = S.listening || S.awake, brief = T.playing && T.segs.length;
@@ -2287,7 +2313,7 @@ function scrTalk() {
   <div class="card kcap">
     <div class="klbl">키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : ''}</div>
     <div class="cap" aria-live="polite"${S.speaking || T.playing ? ' data-act="tapstop" role="button" title="눌러서 멈추고 말하기"' : ''}>${emNum(T.cap)}</div>
-    ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? emStock(esc(S.interim)).replace(/(\S+)$/, '<span class="nw">$1</span>') : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
+    ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? liveCap(S.interim) : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="color:#c27a00;font-size:13px">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
   </div>
   ${stockCard()}
@@ -2304,6 +2330,13 @@ function scrTalk() {
 // 답변의 숫자·등락은 분홍으로 강조, 실시간 자막의 종목 이름은 분홍 칩으로 (피그마 8·9)
 const EMN = /([+\-−]?\d[\d,.]*\s?(?:원|%|퍼센트|달러|주|배|만 원|억 원)?(?:\s?(?:올랐어요|내렸어요))?)/;
 const emNum = t => String(t || '').split(EMN).map((p, i) => i % 2 ? '<em class="kn">' + esc(p) + '</em>' : esc(p)).join('');
+/* 실시간 자막: 마지막 단어 강조 + 종목명 표시. HTML을 만든 뒤 정규식을 다시 걸면 태그 속성이 깨져 보여서, 글자 단계에서 나눈다 */
+function liveCap(t) {
+  const m = String(t).match(/^([\s\S]*?)(\S+)\s*$/);
+  if (!m) return emStock(esc(t));
+  const plain = esc(m[1] + m[2]), h = emStock(plain);
+  return h !== plain ? h : esc(m[1]) + '<span class="nw">' + esc(m[2]) + '</span>';
+}
 function emStock(h) { const n = (A.HOLD.concat(A.WATCH || [])).map(x => x.name).filter(Boolean).sort((a, b) => b.length - a.length); for (const w of n) { const e = esc(w); if (h.includes(e)) return h.replace(e, '<mark class="ks">' + e + '</mark>'); } return h; }
 function ktime() { const T = S.talk, s = T && T.t0 ? Math.floor((Date.now() - T.t0) / 1000) : 0; return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
 setInterval(() => { const e = document.getElementById('ktime'); if (e) e.textContent = ktime(); }, 1000);
@@ -2548,6 +2581,7 @@ document.addEventListener('click', e => {
   else if (a === 'kstop') { if (S.speaking || (S.talk && S.talk.playing)) { bargeIn(); if (S.talk) S.talk.cap = S.talk.cap; render(); } else { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); } }
   else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) $('txt').focus(); }
   else if (a === 'pfref') livePoll(true);
+  else if (a === 'chart') chartToggle(b.dataset.code);
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
   else if (a === 'ssub') { S.ssub = b.dataset.sub; S.note = ''; render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = 0; }
   else if (a === 'ssubx') { S.ssub = null; S.note = ''; render(); }

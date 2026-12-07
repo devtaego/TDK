@@ -79,6 +79,7 @@ def test_tts_off_returns_503(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
     monkeypatch.setattr(settings, "ncp_clova_id", "")
+    monkeypatch.setattr(settings, "tts_engine", "off")  # 맥에서는 auto가 say로 잡혀 200이 됨
     r = TestClient(app).post("/v1/tts", json={"text": "안녕하세요"})
     assert r.status_code == 503
 
