@@ -127,7 +127,7 @@ class MarketService:
 
     async def holdings(self) -> list[Holding]:
         real = self.kiwoom.balance if self.kiwoom else None
-        return await self._cached("holdings", 15, real, [])
+        return await self._cached("holdings", 4, real, [])
 
     async def quote(self, code: str) -> Quote | None:
         real = (lambda: self.kiwoom.stock_info(code)) if self.kiwoom else None

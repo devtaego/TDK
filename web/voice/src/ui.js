@@ -129,8 +129,24 @@ if (location.protocol.indexOf('http') === 0) {
       if (st) { S.mode = ({ easy: 'easy', normal: 'normal', investor: 'pro' })[st.mode] || 'normal'; if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
       render();
     }).catch(() => render());
+    if (API.src.kiwoom === 'real') livePoll();
   }).catch(() => { });
 }
+/* 실시간 시세: 서버(키움 잔고 kt00018 + 현재가 ka10001)를 LIVE_MS마다 다시 받아 화면 숫자를 바꾼다.
+   화면이 꺼져 있거나 다른 앱으로 가 있으면 멈춘다 (키움 호출 제한 보호). 초 단위 체결은 키움 웹소켓(0B)으로 확장 */
+const LIVE_MS = 5000;
+let liveT = 0;
+function livePoll() {
+  clearTimeout(liveT);
+  if (document.visibilityState !== 'visible') { liveT = setTimeout(livePoll, LIVE_MS); return; }
+  fetch('/v1/portfolio', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => {
+    if (j && A.setHoldings(j.holdings)) {
+      S.snapAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      if (S.screen !== 'talk') renderPhone(); else renderWatch();
+    }
+  }).catch(() => { }).finally(() => { liveT = setTimeout(livePoll, LIVE_MS); });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && API.on && API.src.kiwoom === 'real') livePoll(); });
 async function apiChat(text) {
   const r = await fetch('/v1/chat', { method: 'POST', headers: apiH(), body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid }) });
   if (!r.ok) throw new Error('chat ' + r.status);
@@ -474,7 +490,7 @@ function stockRows(list, sn) {
 function scrHome() {
   const sn = snap(), P = A.portfolio(sn);
   return sb() + `<div class="body">
-  <div class="hd"><h2 style="font-size:20px">영웅문<span style="color:var(--acc)">S#</span></h2><span class="pill">${A.HOLD.some(x => x.live) ? '키움 실시세 · ' + esc(S.snapAt) : '가상 시세'}</span></div>
+  <div class="hd"><h2 style="font-size:20px">영웅문<span style="color:var(--acc)">S#</span></h2><span class="pill">${A.HOLD.some(x => x.live) ? (API.on ? '실시간 · ' : '키움 실시세 · ') + esc(S.snapAt) : '가상 시세'}</span></div>
   <div class="card"><div class="k">총 평가금액</div><div class="big">${A.won(P.val)}</div><div style="font-size:14px">오늘 <b class="${cls(P.d)}">${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</b> · 수익률 <b class="${cls(P.ret)}">${sign(P.ret, v => v.toFixed(2) + '%')}</b></div></div>
   <button class="airban" data-go="air"><img src="kiba-face.png" alt="키바" class="av " width="56" height="56"><span style="flex:1"><b style="font-size:17px">KIWOOM AIR · 키바</b><br><span style="font-size:13px;color:#cfc9d6">“헤이 키바”라고 부르면 바로 들어요</span><br><span style="font-size:12px;color:#ff8cc6">다음 브리핑 · ${esc(nextBrief())}</span></span><span style="font-size:20px">›</span></button>
   <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${stockRows(A.HOLD, sn)}</div>

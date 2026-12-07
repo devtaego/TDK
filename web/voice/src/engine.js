@@ -86,8 +86,8 @@
   // ---------- 시점별 값
   function all() { return HOLD.concat(WATCH); }
   function find(code) { var a = all(); for (var i = 0; i < a.length; i++) if (a[i].code === code) return a[i]; return null; }
-  function priceAt(s, snap) { return snap === 'pre' || snap === 'week' ? (snap === 'week' ? s.p.close : s.p.pre) : s.p[snap]; }
-  function chgAt(s, snap) { if (snap === 'pre') return s.y; if (snap === 'week') return s.w; return (s.p[snap] / s.p.pre - 1) * 100; }
+  function priceAt(s, snap) { if (s.rt && snap !== 'week') return s.rt.cur; return snap === 'pre' || snap === 'week' ? (snap === 'week' ? s.p.close : s.p.pre) : s.p[snap]; }
+  function chgAt(s, snap) { if (s.rt && snap !== 'week') return s.rt.chg; if (snap === 'pre') return s.y; if (snap === 'week') return s.w; return (s.p[snap] / s.p.pre - 1) * 100; }
   function dwonAt(s, snap) { if (!s.qty) return 0; var px = priceAt(s, snap), c = chgAt(s, snap); return s.qty * (px - px / (1 + c / 100)); }
   // 시간대별 기대 변동 폭: 일간 변동성 × 경과 시간 비중(장 초반 변동이 커서 제곱근보다 조금 큼)
   var TF = { pre: 1, am: 0.62, noon: 0.75, close: 1, week: 2.2 };
@@ -431,6 +431,24 @@
     return { say: '', intent: 'unknown', q: t };
   }
 
+  // 서버(키움 잔고·현재가)에서 받은 실제 보유 종목으로 교체. list: [{code,name,qty,avg_price,price,change_rate}]
+  function setHoldings(list) {
+    if (!Array.isArray(list) || !list.length) return 0;
+    var next = list.filter(function (h) { return h && h.code && +h.price > 0; }).map(function (h) {
+      var old = find(String(h.code)), cur = Math.abs(+h.price), base = cur / (1 + (+h.change_rate || 0) / 100);
+      var nm = String(h.name || h.code);
+      return { code: String(h.code), name: nm, al: old ? old.al : [nm.toLowerCase().replace(/\s/g, ''), nm], qty: +h.qty || 0, avg: Math.abs(+h.avg_price) || cur,
+        sig: old ? old.sig : 1.8, y: old ? old.y : 0, w: old ? old.w : 0, p: { pre: base, am: cur, noon: cur, close: cur }, rt: { cur: cur, chg: +h.change_rate || 0 }, live: true };
+    });
+    if (!next.length) return 0;
+    HOLD.splice.apply(HOLD, [0, HOLD.length].concat(next));
+    for (var i = WATCH.length - 1; i >= 0; i--) if (next.some(function (h) { return h.code === WATCH[i].code; })) WATCH.splice(i, 1);
+    ALIAS.length = 0;
+    all().forEach(function (x) { x.al.forEach(function (a) { ALIAS.push({ a: norm(a), s: x }); }); });
+    US.forEach(function (u) { u.al.forEach(function (a) { ALIAS.push({ a: norm(a), s: u, us: true }); }); });
+    ALIAS.sort(function (x, y) { return y.a.length - x.a.length; });
+    return next.length;
+  }
   var ORIG = JSON.stringify(all().map(function (x) { return x.p; }));
   function applySnapshot(snap) {
     var n = 0, list = snap && Array.isArray(snap.stocks) ? snap.stocks : [];
@@ -442,7 +460,7 @@
     return n;
   }
   function resetSnapshot() { var o = JSON.parse(ORIG); all().forEach(function (x, i) { x.p = o[i]; x.live = false; }); }
-  var api = { KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
+  var api = { setHoldings: setHoldings, KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
     won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, fix: fix, newsFor: newsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Air = api;
 })(this);
