@@ -189,7 +189,7 @@ async def precedent(code: str, title: str, today: str | None = None):
 # 팀 AIR DB(2026-12-07 조회값)를 본뜬 국내 일정. 날짜만 오늘 기준으로 옮긴다
 def _kr_events() -> list[dict]:
     from datetime import timedelta
-    from app.clients.air_db import group_events
+    from app.clients.air_db import attach_calendar, group_events
     t = date.today()
     rows = [
         (t + timedelta(days=1), "KR:BOK:BOP:2026-10:preliminary", "2026년 10월 국제수지(잠정)", None, None, None, None, 0, None),
@@ -200,7 +200,8 @@ def _kr_events() -> list[dict]:
         (t + timedelta(days=20), "KR:BOK:RATE_DECISION:2027-01-14", "한국은행 기준금리 결정 (2027-01-14)", "000660", "전기/전자 (거래소)", 2, "ready", 14, 1.105083),
     ]
     keys = ("d", "case_key", "title", "symbol", "sector", "impact_score", "estimate_status", "sample_count", "relative_reaction")
-    return group_events([{**dict(zip(keys, r)), "type_code": "", "mean_signed_car_bps": None} for r in rows])
+    cal = {"RATE": {"stars": 3, "proxy": False}, "CPI": {"stars": 3, "proxy": False}, "BOP": {"stars": 2, "proxy": False}}
+    return attach_calendar(group_events([{**dict(zip(keys, r)), "type_code": "", "mean_signed_car_bps": None} for r in rows]), cal)
 
 
 async def kr_schedule(codes: list[str], days: int = 45) -> list[dict]:

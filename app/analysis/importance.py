@@ -1,4 +1,9 @@
-"""뉴스·공시 중요도 점수 (0~1+). 기본 점수 × 내 보유 비중.
+"""중요도 (0~1). 2026-12-08 사용자 결정:
+  - 거시 경제 지표(일정)  → 달력 중요도 (calendar_stars 1~3, 발표 자체의 정적 우선순위) — macro_importance
+  - 공시                  → 측정된 주가 반응(변동성)을 중요도로 바꾼 값 — base_score (아래)
+  두 값 모두 0~1 눈금이라 나란히 비교할 수 있다 (★3 = 1.0 ↔ 평소보다 확실히 4배 이상 움직이는 공시 = 1.0).
+
+뉴스·공시 점수 = 기본 점수 × (0.5 + 내 보유 비중).
 
 공시 기본 점수
   1. 데이터팀이 반응을 잰 12개 유형 (잠정실적·공급계약·배당·자사주·증자·감자 등) → 칸의 반응 크기
@@ -51,6 +56,16 @@ def base_score(item: NewsItem) -> float:
             return 0.3
         return 0.5 if any(k in t for k in DISCLOSURE_MID) else 0.3
     return min(0.4 + sum(w for k, w in NEWS_KEYWORDS.items() if k in t), 0.9)
+
+
+def macro_importance(stars: int | None) -> float | None:
+    """달력 중요도 ★1~3 → 0~1 (★3 = 1.0, ★2 = 0.67, ★1 = 0.33). 모르면 None (0 이 아니다)."""
+    return round(stars / 3, 2) if stars else None
+
+
+def schedule_score(stars: int | None) -> float:
+    """브리핑 정렬 점수: ★3 30 · ★2 20 · ★1 10, 달력 중요도가 없는 일정 5."""
+    return 10 * stars if stars else 5
 
 
 def keyword_score(t: str) -> float:

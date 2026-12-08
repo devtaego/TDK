@@ -147,7 +147,7 @@ async def portfolio():
 
 @app.get("/v1/schedule", dependencies=[Depends(auth)])
 async def schedule():
-    """키바 화면 '이번 주 중요 일정' 카드용. 국내(팀 DB, 내 종목 업종 반응 별점) + 미국 일정, 7일 안."""
+    """키바 화면 '이번 주 중요 일정' 카드용. 국내(팀 DB, 달력 중요도) + 미국 일정, 7일 안."""
     from datetime import date as _date
     from .analysis.event_impact import spoken_date
     hs = await market.holdings()
@@ -156,8 +156,8 @@ async def schedule():
     for e in kr:
         if (e["date"] - _date.today()).days > 7:
             continue
-        stars = max((i["stars"] or 0 for i in e["impacts"] if i.get("status") == "ready"), default=0)
-        out.append({"n": e["title"], "t": spoken_date(e["date"]), "imp": max(1, min(3, round(stars)))})
+        # 중요도 = 달력 중요도 (family 단위 1~3). 반응 배율로 만든 별점은 쓰지 않는다 (마이그레이션 23)
+        out.append({"n": e["title"], "t": spoken_date(e["date"]), "imp": e.get("calendar_stars") or 1})
     for e in us:
         out.append({"n": e.title, "t": e.date, "imp": 3 if "연준" in e.title else 2})
     return {"events": out[:6]}

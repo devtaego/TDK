@@ -34,6 +34,17 @@ INDICATOR_NAME = {
     "GNI": "국민소득 발표", "BOP": "국제수지 발표", "M2": "통화량 발표",
 }
 
+# 일정 키의 지표 → 발표 family. 정본은 data_analysis flows/02-calendar-sync/schedule_family.py INDICATOR_TO_FAMILY.
+# None = 대응 family 없음 (추측하지 않는다)
+INDICATOR_TO_FAMILY = {"RATE_MEETING": "RATE", "RATE_DECISION": "RATE", "PPI": "PPI", "CPI": "CPI",
+                       "GDP": "GDP", "GNI": "GNI", "BOP": "BOP", "M2": None}
+# family 별 달력 중요도 (calendar-importance-v1, 마이그레이션 23 의 event_sector_impact_profiles.calendar_stars).
+# 반응 측정이 아니라 발표 자체의 정적 우선순위라 업종마다 같다
+CALENDAR_SQL = """
+select split_part(variant_key, '|', 1) as family, max(calendar_stars) as stars, bool_or(calendar_is_proxy) as proxy
+  from air.event_sector_impact_profiles where calendar_stars is not null group by 1
+"""
+
 UPCOMING_SQL = """
 select coalesce(ev.scheduled_date, ev.announced_date) as d, e.case_key, ev.title, ev.type_code,
        i.symbol, s.name as sector, x.impact_score, x.impact_basis,
@@ -134,18 +145,48 @@ def group_events(rows: list[dict]) -> list[dict]:
         if r.get("symbol"):
             ev["impacts"].append({
                 "code": r["symbol"], "sector": (r.get("sector") or "").split(" (")[0],
-                "stars": _f(r.get("impact_score")), "status": r.get("estimate_status") or "",
+                "status": r.get("estimate_status") or "",
                 "samples": r.get("sample_count") or 0, "reaction": _f(r.get("relative_reaction")),
                 "mean_car_bps": _f(r.get("mean_signed_car_bps")),
             })
     return list(out.values())
 
 
+async def calendar_importance(dsn: str) -> dict[str, dict]:
+    """{family: {"stars": 1~3, "proxy": 다른 지표에서 빌려 온 값인가}}"""
+    if dsn:
+        rows = await _fetch(dsn, CALENDAR_SQL)
+    else:
+        rows = []
+        async with _rest_client() as http:
+            db = _Rest(http)
+            for fam in sorted({f for f in INDICATOR_TO_FAMILY.values() if f}):
+                got = await db.get("event_sector_impact_profiles", [
+                    ("select", "calendar_stars,calendar_is_proxy"), ("variant_key", f"like.{fam}|*"),
+                    ("calendar_stars", "not.is.null"), ("limit", "1")])
+                if got:
+                    rows.append({"family": fam, "stars": got[0]["calendar_stars"], "proxy": got[0]["calendar_is_proxy"]})
+    return {r["family"]: {"stars": int(r["stars"]), "proxy": bool(r["proxy"])} for r in rows if r.get("stars")}
+
+
+def attach_calendar(events: list[dict], cal: dict[str, dict]) -> list[dict]:
+    for ev in events:
+        fam = INDICATOR_TO_FAMILY.get(ev.get("indicator"))
+        c = cal.get(fam) if fam else None
+        ev["family"] = fam
+        ev["calendar_stars"] = c["stars"] if c else None
+        ev["calendar_is_proxy"] = c["proxy"] if c else None
+    return events
+
+
 async def upcoming_events(dsn: str, codes: list[str], start: date, end: date) -> list[dict]:
-    if not dsn:
-        return group_events(await _rest_upcoming_rows(codes, start, end))
-    rows = await _fetch(dsn, UPCOMING_SQL, start, end, codes)
-    return group_events(rows)
+    rows = await _fetch(dsn, UPCOMING_SQL, start, end, codes) if dsn else await _rest_upcoming_rows(codes, start, end)
+    try:
+        cal = await calendar_importance(dsn)
+    except Exception as e:  # 달력 중요도가 없어도 일정은 말한다
+        log.info("달력 중요도 조회 실패: %s", e)
+        cal = {}
+    return attach_calendar(group_events(rows), cal)
 
 
 async def base_rate(dsn: str) -> dict | None:

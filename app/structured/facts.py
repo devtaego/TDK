@@ -302,14 +302,15 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
         if not (w.cutoff_at.date() <= ev["date"] <= w.schedule_to.date()):
             continue
         sid = book.add("S", f"S:{ev['case_key']}", kind="schedule", subject=ev.get("indicator", ""),
-                       source="Supabase air (흐름 2)", display=f"{ev['date'].strftime('%m/%d')} {ev['title']} (시각 미표기)",
+                       source="Supabase air (흐름 2)",
+                       display=f"{ev['date'].strftime('%m/%d')} {ev['title']} (시각 미표기)"
+                               + (f" · 달력 중요도 {'★' * ev['calendar_stars']}" if ev.get("calendar_stars") else ""),
                        speech=f"{event_impact.spoken_date(ev['date'], now.date())} {ev['title']}", as_of=ev["date"].isoformat())
         schedule_ids.append(sid)
         for imp in event_impact.ranked(ev, kr):
             if imp["status"] == "ready":
                 txt = (f"{names.get(imp['code'], imp['code'])} 업종({imp['sector']}) 과거 이 발표 다음 날 반응 "
-                       f"평소의 {imp['reaction']:.1f}배 · 표본 {imp['samples']}회 · 측정 근거 있음"
-                       + (f" · 결합 별점 {imp['stars']:g}" if imp.get("stars") else ""))
+                       f"평소의 {imp['reaction']:.1f}배 · 표본 {imp['samples']}회 · 측정 근거 있음")
             else:
                 txt = f"{names.get(imp['code'], imp['code'])} 업종({imp['sector']}) 과거 반응 측정 기록 부족 (달력 사전값만)"
             book.facts[sid]["links"].setdefault(imp["code"], {"impact": txt})

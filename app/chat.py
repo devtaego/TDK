@@ -80,7 +80,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러 환율(전 영업일 기준)을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
+    {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, status가 ready일 때만 근거 충분), 일정 자체의 달력 중요도(calendar_stars 1~3), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string", "description": "선택. 종목명"}}}},
     {"name": "end_conversation", "description": "사용자가 대화를 끝내려 할 때 호출한다.",
      "input_schema": {"type": "object", "properties": {}}},

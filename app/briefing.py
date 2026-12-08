@@ -409,12 +409,13 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
 
     # 일정: 국내(팀 AIR DB, 내 종목 업종의 과거 반응 포함) 먼저, 7일 안의 것만
     if "schedule" in kinds:
-        from .analysis.event_impact import event_speech, pick
+        from .analysis.event_impact import event_speech
         week = [e for e in kr_sched if (e["date"] - date.today()).days <= 7]
+        # 중요한 발표부터: 달력 중요도(★3 > ★2 > ★1), 같으면 날짜 순. 반응 근거는 말하는 내용에만 쓴다
+        week = sorted(week, key=lambda e: (-(e.get("calendar_stars") or 0), e["date"]))
         for i, ev in enumerate(week[:2]):
-            has = pick(ev, codes) is not None
             items.append(BriefingItem(key=f"krsched:{ev['case_key']}", kind="schedule", title=ev["title"],
-                                      score=(30 if has else 6) - i,
+                                      score=importance.schedule_score(ev.get("calendar_stars")) - i,
                                       speech=event_speech(ev, names, mode, codes=codes),
                                       data={**ev, "date": ev["date"].isoformat()}))
         for i, ev in enumerate(sched[:2]):
