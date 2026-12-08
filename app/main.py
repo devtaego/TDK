@@ -98,10 +98,37 @@ def auth(authorization: str = Header(default="")):
         raise HTTPException(status_code=401, detail="인증 실패")
 
 
+_UI = {"m": 0.0, "v": ""}
+
+
+def ui_version() -> str:
+    """화면 파일(web/voice/index.html) 버전: 바뀌면 앱이 쉬는 때 새로 불러온다."""
+    import hashlib
+    f = ROOT / "web" / "voice" / "index.html"
+    try:
+        m = f.stat().st_mtime
+        if m != _UI["m"]:
+            _UI.update(m=m, v=hashlib.sha1(f.read_bytes()).hexdigest()[:10])
+    except OSError:
+        pass
+    return _UI["v"]
+
+
+@app.middleware("http")
+async def _no_cache_ui(request: Request, call_next):
+    """화면 HTML·sw.js는 매번 서버에 확인 (아이폰 웹뷰가 예전 화면을 붙잡지 않게)."""
+    resp = await call_next(request)
+    path = request.url.path
+    if path.startswith("/app/") and (path.endswith("/") or path.endswith(".html") or path.endswith("sw.js")):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.get("/health")
 async def health():
     return {
         "status": "ok",
+        "ui": ui_version(),
         "time": datetime.now(KST).isoformat(timespec="seconds"),
         "sources": {
             "kiwoom": "real" if settings.kiwoom_enabled else "off",

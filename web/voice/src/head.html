@@ -904,6 +904,34 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kvg span{flex-direction:row;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:700;padding:3px 0;font-variant-numeric:tabular-nums}
 .kvg small{font-size:14px;font-weight:500;margin:0;color:var(--k-mut)}
 .kvg b{font-weight:700}
+
+/* UI/UX 점검 (12/8): 터치 영역 44pt, 작은 글씨 12px 이상, 흐린 글씨 대비 */
+.kib,.kib.k42{width:44px;height:44px}
+.ktabs button{height:44px}
+.kbslot button{height:44px}
+.kb .seg button,.kb .kseg button{min-height:44px}
+.knext2{min-height:44px}
+/* 보이는 크기는 그대로 두고 누르는 영역만 넓힘 */
+.kkbd2,.kwladd,.kdemo button,.kwlc button,.ezxkb,.kwk{position:relative}
+.kkbd2::before,.kwladd::before,.kdemo button::before,.kwlc button::before{content:'';position:absolute;inset:-6px -2px}
+.kbslot i,.kbadge,.ktag{font-size:12px}
+.kb .me.live .ph{color:#8b9099}
+.kysch .ph{color:#767b84}
+/* 주문 화면: 잔량·비율 버튼 글씨 키움 (호가 줄 높이는 실제 HTS처럼 촘촘하게 유지) */
+.od .q,.od small,.ob .q{font-size:12px}
+
+.kb input[type=range]{height:44px}
+.kb input[type=time]{min-height:44px}
+.kfab{height:44px;border-radius:22px}
+.kvoice,.kb .row .kbtn.sm,.kvbtn{position:relative}
+.omic,.kb .row button{position:relative}
+.omic::before,.kb .row>button:not(.tg)::before{content:'';position:absolute;inset:-6px -2px}
+.od .otabs button{min-height:44px}
+.od .obk em{font-size:12px}
+.od .opct button{font-size:13px;height:32px;position:relative}
+.od .opct button::before{content:'';position:absolute;inset:-6px 0}
+.kyban em,.kykr i,.kynr .av{font-size:12px}
+.kykr i:not(.on){color:#4a505a}
 </style>
 </head>
 <body>

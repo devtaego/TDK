@@ -198,3 +198,12 @@ def test_news_filter_drops_forecast_and_unrelated():
     assert not news_ok("삼성전자 목표가 상향…투자의견 매수", "005930", "삼성전자")
     assert not news_ok("코스피 마감 시황", "005930", "삼성전자")
     assert not news_ok("메타버스 관련주 급등", "META", "메타")
+
+
+def test_health_has_ui_version_and_html_no_cache():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    assert len(c.get("/health").json()["ui"]) == 10
+    r = c.get("/app/voice/index.html")
+    assert r.status_code == 200 and r.headers.get("cache-control") == "no-cache"

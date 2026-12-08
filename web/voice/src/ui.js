@@ -203,7 +203,7 @@ const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
-    API.on = true; API.src = h.sources || {}; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
+    API.on = true; API.src = h.sources || {}; API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
     if (/^eleven/.test(API.src.tts || '')) { try { const v = localStorage.getItem('kiba-ev'); if (v) S.set.voice = v; } catch (e) { } fetch('/v1/tts/voices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.voices) { API.evs = j.voices; API.evDef = j.default; if (S.screen === 'setup') render(); } }).catch(() => { }); }
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
@@ -585,7 +585,7 @@ function vpCard() {
       <div style="display:flex;gap:6px;margin-top:8px"><button class="btn g" style="flex:1" data-act="vptest">${Tt && Tt.rec ? '듣는 중…' : '확인'}</button><button class="btn g" style="flex:1" data-act="vpenroll">다시 등록</button><button class="btn g" style="flex:1" data-act="vpdel">지우기</button></div>
       ${Tt && Tt.msg ? `<div class="k" style="margin-top:6px;color:${Tt.ok ? '#4ade80' : '#ffb020'}">${esc(Tt.msg)}</div>` : ''}`
     : `<button class="btn" style="width:100%;margin-top:4px" data-act="vpenroll">내 목소리 등록하기</button>`;
-  return `<div class="card"><h3>내 목소리만 알아듣기 <span class="pill" style="font-size:11px">시연용</span></h3><div class="k" style="margin-bottom:6px">“키바야, 오늘 수익률 어때?”를 세 번 말하면 목소리 특징을 숫자로만 이 기기에 저장해요. 녹음 파일은 저장하지 않아요. 주변 사람이나 TV 소리에 반응하지 않게 하는 용도이고, 본인 인증이나 주문 확인에는 쓰지 않아요.</div>${body}</div>`;
+  return `<div class="card"><h3>내 목소리만 알아듣기 <span class="pill" style="font-size:12px">시연용</span></h3><div class="k" style="margin-bottom:6px">“키바야, 오늘 수익률 어때?”를 세 번 말하면 목소리 특징을 숫자로만 이 기기에 저장해요. 녹음 파일은 저장하지 않아요. 주변 사람이나 TV 소리에 반응하지 않게 하는 용도이고, 본인 인증이나 주문 확인에는 쓰지 않아요.</div>${body}</div>`;
 }
 
 // ---------- 말로 끼어들기: 키바가 말하는 동안에도 받아쓰기를 계속 켜 두고,
@@ -810,6 +810,17 @@ function whisperDict() {
 }
 /* 아이폰 앱: 아이폰 자체 음성 인식(앱의 NativeSTT, 한국어)을 DICT로 씀. 말하는 동안 자막이 바로 뜨고 말이 멈추면 0.6초 뒤 final.
    키바가 말하는 동안 들린 건 버리고, "키바야"로 시작할 때만 끼어들기. 음성 인식 권한이 거절되면 Whisper DICT로 바꿈 */
+/* 서버의 화면이 바뀌면(새 버전) 쉬는 때 새로 불러옴: 앱을 켜 둔 채로 예전 화면을 쓰지 않게. 듣기·말하기·대화·주문 중엔 기다림 */
+function uiCheck() {
+  if (!API.on || !API.ui) return;
+  fetch('/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(h => {
+    if (!h || !h.ui || h.ui === API.ui) return;
+    const busy = S.speaking || S.listening || S.awake || (S.talk && (S.talk.playing || S.screen === 'talk')) || S.screen === 'order' || S.ring;
+    if (!busy) { diag('ui reload ' + API.ui + '>' + h.ui); location.reload(); }
+  }).catch(() => { });
+}
+setInterval(uiCheck, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(uiCheck, 800); });
 const NSTT = NATIVE && window.webkit.messageHandlers.stt;
 let nsQ = Promise.resolve();
 // 질문 소리(WAV, base64) → /v1/stt/ask. 2.5초 안에 못 받으면 포기하고 아이폰 결과를 씀
