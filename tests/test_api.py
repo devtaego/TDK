@@ -155,3 +155,15 @@ def test_alert_list_includes_live_anomalies():
     out = merge_live_alerts([], live)
     assert [i.data["code"] for i in out] == ["008930"]
     assert out[0].kind == "anomaly" and "-8.2%" in out[0].title
+
+
+def test_chat_returns_screen_view_for_price_and_portfolio():
+    r = client.post("/v1/chat", json={"user_id": "viewtest", "message": "삼성전자 얼마야"}).json()
+    v = r["view"]
+    assert v["kind"] == "quote" and v["name"] == "삼성전자" and v["price"] > 0 and "chg" in v
+    r = client.post("/v1/chat", json={"user_id": "viewtest", "message": "내 수익률 어때"}).json()
+    v = r["view"]
+    assert v and v["kind"] == "pf" and v["rows"] and v["total"] > 0
+    prs = [x["pr"] for x in v["rows"]]
+    assert prs == sorted(prs, reverse=True)
+    assert client.post("/v1/chat", json={"user_id": "viewtest", "message": "그만할게"}).json().get("view") is None

@@ -104,6 +104,7 @@ class ChatResponse(BaseModel):
     reply: str
     end_conversation: bool
     tools_used: list[str]
+    view: dict | None = None  # 화면용 카드 데이터 (app/view.py). 말로 읽는 reply와 별개
     heard: str | None = None  # 받아쓰기를 보정했으면 보정된 문장 (화면에 "이렇게 알아들었어요"로 표시)
 
 

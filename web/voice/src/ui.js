@@ -992,7 +992,8 @@ function answer(t, after) {
   const T = S.talk; let full = t;
   contEnsure();
   if (!after && T.resumeAt != null && T.resumeAt < T.segs.length) { full += ' 브리핑 이어서 들을까요?'; T.pendingResume = true; }
-  T.cap = full; T.lastSay = t; T.at = new Date().toTimeString().slice(0, 5); T.log.push({ a: full, at: T.at }); render();
+  const v = T.nextView || null; T.nextView = null; T.view = v;
+  T.cap = full; T.lastSay = t; T.at = new Date().toTimeString().slice(0, 5); T.log.push(v ? { a: full, at: T.at, v } : { a: full, at: T.at }); render();
   say(full, () => { render(); if (after) after(); else maybeAuto(); });
 }
 // 답을 찾는 데 시간이 걸리면 먼저 "잠시만요"라고 말해 두고, 답이 오면 그 말이 끝난 뒤 이어서 말함
@@ -1049,7 +1050,7 @@ async function submit(text, conf) {
     if (j.heard) { T.log[T.log.length - 1].fx = j.heard; T.me = text + ' → ' + j.heard; }
     T.miss = 0;
     if (j.end_conversation) { T.resumeAt = null; answer(j.reply, () => setTimeout(endTalk, 300)); return; }
-    answer(j.reply); return;
+    T.nextView = j.view || null; answer(j.reply); return;
   }
   if (r.fixed) { T.log[T.log.length - 1].fx = r.fixed; T.me = text + ' → ' + r.fixed; }
   if (r.act === 'resume') { resume(); return; }
@@ -1441,7 +1442,7 @@ function scrAir() {
       const th = S.thread === 'cur' && S.talk ? { log: S.talk.log } : past.find(p => p.t0 === S.thread) || { log: [] };
       const thd = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button><button class="kmodep" data-go="setup">설명 · ${ML[S.mode]}</button>${S.thread !== 'cur' ? `<button class="kib" data-act="threaddel" aria-label="이 대화 삭제">${ki('trash')}</button>` : ''}<button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>`;
       main = `${S.delAsk === S.thread ? `<div class="card kdelc"><b>이 대화를 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">삭제</button></div></div>` : ''}
-      <div class="kmsgs">${th.log.map(m => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바</small>${esc(m.a)}<em>키움 데이터 · 설명 ${ML[S.mode]}</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
+      <div class="kmsgs">${th.log.map(m => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바${m.at ? ' · ' + esc(m.at) : ''}</small>${ansBlock(m.a, m.v, m.at) || esc(m.a)}<em>키움 데이터 · 설명 ${ML[S.mode]}</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
       return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home', thd)}${main}</div>${S.newMsg ? `<button class="knew" data-act="tonew">${ki('ar', 16)} 새 메시지</button>` : ''}
       ${`<form class="kcomp" id="kcomp"><button type="button" class="kmic" data-act="talknow" aria-label="말로 묻기">${ki('mic', 22)}</button><input id="kctxt" placeholder="메시지…" autocomplete="off" enterkeyhint="send" aria-label="메시지"><button class="ksend" aria-label="보내기">${ki('up', 22)}</button></form>`}`;
     }
@@ -1662,6 +1663,38 @@ function micDot() {
   const on = S.contOn === 'sr' ? S.contLive : !!(S.contOn || S.wakeOn);
   return `<i class="kmicdot${on ? ' on' : ''}" title="${on ? '키바야 듣는 중' : '마이크 잠깐 꺼짐'}" aria-label="${on ? '키바야 듣는 중' : '마이크 잠깐 꺼짐'}"></i>`;
 }
+// ---------- 화면용 답변 카드: 말로 들은 문장은 그대로 두고, 다시 볼 때 숫자를 한눈에 (서버 /v1/chat의 view, 없으면 문장을 항목으로 나눔)
+const wonN = n => Math.round(n).toLocaleString('ko-KR');
+const sgn = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
+const pctS = n => (n > 0 ? '+' : '') + (Math.round(n * 100) / 100).toFixed(2) + '%';
+function viewCard(v, at) {
+  if (!v) return '';
+  const when = at ? `<span class="kvat">${esc(at)} 기준</span>` : '';
+  if (v.kind === 'quote') {
+    const usd = v.cur === 'USD', pr = usd ? '$' + (+v.price).toFixed(2) : wonN(v.price) + '원';
+    return `<div class="kv"><div class="kvh"><b>${esc(v.name)}</b>${when}</div>
+    <div class="kvp"><span>${pr}</span><em class="kvc ${sgn(v.chg)}">${v.chg > 0 ? '▲' : v.chg < 0 ? '▼' : ''} ${pctS(v.chg)}</em></div>
+    ${v.qty ? `<div class="kvg"><span><small>보유</small>${v.qty}주</span><span><small>평균 단가</small>${wonN(v.avg)}원</span><span><small>내 손익</small><b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></span></div>` : ''}</div>`;
+  }
+  if (v.kind === 'pf') {
+    const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
+    return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
+    <div class="kvp"><span>${wonN(v.total)}원</span><em class="kvc ${sgn(v.pr)}">${pctS(v.pr)}</em></div>
+    <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
+    <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar"><i class="${sgn(r.pr)}" style="width:${Math.max(3, Math.abs(r.pr) / mx * 100)}%"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
+  }
+  return '';
+}
+// view가 없는 긴 답(왜 움직였나·소식 등): 첫 문장은 제목처럼, 나머지는 항목으로
+function sentList(t) {
+  const xs = String(t || '').split(/(?<=[.?!])\s+/).map(x => x.trim()).filter(Boolean);
+  if (xs.length < 3) return '';
+  return `<div class="kv"><div class="kvt">${emNum(xs[0])}</div><ul class="kvb">${xs.slice(1).map(x => `<li>${emNum(x)}</li>`).join('')}</ul></div>`;
+}
+function ansBlock(text, v, at) {
+  const card = viewCard(v, at) || sentList(text);
+  return card ? card + `<details class="kfull"><summary>전체 문장 보기</summary><div>${emNum(text)}</div></details>` : '';
+}
 function scrTalk() {
   if (isEasy()) return scrTalkEz();
   const T = S.talk, hear = S.listening || S.awake, brief = T.playing && T.segs.length;
@@ -1679,7 +1712,7 @@ function scrTalk() {
   ${asked ? `<div class="kq"><img src="kiba-say.png" alt="키바" width="98" height="89" class="${S.speaking ? 'bob' : ''}"><div><small>내 질문</small>${esc(T.me)}</div></div>` : `<div class="kmas${T.segs.length ? ' s' : ''}"><img src="${brief || S.speaking ? 'kiba-say.png' : 'kiba-wave2.png'}" alt="키바" width="176" height="176" class="${S.speaking ? 'bob' : ''}"></div>`}
   <div class="card kcap">
     <div class="klbl">키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : T.at && !hear ? ' · ' + esc(T.at) + ' 기준' : ''}</div>
-    <div class="cap" aria-live="polite"${S.speaking || T.playing ? ' data-act="tapstop" role="button" title="눌러서 멈추고 말하기"' : ''}>${emNum(T.cap)}</div>
+    ${(() => { const blk = !hear && !think && !brief && !S.speaking && T.me && T.cap === T.lastSay ? ansBlock(T.cap, T.view, null) : ''; return blk || `<div class="cap" aria-live="polite"${S.speaking || T.playing ? ' data-act="tapstop" role="button" title="눌러서 멈추고 말하기"' : ''}>${emNum(T.cap)}</div>`; })()}
     ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? liveCap(S.interim) : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="color:#c27a00;font-size:13px">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
   </div>

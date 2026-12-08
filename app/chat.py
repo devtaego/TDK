@@ -10,6 +10,7 @@ import re
 import uuid
 from collections import defaultdict
 
+from .view import build_view
 from . import storage
 from .analysis import flow
 from .briefing import _when, build_briefing, josa, josa_ro
@@ -394,7 +395,7 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
     if settings.llm_enabled and not use_llm:
         reply, used = await rule_based(text, mode)
         _sessions[session_id] = _trim(_sessions[session_id] + [{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
-        return ChatResponse(session_id=session_id, reply=reply, end_conversation=False, tools_used=used, heard=heard)
+        return ChatResponse(session_id=session_id, reply=reply, end_conversation=False, tools_used=used, heard=heard, view=await build_view(text, used))
 
     if use_llm:
         history = _sessions[session_id]
@@ -413,7 +414,7 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
 
     if ended:
         _sessions.pop(session_id, None)
-    return ChatResponse(session_id=session_id, reply=reply, end_conversation=ended, tools_used=used, heard=heard)
+    return ChatResponse(session_id=session_id, reply=reply, end_conversation=ended, tools_used=used, heard=heard, view=await build_view(text, used))
 
 
 def _trim(history: list) -> list:
