@@ -2909,10 +2909,23 @@ document.addEventListener('keydown', e => {
 const PAST_DAYS = 30;
 function pastLoad() { try { const L = JSON.parse(localStorage.getItem('kiba-past') || '[]'), lim = Date.now() - PAST_DAYS * 864e5, K = L.filter(p => p.t0 > lim); if (K.length !== L.length) localStorage.setItem('kiba-past', JSON.stringify(K)); return K; } catch (e) { return []; } }
 function pastDel(t0) { try { const L = t0 === 'all' ? [] : pastLoad().filter(p => p.t0 !== t0); localStorage.setItem('kiba-past', JSON.stringify(L)); } catch (e) { } }
+// 지난 대화에는 의미 있는 질문만: '그만' 같은 끝내는 말과 실패한 답(몰림·연결 실패·늦어짐)은 그 질문과 함께 뺌
+const PAST_END = /^(그만|그만해|끝|끝내|종료|됐어|고마워|수고)/, PAST_FAIL = /(너무 많이 몰렸|서버에 연결하지 못|늦어지고 있어요|잘 못 들었|못 알아들었)/;
+function pastClean(log) {
+  const out = [];
+  for (let i = 0; i < log.length; i++) {
+    const m = log[i], nx = log[i + 1];
+    if (m.u != null && (PAST_END.test(String(m.u).trim()) || (nx && nx.a != null && PAST_FAIL.test(nx.a)))) { if (nx && nx.a != null) i++; continue; }
+    if (m.a != null && PAST_FAIL.test(m.a)) continue;
+    out.push(m);
+  }
+  return out;
+}
 function pastSave(T) {
-  if (!T || !T.log || !T.log.some(m => m.u)) return;
-  const L = pastLoad().filter(p => p.t0 !== T.t0);
-  L.unshift({ t0: T.t0, title: (T.log.find(m => m.u) || {}).u, n: T.log.length, log: T.log.slice(-40) });
+  if (!T || !T.log) return;
+  const log = pastClean(T.log), L = pastLoad().filter(p => p.t0 !== T.t0);
+  if (!log.some(m => m.u)) { try { localStorage.setItem('kiba-past', JSON.stringify(L)); } catch (e) { } return; }
+  L.unshift({ t0: T.t0, title: (log.find(m => m.u) || {}).u, n: log.length, log: log.slice(-40) });
   try { localStorage.setItem('kiba-past', JSON.stringify(L.slice(0, 50))); } catch (e) { }
 }
 function when(t0) {
