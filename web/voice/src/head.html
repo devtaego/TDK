@@ -886,6 +886,12 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kvi .kvbar.kvbar2{position:relative;background:linear-gradient(90deg,transparent calc(50% - .5px),#c9cdd4 calc(50% - .5px),#c9cdd4 calc(50% + .5px),transparent calc(50% + .5px)),#f1f2f5}
 .kvi .kvbar2 i{position:absolute;top:0;bottom:0;height:auto}
 .khbtns .kkbd2.on{color:var(--k-a1)}
+
+/* 방향 없는 숫자(가격 등)는 분홍 대신 진한 글자로: 강조색은 버튼·오름/내림에만 */
+.kb .cap em.kn:not(.up):not(.dn),.kv em.kn:not(.up):not(.dn),details.kfull em.kn:not(.up):not(.dn),.kma em.kn:not(.up):not(.dn){color:var(--k-ink)}
+.ktalk.hearing .kcap{background:#fff!important}
+.row.kwq{background:#fff;border:1px solid #e6e8ec;border-radius:20px;padding:14px 16px;margin-top:-4px}
+.row.kwq small{display:block;font-size:14px;color:var(--k-mut)}
 </style>
 </head>
 <body>

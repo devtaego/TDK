@@ -2036,7 +2036,7 @@ function briefChips(t) {
   return out.length ? `<div class="kbcs">${out.join('')}</div>` : '';
 }
 const IDXN = /(S&P|코스피|코스닥|KOSPI|KOSDAQ|니케이|항셍)\s?$/;
-const emNum = t => { const a = String(t || '').split(EMN); return a.map((p, i) => i % 2 && !(IDXN.test(a[i - 1] || '') && /^\d+$/.test(p)) ? '<em class="kn' + numDir(p, a[i - 1] || '', a[i + 1] || '') + '">' + esc(p) + '</em>' : esc(p)).join(''); };
+const emNum = t => { const a = String(t || '').split(EMN); return a.map((p, i) => i % 2 && !(IDXN.test(a[i - 1] || '') && /^\d+$/.test(p)) && !(/^\d+$/.test(p) && /^\s?(거래일|일|번|개월|년|월|시|분|명|건|위|등|차)/.test(a[i + 1] || '')) ? '<em class="kn' + numDir(p, a[i - 1] || '', a[i + 1] || '') + '">' + esc(p) + '</em>' : esc(p)).join(''); };
 /* 실시간 자막: 마지막 단어 강조 + 종목명 표시. HTML을 만든 뒤 정규식을 다시 걸면 태그 속성이 깨져 보여서, 글자 단계에서 나눈다 */
 function liveCap(t) {
   const m = String(t).match(/^([\s\S]*?)(\S+)\s*$/);
