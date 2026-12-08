@@ -3022,7 +3022,7 @@ function notiHTML() {
 function micGuideCheck() {
   if (window.claude) return;
   const kiba = /^(air|talk|call|setup)$/.test(S.screen);
-  if (kiba && !micOk()) { if (!S.micGuide) S.micGuide = NATIVE && window.KIBA_MIC === 'denied' ? 'deny' : 'ask'; }
+  if (kiba && !micOk()) { const want = (NATIVE ? window.KIBA_MIC === 'denied' : MICPERM === 'denied') ? 'deny' : 'ask'; if (!S.micGuide || (S.micGuide !== want && S.micGuide !== 'tip')) S.micGuide = want; }  // 상태가 바뀌면 시트도 다시 맞춤
   else if (!kiba || micOk()) { if (S.micGuide === 'ask' || (!kiba && S.micGuide)) S.micGuide = null; }
 }
 function micGuideHTML() {
@@ -3054,7 +3054,7 @@ function micDeniedCheck() {
 }
 // 실제 마이크 승인 상태를 확인 (저장된 기록만 믿지 않음): 열 때·앱으로 돌아올 때·권한이 바뀔 때
 //  granted → 통과 / denied → '마이크가 꺼져 있어요' / prompt(묻기) → 키바에 들어갈 때 허용 안내
-let MICPERM = '';
+var MICPERM = '';
 function micPermSync() {
   if (NATIVE || window.claude) return;
   try {
@@ -3173,8 +3173,10 @@ document.addEventListener('click', e => {
   if (!b) return;
   const d = b.dataset;
   // 마이크가 허용되지 않았으면 키바 기능(말하기·질문·브리핑 듣기)은 어디서 눌러도 시작하지 않고 마이크 안내로 보냄
-  if (!window.claude && !micOk() && !b.closest('.kmg') && (d.say || d.replay || d.slot || /^(talknow|mic|listen|wake|kbd)$/.test(d.act || ''))) {
-    if (!/^(air|talk|call|setup)$/.test(S.screen)) { S.screen = 'air'; S.ktab = 'home'; }
+  if (!window.claude && !micOk() && !b.closest('.kmg') && (d.say || d.replay || d.slot || /^(talknow|talknew|mic|listen|wake|kbd|accept|notilisten|livelisten)$/.test(d.act || ''))) {
+    if (S.screen === 'order') { S.note = '마이크를 허용해야 말로 주문 화면을 채울 수 있어요. 손으로 입력은 그대로 돼요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3500); return; }
+    S.noti = null; S.live = null; if (S.ring) { stopRing(); S.ring = null; }
+    if (!/^(air|talk|call|setup)$/.test(S.screen) || S.screen === 'call') { S.screen = 'air'; S.ktab = 'home'; }
     S.micGuide = (NATIVE ? window.KIBA_MIC === 'denied' : MICPERM === 'denied') ? 'deny' : 'ask'; render(); return;
   }
   if (d.say && qkEnd.skipClick && Date.now() - qkEnd.skipClick < 400) return;
