@@ -57,7 +57,7 @@ def move(rate: float, polite: bool = True) -> str:
     """등락률을 서술어로. 6.8 -> '6.8% 올랐어요'"""
     if abs(rate) < 0.05:
         return "보합이에요" if polite else "보합"
-    verb = ("올랐어요" if rate > 0 else "내렸어요") if polite else ("상승" if rate > 0 else "하락")
+    verb = ("올랐어요" if rate > 0 else "떨어졌어요") if polite else ("상승" if rate > 0 else "하락")
     return f"{pct(rate)} {verb}"
 
 
@@ -98,3 +98,18 @@ def signed_krw(amount: float) -> str:
     if abs(amount) < 1:
         return "0원"
     return ("플러스 " if amount > 0 else "마이너스 ") + krw_approx(amount)
+
+
+# 말투: 설명 방식이 '쉽게'면 "올랐어요·떨어졌어요", 그 외(보통·투자자)는 "상승했어요·하락했어요" (사용자 선택)
+_TONE = [("올랐어요", "상승했어요"), ("떨어졌어요", "하락했어요"), ("내렸어요", "하락했어요"),
+         ("올랐고", "상승했고"), ("떨어졌고", "하락했고"), ("내렸고", "하락했고"),
+         ("올랐습니다", "상승했습니다"), ("떨어졌습니다", "하락했습니다"), ("내렸습니다", "하락했습니다"),
+         ("올랐는데", "상승했는데"), ("떨어졌는데", "하락했는데"), ("올랐지만", "상승했지만"), ("떨어졌지만", "하락했지만")]
+
+
+def tone(text: str, mode: str) -> str:
+    if mode == "easy" or not text:
+        return text
+    for a, b in _TONE:
+        text = text.replace(a, b)
+    return text

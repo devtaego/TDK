@@ -45,6 +45,7 @@ from . import storage
 from .briefing import KST, build_alerts, build_briefing
 from .chat import handle_chat
 from .config import settings
+from .speech import tone
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
 from .services.market import market
 from .services.realtime import realtime
@@ -308,7 +309,8 @@ async def market_glance(user_id: str = "demo"):
     if not g:
         return {"line": "", "speech": ""}
     hs = await market.holdings()
-    return {"line": glance_line(g), "speech": glance_speech(g, storage.get_settings(user_id).mode, {h.name for h in hs}), "data": g}
+    md = storage.get_settings(user_id).mode
+    return {"line": glance_line(g), "speech": tone(glance_speech(g, md, {h.name for h in hs}), md), "data": g}
 
 
 @app.get("/v1/schedule", dependencies=[Depends(auth)])

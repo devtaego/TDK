@@ -158,7 +158,7 @@ class KiwoomClient:
 
     # ----- 시장 한눈에 재료 (응답 모양은 실제 호출로 확인: 2026-12-08) -----
     async def all_sector_index(self, inds_cd: str) -> list[dict]:
-        """전업종지수 ka20003. inds_cd 001=코스피, 101=코스닥. 첫 줄이 종합지수 (rising/stdns/fall = 오른·보합·내린 종목 수)."""
+        """전업종지수 ka20003. inds_cd 001=코스피, 101=코스닥. 첫 줄이 종합지수 (rising/stdns/fall = 오른·보합·떨어진 종목 수)."""
         d = await self._post("/api/dostk/sect", "ka20003", {"inds_cd": inds_cd})
         return d.get("all_inds_idex") or []
 

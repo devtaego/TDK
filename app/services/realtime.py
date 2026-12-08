@@ -23,7 +23,8 @@ from datetime import date
 
 from ..analysis import anomaly
 from ..config import settings
-from ..speech import move
+from ..speech import move, tone
+from .. import storage
 
 log = logging.getLogger("air.realtime")
 
@@ -133,7 +134,7 @@ class Realtime:
             if key not in self.alerted:
                 self.alerted.add(key)
                 a = {"code": code, "name": name, "change_rate": tick["change_rate"],
-                     "z": round(tick["change_rate"] / self.vol[code], 1), "speech": text, "date": key[0]}
+                     "z": round(tick["change_rate"] / self.vol[code], 1), "speech": tone(text, storage.get_settings("demo").mode), "date": key[0]}
                 self.alerts = [x for x in self.alerts if x["date"] == key[0]][-9:] + [a]
                 self.publish("alert", a)
 

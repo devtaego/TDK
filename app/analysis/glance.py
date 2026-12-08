@@ -35,7 +35,7 @@ def spoken_name(n: str) -> str:
 
 
 def breadth(rows: list[dict], name: str) -> dict | None:
-    """ka20003 all_inds_idex의 첫 줄(종합지수) → 지수·등락률·오른/내린 종목 수."""
+    """ka20003 all_inds_idex의 첫 줄(종합지수) → 지수·등락률·오른/떨어진 종목 수."""
     if not rows:
         return None
     r = rows[0]
@@ -77,13 +77,13 @@ def glance_speech(g: dict, mode: str, mine: set[str] | None = None) -> str:
     if k:
         if mode == "easy":
             if k["up"] and k["down"]:
-                more = "오른 회사가 내린 회사보다 훨씬 많았어요" if k["up"] >= k["down"] * 2 else \
-                       "내린 회사가 오른 회사보다 훨씬 많았어요" if k["down"] >= k["up"] * 2 else "오른 회사와 내린 회사가 비슷했어요"
+                more = "오른 회사가 떨어진 회사보다 훨씬 많았어요" if k["up"] >= k["down"] * 2 else \
+                       "떨어진 회사가 오른 회사보다 훨씬 많았어요" if k["down"] >= k["up"] * 2 else "오른 회사와 떨어진 회사가 비슷했어요"
                 parts.append(f"오늘 코스피에서는 {more}.")
         else:
-            verb = "올랐고" if k["rate"] > 0 else "내렸고" if k["rate"] < 0 else "보합이고"
+            verb = "올랐고" if k["rate"] > 0 else "떨어졌고" if k["rate"] < 0 else "보합이고"
             amt = f"{abs(k['rate']):.1f}% " if abs(k["rate"]) >= 0.05 else ""
-            parts.append(f"오늘 코스피는 {amt}{verb}, 오른 종목이 {k['up']}개, 내린 종목이 {k['down']}개예요.")
+            parts.append(f"오늘 코스피는 {amt}{verb}, 오른 종목이 {k['up']}개, 떨어진 종목이 {k['down']}개예요.")
     th = g.get("themes") or []
     if th:
         t = th[0]
@@ -109,7 +109,7 @@ def glance_line(g: dict) -> str:
     k, th = g.get("kospi"), g.get("themes") or []
     bits = []
     if k:
-        bits.append(f"오른 종목 {k['up']} · 내린 종목 {k['down']}")
+        bits.append(f"오른 종목 {k['up']} · 떨어진 종목 {k['down']}")
     if th:
         bits.append(f"{th[0]['name']} +{th[0]['rate']:.1f}%")
     return " · ".join(bits)

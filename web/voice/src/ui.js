@@ -1,5 +1,9 @@
 {
 const A = window.Air, SL = A.SLOTS;
+// 말투: 설명 방식 '쉽게'는 올랐어요·떨어졌어요, 그 외는 상승했어요·하락했어요 (서버 speech.tone과 같은 규칙)
+const TONE = [['올랐어요', '상승했어요'], ['떨어졌어요', '하락했어요'], ['내렸어요', '하락했어요'], ['올랐고', '상승했고'], ['떨어졌고', '하락했고'], ['내렸고', '하락했고'], ['올랐습니다', '상승했습니다'], ['떨어졌습니다', '하락했습니다'], ['내렸습니다', '하락했습니다'], ['올랐는데', '상승했는데'], ['떨어졌는데', '하락했는데'], ['올랐지만', '상승했지만'], ['떨어졌지만', '하락했지만']];
+function toneC(t) { if (!t || (typeof S !== 'undefined' && S.mode === 'easy')) return t; for (const [x, y] of TONE) t = t.split(x).join(y); return t; }
+{ const c0 = A.converse, b0 = A.briefing; A.converse = function () { const r = c0.apply(this, arguments); if (r && r.say) r.say = toneC(r.say); return r; }; A.briefing = function () { const b = b0.apply(this, arguments); if (b && b.segs) b.segs.forEach(g => { g.t = toneC(g.t); }); return b; }; }
 const ORDER = ['morning', 'commute', 'work', 'lunch', 'evening', 'night', 'sat', 'sun'];
 const ML = { easy: '쉽게', normal: '자세히' };  // 설명 방식 두 가지: 쉽게(전문 용어 없이 일상적인 말로) / 자세히(퍼센트·평균 단가까지 자연스러운 문장). 예전 '투자자'는 '자세히'로
 const INFO = [['overseas', '해외 증시'], ['hold', '보유 종목'], ['watch', '관심 종목'], ['news', '뉴스·공시'], ['sched', '경제 일정']];
@@ -245,7 +249,7 @@ function demoAlert() {
   if (!hs.length) return;
   const h = hs.slice().sort((x, y) => Math.abs(A.chgAt(y, sn)) - Math.abs(A.chgAt(x, sn)))[0], c = A.chgAt(h, sn);
   const a = { code: h.code, name: h.name, change_rate: c, z: 0, demo: true, date: 'demo' + Date.now(),
-    speech: '시연용 알림이에요. 갖고 계신 종목이 평소보다 크게 움직이면 이렇게 바로 알려 드려요. 지금 ' + h.name + '은 ' + (Math.abs(c) < 0.05 ? '거의 그대로예요.' : Math.abs(c).toFixed(1) + '퍼센트 ' + (c > 0 ? '올랐어요.' : '내렸어요.')) };
+    speech: '시연용 알림이에요. 갖고 계신 종목이 평소보다 크게 움직이면 이렇게 바로 알려 드려요. 지금 ' + h.name + '은 ' + (Math.abs(c) < 0.05 ? '거의 그대로예요.' : Math.abs(c).toFixed(1) + '퍼센트 ' + (c > 0 ? '올랐어요.' : '떨어졌어요.')) };
   liveAlert(a);
 }
 // 키바 홈 '오늘 한눈에': 내 계좌 오늘 변화, 다음 브리핑, 가장 최근 알림 (키바가 먼저 챙겨 준다는 걸 첫 화면에서 보여 줌)
@@ -1529,7 +1533,7 @@ function pvItems(kind) {
   if (API.on) { pvLoad(kind); const c = PV[kind]; return c && c.items ? c.items.filter(x => x.kind !== 'summary' || kind === 'alert') : null; }
   if (kind === 'brief') return A.briefing(pvSlot(), opts(), {}).segs.filter(g => g.k !== '인사').slice(0, 4).map(g => ({ kind: '', tag: g.k, title: String(g.t).split(/(?<=[.?!요])\s/)[0], speech: g.t }));
   const ch = A.sinceChanges(snap(), {}).filter(x => Math.abs(x.d) >= 2).slice(0, 3);
-  return ch.map(x => ({ kind: 'anomaly', title: iga(x.s.name) + (x.d > 0 ? ' 크게 올랐어요' : ' 크게 내렸어요'), up: x.d > 0, sub: '오늘 ' + sign(x.d, v => v.toFixed(2) + '%') + myWon(x.s.code, x.d), speech: x.s.name + ' 오늘 ' + (x.d > 0 ? '올랐어요' : '내렸어요') + ', ' + Math.abs(x.d).toFixed(1) + '퍼센트예요.' }));
+  return ch.map(x => ({ kind: 'anomaly', title: iga(x.s.name) + (x.d > 0 ? ' 크게 올랐어요' : ' 크게 떨어졌어요'), up: x.d > 0, sub: '오늘 ' + sign(x.d, v => v.toFixed(2) + '%') + myWon(x.s.code, x.d), speech: x.s.name + ' 오늘 ' + (x.d > 0 ? '올랐어요' : '떨어졌어요') + ', ' + Math.abs(x.d).toFixed(1) + '퍼센트예요.' }));
 }
 // 한 줄만 바로 듣기: 대화 화면으로 가서 그 문장만 읽어 줌
 function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); answer(t); }
@@ -1556,7 +1560,7 @@ function scrAir() {
     main = `<div class="kwel"><h1>지난 대화</h1><p>대화는 이 기기에만 저장되고, ${PAST_DAYS}일이 지나면 자동으로 지워져요.</p></div>
     ${list.length ? `<div class="card klist">${list.map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>`
       + (past.length ? (S.delAsk === 'all' ? `<div class="card kdelc"><b>지난 대화를 모두 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">모두 삭제</button></div></div>` : `<button class="kdelall" data-act="delall">지난 대화 모두 삭제</button>`) : '')
-      : `<div class="card kemptyc"><img src="kiba-talk.png" alt="" width="72" height="72"><b>아직 대화가 없어요</b><p>“삼성전자 왜 내렸어?”처럼 말로 물어보세요.</p><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button></div>`}`;
+      : `<div class="card kemptyc"><img src="kiba-talk.png" alt="" width="72" height="72"><b>아직 대화가 없어요</b><p>“삼성전자 왜 떨어졌어?”처럼 말로 물어보세요.</p><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button></div>`}`;
   } else if (tab === 'brief') {
     const raw = pvItems('brief'), ORD = ['impact', 'market', 'summary', 'anomaly', 'disclosure', 'overseas'];  // 피그마 브리핑 탭: 자산 영향·공시·해외 먼저
     const it = PV._brief = raw == null ? null : raw.slice().sort((a, b) => (ORD.indexOf(a.kind) + 1 || 9) - (ORD.indexOf(b.kind) + 1 || 9));
@@ -1585,7 +1589,7 @@ function scrAir() {
     ${wk ? `<div class="kdays" aria-label="평일 요일">${DAYS.slice(0, 5).map(d => `<button data-dayc="${d}" class="${S.set.days.includes(d) ? 'on' : ''}" aria-pressed="${S.set.days.includes(d)}">${d}</button>`).join('')}</div>` : ''}
     <button class="kbtn w kfull" data-slot="${wk ? 'morning' : 'sat'}">${ki('alarm', 20)} 알람 미리보기</button>`;
   } else if (tab === 'alert') {
-    const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', title: a.demo ? '[시연용] ' + a.name + ' 알림 예시' : iga(a.name) + (a.change_rate > 0 ? ' 크게 올랐어요' : ' 크게 내렸어요'), name: a.name, up: a.change_rate > 0, sub: (a.z ? '평소 하루 변동의 ' + Math.abs(a.z).toFixed(1) + '배 · ' : '') + sign(a.change_rate, v => v.toFixed(2) + '%') + myWon(a.code, a.change_rate), speech: a.speech }));
+    const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', title: a.demo ? '[시연용] ' + a.name + ' 알림 예시' : iga(a.name) + (a.change_rate > 0 ? ' 크게 올랐어요' : ' 크게 떨어졌어요'), name: a.name, up: a.change_rate > 0, sub: (a.z ? '평소 하루 변동의 ' + Math.abs(a.z).toFixed(1) + '배 · ' : '') + sign(a.change_rate, v => v.toFixed(2) + '%') + myWon(a.code, a.change_rate), speech: a.speech }));
     // 같은 종목의 이상 변동이 실시간 알림과 서버 목록에 둘 다 있으면 하나만 (실시간 쪽을 남김)
     const srv = (pvItems('alert') || []).filter(x => !(x.kind === 'anomaly' && live.some(l => l.name && String(x.title || '').startsWith(l.name + ' '))))
       .map(x => x.kind === 'anomaly' && x.up == null ? Object.assign({}, x, { up: /\s\+\d/.test(x.title || '') }) : x);
@@ -1603,7 +1607,7 @@ function scrAir() {
   <div class="klive"><b>라이브 대화</b><p>${S.talk ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${S.talk ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<span class="kbtns2"><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button><button class="kbtn w" data-act="talktype">${ki('kb')} 입력</button></span>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
   ${homeToday()}
   <div class="ksec kpast">지난 대화${list.length > 4 ? '<button data-go="air" data-ktab="talk">모두 보기</button>' : ''}</div>
-  ${list.length ? `<div class="card klist">${list.slice(0, 4).map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>` : `<p class="kempty">아직 대화가 없어요. “삼성전자 왜 내렸어?”처럼 말로 물어보세요.</p>`}`;
+  ${list.length ? `<div class="card klist">${list.slice(0, 4).map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>` : `<p class="kempty">아직 대화가 없어요. “삼성전자 왜 떨어졌어?”처럼 말로 물어보세요.</p>`}`;
   }
   return sb() + `<div class="body kpad">${kbHead(tab === 'alarm' ? 'brief' : tab, tab === 'alarm' ? 'air' : 'home')}${main}</div>${fab && tab !== 'alarm' ? kfab() : ''}`;
 }
@@ -1747,12 +1751,12 @@ function quickBase() {
   if (T.pendingResume) return ['응, 이어서', '건너뛰기', '아니, 됐어'];
   if (T.playing) return ['잠깐', '건너뛰기', '천천히 말해줘', '쉽게 말해줘'];
   if (T.slot === 'work') return ['하이닉스 왜 올랐어?', 'HBM이 뭐야?', '내 수익률은?', '쉽게 말해줘', '그만'];
-  if (T.slot === 'night') return ['엔비디아 얼마야?', '카카오는 왜 내렸어?', '내일 일정은?', '그만'];
+  if (T.slot === 'night') return ['엔비디아 얼마야?', '카카오는 왜 떨어졌어?', '내일 일정은?', '그만'];
   if (T.slot === 'sat' || T.slot === 'sun') return ['다음 주 일정은?', 'FOMC가 뭐야?', '이번 주 수익률은?', '그만'];
   const tp = topPick(), tn = tp ? tp.name.replace('SK', '').replace('NAVER', '네이버') : '하이닉스', tc = tp ? A.chgAt(tp, snap()) : 1;
   // 추천 질문은 대명사('그건') 없이 종목 이름을 넣어서, 눌렀을 때 무엇을 묻는지 바로 보이게
   const ctx = T.last && T.last.ref ? A.findStock(T.last.ref) : null, cs = ctx && !ctx.us && ctx.s.qty ? ctx.s : tp, cn = cs ? cs.name.replace('SK', '').replace('NAVER', '네이버') : tn;
-  return [tn + (tc >= 0 ? ' 왜 올랐어?' : ' 왜 내렸어?'), cn + ' 내 수익률은?', cn + ' 몇 주 갖고 있어?', '오늘 내 수익률 어때?', '제일 많이 오른 종목은?', '손해 보는 종목 있어?', '중요한 일정 뭐야?', cn + ' 주문 화면 열어줘', '그만'];
+  return [tn + (tc >= 0 ? ' 왜 올랐어?' : ' 왜 떨어졌어?'), cn + ' 내 수익률은?', cn + ' 몇 주 갖고 있어?', '오늘 내 수익률 어때?', '제일 많이 오른 종목은?', '손해 보는 종목 있어?', '중요한 일정 뭐야?', cn + ' 주문 화면 열어줘', '그만'];
 }
 function stockCard() {
   const dup = S.talk && !S.talk.playing && !S.speaking && S.talk.me && S.talk.cap === S.talk.lastSay && !!(S.talk.view || sentList(S.talk.cap));  // 답변 카드에 같은 값이 있으면 종목 줄은 빼고 버튼만
@@ -1862,12 +1866,12 @@ function scrTalk() {
   </div>`;
 }
 // 답변의 숫자·등락은 분홍으로 강조, 실시간 자막의 종목 이름은 분홍 칩으로 (피그마 8·9)
-const EMN = /([+\-−]?\d[\d,.]*\s?(?:원|%|퍼센트|달러|주|배|만 원|억 원)?(?:\s?(?:올랐어요|내렸어요))?)/;
+const EMN = /([+\-−]?\d[\d,.]*\s?(?:원|%|퍼센트|달러|주|배|만 원|억 원)?(?:\s?(?:올랐어요|내렸어요|떨어졌어요|상승했어요|하락했어요))?)/;
 // 수익·오름은 빨강, 손실·내림은 파랑 (앱 다른 화면과 같은 규칙). 방향을 알 수 없는 숫자(가격 등)는 분홍 강조
 const UPW = /^(\s?(올랐|오른|오르|늘었|늘어|이익|수익|상승|플러스))/, DNW = /^(\s?(내렸|내린|내려|줄었|줄어|손실|하락|떨어|마이너스))/;
 function numDir(p, before, after) {
-  if (/^\+/.test(p) || /올랐/.test(p)) return ' up';
-  if (/^[-−]/.test(p) || /내렸/.test(p)) return ' dn';
+  if (/^\+/.test(p) || /(올랐|상승)/.test(p)) return ' up';
+  if (/^[-−]/.test(p) || /(내렸|떨어졌|하락)/.test(p)) return ' dn';
   if (UPW.test(after)) return ' up';
   if (DNW.test(after)) return ' dn';
   const b = before.slice(-10);
@@ -2249,7 +2253,7 @@ document.addEventListener('click', e => {
   else if (a === 'accept') accept();
   else if (a === 'decline') decline();
   else if (a === 'end') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
-  else if (a === 'livelisten') { const L = S.live; S.live = null; if (!S.talk) openTalk(null); submit(L.name + ' 왜 ' + (L.change_rate > 0 ? '올랐어' : '내렸어')); }
+  else if (a === 'livelisten') { const L = S.live; S.live = null; if (!S.talk) openTalk(null); submit(L.name + ' 왜 ' + (L.change_rate > 0 ? '올랐어' : '떨어졌어')); }
   else if (a === 'oback') { const b = S.order && S.order.back; S.order = null; if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); } catch (x) { } } S.screen = b === 'talk' && S.talk ? 'talk' : b && b !== 'order' ? b : 'air'; render(); setTimeout(standbyOn, 300); }  // 키바로 돌아오면 다시 "키바야" 대기
   else if (a === 'oconfirm') { if (S.order.qty > 0) { S.order.sheet = 'confirm'; renderPhone(); } }
   else if (a === 'osheetx') { S.order.sheet = null; renderPhone(); }

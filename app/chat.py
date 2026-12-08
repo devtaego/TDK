@@ -9,6 +9,7 @@ import asyncio
 import json
 import re
 import uuid
+from .speech import tone
 from collections import defaultdict
 
 from .plain import easy_move, plain_disclosure, spoken_disclosure
@@ -59,7 +60,7 @@ def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
         h = sorted(hs, key=lambda x: x.change_rate)[0 if down else -1]
         if (h.change_rate >= 0) == down and h.change_rate != 0:
             return f"오늘 {'내린' if down else '오른'} 종목은 없어요. " + (f"{josa(h.name, '이가')} {easy_move(h.change_rate) if mode == 'easy' else move(h.change_rate)}.")
-        word = "가장 많이 내린" if down else "가장 많이 오른"
+        word = "가장 많이 떨어진" if down else "가장 많이 오른"
         if mode == "easy":
             return f"오늘 {word} 건 {ieyo(h.name)}. {easy_move(h.change_rate)}."
         return f"오늘 {word} 종목은 {josa_ro(h.name)}, {move(h.change_rate)}."
@@ -117,7 +118,7 @@ SYSTEM_PROMPT = """너는 키움증권 영웅문 안의 음성 투자 비서 '�
 - 도구 결과에 suggested_speech가 있으면 그 문장을 우선 쓴다.
 - 데이터는 반드시 도구로 조회해서 답한다. 모르는 건 추측하지 말고 모른다고 한다.
 - 특정 종목을 사라/팔라는 추천이나 주가 예측은 하지 않는다. 정보와 사실만 전달한다.
-- "왜 올랐어/내렸어"는 get_move_reason으로 근거를 확인하고, 원인은 "~로 보여요"처럼 단정하지 않는다. 과거 공시 반응은 지나간 기록일 뿐 앞으로를 뜻하지 않는다고 덧붙인다.
+- "왜 올랐어/떨어졌어"는 get_move_reason으로 근거를 확인하고, 원인은 "~로 보여요"처럼 단정하지 않는다. 과거 공시 반응은 지나간 기록일 뿐 앞으로를 뜻하지 않는다고 덧붙인다.
 - 경제 일정의 업종 반응은 status가 ready인 것만 숫자로 말하고, 지난 기록이지 이번 예측이 아니라고 덧붙인다.
 - 매수·매도 주문, 자동매매는 지원하지 않는다. 요청 시 영웅문 앱에서 직접 해달라고 안내한다.
 - 사용자가 대화를 끝내려 하면 end_conversation 도구를 호출하고 짧게 인사한다.
@@ -140,7 +141,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_overseas_market", "description": "미국 주요 지수 현황을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_market_glance", "description": "오늘 국내 시장 한눈에: 코스피·코스닥 오른/내린 종목 수, 오늘 강한 테마, 시장 전체 외국인·기관 순매수/순매도 1위 종목. '오늘 시장 어때', '뭐가 올랐어', '외국인 시장에서 뭐 샀어'에 쓴다.",
+    {"name": "get_market_glance", "description": "오늘 국내 시장 한눈에: 코스피·코스닥 오른/떨어진 종목 수, 오늘 강한 테마, 시장 전체 외국인·기관 순매수/순매도 1위 종목. '오늘 시장 어때', '뭐가 올랐어', '외국인 시장에서 뭐 샀어'에 쓴다.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러 환율(전 영업일 기준)을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
@@ -304,7 +305,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         rate = day / max(total - day, 1) * 100
         if mode == "easy":
             return f"오늘 갖고 계신 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}.", ["get_portfolio"]
-        return f"오늘 내 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}. {pct(rate)} {'올랐어요' if day >= 0 else '내렸어요'}.", ["get_portfolio"]
+        return f"오늘 내 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}. {pct(rate)} {'올랐어요' if day >= 0 else '떨어졌어요'}.", ["get_portfolio"]
     if not code and re.search(r"(외국인|기관).{0,6}(뭐|어떤|무슨|어느).{0,6}(샀|사|팔|팔았)|(외국인|기관).{0,4}(많이)?\s?(산|판)\s?(거|종목)", message):
         hs = await market.holdings()
         if not hs:
@@ -325,7 +326,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         return f"오늘 {whon}{'은' if whon == '외국인' else '은'} 내 종목 중 " + " ".join(parts), ["get_investor_flow"]
     if not code and re.search(r"시장\s?(요약|어때|어땠|상황|분위기)|시황|증시\s?(요약|어때|상황)|장\s?(어때|어땠|분위기)", message) and not re.search(r"미국|해외|나스닥|뉴욕", message):
         g = await market.market_glance()
-        if g and g.get("kospi"):  # 키움 시장 데이터가 있으면 '오늘의 시장 한눈에'로 (오른·내린 종목 수, 강한 테마, 외국인 매매)
+        if g and g.get("kospi"):  # 키움 시장 데이터가 있으면 '오늘의 시장 한눈에'로 (오른·떨어진 종목 수, 강한 테마, 외국인 매매)
             from .analysis.glance import glance_speech
             hs = await market.holdings()
             return glance_speech(g, mode, {h.name for h in hs}), ["get_market_glance"]
@@ -364,7 +365,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if re.search(r"왜\s?(떨어|내려|빠|하락)", message) and q.change_rate > 0:
             fix = "사실 오늘은 올랐어요. "
         elif re.search(r"왜\s?(올라|오른|상승|뛰)", message) and q.change_rate < 0:
-            fix = "사실 오늘은 내렸어요. "
+            fix = "사실 오늘은 떨어졌어요. "
         why = " 미국 종목의 움직임 이유는 아직 분석하지 않아요." if "왜" in t else ""
         mv = easy_move(q.change_rate) if mode == "easy" else move(q.change_rate)
         return f"{fix}{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {mv}.{why}", ["get_quote"]
@@ -509,7 +510,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         else:
             pick = f"오늘은 오른 종목이 없고, {josa(worst.name, '이가')} {move(worst.change_rate)}."
         if mode == "easy":  # 쉽게: 용어 없이, 숫자는 둘까지
-            top = f"오늘은 {josa(best.name, '이가')} 가장 많이 올랐어요." if best.change_rate > 0 else f"오늘은 {josa(worst.name, '이가')} 가장 많이 내렸어요."
+            top = f"오늘은 {josa(best.name, '이가')} 가장 많이 올랐어요." if best.change_rate > 0 else f"오늘은 {josa(worst.name, '이가')} 가장 많이 떨어졌어요."
             msg = f"가진 주식을 지금 다 합치면 {krw_approx(total)}이에요. 처음 샀을 때보다 {gain(total - cost)}. {top}"
         elif mode == "investor":  # (화면에서는 안 씀) 숫자 위주
             msg = (f"평가금액 {krw_approx(total)}, 누적 수익률 {pct(pr)} {'수익' if pr >= 0 else '손실'}, 평가손익 {signed_krw(total - cost)}. "
@@ -644,6 +645,7 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
 
     if ended:
         _sessions.pop(session_id, None)
+    reply = tone(reply, mode)
     return ChatResponse(session_id=session_id, reply=reply, end_conversation=ended, tools_used=used, heard=heard, view=await build_view(text, used))
 
 

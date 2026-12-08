@@ -4,6 +4,7 @@
 → 4) 설명 방식(쉬움/일반/투자자)에 맞춰 TTS 문장 생성
 """
 import asyncio
+from .speech import tone
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -131,7 +132,7 @@ def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: floa
 def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta: float, repeated: bool) -> str:
     pre = "앞서 알려드린 대로 " if repeated else ""
     if mode == "easy":
-        return f"{pre}{josa(name)} 오늘 평소보다 훨씬 크게 {'올랐어요' if rate > 0 else '내렸어요'}. 그래서 내 돈이 {gain(delta)}."
+        return f"{pre}{josa(name)} 오늘 평소보다 훨씬 크게 {'올랐어요' if rate > 0 else '떨어졌어요'}. 그래서 내 돈이 {gain(delta)}."
     if mode == "investor":
         return f"{pre}{name} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {signed_krw(delta)}."
     return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
@@ -162,19 +163,19 @@ def _period(label: str, d) -> str:
 
 
 def _weekly_speech(mode: Mode, wk_delta: float, best, worst) -> str:
-    """주간: 모두 내린 주엔 '가장 덜 내린', 모두 오른 주엔 '가장 덜 오른'으로 (모순 문장 방지)."""
+    """주간: 모두 내린 주엔 '가장 덜 떨어진', 모두 오른 주엔 '가장 덜 오른'으로 (모순 문장 방지)."""
     def mv(r):
         return easy_move(r) if mode == "easy" else move(r)
     if best[0].code == worst[0].code:
         return f"이번 주 자산은 {gain(wk_delta)}. {josa(best[0].name, '은는')} 이번 주 {mv(best[1])}."
     if best[1] < 0:
-        b = f"가장 덜 내린 종목은 {josa_ro(best[0].name)}, {mv(best[1])}"
+        b = f"가장 덜 떨어진 종목은 {josa_ro(best[0].name)}, {mv(best[1])}"
     else:
         b = f"가장 많이 오른 종목은 {josa_ro(best[0].name)}, {mv(best[1])}"
     if worst[1] > 0:
         w = f"가장 덜 오른 종목은 {josa_ro(worst[0].name)}, {mv(worst[1])}"
     else:
-        w = f"가장 많이 내린 종목은 {josa_ro(worst[0].name)}, {mv(worst[1])}"
+        w = f"가장 많이 떨어진 종목은 {josa_ro(worst[0].name)}, {mv(worst[1])}"
     return f"이번 주 자산은 {gain(wk_delta)}. {b.rstrip('.')}. {w.rstrip('.')}."
 
 
@@ -213,7 +214,7 @@ def overseas_speech(mode: Mode, indices, slot: str) -> str:
     parts = [f"{i.name} {move(i.change_rate, polite=False)}" for i in indices]
     if mode == "easy":
         ups = sum(1 for i in indices if i.change_rate > 0)
-        tone = "대체로 올랐어요" if ups > len(indices) / 2 else "대체로 내렸어요" if ups < len(indices) / 2 else "혼조세예요"
+        tone = "대체로 올랐어요" if ups > len(indices) / 2 else "대체로 떨어졌어요" if ups < len(indices) / 2 else "혼조세예요"
         return f"{head} {tone}."
     return f"{head} " + ", ".join(parts) + "을 기록했어요."
 
@@ -408,7 +409,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     items.sort(key=lambda x: x.score, reverse=True)
     items = items[:MAX_ITEMS]
     for i in items:
-        i.speech = _end(i.speech)
+        i.speech = tone(_end(i.speech), mode)
     script = " ".join([GREETING[slot], *(i.speech for i in items), "궁금한 점이 있으면 바로 물어보세요."])
 
     if mark:

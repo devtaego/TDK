@@ -79,8 +79,8 @@
   function pct(p, d) { return Math.abs(p).toFixed(d == null ? 1 : d) + '%'; }
   function spct(p) { return (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(2) + '%'; }
   function josa(w, a, b) { var c = w.charCodeAt(w.length - 1); if (c >= 0xAC00 && c <= 0xD7A3) return w + ((c - 0xAC00) % 28 ? a : b); return w + b; }
-  function upw(p, mode) { if (Math.abs(p) < 0.05) return mode === 'easy' ? '거의 그대로예요' : '보합입니다'; if (mode === 'easy') return p >= 0 ? '올랐어요' : '내렸어요'; return p >= 0 ? '올랐습니다' : '내렸습니다'; }
-  function mv(p, end) { if (Math.abs(p) < 0.05) return end ? '거의 그대로예요' : '거의 그대로고'; return p >= 0 ? (end ? '올랐어요' : '올랐고') : (end ? '내렸어요' : '내렸고'); }
+  function upw(p, mode) { if (Math.abs(p) < 0.05) return mode === 'easy' ? '거의 그대로예요' : '보합입니다'; if (mode === 'easy') return p >= 0 ? '올랐어요' : '떨어졌어요'; return p >= 0 ? '올랐습니다' : '하락했습니다'; }
+  function mv(p, end) { if (Math.abs(p) < 0.05) return end ? '거의 그대로예요' : '거의 그대로고'; return p >= 0 ? (end ? '올랐어요' : '올랐고') : (end ? '떨어졌어요' : '떨어졌고'); }
   function norm(t) { return String(t).toLowerCase().replace(/\s+/g, ''); }
 
   // ---------- 시점별 값
@@ -102,8 +102,8 @@
     var n = p.rets.length, ups = p.rets.filter(function (r) { return r > 0; }).length, avg = p.rets.reduce(function (a, b) { return a + b; }, 0) / n;
     var lo = Math.min.apply(null, p.rets), hi = Math.max.apply(null, p.rets);
     if (mode === 'pro') return '과거 동일 유형 공시 ' + n + '건, 3거래일 평균 ' + (avg >= 0 ? '+' : '−') + Math.abs(avg).toFixed(1) + '%, 상승 ' + ups + '건, 범위 ' + (lo >= 0 ? '+' : '−') + Math.abs(lo).toFixed(1) + '~+' + hi.toFixed(1) + '%.';
-    if (mode === 'easy') return '예전에 이 회사가 비슷한 공시를 ' + n + '번 냈을 때, 사흘 뒤 주가는 ' + ups + '번 올랐고 평균 ' + Math.abs(avg).toFixed(1) + '% ' + (avg >= 0 ? '올랐어요' : '내렸어요') + '. 앞으로도 그렇다는 뜻은 아니에요.';
-    return '지난 3년간 같은 종류의 공시가 ' + n + '번 있었는데, 3거래일 동안 ' + ups + '번 올랐고 평균 ' + Math.abs(avg).toFixed(1) + '% ' + (avg >= 0 ? '올랐어요' : '내렸어요') + '. 참고용 과거 기록이에요.';
+    if (mode === 'easy') return '예전에 이 회사가 비슷한 공시를 ' + n + '번 냈을 때, 사흘 뒤 주가는 ' + ups + '번 올랐고 평균 ' + Math.abs(avg).toFixed(1) + '% ' + (avg >= 0 ? '올랐어요' : '떨어졌어요') + '. 앞으로도 그렇다는 뜻은 아니에요.';
+    return '지난 3년간 같은 종류의 공시가 ' + n + '번 있었는데, 3거래일 동안 ' + ups + '번 올랐고 평균 ' + Math.abs(avg).toFixed(1) + '% ' + (avg >= 0 ? '올랐어요' : '떨어졌어요') + '. 참고용 과거 기록이에요.';
   }
   function newsFor(code, snap) { var i = SNAPI[snap]; return NEWS.filter(function (n) { return n.code === code && n.at <= Math.min(i, 3); }); }
 
@@ -141,7 +141,7 @@
   var REF = { pre: '어제', am: '지금 전날보다', noon: '지금 전날보다', close: '오늘', week: '이번 주' };
   function stockLine(r, snap, mode) {
     var s = r.s, c = r.c, px = priceAt(s, snap), out = [];
-    var since = false && r.since != null && Math.abs(r.since) >= 1 ? (mode === 'easy' ? ' 지난번에 알려드린 뒤로 ' + pct(r.since) + ' 더 ' + (r.since >= 0 ? '올랐어요.' : '내렸어요.') : ' 지난 브리핑 이후 ' + pct(r.since) + ' 추가 ' + (r.since >= 0 ? '상승.' : '하락.')) : '';
+    var since = false && r.since != null && Math.abs(r.since) >= 1 ? (mode === 'easy' ? ' 지난번에 알려드린 뒤로 ' + pct(r.since) + ' 더 ' + (r.since >= 0 ? '올랐어요.' : '떨어졌어요.') : ' 지난 브리핑 이후 ' + pct(r.since) + ' 추가 ' + (r.since >= 0 ? '상승.' : '하락.')) : '';
     var who = r.held ? '' : '관심 종목 ';
     if (mode === 'easy') {
       out.push(who + josa(s.name, '은', '는') + ' ' + REF[snap] + ' ' + pct(c) + ' ' + upw(c, mode) + '.' + since);
@@ -154,7 +154,7 @@
       if (r.held) out.push('평균 매입가 ' + won(s.avg) + ' 기준 수익률 ' + spct((px / s.avg - 1) * 100) + '.');
       if (r.news) out.push(r.news.kind + ', ' + r.news.inv);
     } else {
-      out.push(who + josa(s.name, '은', '는') + ' ' + won(px) + '으로, ' + REF[snap] + ' ' + pct(c) + ' ' + mv(c, true) + '.' + since.replace('추가 상승.', '더 올랐어요.').replace('추가 하락.', '더 내렸어요.'));
+      out.push(who + josa(s.name, '은', '는') + ' ' + won(px) + '으로, ' + REF[snap] + ' ' + pct(c) + ' ' + mv(c, true) + '.' + since.replace('추가 상승.', '더 올랐어요.').replace('추가 하락.', '더 떨어졌어요.'));
       if (r.anom >= 1.8) out.push('평소보다 ' + r.anom.toFixed(1) + '배 크게 움직인 거예요.');
       if (r.held) out.push('평가금액으로는 ' + kmoney(r.dw) + ' ' + (r.dw >= 0 ? '늘었고요.' : '줄었고요.'));
       if (r.news) out.push(r.news.kind === '공시' ? '공시가 하나 나왔는데요, ' + r.news.title.replace(/ 공시$/, '') + '이에요.' : '관련해서 ' + josa(r.news.title, '이', '가') + ' 있었어요.');
@@ -165,10 +165,10 @@
     var k = live ? 'live' : 'ov', I = IDX;
     if (mode === 'easy') {
       var ups = ['spx', 'ndx', 'dji'].filter(function (x) { return I[x][k] > 0; }).length;
-      return (live ? '지금 미국 증시는 ' : '밤사이 미국 증시는 ') + (ups >= 2 ? '대체로 올랐어요.' : '대체로 내렸어요.') + ' 기술 회사가 많은 나스닥이 ' + pct(I.ndx[k]) + ' ' + upw(I.ndx[k], mode) + '. 반도체 회사들은 ' + pct(I.sox[k]) + ' ' + upw(I.sox[k], mode).replace(/요$/, '요.') + ' 반도체 주식을 가진 ' + ME + ' 님께는 ' + (I.sox[k] >= 0 ? '좋은' : '아쉬운') + ' 소식이에요.';
+      return (live ? '지금 미국 증시는 ' : '밤사이 미국 증시는 ') + (ups >= 2 ? '대체로 올랐어요.' : '대체로 떨어졌어요.') + ' 기술 회사가 많은 나스닥이 ' + pct(I.ndx[k]) + ' ' + upw(I.ndx[k], mode) + '. 반도체 회사들은 ' + pct(I.sox[k]) + ' ' + upw(I.sox[k], mode).replace(/요$/, '요.') + ' 반도체 주식을 가진 ' + ME + ' 님께는 ' + (I.sox[k] >= 0 ? '좋은' : '아쉬운') + ' 소식이에요.';
     }
     if (mode === 'normal') {
-      var o = (live ? '지금 미국 증시는 ' : '밤사이 미국 증시는 ') + 'S&P 500이 ' + pct(I.spx[k]) + ' ' + mv(I.spx[k]) + ', 나스닥은 ' + pct(I.ndx[k]) + ' ' + mv(I.ndx[k], true) + '. 다우는 ' + (Math.abs(I.dji[k]) < 0.05 ? '거의 그대로고요.' : pct(I.dji[k]) + ' ' + (I.dji[k] >= 0 ? '올랐고요.' : '내렸고요.'));
+      var o = (live ? '지금 미국 증시는 ' : '밤사이 미국 증시는 ') + 'S&P 500이 ' + pct(I.spx[k]) + ' ' + mv(I.spx[k]) + ', 나스닥은 ' + pct(I.ndx[k]) + ' ' + mv(I.ndx[k], true) + '. 다우는 ' + (Math.abs(I.dji[k]) < 0.05 ? '거의 그대로고요.' : pct(I.dji[k]) + ' ' + (I.dji[k] >= 0 ? '올랐고요.' : '떨어졌고요.'));
       o += ' 반도체 지수가 ' + pct(I.sox[k]) + ' ' + (I.sox[k] >= 0 ? '올라서, 반도체 종목엔 좋은 흐름이에요.' : '내려서, 반도체 종목은 조심해서 보셔야겠어요.');
       if (!live) o += ' 원·달러 환율은 ' + FX.v.toLocaleString('ko-KR') + '원이에요.';
       return o;
@@ -289,7 +289,7 @@
     if (!ch.length) return '';
     var top = ch.slice(0, 3);
     if (mode === 'pro') return '직전 전달 시점 대비: ' + top.map(function (x) { return x.s.name + ' ' + spct(x.d); }).join(', ') + '.';
-    return '지난번에 알려드린 뒤로 달라진 것부터 말씀드릴게요. ' + top.map(function (x, i) { return josa(x.s.name, '이', '가') + ' ' + pct(x.d) + ' 더 ' + (i === top.length - 1 ? (x.d >= 0 ? '올랐어요.' : '내렸어요.') : (x.d >= 0 ? '올랐고, ' : '내렸고, ')); }).join('');
+    return '지난번에 알려드린 뒤로 달라진 것부터 말씀드릴게요. ' + top.map(function (x, i) { return josa(x.s.name, '이', '가') + ' ' + pct(x.d) + ' 더 ' + (i === top.length - 1 ? (x.d >= 0 ? '올랐어요.' : '떨어졌어요.') : (x.d >= 0 ? '올랐고, ' : '떨어졌고, ')); }).join('');
   }
   function markDelivered(brief, snap, delivered) {
     delivered._last = brief.label || delivered._last;
@@ -421,7 +421,7 @@
     }
     if (/(제일|가장|젤)\s?(많이)?\s?(오른|올랐|상승)/.test(t) || /(제일|가장|젤)\s?(많이)?\s?(내린|내렸|떨어|하락)/.test(t)) {
       var dn = /(내린|내렸|떨어|하락)/.test(t), arr = HOLD.concat(WATCH).map(function (x) { return { s: x, c: chgAt(x, snap) }; }).sort(function (a, b) { return dn ? a.c - b.c : b.c - a.c; }), b0 = arr[0];
-      return { say: (mode === 'pro' ? '' : REF[snap] + ' ') + (dn ? '가장 많이 내린 건 ' : '가장 많이 오른 건 ') + (b0.s.qty ? '' : '관심 종목 ') + josa(b0.s.name, '이에요', '예요') + '. ' + pct(b0.c) + ' ' + mv(b0.c, true) + '.' + (arr[1] ? ' 그다음은 ' + arr[1].s.name + '로, ' + pct(arr[1].c) + ' ' + mv(arr[1].c, true) + '.' : ''), intent: 'top', ref: b0.s.al[0], q: t };
+      return { say: (mode === 'pro' ? '' : REF[snap] + ' ') + (dn ? '가장 많이 떨어진 건 ' : '가장 많이 오른 건 ') + (b0.s.qty ? '' : '관심 종목 ') + josa(b0.s.name, '이에요', '예요') + '. ' + pct(b0.c) + ' ' + mv(b0.c, true) + '.' + (arr[1] ? ' 그다음은 ' + arr[1].s.name + '로, ' + pct(arr[1].c) + ' ' + mv(arr[1].c, true) + '.' : ''), intent: 'top', ref: b0.s.al[0], q: t };
     }
     if (/(손해|손실|마이너스|물린|잃고\s?있)/.test(t) && /(종목|뭐|어떤|있어|있나)/.test(t)) {
       var los = HOLD.filter(function (x) { return priceAt(x, snap) < x.avg; });

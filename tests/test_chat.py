@@ -125,7 +125,7 @@ def test_demo_questions_from_device_check(monkeypatch):
     assert ask("공매도가 뭐야", "easy").startswith("공매도는")
     assert "말씀드리지 않아요" in ask("목표가 얼마야")
     assert "오늘 가장 많이 오른" in ask("제일 많이 오른 종목")
-    assert "오늘 가장 많이 내린" in ask("오늘 제일 많이 내린 거")
+    assert "오늘 가장 많이 떨어진" in ask("오늘 제일 많이 내린 거")
     assert "산 가격 대비" in ask("수익률 제일 높은 거")
     assert "불러오지 않아요" in ask("삼성전자 실적 언제야")
     assert "자동매매는 키바가 하지 않아요" in ask("자동매매 해줘")
@@ -158,3 +158,9 @@ def test_follow_up_uses_last_stock(monkeypatch):
     asyncio.run(chat._handle_chat(ChatRequest(message="왜 올랐어", session_id=r.session_id)))
     asyncio.run(chat._handle_chat(ChatRequest(message="오늘 시장 어때", session_id=r.session_id)))
     assert seen[1] == "삼성전자 왜 올랐어" and seen[2] == "오늘 시장 어때"
+
+
+def test_tone_by_mode():
+    from app.speech import tone
+    assert tone("삼성전자는 0.8% 떨어졌어요. 코스피는 올랐고", "normal") == "삼성전자는 0.8% 하락했어요. 코스피는 상승했고"
+    assert tone("0.8% 떨어졌어요", "easy") == "0.8% 떨어졌어요"

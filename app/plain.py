@@ -79,7 +79,7 @@ def easy_move(rate: float) -> str:
     if abs(rate) < 0.05:
         return "거의 그대로예요"
     size = "조금" if abs(rate) < 1 else "꽤" if abs(rate) < 3 else "많이"
-    return f"{size} {'올랐어요' if rate > 0 else '내렸어요'}"
+    return f"{size} {'올랐어요' if rate > 0 else '떨어졌어요'}"
 
 
 def plain_news(title: str, name: str = "") -> str:

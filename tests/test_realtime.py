@@ -41,4 +41,4 @@ def test_alert_once_per_direction_per_day():
     ev = asyncio.run(run())
     assert [e for e, _ in ev].count("quote") == 4
     alerts = [d for e, d in ev if e == "alert"]
-    assert len(alerts) == 1 and alerts[0]["z"] == 2.8 and "5.5% 올랐어요" in alerts[0]["speech"]
+    assert len(alerts) == 1 and alerts[0]["z"] == 2.8 and ("5.5% 상승했어요" in alerts[0]["speech"] or "5.5% 올랐어요" in alerts[0]["speech"])

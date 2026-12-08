@@ -152,7 +152,7 @@ def _listed_names() -> dict[str, str]:
 
 def warm_up() -> None:
     """서버 시작 때 백그라운드에서 종목 목록과 DART 고유번호를 미리 받아 첫 질문이 느리지 않게 한다."""
-    if settings.dart_enabled:  # '왜 내렸어'가 바로 쓰는 고유번호 표부터 (종목 목록은 받는 중에도 보유 종목으로 찾을 수 있음)
+    if settings.dart_enabled:  # '왜 떨어졌어'가 바로 쓰는 고유번호 표부터 (종목 목록은 받는 중에도 보유 종목으로 찾을 수 있음)
         _corp_codes()
     if settings.dart_enabled or settings.krx_enabled:
         _listed_names()

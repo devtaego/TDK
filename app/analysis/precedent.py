@@ -60,7 +60,7 @@ def summarize(cat: str, rets: list[float]) -> Precedent | None:
 
 def speech(p: Precedent, mode: str = "normal") -> str:
     a = f"{abs(p.avg):.1f}%"
-    avg = f"평균 {a} {'올랐' if p.avg >= 0 else '내렸'}어요"
+    avg = f"평균 {a} {'올랐' if p.avg >= 0 else '떨어졌'}어요"
     if mode == "investor":
         return (f"과거 동일 유형 공시 {p.n}건, 3거래일 평균 {'+' if p.avg >= 0 else '-'}{a}, "
                 f"상승 {p.ups}건, 범위 {p.worst:+.1f}~{p.best:+.1f}%.")
