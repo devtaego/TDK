@@ -486,7 +486,7 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kb .cap em.kn{font-style:normal;color:var(--k-hi);font-weight:700}.kb .cap em.kn.up{color:var(--up)}.kb .cap em.kn.dn{color:var(--dn)}
 .kb mark.ks{background:var(--k-soft);color:var(--k-hi);border-radius:6px;padding:0 4px}
 .kfull{width:100%;height:52px;font-size:17px}
-.kbar{gap:8px}
+.kbar{gap:8px}.kpad>.kempty:last-child{margin-bottom:64px}
 .kbar .kact>svg:last-child{display:none}.kbar .kact small{white-space:nowrap}.kkbd{width:54px}
 @media (max-height:700px){.ktalk .ktime{display:none}}
 .kplay3{width:44px;height:44px;border-radius:50%;border:0;background:var(--k-soft);color:var(--k-a1);display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center}
@@ -507,7 +507,7 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kwlh{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.kwlh b{font-size:16px}
 .kwladd{border:0;background:none;color:var(--k-hi,#e4007f);width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:50%}.kwladd.on{background:var(--k-soft)}.kwladd.on svg{transform:rotate(45deg)}
 .kwlc .chips button{border-color:var(--k-a1,#e4007f);color:var(--k-hi,#e4007f);background:#fff;font-weight:700}.kwlc .chips button:not(.on){border-color:var(--k-line);color:var(--k-mut);font-weight:500}
-.kwork{display:flex;align-items:center;gap:10px;justify-content:space-between}.kwork>.k{flex:1;font-size:14px}.kwt{display:flex;align-items:center;gap:6px;white-space:nowrap}.kwt input{width:96px;min-width:96px;height:38px;border:1px solid var(--k-line);border-radius:10px;padding:0 8px;font-size:16px;background:#fff}
+.kwork{display:flex;flex-direction:column;align-items:stretch;gap:10px}.kwork>.k{font-size:14px}.kwt{display:flex;align-items:center;gap:8px;white-space:nowrap}.kwt input{flex:1}.kwt input{min-width:120px;height:38px;border:1px solid var(--k-line);border-radius:10px;padding:0 8px;font-size:16px;background:#fff}
 @media (max-width:380px),(max-height:700px){.kfab{padding:0;width:52px;height:52px;border-radius:26px}.kfab span{display:none}.kfab img{right:3px;top:3px}}
 /* 홈 화면 앱: 아래 탭 바가 화면 맨 아래(홈 인디케이터 영역)까지 붙게. 떠 보이던 빈 띠 제거 */
 html.app .scr{padding-bottom:0}
