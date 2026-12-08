@@ -165,6 +165,8 @@ async def run_tool(name: str, args: dict) -> dict:
         if not code:
             return {"error": f"'{args.get('stock')}' 종목을 찾지 못했어요."}
         q = await market.quote(code)
+        if q and (not q.name or not q.price):  # 없어진 코드 등: 이름 없이 "는 지금 0원"이라고 말하지 않게
+            return {"error": f"'{args.get('stock')}' 종목 시세를 찾지 못했어요."}
         if name == "get_quote":
             return q.model_dump() if q else {"error": "시세를 가져오지 못했어요."}
         if name == "get_news":
@@ -610,7 +612,7 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
     # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
     fixed = fix_transcript(raw)
     # 원문이 짧은 엉뚱한 종목에 걸려도("한미 서연 스" → '서연') 보정 문장이 다른 종목을 가리키면 보정을 씀 (긴 이름 우선으로 맞췄기 때문)
-    r_raw, r_fix = market.resolve_code(raw), (market.resolve_code(fixed) if fixed != raw else None)
+    r_raw, r_fix = market.resolve_code(raw, fuzzy=False), (market.resolve_code(fixed) if fixed != raw else None)
     text = fixed if fixed != raw and (not r_raw or (r_fix and r_fix != r_raw)) else raw
     heard = text if text != raw else None
     # 이어 묻기: "삼성전자 얼마야" 다음 "왜 올랐어"처럼 종목 없이 물으면 바로 앞 종목으로 이어서 답함

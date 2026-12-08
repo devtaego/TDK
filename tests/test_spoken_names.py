@@ -12,3 +12,21 @@ def test_acronym_matches_spoken_form_both_ways():
 
 def test_preferred_stock_guard_kept():
     assert m._find("삼성전자우", NAMES) is None
+
+
+def test_fuzzy_listed_name():
+    from app.services.market import _fuzzy
+    names = {"제이콘텐트리": "036420", "한미사이언스": "008930", "삼성전자": "005930"}
+    assert _fuzzy("제이컨텐츠리가격알려줘", names) == "036420"
+    assert _fuzzy("한미싸이언스얼마", names) == "008930"
+    assert _fuzzy("오늘날씨어때", names) is None
+    assert _fuzzy("내수익률알려줘", names) is None
+
+
+def test_old_names_and_fuzzy_resolve():
+    from app.services.market import MarketService
+    m = MarketService()
+    assert m.resolve_code("제이콘텐트리 얼마야") == "036420"
+    assert m.resolve_code("제이컨텐츠리 가격 알려 줘") == "036420"
+    assert m.resolve_code("포스코 얼마야") == "005490"
+    assert m.resolve_code("오늘 날씨 어때") is None

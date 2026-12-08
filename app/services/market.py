@@ -31,6 +31,14 @@ NAME_TO_CODE = {
     "셀트리온": "068270", "셀트": "068270",
     # 아이폰 받아쓰기가 영문 약자를 한글 발음으로 적는 경우 (에스케이·케이티·앤지)와 줄임말
     "sk바이오팜": "326030", "에스케이바이오팜": "326030", "바이오팜": "326030", "바팜": "326030", "sk바팜": "326030", "에스케이바팜": "326030",
+    # 이름이 바뀐 종목의 옛 이름 (사람들이 아직 옛 이름으로 부름)
+    "제이콘텐트리": "036420", "콘텐트리": "036420",  # → 콘텐트리중앙
+    "포스코": "005490", "포스코홀딩스": "005490",  # → POSCO홀딩스
+    "삼성엔지니어링": "028050",  # → 삼성E&A
+    "두산중공업": "034020",  # → 두산에너빌리티
+    "대우조선해양": "042660", "대우조선": "042660",  # → 한화오션
+    "현대중공업": "329180",  # → HD현대중공업
+    "현대중공업지주": "267250",  # → HD현대
     "kt&g": "033780", "ktng": "033780", "케이티앤지": "033780", "케이티엔지": "033780", "키티앤지": "033780", "케이티앤드지": "033780", "kt앤지": "033780",
 }
 
@@ -211,6 +219,66 @@ def _find(t: str, names: dict[str, str]) -> str | None:
     return None
 
 
+_CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+_JUNG = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+_JONG = " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
+_JM: dict[str, str] = {}
+
+
+def _jamo(w: str) -> str:
+    r = _JM.get(w)
+    if r is None:
+        out = []
+        for ch in w:
+            c = ord(ch) - 0xAC00
+            if 0 <= c < 11172:
+                out.append(_CHO[c // 588] + _JUNG[c % 588 // 28] + _JONG[c % 28].strip())
+            else:
+                out.append(ch)
+        r = _JM[w] = "".join(out)
+    return r
+
+
+def _lev(a: str, b: str, cap: int) -> int:
+    if abs(len(a) - len(b)) > cap:
+        return cap + 1
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, y in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y))
+        if min(cur) > cap:
+            return cap + 1
+        prev = cur
+    return prev[-1]
+
+
+def _fuzzy(t: str, names: dict[str, str]) -> str | None:
+    """받아쓰기가 이름을 조금 틀리게 적은 경우 (제이컨텐츠리 → 제이콘텐트리): 네 글자 이상 한글 이름만, 자모로 비교해 거의 같을 때만.
+    첫 글자 초성이 같고 길이가 ±1인 구간만 비교한다."""
+    best: tuple[float, int, str] | None = None
+    for name, code in names.items():
+        k = name.replace(" ", "")
+        if len(k) < 4 or not all("가" <= ch <= "힣" for ch in k):
+            continue
+        kj = _jamo(k)
+        cap = max(1, round(len(kj) * 0.17))
+        c0, c1 = kj[0], _jamo(k[1])[0]  # 앞 두 글자 초성은 같아야 함 (엉뚱한 말이 이름으로 잡히지 않게)
+        for i in range(len(t)):
+            if not ("가" <= t[i] <= "힣") or _jamo(t[i])[0] != c0 or i + 1 >= len(t) or _jamo(t[i + 1])[0] != c1:
+                continue
+            for L in (len(k), len(k) + 1, len(k) - 1):
+                w = t[i:i + L]
+                if len(w) != L:
+                    continue
+                d = _lev(_jamo(w), kj, cap)
+                if d <= cap:
+                    score = (d / len(kj), -len(k), code)
+                    if best is None or score < best:
+                        best = score
+    return best[2] if best else None
+
+
 class MarketService:
     def __init__(self):
         self.kiwoom = (
@@ -253,14 +321,20 @@ class MarketService:
             pass
         return code
 
-    def resolve_code(self, text: str) -> str | None:
+    def resolve_code(self, text: str, fuzzy: bool = True) -> str | None:
         # 'A 말고 B', 'A 아니고 B'는 고쳐 말한 B를 먼저 찾는다
         m = re.search(r"(?:말고|아니고|아니라)\s*(.+)$", text or "")
         if m:
             hit = self._resolve(m.group(1))
             if hit:
                 return hit
-        return self._resolve(text) or self._held_prefix(text)
+        return self._resolve(text) or self._held_prefix(text) or (self._resolve_fuzzy(text) if fuzzy else None)
+
+    def _resolve_fuzzy(self, text: str) -> str | None:
+        """마지막 수단: 받아쓰기가 이름을 조금 틀리게 적은 경우 (제이컨텐츠리 → 제이콘텐트리). 종목 목록이 이미 있을 때만."""
+        t = re.sub(r"[^가-힣a-z0-9&]", "", (text or "").lower())
+        names = {**(_listed or {}), **_held_names, **NAME_TO_CODE}
+        return _fuzzy(t, names)
 
     def _held_prefix(self, text: str) -> str | None:
         """'삼성 얼마야'처럼 이름 앞부분만 말했을 때, 보유 종목 중 그 말로 시작하는 게 하나뿐이면 그 종목."""
