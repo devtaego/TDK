@@ -54,6 +54,11 @@ _SHORT_OK = {"삼전", "하닉", "현차", "엔솔", "삼바", "셀트"}  # 두 
 _SAFE = re.compile(r"^(현재|삼성|현대|한화|오늘|내일|어제|이번|다음|지금|얼마|몇주|그거|그건)")
 
 
+# 띄어 쓴 말을 상장사 이름으로 붙여 맞출 때 건너뛸 일반 낱말, 이름 뒤에 남아도 되는 조사
+_COMMON = {"제일", "가장", "어떤", "무슨", "많이", "제", "내", "좀", "더", "왜", "다", "또", "그", "이", "저", "젤", "최고", "얼마나", "어느", "뭐가", "누가"}
+_TAIL_OK = re.compile(r"(?:은|는|이|가|을|를|도|만|의|에|요|야|이야|이요|주가|주식|좀)?")
+
+
 def jamo(word: str) -> str:
     out = []
     for ch in word:
@@ -173,6 +178,8 @@ def _fix_spans(t: str) -> str:
                     lim = max(2, round(len(wj) * 0.3))
                     if d > lim or d >= d_head:
                         continue
+                    if w not in pri and (d > 1 or (span[0] in _COMMON and d > 0) or not _TAIL_OK.fullmatch(joined[pl:])):
+                        continue  # 상장사 목록에만 있는 이름은 엄격하게: '제일 나쁜'→'제일연마'처럼 일반 낱말을 바꾸지 않음
                     score = d - (0.6 if w in pri else 0) - n * 0.05
                     if best is None or score < best[0]:
                         best = (score, w, k, joined[pl:])

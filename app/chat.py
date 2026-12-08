@@ -24,6 +24,45 @@ from .analysis.event_impact import base_rate_speech
 
 END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고맙", "수고", "잘자", "바이바이"]  # "바이"는 "바이오"와 겹쳐서 제외
 QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가지|들고|샀)|주\s?(갖고|가지고|들고)\s?있|(갖고|가지고|들고)\s?있는|[가-힣](?<!거래)(?<!물)(?<!판매)(?<!생산)량(\s|$|[?.!])|(^|\s)양(\s|$|[?.!])")
+# 수익률 '분석' 질문: 종목별 수익률, 비중, 제일 손해·이익 본 종목 (띄어쓰기 뺀 문장에서 찾음)
+PF_RE = re.compile(r"종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
+
+
+def _pnl(h) -> float:
+    return h.value - h.value / (1 + h.profit_rate / 100) if h.profit_rate > -100 else 0.0
+
+
+def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
+    """종목별 수익률·손익, 비중, 제일 손해·이익 본 종목. 사실만 말하고 사라·팔라는 말은 하지 않음."""
+    total = sum(h.value for h in hs) or 1.0
+    by_w = sorted(hs, key=lambda h: h.value, reverse=True)
+    by_pr = sorted(hs, key=lambda h: h.profit_rate)
+    def one(h) -> str:
+        pr = h.profit_rate
+        s = f"{h.name} {pct(pr)} {'수익' if pr >= 0 else '손실'}"
+        return s + (f", {gain(_pnl(h))}" if mode != "easy" else "")
+    if re.search(r"비중|쏠|많이(가진|갖고|가지고|산|들고)", t):
+        top = by_w[:3]
+        msg = "비중은 " + ", ".join(f"{h.name} {h.value / total * 100:.0f}퍼센트" for h in top) + "예요."
+        if by_w[0].value / total >= 0.5:
+            msg += f" {josa(by_w[0].name, '이가')} 전체의 절반이 넘어요."
+        return msg
+    if re.search(r"손해|손실|잃|나쁜|못된|떨어진|최악", t) and not re.search(r"종목별|각각|하나씩|분석", t):
+        w = by_pr[0]
+        if w.profit_rate >= 0:
+            return "지금 손실인 종목은 없어요. " + f"수익률이 제일 낮은 건 {one(w)}이에요."
+        return f"산 가격 대비 가장 손해인 종목은 {josa_ro(w.name)}, {pct(w.profit_rate)} 손실이에요." + ("" if mode == "easy" else f" 금액으로는 {krw_approx(abs(_pnl(w)))} 줄었어요.")
+    if re.search(r"이익|수익|벌|좋은|잘된|오른|최고", t) and re.search(r"제일|가장|젤|어떤|어느|뭐가|최고|많이", t) and not re.search(r"종목별|각각|하나씩|분석", t):
+        b = by_pr[-1]
+        if b.profit_rate <= 0:
+            return "지금 수익인 종목은 없어요. " + f"손실이 제일 적은 건 {one(b)}이에요."
+        return f"산 가격 대비 가장 수익이 큰 종목은 {josa_ro(b.name)}, {pct(b.profit_rate)} 수익이에요." + ("" if mode == "easy" else f" 금액으로는 {krw_approx(_pnl(b))} 늘었어요.")
+    rows = sorted(hs, key=lambda h: abs(_pnl(h)), reverse=True)[:5]
+    cost = sum(h.value - _pnl(h) for h in hs)
+    tot = (total / cost - 1) * 100 if cost else 0.0
+    return f"종목별로 알려드릴게요. " + ". ".join(one(h) for h in rows) + f". 전체로는 {pct(tot)} {'수익' if tot >= 0 else '손실'}이에요."
+
+
 LIST_RE = re.compile(r"뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|목록)|어떤\s?종목\s?(갖|가지|있)")
 ORDER_WORDS = ["사줘", "팔아", "매수해", "매도해", "주문해", "사 줘", "팔아줘", "구매해"]
 MAX_TURNS = 10
@@ -221,6 +260,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not n:
             return f"{name} 관련 새 소식은 아직 없어요.", ["get_news"]
         return f"{name} 최신 소식이에요. {headline(n[0].title)}.", ["get_news"]
+    if not code and PF_RE.search(t):
+        hs = await market.holdings()
+        if not hs:
+            return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
+        return portfolio_detail(t, hs, mode), ["get_portfolio"]
     if QTY_RE.search(message) and not any(k in t for k in ["수익", "손익", "벌", "잃"]) or (not code and LIST_RE.search(message)):
         hs = await market.holdings()
         if not code:
