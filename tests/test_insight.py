@@ -64,11 +64,7 @@ def test_precedent_speech_uses_market_adjusted_cases_and_never_predicts():
             {"effective_date": date(2026, 7, 24), "ar1": -0.012, "overlapped": True}]
     p = precedent.build("잠정실적", rows, 19, dr_table().cell("잠정실적", "000660"))
     s = precedent.speech(p, "normal")
-    assert "19번" in s and "26년 10월 3.1% 올랐고" in s and "26년 7월 1.2% 내렸어요" in s
-    assert "26년 7월은 다른 공시와 겹친 날이에요" in s
-    for m in ("easy", "normal", "investor"):  # 귀로 듣는 문장: 부호·괄호를 쓰지 않는다 (TTS)
-        assert not any(ch in precedent.speech(p, m) for ch in "+()") and "-1" not in precedent.speech(p, m)
-    assert "마이너스 1.2%" in precedent.speech(p, "investor")
+    assert "19번" in s and "26년 10월 +3.1%" in s and "26년 7월 -1.2% (다른 공시와 겹침)" in s
     assert "시장 움직임을 빼고" in s and "평소보다 1.8배" in s and "참고용 과거 기록" in s
     assert "앞으로도 그렇다는 뜻은 아니에요" in precedent.speech(p, "easy")
     assert "AR" in precedent.speech(p, "investor")

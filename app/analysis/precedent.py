@@ -60,27 +60,11 @@ def _cases_text(p: Precedent) -> str:
     return ", ".join(parts)
 
 
-def _overlap_note(p: Precedent) -> str:
-    """겹친 날은 괄호 대신 따로 한 문장으로 (TTS 는 괄호를 읽지 않거나 어색하게 읽는다)."""
-    days = [_day(c.day) for c in p.cases if c.overlapped]
-    return f"{'·'.join(days)}은 다른 공시와 겹친 날이에요." if days else ""
-
-
-def _cases_spoken(p: Precedent, investor: bool) -> str:
-    """귀로 듣는 사례 목록. '+3.1%' 처럼 부호를 쓰지 않는다 (TTS 가 '플러스'·'하이픈' 으로 읽음)."""
-    if investor:
-        return ", ".join(f"{_day(c.day)} {'플러스' if c.ar > 0 else '마이너스' if c.ar < 0 else ''} {abs(c.ar) * 100:.1f}%"
-                         .replace("  ", " ") for c in p.cases)
-    parts = [f"{_day(c.day)} {abs(c.ar) * 100:.1f}% {'올랐고' if c.ar >= 0 else '내렸고'}" for c in p.cases]
-    return ", ".join(parts)[: -len("고")] + "어요" if parts else ""
-
-
 def speech(p: Precedent, mode: str = "normal") -> str:
     typ = dr.typical_speech(p.level, p.typical, mode)
-    note = _overlap_note(p)
     if mode == "investor":
-        head = (f"동일 유형 과거 {p.total}건, 최근 반영일 시장조정 AR {_cases_spoken(p, True)}." if p.cases else "")
-        return " ".join(x for x in (head, note, typ) if x)
+        head = (f"동일 유형 과거 {p.total}건, 최근 반영일 시장조정 AR {_cases_text(p)}." if p.cases else "")
+        return " ".join(x for x in (head, typ) if x)
     if not p.cases:
         return typ + (" 참고용 과거 기록이에요." if mode != "easy" else " 앞으로도 그렇다는 뜻은 아니에요.")
     if mode == "easy":
@@ -89,9 +73,9 @@ def speech(p: Precedent, mode: str = "normal") -> str:
         head = (f"예전에 이 회사가 같은 종류의 공시를 {p.total}번 냈는데, 최근 {n}번 중 {ups}번은 "
                 f"그날 시장보다 더 올랐어요.")
         return " ".join(x for x in (head, typ, "앞으로도 그렇다는 뜻은 아니에요.") if x)
-    head = (f"이 회사가 같은 종류의 공시를 낸 게 {p.total}번 있었는데, 최근에는 시장 움직임을 빼고 보면 그날 "
-            f"{_cases_spoken(p, False)}.")
-    return " ".join(x for x in (head, note, typ, "참고용 과거 기록이에요.") if x)
+    head = (f"이 회사가 같은 종류의 공시를 낸 게 {p.total}번 있었는데, 최근에는 시장 움직임을 빼고 "
+            f"그날 {_cases_text(p)} 움직였어요.")
+    return " ".join(x for x in (head, typ, "참고용 과거 기록이에요.") if x)
 
 
 def display(p: Precedent, name: str) -> str:
