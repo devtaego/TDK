@@ -965,6 +965,11 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kbcs .kbc{background:#f5f6f8}
 .kma .kmat{margin:2px 0 0}.kma .ksayrow{margin-top:12px}.kma .ksayrow .ksayit{margin-top:0;width:auto}
 .kstock .nm b{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;word-break:keep-all;overflow-wrap:anywhere;line-height:1.25;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical}.kstock .kspk{width:52px}
+/* 전체 점검: 머리줄 버튼 잘림, 주문 화면 작은 버튼 */
+.kcap .klbl.khrow{height:auto!important;min-height:40px;overflow:visible!important}.khbtns{overflow:visible!important;height:auto!important}
+.seg.osm button{min-height:40px}.ostep button{min-width:44px;min-height:40px}
+.khbtns .kkbd2,.seg.osm button,.ostep button{position:relative}.khbtns .kkbd2::before,.seg.osm button::before{content:"";position:absolute;inset:-4px 0}
+.tg{position:relative}.tg::before{content:"";position:absolute;inset:-8px -4px}
 </style>
 </head>
 <body>
@@ -3297,7 +3302,7 @@ function pvItems(kind) {
 // 한 줄만 바로 듣기: 대화 화면으로 가서 그 문장만 읽어 줌
 function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); answer(t); }
 // 브리핑 탭 항목: 꼬리표는 앞 줄과 다를 때만, 숫자는 오름 빨강·내림 파랑, 줄 전체를 누르면 그 항목만 듣기
-const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || '소식'), pt = prev ? esc(prev.tag || KTAG[prev.kind] || '소식') : ''; const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, ''); return `${tg !== pt ? `<div class="kpvg">${tg}</div>` : ''}<button class="kpvr kpvb" data-pv="${kind}:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}</span>${ki('play', 16)}</button>`; };
+const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || '소식'), pt = prev ? esc(prev.tag || KTAG[prev.kind] || '소식') : ''; const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); if (!ti.trim()) return tg !== pt ? `<div class="kpvg">${tg}</div>` : ''; return `${tg !== pt ? `<div class="kpvg">${tg}</div>` : ''}<button class="kpvr kpvb" data-pv="${kind}:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}</span>${ki('play', 16)}</button>`; };
 /* 브리핑 탭 맨 위 요약 두세 문장: 홈 계좌 카드와 같은 값 */
 function briefSum() {
   if (pfWait() || S.hideAmt) return '';
@@ -3619,7 +3624,7 @@ function viewCard(v, at) {
     const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
     return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
     <div class="kvp"><span>${wonN(v.total)}<small>원</small></span><em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em></div>
-    ${v.day != null ? `<div class="kvs">오늘 <b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원 (${v.dp > 0 ? '+' : ''}${(Math.round(v.dp * 100) / 100).toFixed(2)}%)</b></div>` : ''}
+    ${v.day != null ? `<div class="kvs">오늘 <b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원 (${v.dp > 0 ? '+' : v.dp < 0 ? '−' : ''}${Math.abs(Math.round(v.dp * 100) / 100).toFixed(2)}%)</b></div>` : ''}
     <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
     <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
     <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar kvbar2"><i class="${sgn(r.pr)}" style="width:${Math.max(2, Math.abs(r.pr) / mx * 50)}%;${r.pr >= 0 ? 'left:50%' : 'right:50%'}"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
@@ -3668,7 +3673,7 @@ function scrTalk() {
   <details hidden><summary class="k" style="cursor:pointer">대화 기록 ${T.log.length}개</summary><div class="log" style="margin-top:8px">${T.log.map((m, i) => m.u != null ? `<div class="u">${esc(m.u)}${m.fx ? `<span style="display:block;font-size:12px;opacity:.75">알아들은 말: ${esc(m.fx)}</span>` : ''}</div>` : `<button class="a" data-relog="${i}" style="border:0;text-align:left;font:inherit" title="다시 듣기">${esc(m.a)} <span style="font-size:12px">▶ 다시 듣기</span></button>`).join('')}</div></details>
   <div class="kfoot">
   ${hear && S.contOn === 'sr' && !S.contLive && (S.contFails || 0) >= 2 ? `<button class="kbtn" style="width:100%;height:56px;font-size:18px">${ki('mic', 20)} 탭해서 계속 말하기</button>` : ''}
-  ${S.note ? `<div class="kinfo" role="status" style="color:var(--k-hi)">${ki('info', 15)}${esc(S.note)}</div>` : hear ? `<div class="kinfo">${ki('info', 15)}종목명·수량을 말하면 주문 전에 한 번 더 확인해요</div>` : ''}
+  ${S.note ? `<div class="kinfo" role="status" style="color:var(--k-hi)">${ki('info', 15)}${esc(S.note)}</div>` : ''}
   <div class="ktime"><span id="ktime">${ktime()}</span> · ${st}</div>
   <div class="kbar">${act}<button class="kstop" data-act="kstop"><i></i>정지</button></div>
   </div>
@@ -4109,7 +4114,7 @@ document.addEventListener('click', e => {
   else if (a === 'ansstop') { const T = S.talk; hush(); S.speaking = false; S.readHold = true; if (T) { T.sayit = false; if (T.sayQ != null) S.typedQuiet = T.sayQ; } render(); }
   else if (a === 'bstop') { const T = S.talk; if (T) { T.playing = false; T.resumeAt = null; } hush(); S.speaking = false; render(); }
   else if (a === 'kend') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
-  else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } hush(); $('txt').focus(); } render(); }
+  else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) { if (S.listening) { S.listening = false; if (S.talk && /^듣고 있어요/.test(S.talk.cap || '')) S.talk.cap = '글로 물어보세요.'; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } hush(); $('txt').focus(); } render(); }
   else if (a === 'talktype') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '궁금한 걸 글자로 써 주세요.'; } S.screen = 'talk'; document.documentElement.classList.add('kbd'); render(); setTimeout(() => $('txt').focus(), 50); }
   else if (a === 'sayit') { if (S.talk && S.talk.sayit && S.speaking) { hush(); S.speaking = false; S.talk.sayit = false; if (S.talk.sayQ != null) S.typedQuiet = S.talk.sayQ; render(); } else if (S.talk) { const T = S.talk, q = S.typedQuiet; T.sayQ = q; S.typedQuiet = false; T.sayit = true; say(T.lastSay || T.cap, () => { T.sayit = false; S.typedQuiet = q; render(); }); render(); } }
   else if (a === 'pfref') livePoll(true);
