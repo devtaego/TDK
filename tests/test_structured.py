@@ -243,3 +243,34 @@ def test_endpoint_and_dedup_marking():
     first = run(build_structured_briefing("demo", "lunch", mark=True, use_llm=False, now=NOON))
     second = run(build_structured_briefing("demo", "lunch", mark=True, use_llm=False, now=NOON))
     assert shown(first) and not shown(second)
+
+
+# ---------- 환율·국고채 (ECOS 일별, pipeline/ecos_market) ----------
+def _ecos(as_of: date):
+    async def kr_market_rates():
+        d = as_of.isoformat()
+        return [("원·달러 환율", "KRW", IndexQuote(name="원·달러 환율", value=1314.4, change_rate=-0.6312, as_of=d, prev=1322.7)),
+                ("국고채 3년", "%", IndexQuote(name="국고채 3년", value=3.704, change_rate=-0.99, as_of=d, prev=3.741))]
+    return kr_market_rates
+
+
+def test_morning_uses_ecos_fx_and_ktb_instead_of_fred_fx(monkeypatch):
+    from app.market_calendar import prev_trading_day
+    monkeypatch.setattr(market, "kr_market_rates", _ecos(prev_trading_day(DAY)))
+    ctx = run(build_context("demo", "morning", MORNING))
+    fx = ctx["facts"][fid(ctx, "원·달러 환율 1,314.4원")]
+    assert fx["source"] == "ECOS" and "15:30 종가" in fx["display"] and "1천314 원" in fx["speech"]
+    ktb = ctx["facts"][fid(ctx, "국고채 3년 3.70%")]
+    assert "(전일 대비 -4bp)" in ktb["display"]
+    assert not any(m.startswith("원·달러 환율: FRED") for m in ctx["missing"])  # FRED 환율은 쓰지 않는다
+    assert sum(f["subject"] == "원·달러 환율" for f in ctx["facts"].values()) == 1
+    out = {"headline": "아침 브리핑", "holdings": [], "watch": [],
+           "market": [{"text": fx["display"], "speech": fx["speech"], "cite": [fid(ctx, "원·달러 환율 1,314.4원")], "kind": "fact"}]}
+    assert verify_output(out, ctx)["ok"], verify_output(out, ctx)["errors"]
+
+
+def test_stale_ecos_goes_to_missing_and_fred_fx_rule_still_applies(monkeypatch):
+    monkeypatch.setattr(market, "kr_market_rates", _ecos(DAY - timedelta(days=12)))
+    ctx = run(build_context("demo", "morning", MORNING))
+    assert any(m.startswith("원·달러 환율: ECOS 최신값이") for m in ctx["missing"])
+    assert any(m.startswith("원·달러 환율: FRED 최신값이") for m in ctx["missing"])

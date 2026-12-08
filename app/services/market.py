@@ -480,8 +480,18 @@ class MarketService:
             hist = await self.history(code)
         return anomaly.detect(hist, rate)
 
+    async def kr_market_rates(self) -> list[tuple[str, str, IndexQuote]]:
+        """(이름, 단위, 값): 원·달러 15:30 종가·국고채 3년·10년 (ECOS 일별 → 팀 DB). as_of = 그 거래일. 30분 재사용."""
+        real = (lambda: air_db.market_rates(settings.air_database_url)) if settings.air_db_enabled else None
+        return await self._cached("kr_market_rates", 1800, real, [])
+
     async def fx(self) -> IndexQuote | None:
-        """원·달러 환율 (FRED DEXKOUS, 전 영업일 기준). 1시간 동안 재사용."""
+        """원·달러 환율. 팀 DB 의 ECOS 15:30 종가(직전 거래일)가 정본이고, 없으면 FRED DEXKOUS
+        (주 1회 공표라 며칠 늦다). as_of 에 기준일. 1시간 동안 재사용."""
+        rates = await self.kr_market_rates()
+        ecos = next((q for name, _, q in rates if name == index_fred.FX_SERIES[0]), None)
+        if ecos:
+            return ecos
         if not settings.fred_enabled:
             return None
         n, sid = index_fred.FX_SERIES

@@ -4,6 +4,7 @@
 - 예정 일정: air.event_versions (stage='scheduled') + air.events.case_key
 - 일정이 종목에 주는 영향: air.event_instrument_impacts → air.event_sector_impact_profiles (업종 반응, 별점)
 - 기준금리: air.economic_observations (BOK_BASE_RATE)
+- 환율·국고채 일별: air.economic_observations (KR_USDKRW_CLOSE·KR_KTB_3Y·KR_KTB_10Y, pipeline/ecos_market)
 - 이상치 판정: air.anomaly_signals — 흐름 5(signal_scope='close', 시장모형 β, 마이그레이션 18)와
   흐름 6(signal_scope='intraday', 5분봉 v4b, 마이그레이션 21)이 같은 표에 쓴다. 판정은 데이터팀 것이 정본이고,
   이 서버의 자체 판정(analysis/anomaly.py)은 팀 판정이 없을 때만 쓴다
@@ -19,11 +20,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 import httpx
 
 from ..config import settings
+from ..schemas import IndexQuote
 
 log = logging.getLogger("air.air_db")
 
@@ -382,6 +384,48 @@ async def macro(dsn: str) -> list[dict]:
             if rows:
                 latest[sid] = rows[0]
     return macro_rows(latest)
+
+
+# ---------- 환율·국고채 일별 (ECOS, pipeline/ecos_market 이 economic_observations 에 올린다) ----------
+# (음성에 읽을 이름, series_id, 단위). 환율은 서울 외환시장 15:30 종가, 금리는 금투협 최종호가수익률
+MARKET_RATE_SERIES = [("원·달러 환율", "KR_USDKRW_CLOSE", "KRW"), ("국고채 3년", "KR_KTB_3Y", "%"),
+                      ("국고채 10년", "KR_KTB_10Y", "%")]
+MARKET_RATES_SQL = """
+select series_id, period_end, value, last_observed_at from air.economic_observations
+ where series_id = any($1::text[]) and period_end >= $2 order by series_id, period_end desc, last_observed_at desc
+"""
+
+
+def market_rate_quotes(rows: list[dict]) -> list[tuple[str, str, IndexQuote]]:
+    """계열마다 최신 두 날(같은 날 여러 판이면 마지막에 본 판)로 값·전일 대비를 만든다. 두 날이 없으면 뺀다."""
+    by: dict[str, list[tuple[date, float]]] = {}
+    for r in rows:
+        pe = r["period_end"]
+        d = _d(pe) if isinstance(pe, str) else pe
+        seq = by.setdefault(r["series_id"], [])
+        if not seq or seq[-1][0] != d:  # 정렬: 날짜 내림차순, 같은 날은 최근 판 먼저
+            seq.append((d, float(r["value"])))
+    out = []
+    for name, sid, unit in MARKET_RATE_SERIES:
+        seq = sorted(by.get(sid, []), reverse=True)
+        if len(seq) < 2:
+            continue
+        (d, v), (_, prev) = seq[0], seq[1]
+        out.append((name, unit, IndexQuote(name=name, value=v, change_rate=(v / prev - 1) * 100 if prev else 0.0,
+                                           as_of=d.isoformat(), prev=prev)))
+    return out
+
+
+async def market_rates(dsn: str, today: date | None = None) -> list[tuple[str, str, IndexQuote]]:
+    since = (today or date.today()) - timedelta(days=21)
+    ids = [sid for _, sid, _ in MARKET_RATE_SERIES]
+    if dsn:
+        return market_rate_quotes(await _fetch(dsn, MARKET_RATES_SQL, ids, since))
+    async with _rest_client() as http:
+        rows = await _Rest(http).get("economic_observations", [
+            ("select", "series_id,period_end,value,last_observed_at"), ("series_id", f"in.({','.join(ids)})"),
+            ("period_end", f"gte.{since.isoformat()}"), ("order", "period_end.desc,last_observed_at.desc")])
+    return market_rate_quotes(rows)
 
 
 # ---------- 공시 반응 측정 (마이그레이션 22: 앱이 쓰는 값만, analysis/disclosure_reaction.py) ----------

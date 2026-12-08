@@ -4,7 +4,8 @@
 이 브랜치에 이미 있는 기능을 그대로 쓴다 — 새로 계산하지 않는다.
 
   시세·잔고·지수·수급   services/market.py (키움 ka10001·kt00018·ka20001·ka10059, usa20100)
-  미국 지수·금리·환율   FRED (관측일 as_of 포함 — 공표 지연을 판단)
+  미국 지수·금리       FRED (관측일 as_of 포함 — 공표 지연을 판단)
+  원·달러·국고채       ECOS 일별 (팀 DB economic_observations, 직전 거래일). 없으면 원·달러는 FRED
   공시                 OpenDART + DART 웹 게시 시각(clients/dart_web.py, 데이터팀 정본과 같은 원천)
   뉴스                 네이버 (pubDate 로 시간 창)
   이상 변동            데이터팀 판정 air.anomaly_signals(흐름 5·6) 우선, 없을 때만 analysis/anomaly.py
@@ -27,7 +28,7 @@ from ..config import settings
 from ..schemas import Holding
 from ..services.market import is_us, market
 from ..speech import krw, krw_approx, move, pct, price_text
-from ..market_calendar import is_trading_day
+from ..market_calendar import is_trading_day, prev_trading_day
 from .slots import KST, SESSION_KO, Window, build_window, kr_session_at, previous_us_session_date, us_session_at
 
 log = logging.getLogger("air.structured")
@@ -120,13 +121,14 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
     codes = held + watch
     kr = [c for c in codes if not is_us(c)]
 
-    (quotes, kr_idx, us_closes, us_etfs, macro_rows, flows, discs, hists, team_rows,
+    (quotes, kr_idx, us_closes, us_etfs, macro_rows, kr_rates, flows, discs, hists, team_rows,
      kr_sched, us_sched) = await asyncio.gather(
         asyncio.gather(*(market.quote(c) for c in codes)),
         market.kr_indices(),
         market.us_index_closes(),
         market.us_index_etfs(),
         market.fred_macro(),
+        _safe(market.kr_market_rates(), [], "환율·국고채 (ECOS)", missing),
         asyncio.gather(*(market.investor_flow(c) for c in kr)),
         _safe(market.timed_disclosures(kr), [], "공시", missing),
         asyncio.gather(*(market.history(c) for c in kr)),
@@ -172,7 +174,27 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
                 display=f"{name} 추종 ETF({ticker}) {q.value:,.2f}달러 ({q.change_rate:+.2f}%) · {stamp(now)} {label}",
                 speech=f"{name}를 따라가는 {ticker}는 {move(q.change_rate)}", as_of=now.isoformat(timespec="seconds"),
                 provisional=prov))
+        # 국내 환율·국고채: ECOS 일별 (직전 거래일 값). 있으면 FRED 원·달러(주 1회 공표)는 쓰지 않는다
+        ecos_names = set()
+        for name, unit, q in kr_rates:
+            d = date.fromisoformat(q.as_of)
+            if d < prev_trading_day(prev_trading_day(now.date())):
+                missing.append(f"{name}: ECOS 최신값이 {q.as_of} — 브리핑에 쓰기엔 늦다")
+                continue
+            ecos_names.add(name)
+            day = f"{d.month}월 {d.day}일"
+            if unit == "%":
+                bp = round((q.value - q.prev) * 100) if q.prev is not None else None
+                disp = f"{name} {q.value:.2f}%" + (f" (전일 대비 {bp:+d}bp)" if bp is not None else "") + f" · {q.as_of} (ECOS)"
+                sp = f"{day} {name} 금리는 {q.value:.2f}%"
+            else:
+                disp = f"{name} {q.value:,.1f}원 ({q.change_rate:+.2f}%) · {q.as_of} 15:30 종가 (ECOS)"
+                sp = f"{day} 종가 기준 {_josa(name, '은는')} {krw(q.value)}"
+            market_ids.append(book.add("I", f"I:{name}", kind="macro", subject=name, display=disp, speech=sp,
+                                       as_of=q.as_of, source="ECOS"))
         for name, unit, q in macro_rows:
+            if name in ecos_names:
+                continue
             d = date.fromisoformat(q.as_of) if q.as_of else None
             if d is None or (now.date() - d).days > STALE_MACRO_DAYS:
                 missing.append(f"{name}: FRED 최신값이 {q.as_of} — 브리핑에 쓰기엔 늦다")

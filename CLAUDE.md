@@ -16,7 +16,7 @@ pytest -q
 - app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio)
 - app/services/realtime.py: 키움 웹소켓 0B 실시간 체결 → /v1/stream(SSE) + 장중 이상 변동 알림
 - app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
-- app/clients/: kiwoom.py(키움 REST, 국내 지수 ka20001 포함), dart.py(OpenDART), news.py(네이버 뉴스), air_db.py(팀 Supabase air 스키마 읽기 전용: 예정 일정·업종 반응·기준금리·이상치)
+- app/clients/: kiwoom.py(키움 REST, 국내 지수 ka20001 포함), dart.py(OpenDART), news.py(네이버 뉴스), air_db.py(팀 Supabase air 스키마 읽기 전용: 예정 일정·업종 반응·기준금리·이상치·환율·국고채 일별)
 - app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도), cause(왜 움직였나), precedent(과거 비슷한 공시 뒤 3거래일 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응)
 - app/insight.py: 대화·브리핑이 같이 쓰는 '왜 움직였나 + 과거 반응' (LLM 도구 get_move_reason)
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
@@ -24,6 +24,7 @@ pytest -q
 - app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본, analysis/anomaly.py 는 대체용
 - app/clients/dart_web.py: DART 웹 공시 게시 시각 (데이터팀 정본과 같은 원천)
 - app/market_calendar.py: 국내 휴장일·거래일 판단 (app/data/krx_holidays.json). 만드는 코드는 pipeline/krx_holidays (지수 일봉 실측 + 법정 공휴일·연말 휴장 규칙, analysis-data 에 적재)
+- pipeline/ecos_market: ECOS 원·달러 15:30 종가·국고채 3년·10년 일별 수집 (data_analysis ECOS 수집기 복사 + 거래일 검증) → economic_observations. 앱은 market.kr_market_rates / fx 로 읽는다 (없으면 FRED)
 - app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
 - app/speech.py: TTS용 숫자 표현
 - app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)

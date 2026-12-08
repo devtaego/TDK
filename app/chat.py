@@ -9,6 +9,7 @@ import json
 import re
 import uuid
 from collections import defaultdict
+from datetime import date
 
 from . import clock, storage
 from .analysis import flow
@@ -78,7 +79,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_overseas_market", "description": "미국 주요 지수 현황을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러 환율(전 영업일 기준)을 조회한다.",
+    {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러 환율(as_of 거래일의 서울 외환시장 15:30 종가, 없으면 FRED 값)을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string", "description": "선택. 종목명"}}}},
@@ -124,7 +125,7 @@ async def run_tool(name: str, args: dict) -> dict:
     if name == "get_kr_market":
         fx = await market.fx()
         return {"indices": [i.model_dump() for i in await market.kr_indices()],
-                "usdkrw": fx.model_dump() if fx else None, "note": "환율은 전 영업일 기준"}
+                "usdkrw": fx.model_dump() if fx else None, "note": "환율은 as_of 날짜 기준 (보통 직전 거래일)"}
     if name == "get_schedule":
         code = market.resolve_code(args.get("stock", "")) if args.get("stock") else None
         kr = await upcoming(args.get("stock", ""), code)
@@ -175,7 +176,10 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         fx = await market.fx()
         if not fx:
             return "환율 데이터는 아직 연결되어 있지 않아요.", ["get_fx"]
-        return f"원·달러 환율은 전 영업일 기준 1달러에 {fx.value:,.1f}원이고, {move(fx.change_rate)}.", ["get_fx"]
+        when = "전 영업일"
+        if fx.as_of:
+            when = clock.spoken_day(date.fromisoformat(fx.as_of), clock.now_kst().date())
+        return f"원·달러 환율은 {when} 기준 1달러에 {fx.value:,.1f}원이고, {move(fx.change_rate)}.", ["get_fx"]
     if any(k in t for k in ["코스피", "코스닥", "국내증시", "국내시장", "우리나라증시", "한국증시", "지수"]) and not any(k in t for k in ["미국", "나스닥", "해외"]):
         idx = await market.kr_indices()
         want = [i for i in idx if i.name in t] or idx

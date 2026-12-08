@@ -1,0 +1,3 @@
+requests
+duckdb>=1.1
+tzdata  # Windows 에는 시간대 DB 가 없다 (Asia/Seoul)
