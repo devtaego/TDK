@@ -22,7 +22,7 @@
   <out-root>/evidence/flows/market_investor_check.json     검증 결과·분포 요약
   <out-root>/evidence/flows/raw/ka10051-<시장>-<날짜>.json  원본 응답 (키·토큰 없음)
 
-키: KIWOOM_APPKEY / KIWOOM_SECRETKEY. 기본으로 dev-handoff\\shared\\.env 를 읽고 (data_analysis 키움 수집기와 같은 파일),
+키: KIWOOM_APPKEY / KIWOOM_SECRETKEY. 기본으로 dev-handoff\\shared\\market-data\\.env 를 읽고 (data_analysis 키움 수집기 폴더),
     AIR_KIWOOM_ENV 로 바꿀 수 있다. 없으면 입력창 (값은 출력하지 않음).
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ REPO = HERE.parent.parent
 KST = timezone(timedelta(hours=9))
 BASE = os.environ.get("KIWOOM_BASE", "https://api.kiwoom.com")
 DEFAULT_ENV = Path(os.environ.get("AIR_KIWOOM_ENV") or
-                   Path.home() / "Documents" / "ChatGPT" / "2차 프로젝트(air)" / "dev-handoff" / "shared" / ".env")
+                   Path.home() / "Documents" / "ChatGPT" / "2차 프로젝트(air)" / "dev-handoff" / "shared" / "market-data" / ".env")
 MARKETS = {"0": ("KOSPI", "001"), "1": ("KOSDAQ", "101")}
 NET = ["ind", "frgnr", "orgn", "etc_corp", "native_trmt_frgnr", "sc", "insrnc", "invtrt", "bank",
        "jnsinkm", "endw", "natn", "samo_fund"]
@@ -260,6 +260,10 @@ def main(argv=None) -> int:
     data_root = Path(a.data_root) if a.data_root else a.out_root / "parquet" / "prices"
 
     load_env(a.env)
+    if not a.env.exists():
+        print(f"키 파일 없음: {a.env} → 환경변수나 입력창으로 받는다")
+    elif not (os.environ.get("KIWOOM_APPKEY") and os.environ.get("KIWOOM_SECRETKEY")):
+        print(f"{a.env} 에 KIWOOM_APPKEY·KIWOOM_SECRETKEY 가 없다 (이름이 다를 수 있다) → 입력창으로 받는다")
     appkey = os.environ.get("KIWOOM_APPKEY") or getpass.getpass("KIWOOM_APPKEY 입력: ")
     secret = os.environ.get("KIWOOM_SECRETKEY") or getpass.getpass("KIWOOM_SECRETKEY 입력: ")
     tok = get_token(appkey, secret)

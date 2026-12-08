@@ -56,8 +56,8 @@ python pipeline\kiwoom_flows\collect_market_investor.py --out-root $ad --probe
 python pipeline\kiwoom_flows\collect_market_investor.py --out-root $ad
 ```
 
-- 키: `KIWOOM_APPKEY`·`KIWOOM_SECRETKEY`. 기본으로 `2차 프로젝트(air)\dev-handoff\shared\.env` 를 읽는다
-  (data_analysis 키움 수집기 `09_kiwoom_index_daily.py` 와 같은 자리). 다른 곳이면 `$env:AIR_KIWOOM_ENV = "<.env 경로>"`.
+- 키: `KIWOOM_APPKEY`·`KIWOOM_SECRETKEY`. 기본으로 `2차 프로젝트(air)\dev-handoff\shared\market-data\.env` 를 읽는다
+  (data_analysis 키움 수집기 폴더). 다른 곳이면 `$env:AIR_KIWOOM_ENV = "<.env 경로>"`.
   못 찾으면 입력창이 뜬다 (값은 화면에 안 나온다)
 - 기본 기간: 16시 전이면 어제까지, 뒤면 오늘까지 1년
 
