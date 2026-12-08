@@ -671,7 +671,7 @@ function contHear(text, fin) {
     S.wakeAt = Date.now(); kibaBarge(q, fin); return;
   }
   contShow(text);
-  const rest = speechWake(text); if (rest == null) return;   // 브리핑 중에는 "키바야"라고 불렀을 때만 멈춤
+  const rest = speechWake(text, true); if (rest == null) return;   // 브리핑 중에는 "키바야"라고 불렀을 때만 멈춤
   if (!voiceOk()) { if (fin) vpReject(); return; }
   if (!fin && Date.now() - (S.wakeAt || 0) < 1500) return; S.wakeAt = Date.now();
   kibaBarge(rest, fin);
@@ -844,7 +844,7 @@ function nativeDict() {
         else orderVoice(o.text);
         return;
       }
-      if (o.type !== 'final') return; const rest = speechWake(o.text);
+      if (o.type !== 'final') return; const rest = speechWake(o.text, true);
       if (rest == null || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) return;
       diag('ns barge ' + o.text.slice(0, 30)); S.wakeAt = Date.now(); kibaBarge(rest, !!rest); if (!S.contOn) standbyOn(); else contEnsure(); return;
     }
@@ -900,7 +900,7 @@ function whSend(sr) {
   fetch('/v1/stt', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'audio/wav' }), body: wav })
     .then(r => r.ok ? r.json() : null).then(j => {
       const t = j && j.text; if (!t || !whTalking()) return;
-      contShow(t); const rest = speechWake(t); if (rest == null || Date.now() - (S.wakeAt || 0) < 1500) return;
+      contShow(t); const rest = speechWake(t, true); if (rest == null || Date.now() - (S.wakeAt || 0) < 1500) return;
       if (!voiceOk()) return;
       S.wakeAt = Date.now(); whStop(); kibaBarge(rest, !!rest); if (!S.contOn) standbyOn(); else contEnsure();
     }).catch(() => { }).finally(() => { WH.busy = false; });
@@ -909,11 +909,13 @@ setInterval(() => { const talk = whTalking(); if (talk && !WH.on && whOk() && (I
 // "키바야"(세 글자)로 부른 경우만: 키바가 스스로 말하는 "키바예요·키바의"와 헷갈리지 않게
 // 키바가 말하는 동안 "키바야" 찾기: 받아쓰기에 키바 목소리가 섞여 붙어 적혀도(…올랐어요키바야) 찾도록 띄어쓰기 무시하고 세 글자씩 자모로 비교.
 // 키바가 지금 읽는 문장에 있는 글자 조각은 제외하고, '키바' 두 글자는 지금 읽는 문장에 '키바'가 없을 때만 받음
-function speechWake(t) {
+// strict: 키바가 말하는 중(브리핑·답변)엔 문장 맨 앞에서 부른 경우만 (말 중간의 비슷한 소리·키바 목소리로 스스로 끊기지 않게)
+function speechWake(t, strict) {
   const r = strongWake(t); if (r != null) return r;
   const pool = hangul(String(S.echoTxt || '').slice(-300) + ' ' + (S.talk ? S.talk.cap : '')), idx = [];
   for (let i = 0; i < t.length; i++) if (/[가-힣]/.test(t[i])) idx.push(i);
   for (let k = 0; k + 3 <= idx.length; k++) {
+    if (strict && k > 0) break;
     const w = t[idx[k]] + t[idx[k + 1]] + t[idx[k + 2]];
     const ini = c => CHO[Math.floor((c.charCodeAt(0) - 0xac00) / 588)];
     const alone = (idx[k] === 0 || !/[가-힣]/.test(t[idx[k] - 1])) && (idx[k + 2] + 1 >= t.length || !/[가-힣]/.test(t[idx[k + 2] + 1]));
@@ -1005,7 +1007,7 @@ function wakeHit(rest) {
 }
 function wakeHear(text, fin) {
   S.heard = String(text).slice(-40); renderEng(); const hv = document.getElementById('wkheard'); if (hv) hv.textContent = '들은 말: “' + S.heard + '”';
-  if (S.speaking || (S.talk && S.talk.playing)) { const r = speechWake(text); if (r != null && Date.now() - (S.wakeAt || 0) > 1500) { if (!voiceOk()) { if (fin) vpReject(); return; } S.wakeAt = Date.now(); bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
+  if (S.speaking || (S.talk && S.talk.playing)) { const r = speechWake(text, true); if (r != null && Date.now() - (S.wakeAt || 0) > 1500) { if (!voiceOk()) { if (fin) vpReject(); return; } S.wakeAt = Date.now(); bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
   // '키바야'로 끊은 직후(awake)엔 시간으로 버리지 않음: 바로 이어 말한 질문도 받음 (키바 문장과 일곱 글자 넘게 겹칠 때만 울림으로 봄)
   if ((S.awake ? hangul(text).length >= 7 && selfHeard(text) : (Date.now() - (S.spokeAt || 0) < 1200 || selfHeard(text))) && strongWake(text) == null) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
   const cur = ((S.awake ? wbuf : wbuf) + ' ' + text).trim();
