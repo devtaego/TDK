@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     eleven_format: str = "mp3_22050_32"
     eleven_stt_model: str = "scribe_v2"  # 질문 받아쓰기 (키바야 다음 말)
     daily_stt_calls: int = 800  # 질문 받아쓰기 하루 호출 상한 (0이면 상한 없음)
+    wake_backup: str = "~/Documents/KIBA-wake"  # 녹음을 저장소 밖에도 한 벌 더 (저장소를 다시 받아도 남게). 비우면 안 함
     wake_rec: bool = True  # 설정 › 호출어 녹음: 사용자가 직접 녹음한 "키바야"를 data/wake/rec에 저장 (학습용). 끄려면 WAKE_REC=false
     daily_tts_chars: int = 20000  # 하루 클로바 합성 글자 상한 (비용 관리). 넘으면 맥 목소리·기기 음성. 0이면 무제한
 

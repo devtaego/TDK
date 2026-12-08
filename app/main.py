@@ -326,7 +326,15 @@ async def wake_sample(request: Request, label: str = "kibaya"):
         raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
     d = WAKE_DIR / "rec" / label
     d.mkdir(parents=True, exist_ok=True)
-    (d / f"{int(time.time() * 1000)}.wav").write_bytes(body)
+    name = f"{int(time.time() * 1000)}.wav"
+    (d / name).write_bytes(body)
+    if settings.wake_backup:  # 저장소 밖 백업 (실패해도 녹음은 저장됨)
+        try:
+            bk = Path(settings.wake_backup).expanduser() / "rec" / label
+            bk.mkdir(parents=True, exist_ok=True)
+            (bk / name).write_bytes(body)
+        except OSError:
+            pass
     return {"ok": True, "label": label, "count": sum(1 for _ in d.glob("*.wav"))}
 
 
