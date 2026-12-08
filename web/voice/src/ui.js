@@ -1169,7 +1169,7 @@ function trigger(k) {
   const sl = SL[k], al = S.set.alarms[k];
   S.clock = { day: sl.day, time: al ? al.t : sl.time };
   if (sl.type === 'call') {
-    const dayOk = sl.day !== '평일' || S.set.days.indexOf('월') >= 0;
+    const dayOk = al.days ? al.days.length > 0 : (sl.day !== '평일' || S.set.days.indexOf('월') >= 0);  // 알람마다 고른 요일이 있으면 그걸로
     if (!al.on || !dayOk) { S.screen = 'air'; S.note = sl.label + ' 알람이 꺼져 있어서 울리지 않았어요. 키바 설정에서 켤 수 있어요.'; render(); return; }
     S.ring = k; S.screen = 'call'; startRing();
   } else if (sl.type === 'alert') {
@@ -1249,7 +1249,7 @@ function micBadge() {
 function kbHead(tab, back, extra) {
   const EZ = isEasy(), t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
   // 일반모드(피그마 최신): 뒤로 · KIBA · 일반/간편 토글 · 알림 종, 탭은 홈·브리핑·설정 (대화 목록은 홈 '지난 대화'로 합침)
-  const bk = tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : tab === 'talk' && !EZ ? 'data-go="air" data-ktab="home"' : `data-go="${back || 'home'}"`;
+  const bk = tab === 'brief' && S.ktab === 'alarm' && S.alEdit ? 'data-act="alecancel"' : tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : tab === 'talk' && !EZ ? 'data-go="air" data-ktab="home"' : `data-go="${back || 'home'}"`;
   return `<div class="kstick"><div class="khd"><button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span>${micBadge()}<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
   <nav class="ktabs${EZ ? '' : ' k3'}">${t.filter(x => x[0] !== 'alert' && (EZ || x[0] !== 'talk')).map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
@@ -1528,11 +1528,24 @@ function scrAir() {
     <div class="card kpv">${it == null ? '<p class="kempty">브리핑 내용을 불러오는 중이에요…</p>' : it.length ? it.slice(0, 3).map((x, i) => kpv(x, i, 'brief')).join('') : '<p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p>'}</div>
     <button class="kbtn kfull" data-replay="${pvSlot()}">${ki('play', 20)} 지금 듣기</button>
     <button class="card knext" data-go="air" data-ktab="alarm"><span class="kchip">${ki('cal', 21)}</span><span style="flex:1"><b>${esc(nextBrief())}</b><span>${esc(BRIEF_WHAT[nextBrief.key] || '알람 시간·요일 바꾸기')}</span></span>${ki('cr')}</button>`;
+  } else if (tab === 'alarm' && S.alEdit) {
+    // 피그마 5-2 브리핑 시간 설정: 오전/오후·시·분, 반복 요일, 전화처럼 알려주기, 10분 뒤 다시 알림, 저장
+    const k = S.alEdit.k, dr = S.alEdit, h24 = +dr.t.slice(0, 2), mm = +dr.t.slice(3, 5), pm = h24 >= 12, h12 = h24 % 12 || 12;
+    const opt = (arr, cur) => arr.map(([v, n]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`).join('');
+    main = `<div class="ksec">${esc(SL[k].label)}</div>
+    <div class="card kwheel"><span class="kwband"></span>
+      <select data-ale="ap" aria-label="오전 오후">${opt([['am', '오전'], ['pm', '오후']], pm ? 'pm' : 'am')}</select>
+      <select data-ale="h" aria-label="시">${opt(Array.from({ length: 12 }, (_, i) => [String(i + 1), String(i + 1).padStart(2, '0')]), String(h12))}</select><b>:</b>
+      <select data-ale="m" aria-label="분">${opt(Array.from({ length: 60 }, (_, i) => [String(i), String(i).padStart(2, '0')]), String(mm))}</select></div>
+    <div class="klbl" style="margin:16px 4px 8px">반복</div>
+    <div class="kdays k7">${DAYS.map(d => `<button data-aled="${d}" class="${dr.days.includes(d) ? 'on' : ''}" aria-pressed="${dr.days.includes(d)}">${d}</button>`).join('')}</div>
+    <div class="card" style="margin-top:16px"><div class="row"><span>전화처럼 알려주기</span>${tg(dr.call, 'aleo', 'call')}</div><div class="row"><span>10분 뒤 다시 알림</span>${tg(dr.snooze, 'aleo', 'snooze')}</div></div>
+    <button class="kbtn kfull" data-act="alesave" style="margin-top:auto">저장</button>`;
   } else if (tab === 'alarm') {
     const wk = (S.bday || (S.clock.day === '평일' ? 'wk' : 'we')) === 'wk', keys = wk ? ['morning', 'lunch', 'evening', 'night'] : ['sat', 'sun'];
     main = `<div class="ksec">브리핑 알람</div>
     ${kseg(wk ? 'wk' : 'we', [['wk', '평일'], ['we', '주말']], 'bday')}
-    <div class="card kal">${keys.map(k => `<div class="kalr${al[k].on ? '' : ' off'}"><label class="ktm">${esc(al[k].t)}<input type="time" value="${al[k].t}" data-al="${k}" aria-label="${esc(SL[k].label)} 시간 바꾸기"></label><span class="tx"><b>${esc(SL[k].label)}</b><small>${esc(SL[k].ctx)}</small></span>${tg(al[k].on, 'alon', k)}</div>`).join('')}</div>
+    <div class="card kal">${keys.map(k => `<div class="kalr${al[k].on ? '' : ' off'}"><label class="ktm">${esc(al[k].t)}<input type="time" value="${al[k].t}" data-al="${k}" aria-label="${esc(SL[k].label)} 시간 바꾸기"></label><button class="tx kaledit" data-aledit="${k}" aria-label="${esc(SL[k].label)} 시간·요일 바꾸기"><b>${esc(SL[k].label)}</b><small>${esc(SL[k].ctx)}${al[k].days ? ' · ' + esc(al[k].days.join('')) : ''}</small></button>${tg(al[k].on, 'alon', k)}</div>`).join('')}</div>
     ${wk ? `<div class="kdays" aria-label="평일 요일">${DAYS.slice(0, 5).map(d => `<button data-dayc="${d}" class="${S.set.days.includes(d) ? 'on' : ''}" aria-pressed="${S.set.days.includes(d)}">${d}</button>`).join('')}</div>` : ''}
     <button class="kbtn w kfull" data-slot="${wk ? 'morning' : 'sat'}">${ki('alarm', 20)} 알람 미리보기</button>`;
   } else if (tab === 'alert') {
@@ -1650,15 +1663,18 @@ function scrSetup() {
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   ${IOS || NATIVE || /[?&]micguide=1/.test(location.search) ? (() => { const ok = micOk(), den = NATIVE ? micDen() : MICPERM === 'denied';
     return `<div class="card"><div class="row"><span>${nsrNeed() ? '마이크·음성 인식' : '마이크'} <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b><br><span class="k">${ok ? '“키바야”를 바로 들을 수 있어요' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span>${ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`}</div></div>`; })() : ''}
-  <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중 더 잘 알아듣기<br><span class="k">키바가 말하는 동안만 맥 Whisper로 “키바야”를 확인해요 · 소리는 저장 안 함</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
-  <details class="kmore"><summary>더 보기 · 브리핑 내용, 관심 종목, 목소리 등록, 근무 시간, 대화 기록</summary>
+  <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중에도 잘 알아듣기<br><span class="k">키바가 말하는 동안에도 “키바야”를 한 번 더 확인해요 · 소리는 저장 안 해요</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
+  <details class="kmore"><summary><span class="kmorep">더 보기 ${ki('cd', 16)}</span><span class="kmorec">접기 ${ki('cd', 16)}</span></summary>
+  <div class="ksec">브리핑 내용</div>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
-  <div class="card"><h3>관심 종목</h3><div class="chips">${WL.map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>
+  <div class="card kwlc"><div class="kwlh"><b>관심 종목</b><button class="kwladd${S.wlEdit ? ' on' : ''}" data-act="wledit" aria-label="${S.wlEdit ? '관심 종목 편집 끝내기' : '관심 종목 추가'}" aria-pressed="${!!S.wlEdit}">${ki('plus', 24)}</button></div>
+    <div class="chips">${(S.wlEdit ? WL : WL.filter(([c]) => S.set.watchList.includes(c))).map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}"${S.wlEdit ? ` aria-pressed="${S.set.watchList.includes(c)}"` : ''}>${esc(n)}</button>`).join('') || '<span class="k">＋를 눌러 관심 종목을 골라 주세요</span>'}</div>
+    ${S.wlEdit ? '<div class="k" style="margin-top:8px">누르면 넣고 빼요. 다 고르셨으면 ＋를 다시 눌러 주세요.</div>' : ''}</div>
   ${vpCard()}
+  <div class="card kwork"><span class="k">근무 시간 (이때는 알림을 진동으로만)</span><span class="kwt"><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div>
   <div class="card"><div class="row"><span>글자로 물으면 소리 없이 답하기<br><span class="k">화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요</span></span>${tg(S.set.quietType !== false, 'opt', 'quietType')}</div></div>
-  <div class="card"><div class="row"><span>근무 중엔 진동만</span>${tg(S.set.workQuiet, 'opt', 'workQuiet')}</div><div class="row"><span class="k">근무 시간</span><span><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div></div>
   <div class="card"><div class="row"><span>대화 기록<br><span class="k">이 기기에만 저장 · 최근 50개 · ${PAST_DAYS}일 뒤 자동 삭제</span></span><button class="btn g" data-act="${S.delAsk === 'all' ? 'delyes' : 'delall'}" style="height:44px;font-size:14px">${S.delAsk === 'all' ? '정말 삭제' : '전체 삭제'}</button></div></div>
-  <div class="card"><div class="k" style="margin-bottom:6px">최근 받아쓰기 원문 (호출어 빼기 전 · 이 기기에만)</div>${(S.rawLog || []).length ? S.rawLog.map(r => `<div style="font-size:14px;padding:3px 0">“${esc(r)}”</div>`).join('') : '<div class="k">아직 없어요</div>'}</div>
+  ${DIAG_TXT ? `<div class="card"><div class="k" style="margin-bottom:6px">최근 받아쓰기 원문 (호출어 빼기 전 · 이 기기에만)</div>${(S.rawLog || []).length ? S.rawLog.map(r => `<div style="font-size:14px;padding:3px 0">“${esc(r)}”</div>`).join('') : '<div class="k">아직 없어요</div>'}</div>` : ''}
   </details>
   </div>`;
 }
@@ -2124,7 +2140,7 @@ document.addEventListener('click', e => {
   }
   if (d.say && qkEnd.skipClick && Date.now() - qkEnd.skipClick < 400) return;
   if (d.mode && segEnd.skipClick && Date.now() - segEnd.skipClick < 400) return;
-  if (d.go) { if (d.go === 'talk' && !S.talk) return; if (d.ktab) { S.ktab = d.ktab; S.thread = null; } if (d.go === 'setup') S.ssub = null; else if (d.go === 'air' && S.screen !== 'air') S.ktab = 'home'; S.screen = d.go; S.note = ''; render(); const b = $('scr').querySelector('.body'); if (b && d.ktab) b.scrollTop = 0; return; }
+  if (d.go) { if (d.go === 'talk' && !S.talk) return; if (d.ktab) { S.ktab = d.ktab; S.thread = null; S.alEdit = null; } if (d.go === 'setup') S.ssub = null; else if (d.go === 'air' && S.screen !== 'air') S.ktab = 'home'; S.screen = d.go; S.note = ''; render(); const b = $('scr').querySelector('.body'); if (b && d.ktab) b.scrollTop = 0; return; }
   if (d.slot) { try { ac(); } catch (x) { } trigger(d.slot); return; }
   if (d.mode) { setMode(d.mode); return; }
   if (d.say) { submit(d.say); return; }
@@ -2134,9 +2150,15 @@ document.addEventListener('click', e => {
   if (d.bday) { S.bday = d.bday; render(); return; }
   if (d.ezsay != null) { const L = S.thread === 'cur' && S.talk ? S.talk.log : (pastLoad().find(p => p.t0 === S.thread) || { log: [] }).log, m = L[+d.ezsay]; if (m && m.a) playOne(m.a); return; }
   if (d.relog != null && S.talk) { bargeIn(); const m = S.talk.log[+d.relog]; if (m && m.a) { S.talk.cap = m.a; render(); say(m.a, render); } return; }
+  if (d.act === 'alecancel') { S.alEdit = null; render(); return; }
+  if (d.aledit) { const al = S.set.alarms[d.aledit], wkd = SL[d.aledit].day === '평일'; S.alEdit = { k: d.aledit, t: al.t, days: (al.days || (wkd ? S.set.days : ['토', '일'].filter(x => d.aledit === 'sat' ? x === '토' : x === '일'))).slice(), call: al.call !== false, snooze: !!al.snooze }; render(); const b = $('scr').querySelector('.body'); if (b) b.scrollTop = 0; return; }
+  if (d.aled && S.alEdit) { const L = S.alEdit.days, i = L.indexOf(d.aled); i >= 0 ? L.splice(i, 1) : L.push(d.aled); L.sort((x, y) => DAYS.indexOf(x) - DAYS.indexOf(y)); render(); return; }
+  if (d.aleo && S.alEdit) { S.alEdit[d.aleo] = !S.alEdit[d.aleo]; render(); return; }
+  if (d.act === 'alesave' && S.alEdit) { const e = S.alEdit, al = S.set.alarms[e.k]; al.t = e.t; al.days = e.days.slice(); al.call = e.call; al.snooze = e.snooze; al.on = true; S.alEdit = null; S.note = SL[e.k].label + ' 알람을 ' + e.t + '로 저장했어요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; render(); return; }
   if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
+  if (d.act === 'wledit') { S.wlEdit = !S.wlEdit; render(); return; }
   if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
   if (d.order) { openOrder(d.order); return; }
@@ -2218,6 +2240,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.ale && S.alEdit) { const e = S.alEdit, sel = n => (document.querySelector('[data-ale="' + n + '"]') || {}).value; let h = +sel('h') % 12; if (sel('ap') === 'pm') h += 12; e.t = String(h).padStart(2, '0') + ':' + String(+sel('m')).padStart(2, '0'); render(); return; }
   if (t.dataset.al) { S.set.alarms[t.dataset.al].t = t.value || S.set.alarms[t.dataset.al].t; render(); }
   else if (t.id === 'oqty' || t.id === 'oprice') { const o = S.order; if (t.id === 'oprice') { const tk = otick(o.price || 1); o.price = Math.max(tk, Math.round(o.price / tk) * tk); t.value = owon(o.price); } else t.value = o.qty || ''; const el = document.getElementById('oamt'); if (el) el.textContent = owon((o.type === 'market' ? A.priceAt(A.find(o.code), snap()) : o.price) * o.qty) + '원'; }
   else if (t.id === 'voice') S.set.voice = t.value;
