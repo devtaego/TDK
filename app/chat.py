@@ -11,7 +11,7 @@ import re
 import uuid
 from collections import defaultdict
 
-from .plain import easy_move
+from .plain import easy_move, plain_disclosure, spoken_disclosure
 from .view import build_view
 from . import storage
 from .analysis import flow
@@ -361,11 +361,16 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         want = [i for i in idx if i.name in t] or idx
         if not want:
             return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]
+        if mode == "easy":
+            return " ".join(f"{josa(i.name, '은는')} 오늘 {easy_move(i.change_rate)}." for i in want), ["get_kr_market"]
         return " ".join(f"{josa(i.name, '은는')} {i.value:,.2f}, 오늘 {move(i.change_rate)}." for i in want), ["get_kr_market"]
     if not (code and not market_is_us(code)) and (any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "s&p"]) or re.search(r"다우(?!기술|데이타|데이터)", t)) and not re.search(r"언제|일정|발표|결정|회의", t):  # '다우기술'은 국내 종목, 일정 질문은 아래 일정으로
         idx = await market.overseas()
         if not idx:
             return "미국 증시 데이터는 아직 연결되어 있지 않아요.", ["get_overseas_market"]
+        if mode == "easy":
+            avg = sum(i.change_rate for i in idx) / len(idx)
+            return f"미국 주식시장은 어젯밤 전체적으로 {easy_move(avg)}.", ["get_overseas_market"]
         return "미국 증시는 " + ", ".join(f"{i.name} {move(i.change_rate, False)}" for i in idx) + "을 기록했어요.", ["get_overseas_market"]
     if "금리" in t and any(k in t for k in ["몇", "얼마", "지금", "현재", "기준금리는", "기준금리가"]) and not any(k in t for k in ["언제", "발표", "결정일", "일정"]):
         br = await market.base_rate()
@@ -409,7 +414,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         name = q.name if q else market.name_of(code)
         if not d:
             return f"{name}의 최근 공시는 없어요.", ["get_disclosures"]
-        return f"{name} 최근 공시는 {d[0].title.replace('ㆍ', ' ')}이에요.", ["get_disclosures"]
+        return f"{name} 최근 공시는 {ieyo(plain_disclosure(d[0].title) + ' 발표') if mode == 'easy' else ieyo(spoken_disclosure(d[0].title))}.", ["get_disclosures"]
     if code and any(k in t for k in ["뉴스", "소식", "이슈"]):
         q = await market.quote(code)
         n = await market.news(code, q.name if q else market.name_of(code))

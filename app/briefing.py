@@ -12,7 +12,7 @@ from .analysis import anomaly, cause, importance, precedent
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
 from .services.market import market
-from .plain import easy_cause, easy_move, plain_disclosure, plain_news
+from .plain import easy_cause, easy_move, plain_disclosure, plain_news, spoken_disclosure
 from .speech import gain, headline, krw_approx, move, pct, signed_krw
 
 KST = ZoneInfo("Asia/Seoul")
@@ -161,21 +161,41 @@ def _period(label: str, d) -> str:
     return f"{(d.month - 1) // 3 + 1}분기 " if label == "경제성장률" else f"{d.month}월 "
 
 
+def _weekly_speech(mode: Mode, wk_delta: float, best, worst) -> str:
+    """주간: 모두 내린 주엔 '가장 덜 내린', 모두 오른 주엔 '가장 덜 오른'으로 (모순 문장 방지)."""
+    def mv(r):
+        return easy_move(r) if mode == "easy" else move(r)
+    if best[0].code == worst[0].code:
+        return f"이번 주 자산은 {gain(wk_delta)}. {josa(best[0].name, '은는')} 이번 주 {mv(best[1])}."
+    if best[1] < 0:
+        b = f"가장 덜 내린 종목은 {josa_ro(best[0].name)}, {mv(best[1])}"
+    else:
+        b = f"가장 많이 오른 종목은 {josa_ro(best[0].name)}, {mv(best[1])}"
+    if worst[1] > 0:
+        w = f"가장 덜 오른 종목은 {josa_ro(worst[0].name)}, {mv(worst[1])}"
+    else:
+        w = f"가장 많이 내린 종목은 {josa_ro(worst[0].name)}, {mv(worst[1])}"
+    return f"이번 주 자산은 {gain(wk_delta)}. {b.rstrip('.')}. {w.rstrip('.')}."
+
+
 def macro_speech(mode: Mode, rows: list[dict]) -> str:
-    parts = [f"{_period(r['label'], r['period_end'])}{r['label']} {r['value']:g}%" for r in rows]
+    parts = [f"{_period(r['label'], r['period_end'])}{josa(r['label'], '은는')} {r['value']:g}%" for r in rows]
+    if not parts:
+        return ""
     if mode == "easy":
-        return "요즘 우리나라 경제 지표예요. " + ", ".join(parts) + "이에요."
-    return "국내 주요 지표, " + ", ".join(parts) + "."
+        return "요즘 우리나라 경제 숫자예요. " + ", ".join(parts[:-1] + [ieyo(parts[-1])]) + "."
+    if mode == "investor":
+        return "국내 지표, " + ", ".join(parts) + "."
+    return "국내 주요 지표예요. " + ", ".join(parts[:-1] + [ieyo(parts[-1])]) + "."
 
 
 def disclosure_speech(mode: Mode, name: str, title: str) -> str:
-    t = _clean_title(title)
+    t = spoken_disclosure(title)
     if mode == "easy":
-        extra = next((v for k, v in EASY_EXPLAIN.items() if k in title.replace(" ", "")), "")
         return f"{name}에서 {plain_disclosure(title)} 발표가 있었어요."
     if mode == "investor":
         return f"{name} 공시, {t}."
-    return f"{name} 공시가 나왔어요. {t}입니다."
+    return f"{name} 공시가 나왔어요. {ieyo(t)}."
 
 
 def news_speech(mode: Mode, name: str, title: str) -> str:
@@ -355,8 +375,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         worst = min(weekly, key=lambda w: w[1])
         items.append(BriefingItem(
             key=f"weekly:{today}", kind="weekly", title="이번 주 자산 변화", score=95,
-            speech=(f"이번 주 자산은 {gain(wk_delta)}. 가장 강했던 종목은 {josa_ro(best[0].name)}, {move(best[1])}. "
-                    f"가장 약했던 종목은 {josa_ro(worst[0].name)}, {move(worst[1])}."),
+            speech=_weekly_speech(mode, wk_delta, best, worst),
             data={"weekly_delta": wk_delta},
         ))
 

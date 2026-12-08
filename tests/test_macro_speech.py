@@ -9,4 +9,4 @@ def test_macro_speech():
         "KR_UNEMPLOYMENT_RATE_SA": {"period_end": "2026-10-31", "value": "2.5"},
         "KR_GDP_YOY": {"period_end": "2026-09-30", "value": "3.4"},
     })
-    assert macro_speech("normal", rows) == "국내 주요 지표, 기준금리 3.25%, 10월 실업률 2.5%, 3분기 경제성장률 3.4%."
+    assert macro_speech("normal", rows) == "국내 주요 지표예요. 기준금리는 3.25%, 10월 실업률은 2.5%, 3분기 경제성장률은 3.4%예요."
