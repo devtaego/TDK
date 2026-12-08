@@ -28,9 +28,11 @@ _old_factory = _logging.getLogRecordFactory()
 def _redact_factory(*a, **kw):
     rec = _old_factory(*a, **kw)
     try:
-        msg = rec.getMessage()
-        if _KEY_RE.search(msg):
-            rec.msg, rec.args = _KEY_RE.sub(r"\1***", msg), None
+        # 포맷 문자열과 인자를 따로 가린다. uvicorn 접근 로그는 args 튜플 모양을 그대로 쓰므로 args를 없애면 포맷 에러가 난다.
+        if isinstance(rec.msg, str) and _KEY_RE.search(rec.msg):
+            rec.msg = _KEY_RE.sub(r"\1***", rec.msg)
+        if isinstance(rec.args, tuple) and any(isinstance(x, str) and _KEY_RE.search(x) for x in rec.args):
+            rec.args = tuple(_KEY_RE.sub(r"\1***", x) if isinstance(x, str) else x for x in rec.args)
     except Exception:
         pass
     return rec

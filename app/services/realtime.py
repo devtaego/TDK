@@ -169,7 +169,7 @@ class Realtime:
         import websockets
         from .market import market
 
-        backoff = 1
+        backoff, live_at = 1, 0.0
         url = WS_MOCK if settings.kiwoom_use_mock_server else WS_REAL
         while True:
             if not self.subs and self._idle_since and time.time() - self._idle_since > IDLE_CLOSE:
@@ -194,7 +194,7 @@ class Realtime:
                             if str(msg.get("return_code")) != "0":
                                 raise RuntimeError(f"실시간 로그인 실패: {msg.get('return_msg')}")
                             await self._register(sorted(self.codes))
-                            self.status, backoff = "live", 1
+                            self.status, live_at = "live", time.time()
                             self.publish("status", {"status": "live"})
                             continue
                         if msg.get("trnm") == "REG" and str(msg.get("return_code")) != "0":
@@ -207,6 +207,10 @@ class Realtime:
             except Exception as e:
                 self.status = "error"
                 self.publish("status", {"status": "error"})
+                # 연결된 뒤 10초 넘게 유지됐을 때만 대기 시간을 처음으로 돌린다 (접속 직후 끊김이 반복되면 1초 간격 재접속 폭주가 된다)
+                if live_at and time.time() - live_at >= 10:
+                    backoff = 1
+                live_at = 0.0
                 log.warning("실시간 시세 연결 오류: %s (%s초 뒤 재시도)", e, backoff)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
