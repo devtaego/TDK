@@ -147,7 +147,7 @@ struct KibaWebView: UIViewRepresentable {
             if m.name == "stt" {
                 let o = m.body as? [String: Any] ?? [:]
                 switch o["cmd"] as? String {
-                case "start": stt.start(words: o["words"] as? [String] ?? [])
+                case "start": stt.start(words: o["words"] as? [String] ?? [], keep: o["keep"] as? Bool ?? false)
                 case "reset": stt.reset()
                 case "mode": stt.mode(srv: o["srv"] as? Bool ?? false)
                 case "wake": stt.wake.load()  // '키바야' 전용 모델을 서버에서 (다시) 받음

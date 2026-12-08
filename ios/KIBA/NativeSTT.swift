@@ -76,10 +76,11 @@ final class NativeSTT {
         }
     }
 
-    func start(words: [String]) {
+    func start(words: [String], keep: Bool = false) {
         self.words = words
         if on {  // 이미 듣는 중이면(끼어들기 직후 등) 새 문장으로 다시 시작, 엔진이 멈춰 있으면 다시 켬
-            if !engine.isRunning { restartEngine() } else { silence?.invalidate(); newTask() }
+            // keep: 조용할 때 "키바야 삼성 얼마야"처럼 이어 말하는 중이면 지금 문장을 끊지 않음 (질문 앞부분이 잘리지 않게)
+            if !engine.isRunning { restartEngine() } else if !(keep && !last.isEmpty) { silence?.invalidate(); newTask() }
             send(["type": "state", "state": "listening"]); return
         }
         switch SFSpeechRecognizer.authorizationStatus() {
@@ -161,7 +162,8 @@ final class NativeSTT {
         let g = gen
         task?.cancel(); req?.endAudio()
         last = ""
-        lock.lock(); pcm.removeAll(keepingCapacity: true); lock.unlock()
+        // 새 문장 앞에 직전 0.5초를 붙여 둠: 인식 작업을 다시 시작하는 틈에 말 앞부분이 잘리지 않게 (녹음 화면에선 붙이지 않음)
+        lock.lock(); let tail = recording ? Data() : pcm.suffix(16_000); pcm.removeAll(keepingCapacity: true); pcm.append(tail); lock.unlock()
         let r = SFSpeechAudioBufferRecognitionRequest()
         r.shouldReportPartialResults = true
         r.contextualStrings = words
