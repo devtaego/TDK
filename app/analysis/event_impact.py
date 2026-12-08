@@ -93,7 +93,7 @@ def _has_batchim(word: str) -> bool:
 
 def base_rate_speech(b: dict, mode: str = "normal") -> str:
     rate = f"{b['rate']:g}%"
-    if mode == "easy":  # 쉽게: 초등학생 수준 (예측 아님, 뜻만)
+    if mode == "easy":  # 쉽게: 일상적인 말로 (예측 아님, 뜻만)
         msg = f"나라에서 정하는 기본 이자, 기준금리는 지금 {rate}예요."
         if b.get("before") is not None and b.get("since"):
             msg += f" 지난번보다 조금 {'올렸어요' if b['rate'] > b['before'] else '내렸어요'}."

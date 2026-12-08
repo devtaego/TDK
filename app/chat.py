@@ -98,7 +98,7 @@ def _prune_sessions() -> None:
         _sessions.pop(next(iter(_sessions)))
 
 MODE_GUIDE = {
-    "easy": "투자 초보에게 말하듯 전문 용어를 풀어서 설명한다. 보합·순매수·시가총액 같은 말 대신 '거의 그대로', '산 게 더 많아요'처럼 쉬운 말로 한다.",
+    "easy": "주식 용어에 익숙하지 않은 사람도 바로 이해하도록 전문 용어를 일상적인 말로 풀어서 설명한다. 듣는 사람을 낮추거나 가르치는 말투는 쓰지 않는다. 보합·순매수·시가총액 같은 말 대신 '거의 그대로', '산 게 더 많아요'처럼 쉬운 말로 한다.",
     "normal": "일반 투자자 눈높이로 핵심 숫자와 함께 설명한다.",
     "investor": "숙련 투자자에게 말하듯 군더더기 없이 숫자 위주로 말한다.",
 }
@@ -464,7 +464,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return "시세를 가져오지 못했어요.", ["get_quote"]
         hs = {h.code: h for h in await market.holdings()}
         h = hs.get(code)
-        if mode == "easy":  # 쉽게(초등학생 수준): 퍼센트·용어 없이, 숫자는 둘까지
+        if mode == "easy":  # 쉽게(일상적인 말): 퍼센트·용어 없이, 숫자는 둘까지
             msg = f"{q.name} 한 주는 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {easy_move(q.change_rate)}."
             if h:
                 msg += f" 갖고 계신 걸 다 합치면 처음 샀을 때보다 {gain(_pnl(h))}."
