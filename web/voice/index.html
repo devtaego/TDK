@@ -186,15 +186,21 @@ button{cursor:pointer}
 .kmgc ol{text-align:left;margin:6px 0 14px;padding:14px 14px 14px 34px;background:#fbf3f8;border:1px solid #f3d6e7;border-radius:16px;font-size:15px;line-height:1.7}
 .kmgb{width:100%;height:54px;font-size:17px;margin-top:8px}.kmgl{display:block;width:100%;margin-top:6px;height:44px;border:0;background:none;color:#77707f;font-size:14px}
 .kmg.ez .kmgc h2{font-size:26px}.kmg.ez .kmgc p,.kmg.ez .kmgc ol{font-size:19px}.kmg.ez .kmgb{height:64px;font-size:21px}.kmg.ez .kmgl{font-size:17px;height:52px}
-.ksplash{position:absolute;inset:0;z-index:40;border-radius:inherit;overflow:hidden;background:radial-gradient(120% 70% at 50% 62%,#3a1f8a 0%,#1a0f4a 45%,#0b0826 100%);color:#fff;display:flex;flex-direction:column;align-items:center;padding:calc(18% + env(safe-area-inset-top)) 24px calc(30px + env(safe-area-inset-bottom));font-family:'Pretendard Variable',Pretendard,sans-serif;transition:opacity .35s ease}
+.ksplash{position:absolute;inset:0;z-index:40;border-radius:inherit;overflow:hidden;background:linear-gradient(180deg,#0a0a24 0%,#151244 48%,#241a66 78%,#1b1550 100%);color:#fff;display:flex;flex-direction:column;align-items:center;padding:calc(22% + env(safe-area-inset-top)) 24px calc(34px + env(safe-area-inset-bottom));font-family:'Pretendard Variable',Pretendard,sans-serif;transition:opacity .35s ease}
 .ksplash.out{opacity:0;pointer-events:none}
-.ksp-top{text-align:center}.ksp-top p{margin:0 0 8px;font-size:17px;color:#d9d3f2}.ksp-top p b{color:#8fb0ff}
-.ksp-top h1{margin:0;font-size:36px;font-weight:900;letter-spacing:-.02em}.ksp-top h1 em{font-style:normal;color:#ff4fa8}
-.ksp-spin{width:30px;height:30px;margin:28px 0 0;border:3px solid rgba(255,255,255,.18);border-top-color:#9fb4ff;border-radius:50%;animation:kspin .9s linear infinite}
+.ksp-top{text-align:center}.ksp-top p{margin:0 0 6px;font-size:18px;font-weight:600;color:#c9c6e4;letter-spacing:-.02em}.ksp-top p b{color:#6f9bff;font-weight:800}
+.ksp-top h1{margin:0;font-size:40px;font-weight:900;letter-spacing:-.035em;line-height:1.15}
+.ksp-top h1 em{font-style:normal;background:linear-gradient(90deg,#6f8dff,#a978ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ksp-spin{width:32px;height:32px;margin:30px 0 0;border:3.5px solid rgba(255,255,255,.14);border-top-color:#8fa6ff;border-radius:50%;animation:kspin .9s linear infinite}
 @keyframes kspin{to{transform:rotate(360deg)}}
-.ksp-art{flex:1;display:flex;align-items:center}.ksp-art img{width:190px;height:190px;border-radius:50%;filter:drop-shadow(0 0 40px rgba(170,120,255,.55));animation:kbob 2.4s ease-in-out infinite}
-@keyframes kbob{50%{transform:translateY(-8px)}}
-.ksp-bot{display:flex;flex-direction:column;align-items:center;gap:2px}.ksp-bot b{font-size:17px;font-weight:800;letter-spacing:.02em}.ksp-bot small{font-size:12px;color:#a9a3c8}
+.ksp-art{flex:1;width:100%;position:relative;display:flex;align-items:center;justify-content:center}
+.ksp-art::before{content:'';position:absolute;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(150,110,255,.55),rgba(120,80,255,.15) 45%,transparent 70%)}
+.ksp-art img{position:relative;width:210px;height:auto;filter:drop-shadow(0 18px 30px rgba(10,5,40,.6));animation:kbob 1.6s ease-in-out infinite}
+.ksp-art i{position:absolute;width:240px;height:240px;border-radius:50%;border:1.5px solid rgba(160,140,255,.35);animation:kring 2.4s ease-out infinite}.ksp-art i+i{animation-delay:1.2s}
+@keyframes kring{from{transform:scale(.6);opacity:.9}to{transform:scale(1.35);opacity:0}}
+.ksp-say{position:absolute;top:12%;right:8%;z-index:2;padding:9px 14px;border-radius:16px 16px 16px 4px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:14px;font-weight:600;color:#fff;animation:fadein .5s .4s both}
+@keyframes kbob{50%{transform:translateY(-7px)}}
+.ksp-bot b{font-size:18px;font-weight:800;letter-spacing:.01em;color:#fff}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @keyframes rise{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
 .noti .orb{width:34px;height:34px;box-shadow:none}
@@ -3022,10 +3028,10 @@ try { speechSynthesis.onvoiceschanged = () => { renderEng(); if (S.screen === 's
   try { if (sessionStorage.getItem('kiba-launched')) return; sessionStorage.setItem('kiba-launched', '1'); } catch (e) { }
   S.screen = 'home';
   const el = document.createElement('div'); el.className = 'ksplash'; el.setAttribute('aria-label', '영웅문S# 시작 화면');
-  el.innerHTML = `<div class="ksp-top"><p>출근 준비하면서, <b>귀로</b> 듣는 내 투자</p><h1><em>키바</em> 음성 비서</h1></div>
+  el.innerHTML = `<div class="ksp-top"><p>바쁜 출근길, 화면 대신 <b>귀로!</b></p><h1>투자 비서 <em>키바</em></h1></div>
   <div class="ksp-spin" aria-hidden="true"></div>
-  <div class="ksp-art"><img src="kiba-wave.png" alt="" width="190" height="190"></div>
-  <div class="ksp-bot"><b>키움증권</b><small>영웅문S#</small></div>`;
+  <div class="ksp-art"><span class="ksp-say">오늘 내 종목, 들려드릴게요</span><i></i><i></i><img src="kiba-run.png" alt="" width="210" height="243"></div>
+  <div class="ksp-bot"><b>키움증권</b></div>`;
   $('phone').appendChild(el);
   const go = () => { if (el.dataset.out) return; el.dataset.out = '1'; el.classList.add('out'); setTimeout(() => el.remove(), 400); };
   el.addEventListener('pointerdown', go); setTimeout(go, 1800);

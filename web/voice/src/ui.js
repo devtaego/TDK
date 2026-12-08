@@ -1820,10 +1820,10 @@ try { speechSynthesis.onvoiceschanged = () => { renderEng(); if (S.screen === 's
   try { if (sessionStorage.getItem('kiba-launched')) return; sessionStorage.setItem('kiba-launched', '1'); } catch (e) { }
   S.screen = 'home';
   const el = document.createElement('div'); el.className = 'ksplash'; el.setAttribute('aria-label', '영웅문S# 시작 화면');
-  el.innerHTML = `<div class="ksp-top"><p>출근 준비하면서, <b>귀로</b> 듣는 내 투자</p><h1><em>키바</em> 음성 비서</h1></div>
+  el.innerHTML = `<div class="ksp-top"><p>바쁜 출근길, 화면 대신 <b>귀로!</b></p><h1>투자 비서 <em>키바</em></h1></div>
   <div class="ksp-spin" aria-hidden="true"></div>
-  <div class="ksp-art"><img src="kiba-wave.png" alt="" width="190" height="190"></div>
-  <div class="ksp-bot"><b>키움증권</b><small>영웅문S#</small></div>`;
+  <div class="ksp-art"><span class="ksp-say">오늘 내 종목, 들려드릴게요</span><i></i><i></i><img src="kiba-run.png" alt="" width="210" height="243"></div>
+  <div class="ksp-bot"><b>키움증권</b></div>`;
   $('phone').appendChild(el);
   const go = () => { if (el.dataset.out) return; el.dataset.out = '1'; el.classList.add('out'); setTimeout(() => el.remove(), 400); };
   el.addEventListener('pointerdown', go); setTimeout(go, 1800);
