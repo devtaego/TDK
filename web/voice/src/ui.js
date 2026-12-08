@@ -1157,8 +1157,8 @@ function trigger(k) {
 function accept() { const k = S.ring; stopRing(); S.ring = null; startBrief(k); }
 function decline() { const k = S.ring; stopRing(); S.ring = null; logHist(k, '놓침'); S.screen = 'air'; S.note = '놓친 브리핑은 키바 화면에서 다시 들을 수 있어요.'; render(); }
 function nextBrief() {
-  const wk = S.clock.day === '평일', keys = (wk ? ['morning', 'lunch', 'evening', 'night'] : ['sat', 'sun']).filter(k => S.set.alarms[k].on).sort((a, b) => S.set.alarms[a].t < S.set.alarms[b].t ? -1 : 1);
-  const n = keys.find(k => S.set.alarms[k].t > S.clock.time);
+  const live = API.on, d = new Date(), wk = live ? d.getDay() % 6 !== 0 : S.clock.day === '평일', now = live ? nowHM() : S.clock.time, keys = (wk ? ['morning', 'lunch', 'evening', 'night'] : ['sat', 'sun']).filter(k => S.set.alarms[k].on).sort((a, b) => S.set.alarms[a].t < S.set.alarms[b].t ? -1 : 1);
+  const n = keys.find(k => S.set.alarms[k].t > now);
   if (n) return SL[n].label.replace(' 브리핑', '') + ' ' + S.set.alarms[n].t;
   const tm = ['morning', 'lunch', 'evening', 'night'].filter(k => S.set.alarms[k].on)[0];
   return tm ? '내일 ' + S.set.alarms[tm].t : '예약 없음';
@@ -1439,7 +1439,14 @@ const pastIcon = t => /공시|보고서/.test(t) ? 'doc' : /미국|나스닥|해
 // 브리핑 미리보기·알림 목록: 서버면 mark=false로 읽기만 하고(전달 완료로 치지 않음) 5분 동안 재사용
 const KTAG = { summary: '자산', impact: '자산 영향', anomaly: '이상 변동', disclosure: '공시', news: '뉴스', overseas: '해외', macro: '지표', schedule: '일정', weekly: '이번 주', watch: '관심' };
 const PV = {};
-function pvSlot() { return ['morning', 'lunch', 'evening', 'night', 'sat', 'sun'].includes(S.slot) ? S.slot : S.slot === 'work' ? 'lunch' : 'morning'; }
+// 서버 연결(실제 시세)일 때는 실제 시각 기준 브리핑. 가상 시연(하루 고르기)일 때만 고른 시간대
+function nowHM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function realSlot() {
+  const d = new Date(), wd = d.getDay(), h = d.getHours() + d.getMinutes() / 60;
+  if (wd === 6) return 'sat'; if (wd === 0) return 'sun';
+  return h < 11.5 ? 'morning' : h < 15.5 ? 'lunch' : h < 20 ? 'evening' : 'night';
+}
+function pvSlot() { if (API.on) return realSlot(); return ['morning', 'lunch', 'evening', 'night', 'sat', 'sun'].includes(S.slot) ? S.slot : S.slot === 'work' ? 'lunch' : 'morning'; }
 function pvLoad(kind) {
   if (!API.on) return;
   const c = PV[kind]; if (c && (c.busy || Date.now() - c.at < 300000)) return;
