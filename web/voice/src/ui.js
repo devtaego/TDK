@@ -597,7 +597,9 @@ function whWav(chunks, n, sr) {
   const all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
   const r = sr / 16000, m = Math.floor(n / r), pcm = new Int16Array(m); let e = 0;
   for (let i = 0; i < m; i++) { const a = Math.floor(i * r), b = Math.min(n, Math.floor((i + 1) * r)); let s = 0; for (let j = a; j < b; j++) s += all[j]; const v = s / Math.max(1, b - a); e += v * v; pcm[i] = Math.max(-1, Math.min(1, v)) * 0x7fff; }
-  if (Math.sqrt(e / Math.max(1, m)) < 0.008) return null;  // 거의 조용하면 보내지 않음
+  if (Math.sqrt(e / Math.max(1, m)) < 0.0015) return null;  // 거의 조용하면 보내지 않음 (아이폰 일반 녹음은 자동 음량 조절이 없어 소리가 작게 들어옴)
+  let pk = 0; for (let i = 0; i < m; i++) pk = Math.max(pk, Math.abs(pcm[i])); const g = Math.min(16, 0x7000 / Math.max(1, pk));
+  if (g > 1.2) for (let i = 0; i < m; i++) pcm[i] = Math.round(pcm[i] * g);  // 작게 들어온 소리를 키워서 보냄 (Whisper 인식률)
   const buf = new ArrayBuffer(44 + m * 2), v = new DataView(buf), w = (p, t) => { for (let i = 0; i < t.length; i++) v.setUint8(p + i, t.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, m * 2, true);
   new Int16Array(buf, 44).set(pcm); return buf;
@@ -630,7 +632,7 @@ function whisperDict() {
         X.starting = null; if (X.on) return; WH.keep = st; st.getTracks().forEach(t => { t.enabled = true; });
         // 앱(WKWebView)은 화면을 누를 때 만든 오디오만 돌아가므로, 터치로 깨워 둔 공용 AudioContext(ac)를 씀
         const ctx = ac(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(2048, 1, 1), sr = ctx.sampleRate;
-        Object.assign(X, { on: true, ctx, src, node, seg: [], n: 0, pre: [], vo: 0, sil: 0, frames: 0 });
+        Object.assign(X, { on: true, ctx, src, node, seg: [], n: 0, pre: [], ring: [], vo: 0, sil: 0, frames: 0 });
         diag('wd start ctx=' + ctx.state + ' sr=' + sr);
         setTimeout(() => diag('wd 3s frames=' + X.frames + ' ctx=' + (X.ctx && X.ctx.state) + ' floor=' + Math.round(X.floor) + ' on=' + X.on + ' wake=' + !!S.wakeOn + ' cont=' + S.contOn), 3000);
         // 말소리 구간 잡기: 시작 = 바닥 소음 +15dB가 120ms 이어짐, 끝 = (바닥+8dB와 구간 최고-25dB 중 큰 값) 아래가 700ms 이어짐
@@ -641,9 +643,10 @@ function whisperDict() {
           const db = 10 * Math.log10(q / d.length + 1e-12), dur = d.length / sr;
           if (S.micNoInput && db > -85) { S.micNoInput = false; renderPhone(); }
           if (whTalking()) { X.seg = []; X.n = 0; X.vo = 0; X.pre = []; X.hot = 0; return; }  // 키바가 말하는 동안은 듣지 않음(끼어들기는 whStart)
+          X.ring.push(d); while (X.ring.length > Math.ceil(6 / dur)) X.ring.shift();  // '말하기 끝'용: 최근 6초
           if (!X.n) {
             X.pre.push(d); while (X.pre.length > Math.ceil(0.3 / dur)) X.pre.shift();
-            if (db > Math.max(-52, X.floor + 15)) { X.hot += dur; } else { X.hot = 0; X.floor = X.floor * 0.97 + db * 0.03; }
+            if (db > Math.max(-58, X.floor + 15)) { X.hot += dur; } else { X.hot = 0; X.floor = X.floor * 0.97 + db * 0.03; }
             if (X.hot >= 0.12) { X.seg = X.pre.slice(); X.n = X.seg.reduce((a, c) => a + c.length, 0); X.vo = X.hot; X.sil = 0; X.peak = db; X.hot = 0; X.t0 = Date.now(); pulse(); }
             return;
           }
@@ -652,7 +655,7 @@ function whisperDict() {
           if (quiet) X.sil += dur; else { X.sil = 0; X.vo += dur; pulse(); }
           const why = X.sil >= 0.7 ? 'silence' : X.n / sr >= 6 ? 'max' : '';
           if (why) {
-            const c = X.seg, n = X.n, vo = X.vo, pk = X.peak; X.seg = []; X.n = 0; X.pre = []; X.vo = 0; X.sil = 0;
+            const c = X.seg, n = X.n, vo = X.vo, pk = X.peak; X.seg = []; X.n = 0; X.pre = []; X.ring = []; X.vo = 0; X.sil = 0;
             if (vo >= 0.3) send(c, n, sr, { vo: Math.round(vo * 1000), pk: Math.round(pk), why, fl: Math.round(X.floor) });
           }
         };
@@ -662,9 +665,9 @@ function whisperDict() {
     },
     // '말하기 끝' 누름: 말 끝 판정을 기다리지 않고 지금까지 녹음한 것(+보내는 중인 것)을 받아 글자로 돌려줌
     flush() {
-      const sr = X.ctx ? X.ctx.sampleRate : 48000, c = X.n ? X.seg : X.pre, n = c.reduce((a, b) => a + b.length, 0);
+      const sr = X.ctx ? X.ctx.sampleRate : 48000, c = X.n ? X.seg : (X.pend.length ? [] : (X.ring || [])), n = c.reduce((a, b) => a + b.length, 0);  // 말 구간을 못 잡았으면 최근 6초를 통째로
       diag('tap-end buf=' + Math.round(n / sr * 10) / 10 + 's vo=' + Math.round((X.vo || 0) * 1000) + ' pend=' + X.pend.length);
-      X.seg = []; X.n = 0; X.pre = []; X.vo = 0; X.sil = 0; X.hot = 0; X.hold = true;
+      X.seg = []; X.n = 0; X.pre = []; X.ring = []; X.vo = 0; X.sil = 0; X.hot = 0; X.hold = true;
       const all = X.pend.slice(); if (n / sr >= 0.3) all.push(send(c, n, sr, { why: 'tap' }));
       return Promise.all(all).then(ts => { X.hold = false; return ts.filter(Boolean).join(' ').trim(); });
     },
