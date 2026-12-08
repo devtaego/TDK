@@ -504,6 +504,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
 
 
 # ---------- LLM ----------
+_NOT_UNDERSTOOD = "못 알아들었"
+# Claude 답에서 투자 권유·주가 예측으로 들리는 표현 (나오면 그 답은 쓰지 않음)
+_UNSAFE = re.compile(r"(사|파|매수하|매도하|담으|정리하)(세요|시길|는 게 좋)|추천(해|드려|합니다)|오를 (거|것)|내릴 (거|것)|떨어질 (거|것)|상승할 (거|것)|하락할 (거|것)|목표가는")
+
+
 async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
     from anthropic import AsyncAnthropic
 
@@ -584,27 +589,25 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
     if _wants_order(text):
         return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[], heard=heard)
 
-    # 단순 시세 질문("삼성전자 얼마야")이나 하루 LLM 상한을 넘은 경우는 규칙 기반으로 바로 답함 (빠르고 비용 없음)
-    use_llm = settings.llm_enabled and not _simple_price(text) and not _simple_market(text) and budget.take_llm()
-    if settings.llm_enabled and not use_llm:
-        reply, used = await rule_based(text, mode)
-        _sessions[session_id] = _trim(_sessions[session_id] + [{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
-        return ChatResponse(session_id=session_id, reply=reply, end_conversation=False, tools_used=used, heard=heard, view=await build_view(text, used))
-
-    if use_llm:
+    # 규칙 먼저: 규칙으로 답할 수 있으면 바로 답한다 (빠르고 비용 없고 문장이 검증돼 있음).
+    # 규칙이 못 알아들은 질문만, 키가 있고 하루 상한이 남았을 때 Claude에게 보낸다.
+    reply, used = await rule_based(text, mode)
+    ended, by_llm = False, False
+    if settings.llm_enabled and _NOT_UNDERSTOOD in reply and budget.take_llm():
         history = _sessions[session_id]
         before = len(history)
         history.append({"role": "user", "content": text})
         try:
-            reply, used, ended = await llm_answer(history, mode)
+            r2, u2, e2 = await llm_answer(history, mode)
+            if r2 and not _UNSAFE.search(r2):
+                reply, used, ended, by_llm = r2, u2, e2, True
         except Exception:
-            del history[before:]  # 실패한 턴은 기록에서 빼고 규칙 기반으로 대체
-            reply, used = await rule_based(text, mode)
-            ended = False
-        _sessions[session_id] = _trim(history)
-    else:
-        reply, used = await rule_based(text, mode)
-        ended = False
+            pass
+        if not by_llm:
+            del history[before:]  # 실패하거나 추천·예측처럼 들리는 답은 버리고 규칙 답을 씀
+    if not by_llm:
+        _sessions[session_id] = _sessions[session_id] + [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
+    _sessions[session_id] = _trim(_sessions[session_id])
 
     if ended:
         _sessions.pop(session_id, None)

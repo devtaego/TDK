@@ -38,7 +38,35 @@ def test_llm_failure_falls_back_to_rules(monkeypatch):
     res = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="미국 증시 어때", session_id="t-fallback")))
     assert "나스닥100" in res.reply  # 규칙 기반 답변으로 대체됨
     assert res.tools_used == ["get_overseas_market"]
-    assert "t-fallback" not in chat._sessions or not chat._sessions["t-fallback"]
+    # 실패한 Claude 호출은 기록에 남지 않고, 규칙 답만 문장으로 남음
+    assert all(isinstance(m["content"], str) for m in chat._sessions.get("t-fallback", []))
+
+
+def test_rules_first_llm_only_when_not_understood(monkeypatch):
+    calls = []
+
+    async def fake(history, mode):
+        calls.append(history[-1]["content"])
+        return "이건 Claude 답이에요.", [], False
+
+    install(monkeypatch)
+    monkeypatch.setattr(settings, "anthropic_api_key", "fake-key")
+    monkeypatch.setattr(chat, "llm_answer", fake)
+    res = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="미국 증시 어때", session_id="t-rf")))
+    assert "나스닥100" in res.reply and not calls  # 규칙으로 답할 수 있으면 Claude를 부르지 않음
+    res = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="오늘 날씨 어때", session_id="t-rf")))
+    assert res.reply == "이건 Claude 답이에요." and calls
+
+
+def test_llm_advice_sentence_is_dropped(monkeypatch):
+    async def fake(history, mode):
+        return "지금 삼성전자를 사세요. 오를 거예요.", [], False
+
+    install(monkeypatch)
+    monkeypatch.setattr(settings, "anthropic_api_key", "fake-key")
+    monkeypatch.setattr(chat, "llm_answer", fake)
+    res = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="고양이 사료 알려줘", session_id="t-unsafe")))
+    assert "사세요" not in res.reply and "못 알아들었" in res.reply
 
 
 def test_easy_and_detailed_modes_sound_different(monkeypatch):
