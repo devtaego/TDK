@@ -29,7 +29,7 @@ from .analysis.event_impact import base_rate_speech
 END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고맙", "수고", "잘자", "바이바이"]  # "바이"는 "바이오"와 겹쳐서 제외
 QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가지|들고|샀)|주\s?(갖고|가지고|들고)\s?있|(갖고|가지고|들고)\s?있는|[가-힣](?<!거래)(?<!물)(?<!판매)(?<!생산)량(\s|$|[?.!])|(^|\s)양(\s|$|[?.!])")
 # 수익률 '분석' 질문: 종목별 수익률, 비중, 제일 손해·이익 본 종목 (띄어쓰기 뺀 문장에서 찾음)
-PF_RE = re.compile(r"종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|내린|빠진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
+PF_RE = re.compile(r"손해\s?(보는|본|난|중)|손실\s?(난|중|인|보는)|마이너스인|종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|내린|빠진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
 
 
 def _pnl(h) -> float:
@@ -68,6 +68,9 @@ def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
         w = by_pr[0]
         if w.profit_rate >= 0:
             return "지금 손실인 종목은 없어요. " + f"수익률이 제일 낮은 건 {one(w)}이에요."
+        if re.search(r"있어|있나|있니|뭐야|어떤|어느|알려", t) and not re.search(r"제일|가장|젤|최악", t):  # "손해 보는 종목 있어?": 손실인 종목을 모두(셋까지)
+            losers = [h for h in by_pr if h.profit_rate < 0]
+            return f"손실인 종목은 {len(losers)}개예요. " + ". ".join(one(h) for h in losers[:3]) + "."
         if mode == "easy":
             return f"처음 샀을 때보다 가장 많이 줄어든 건 {ieyo(w.name)}. {gain(_pnl(w))}."
         return f"산 가격 대비 가장 손해인 종목은 {josa_ro(w.name)}, {pct(w.profit_rate)} 손실이에요. 금액으로는 {krw_approx(abs(_pnl(w)))} 줄었어요."
@@ -92,7 +95,7 @@ MAX_TURNS = 10
 
 _ref: dict[str, str] = {}  # 세션별 마지막으로 말한 종목 이름 (이어 묻기용)
 _FOLLOW = re.compile(r"(왜|이유|얼마|어때|올랐|내렸|떨어|빠졌|뉴스|공시|소식|몇\s?주|수익|손익)")
-_MARKET_WORD = re.compile(r"(시장|코스피|코스닥|지수|나스닥|환율|내\s?종목|전체|계좌|자산)")
+_MARKET_WORD = re.compile(r"(시장|코스피|코스닥|지수|나스닥|환율|내\s?종목|내\s?(수익|주식|자산|계좌|돈)|전체|계좌|자산|업종|섹터|테마|산업|일정|종목은|종목\s?(있|뭐))")
 _sessions: dict[str, list] = defaultdict(list)  # 세션별 대화 기록 (메모리. 운영 시 Redis 등으로)
 _SESSIONS_MAX = 200  # 오래된 대화 세션부터 지움 (서버 메모리가 끝없이 늘지 않게, 대화 원문을 오래 들고 있지 않게)
 
@@ -117,6 +120,7 @@ SYSTEM_PROMPT = """너는 키움증권 영웅문 안의 음성 투자 비서 '�
 - 숫자는 '21만 2천 원', '6.8% 올랐어요'처럼 읽기 쉽게 말한다. 퍼센트는 소수 첫째 자리까지, 지수는 소수점 없이 '5,296'처럼 말한다.
 - 도구 결과에 suggested_speech가 있으면 그 문장을 우선 쓴다.
 - 데이터는 반드시 도구로 조회해서 답한다. 모르는 건 추측하지 말고 모른다고 한다.
+- 지금 질문에만 답한다. 앞선 답을 다시 언급하거나 고치거나 사과·변명하지 않는다.
 - 특정 종목을 사라/팔라는 추천이나 주가 예측은 하지 않는다. 정보와 사실만 전달한다.
 - "왜 올랐어/떨어졌어"는 get_move_reason으로 근거를 확인하고, 원인은 "~로 보여요"처럼 단정하지 않는다. 과거 공시 반응은 지나간 기록일 뿐 앞으로를 뜻하지 않는다고 덧붙인다.
 - 경제 일정의 업종 반응은 status가 ready인 것만 숫자로 말하고, 지난 기록이지 이번 예측이 아니라고 덧붙인다.
@@ -290,6 +294,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     term = _term_answer(message, mode)
     if term and not market.resolve_code(message):
         return term, []
+    if re.search(r"(내일|다음\s?주|앞으로|나중에).{0,10}(오를|내릴|떨어질|오르|갈까|될까)|(오를|내릴|떨어질)까", message):
+        rest = re.sub(r"(내일|다음\s?주|앞으로|나중에)", "", _ADVICE.sub("어때", message))
+        r, tools = await rule_based(rest, mode) if rest != message else ("", [])
+        head = "앞으로의 주가는 키바도 알 수 없어요."
+        return (f"{head} 대신 지금 정보를 알려 드릴게요. {r}" if r and "못 알아들었" not in r else f"{head} 궁금한 종목의 시세와 오늘 소식은 바로 알려 드릴게요."), tools
     if _ADVICE.search(message):
         rest = _ADVICE.sub("어때", message)
         r, tools = await rule_based(rest, mode) if rest != message else ("", [])
@@ -298,6 +307,10 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         return f"{ADVICE_LINE} {r}", tools
     t = message.replace(" ", "")
     code = market.resolve_code(message)
+    if code and (PF_RE.search(t) or re.search(r"내\s?종목|업종|섹터|테마", message)):
+        nm = market.name_of(code).replace(" ", "")
+        if not nm or nm.lower() not in t.lower():  # "제일 많이 오른 종목은"이 비슷한 이름 종목으로 잡히던 것
+            code = None
 
     if not code and re.search(r"(오늘|어제보다|하루).{0,6}(얼마|벌|잃|손익|수익|늘|줄)|얼마나\s?(벌|잃)|오늘\s?(손익|수익)", message):
         hs = await market.holdings()
@@ -411,6 +424,17 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return "경제 지표 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
         return macro_speech(mode, want), ["get_schedule"]
     if any(k in t for k in ["일정", "발표", "언제", "금통위", "금리결정", "이벤트"]):
+        if re.search(r"이번주|금주|이번한주", t) and not re.search(r"미국|연준|fomc|파월|금리|물가", t.lower()):
+            # "이번 주 일정": 7일 안의 미국·국내 일정만, 중요한 것 셋까지 (45일 안 국내 일정이 섞이던 것)
+            from datetime import date as _date
+            from .analysis.event_impact import spoken_date
+            hs = await market.holdings()
+            kr, us = await asyncio.gather(market.kr_schedule([h.code for h in hs]), market.schedule())
+            items = [f"{e.date} {e.title}" for e in us if re.search(r"연준|FOMC|금리|CPI|물가|고용", e.title)][:2]
+            items += [f"{spoken_date(e['date'])} {e['title']}" for e in kr if 0 <= (e["date"] - _date.today()).days <= 7][:3 - len(items)]
+            if not items:
+                return "이번 주에는 큰 경제 발표 일정이 없어요.", ["get_schedule"]
+            return "이번 주 중요한 일정은 " + ", ".join(items) + "이에요.", ["get_schedule"]
         if re.search(r"미국|연준|fomc|파월", t.lower()):
             allev = await market.schedule()
             ev = ([e for e in allev if re.search(r"금리|FOMC|연준", e.title)] if "금리" in t else []) or [e for e in allev if re.search(r"미국|연준|FOMC|CPI|고용", e.title)] or allev
@@ -465,6 +489,20 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             h = h[len(n):].lstrip(" ,.:·-") if n and h.replace(" ", "").startswith(n.replace(" ", "")) else h
             return f"{n}, {h}."
         return "내 종목 소식이에요. " + " ".join(line(i) for i in picked[:3]), ["get_news"]
+    if not code and "공시" in t and any(k in t for k in ["내", "보유", "갖고", "종목"]):
+        hs = await market.holdings()
+        if not hs:
+            return "보유 종목을 아직 불러오지 못했어요.", ["get_disclosures"]
+        names = {h.code: h.name for h in hs if not market_is_us(h.code)}
+        d = await market.disclosures(list(names)[:8])
+        if not d:
+            return "갖고 계신 종목의 최근 공시는 없어요.", ["get_disclosures"]
+        seen, picked = set(), []
+        for i in d:
+            if i.code not in seen:
+                seen.add(i.code); picked.append(i)
+        say = lambda i: (plain_disclosure(i.title) + " 발표") if mode == "easy" else spoken_disclosure(i.title)
+        return "내 종목 최근 공시예요. " + " ".join(f"{names.get(i.code, '')}, {say(i)}." for i in picked[:3]), ["get_disclosures"]
     if not code and PF_RE.search(t):
         hs = await market.holdings()
         if not hs:
@@ -486,7 +524,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         return f"{josa(h.name, '은는')} {h.qty}주 갖고 계세요. {tail}", ["get_portfolio"]
     if code:
         q = await market.quote(code)
-        if not q:
+        if not q or not q.name or not q.price:
             return "시세를 가져오지 못했어요.", ["get_quote"]
         hs = {h.code: h for h in await market.holdings()}
         h = hs.get(code)
