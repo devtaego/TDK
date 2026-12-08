@@ -356,6 +356,8 @@
     if (/(사\s?줘|사\s?줄래|살래|팔아|팔래|매수|매도|주문|자동\s?매매)/.test(t)) {
       // 주문은 대신 하지 않음. 종목을 알면 영웅문 주문 화면을 그 종목으로 열어 단계만 줄여 줌
       if (/자동\s?매매/.test(t)) return { say: '자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
+      // 가격 조건 주문(…되면·떨어지면·넘으면 팔아줘)은 하지 않음: 지금 거는 지정가로 채우면 생각과 다르게 바로 체결될 수 있음
+      if (/(되면|떨어지면|내려가면|빠지면|오르면|올라가면|넘으면|넘어가면|도달하면|닿으면|이하면|이상이면|밑으로|아래로\s?가면|예약|감시|스톱|손절|익절)/.test(t)) return { say: '가격 조건을 걸어 두는 주문은 키바가 하지 않아요. 지금 거는 지정가나 시장가 주문만 화면에 채워 드릴 수 있어요.', intent: 'order' };
       var oh = findStock(t) || (st.last && st.last.ref ? findStock(st.last.ref) : null);
       if (oh && !oh.us) {
         var oc = orderCmd(t, { side: /(팔|매도)/.test(t) ? 'sell' : 'buy', type: 'limit', qty: 0, price: 0, hold: oh.s.qty || 0, tick: 1 });
@@ -514,6 +516,7 @@
     var t = String(text || '').replace(/키바야?\s*,?\s*/g, '').trim(), patch = {}, says = [], m;
     if (!t) return { patch: patch, say: '', act: null };
     var n = t.replace(/\s/g, '');
+    if (/(되면|떨어지면|내려가면|오르면|올라가면|넘으면|도달하면|닿으면|예약|감시|스톱|손절|익절)/.test(t)) return { patch: patch, say: '가격 조건을 걸어 두는 주문은 할 수 없어요. 지금 거는 지정가나 시장가만 돼요.', act: null };
     if (/(뒤로|나가|그만|닫아|안\s?할래|취소해|취소)/.test(t) && !/(주문\s?취소|미체결)/.test(t)) return { patch: patch, say: '', act: /(뒤로|나가|그만|안\s?할래)/.test(t) ? 'back' : 'close' };
     if (/(매도|팔)/.test(t)) patch.side = 'sell'; else if (/(매수|사\s?줘|살래|사자|사\b|살게)/.test(t)) patch.side = 'buy';
     if (/시장가/.test(n)) patch.type = 'market';
