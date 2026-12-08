@@ -192,7 +192,18 @@ END_REPLY = "네, 대화를 마칠게요. 언제든 다시 불러 주세요."
 
 
 # ---------- 규칙 기반 (LLM 없을 때) ----------
+# "사도 돼?", "팔까?" 같은 매매 판단 질문: 추천·예측은 하지 않고 정보만 (주문 요청 '사줘'는 주문 화면 흐름이 따로 처리)
+_ADVICE = re.compile(r"(사도\s?(돼|되|될까)|살까|사야\s?(돼|할까|하나)|팔까|팔아야|팔아도\s?(돼|될까)|매수해도|매도해도|들어가도\s?(돼|될까)|추천해|오를까|내릴까|떨어질까)")
+ADVICE_LINE = "사고팔지는 직접 판단하셔야 해요. 대신 지금 정보를 알려 드릴게요."
+
+
 async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
+    if _ADVICE.search(message):
+        rest = _ADVICE.sub("어때", message)
+        r, tools = await rule_based(rest, mode) if rest != message else ("", [])
+        if not r or "못 알아들었" in r:
+            return "사고팔지는 직접 판단하셔야 해요. 궁금한 종목 이름을 말씀해 주시면 시세와 오늘 소식을 알려 드릴게요.", tools
+        return f"{ADVICE_LINE} {r}", tools
     t = message.replace(" ", "")
     code = market.resolve_code(message)
 

@@ -135,3 +135,12 @@ def test_app_served():
     assert "키움 AIR" in client.get("/app/index.html").text
     assert client.get("/apple-touch-icon.png").headers["content-type"] == "image/png"
     assert client.get("/mascot/rig.json").json()["poses"]["thumbs"]["eyes"]
+
+
+def test_advice_question_gets_no_recommendation():
+    """'사도 돼?'·'팔까?' 같은 매매 판단 질문은 추천 없이 정보만 안내 (CLAUDE.md: 투자 추천·예측 금지)."""
+    import asyncio
+    from app.chat import rule_based
+    for q in ["삼성전자 사도 돼?", "지금 팔까?", "하이닉스 오를까?"]:
+        r, _ = asyncio.run(rule_based(q, "normal"))
+        assert r.startswith("사고팔지는 직접 판단하셔야 해요")
