@@ -1,7 +1,12 @@
 """'왜 움직였나' 설명.
 
 등락 원인을 확정할 수는 없어서, 확인된 근거 중 가장 가까운 것 하나를 골라 "~로 보여요"로 말한다.
-우선순위: 그 움직임 전에 나온 공시 > 관련 뉴스 > 시장 전체 흐름 > 평소 범위 안 > 확인된 이유 없음
+우선순위: 그 움직임 전에 나온 공시 > 관련 뉴스 > 시장 전체 흐름 > (보통 크게 안 움직이는 공시) > 평소 범위 안 > 확인된 이유 없음
+
+어떤 공시를 원인 후보로 보나: 중요도(importance.base_score) 0.7 이상 = 데이터팀 공시 반응 측정 ★2 이상 유형
+  (잠정실적·증자·감자·자사주취득 소형 등) 또는 합병·거래정지 같은 회사 상태 변화.
+  공급계약·배당처럼 측정상 보통 평소 대비 1.2배 안팎(★1)인 공시는 원인으로 말하지 않고,
+  다른 근거가 없을 때 "공시가 있었지만 보통 크게 움직이는 종류는 아니다" 라고 사실만 말한다 (disclosure_weak).
 
 '시장 전체 흐름' 은 그 종목이 속한 시장 지수(코스피/코스닥, 키움 ka20001)로 본다.
   지수가 같은 방향으로 1% 이상 움직였고, 지수 등락이 종목 등락의 절반 이상이면 시장 흐름으로 말한다.
@@ -20,18 +25,23 @@ from datetime import date, datetime
 from .. import clock
 from ..schemas import IndexQuote, NewsItem
 from ..speech import headline
-from . import importance
+from . import disclosure_reaction as dr, importance
 
 
 @dataclass
 class Cause:
-    kind: str  # disclosure / disclosure_untimed / news / market / normal / unknown
+    kind: str  # disclosure / disclosure_untimed / news / market / disclosure_weak / normal / unknown
     text: str  # 이유 문장 (종목명 없이)
     item: NewsItem | None = None
 
 
 def _clean(title: str) -> str:
     return title.replace("ㆍ", " ").replace("(", " ").replace(")", " ").replace("  ", " ").strip()
+
+
+def _label(d: NewsItem) -> str:
+    """측정 유형이면 그 이름("잠정 실적"), 아니면 공시 제목."""
+    return dr.SPOKEN.get(d.reaction_type) or _clean(d.title)
 
 
 def posted(item: NewsItem) -> datetime | None:
@@ -88,14 +98,14 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
     timed = [d for d in discs if before_move(d, move_day, now) and importance.base_score(d) >= 0.7]
     if timed:
         d = max(timed, key=importance.base_score)
-        return Cause("disclosure", f"{when_text(posted(d), now.date())} 나온 {_clean(d.title)} 공시 영향으로 보여요", d)
+        return Cause("disclosure", f"{when_text(posted(d), now.date())} 나온 {_label(d)} 공시 영향으로 보여요", d)
     untimed = [d for d in discs if not d.posted_at and d.published == move_day.strftime("%Y%m%d")
                and importance.base_score(d) >= 0.7]
     if untimed:
         d = max(untimed, key=importance.base_score)
         day = clock.spoken_day(move_day, now.date())
         return Cause("disclosure_untimed",
-                     f"{day} {_clean(d.title)} 공시가 있었는데, 게시 시각을 확인하지 못해 움직임과의 앞뒤는 알 수 없어요", d)
+                     f"{day} {_label(d)} 공시가 있었는데, 게시 시각을 확인하지 못해 움직임과의 앞뒤는 알 수 없어요", d)
     if news:
         n = max(news, key=importance.base_score)
         return Cause("news", f"관련해서 {headline(n.title)}, 이런 보도가 있었어요", n)
@@ -104,4 +114,9 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
                                "시장 전체 흐름을 따라 움직인 것으로 보여요")
     if abs(z) < 1.5:
         return Cause("normal", "평소 움직이는 범위 안이라 특별한 이유를 찾기는 어려워요")
+    weak = [d for d in discs if before_move(d, move_day, now) and d.stars == 1]
+    if weak:
+        d = weak[0]
+        return Cause("disclosure_weak", f"{when_text(posted(d), now.date())} {_label(d)} 공시가 있었지만, "
+                                        "이런 공시는 보통 주가를 크게 움직이지 않아서 이것만으로 설명하긴 어려워요", d)
     return Cause("unknown", "평소보다 크게 움직였는데, 확인된 공시나 뉴스는 아직 없어요")

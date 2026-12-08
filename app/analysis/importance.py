@@ -1,6 +1,24 @@
-"""뉴스·공시 중요도 점수 (0~1+). 키워드 가중치 × 내 보유 비중."""
-from ..schemas import NewsItem
+"""뉴스·공시 중요도 점수 (0~1+). 기본 점수 × 내 보유 비중.
 
+공시 기본 점수
+  1. 데이터팀이 반응을 잰 12개 유형 (잠정실적·공급계약·배당·자사주·증자·감자 등) → 칸 별점
+       ★3 = 1.0 / ★2 = 0.75 / ★1 = 0.4.  푸시·원인 설명 기준(0.7)은 ★2 이상만 넘는다
+       (예전 키워드 표는 공급계약·배당(측정 1.2배 안팎, ★1)도 '중' 0.7 이라 알림 기준을 넘었다)
+  2. 반응을 재지 않은 공시
+       - 합병·분할·최대주주변경·거래정지·상장폐지·관리종목·횡령·배임·회생·부도·영업정지·소송 → 1.0
+         (주가 반응 측정 대상이 아니라 회사 상태가 바뀌는 사건이라 그대로 알린다)
+       - 정정·결과보고서·자회사 경영사항 등 데이터팀이 측정에서 뺀 공시 → 0.3
+       - 그 밖(타법인주식·전환사채·시설투자 등) → 0.5 (근거가 없어 알림 기준 아래로 둔다)
+  3. 측정 표를 못 읽었을 때(DB 연결 없음)만 예전 키워드 표로 대신한다 (reaction_basis = 'table_missing')
+"""
+from ..schemas import NewsItem
+from . import disclosure_reaction as dr
+
+STAR_SCORE = {3: 1.0, 2: 0.75, 1: 0.4}
+CRITICAL = ["합병", "분할", "최대주주변경", "거래정지", "상장폐지", "관리종목", "횡령", "배임", "회생", "부도",
+            "영업정지", "소송"]
+
+# 측정 표가 없을 때만 쓰는 예전 키워드 표
 DISCLOSURE_HIGH = [
     "유상증자", "무상증자", "감자", "합병", "분할", "최대주주변경", "거래정지", "매매거래정지",
     "상장폐지", "관리종목", "횡령", "배임", "회생", "부도", "영업정지", "소송",
@@ -19,12 +37,25 @@ NEWS_KEYWORDS = {
 def base_score(item: NewsItem) -> float:
     t = item.title.replace(" ", "")
     if item.source == "disclosure":
-        if any(k in t for k in DISCLOSURE_HIGH):
+        if item.stars:
+            return STAR_SCORE[item.stars]
+        typ = item.reaction_type or dr.event_type(item.title)
+        if typ and item.reaction_basis in ("table_missing", ""):  # 측정 표를 못 읽었다: 예전 키워드 표
+            return keyword_score(t)
+        if any(k in t for k in CRITICAL):  # 거래정지는 측정 제외 목록에도 있지만 알려야 하는 사건이다
             return 1.0
-        if any(k in t for k in DISCLOSURE_MID):
-            return 0.7
-        return 0.3
+        if dr.excluded(item.title):
+            return 0.3
+        return 0.5 if any(k in t for k in DISCLOSURE_MID) else 0.3
     return min(0.4 + sum(w for k, w in NEWS_KEYWORDS.items() if k in t), 0.9)
+
+
+def keyword_score(t: str) -> float:
+    if any(k in t for k in DISCLOSURE_HIGH):
+        return 1.0
+    if any(k in t for k in DISCLOSURE_MID):
+        return 0.7
+    return 0.3
 
 
 def score(item: NewsItem, weight: float) -> float:

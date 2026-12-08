@@ -279,7 +279,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                               [n for n in news if n.code == h.code],
                               await market.index_for(h.code), market_removed=bool(t))
             sp = sp_core
-            if mode != "investor" or c.kind in ("disclosure", "disclosure_untimed", "news"):
+            if mode != "investor" or c.kind in ("disclosure", "disclosure_untimed", "disclosure_weak", "news"):
                 sp = _end(sp) + " " + c.text
             item = BriefingItem(
                 key=key, kind="anomaly", title=f"{h.name} {'급등' if h.change_rate > 0 else '급락'}",
@@ -289,7 +289,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                                                                     for k, v in t.items()}} if t else {})},
             )
             items.append(item)
-            if c.kind == "disclosure" and c.item:
+            if c.kind.startswith("disclosure") and c.item:
                 cause_disc[h.code + c.item.title] = item
 
     # 자산 영향도 상위 3종목

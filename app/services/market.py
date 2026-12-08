@@ -8,7 +8,7 @@ import time
 from datetime import date, timedelta
 
 from ..clients import air_db, calendar, dart, dart_web, index_fred, krx, news
-from ..analysis import precedent
+from ..analysis import disclosure_reaction as dr, precedent
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -284,20 +284,44 @@ class MarketService:
         real = (lambda: self.kiwoom.us_daily_series(code)) if self.kiwoom else None
         return await self._cached(f"usseries:{code}", 6 * 3600, real, [])
 
-    async def past_disclosures(self, code: str) -> list[tuple[str, str]]:
-        """한 종목의 최근 3년 공시 [(접수일, 제목)]."""
-        async def real():
-            corp = (await asyncio.to_thread(_corp_codes)).get(code)
-            return await dart.company_disclosures(settings.dart_api_key, corp) if corp else []
-        return await self._cached(f"pastdisc:{code}", 6 * 3600, real if settings.dart_enabled else None, [])
-
     async def precedent(self, code: str, title: str, today: str | None = None):
-        """오늘 공시(title)와 같은 유형의 과거 공시 뒤 3거래일 주가 반응. 사례가 부족하면 None."""
+        """오늘 공시(title)와 같은 유형의 과거 측정 사건(최근 3건)과 칸 전형값. 측정 안 된 유형·표 없음이면 None.
+        today 'YYYYMMDD': 반영일이 이 날보다 앞선 사건만 (오늘 공시 자신은 빠진다)."""
         cat = precedent.category(title)
-        if not cat or is_us(code):
+        if not cat or is_us(code) or not settings.air_db_enabled:
             return None
-        past, ser = await asyncio.gather(self.past_disclosures(code), self.series(code))
-        return precedent.summarize(cat, precedent.reactions(past, ser, cat, exclude_date=today))
+        before = date(int(today[:4]), int(today[4:6]), int(today[6:8])) if today and len(today) >= 8 else date.today()
+
+        async def real():
+            (rows, total), table = await asyncio.gather(
+                air_db.disclosure_history(settings.air_database_url, dr.EVENTS_VERSION, code, cat, before),
+                self.disclosure_table([code]))
+            return precedent.build(cat, rows, total, table.cell(cat, code))
+        return await self._cached(f"prec:{code}:{cat}:{before}", 6 * 3600, real, None)
+
+    async def disclosure_table(self, codes: list[str]) -> dr.Table:
+        """공시 반응 칸 표 + 종목 최근 섹터·규모. 칸 표는 6시간, 종목 정보는 종목마다 6시간 재사용.
+        DB 연결이 없거나 표가 비었으면 빈 Table (중요도는 예전 키워드 표로 대신한다)."""
+        if not settings.air_db_enabled:
+            return dr.Table()
+        cells = await self._cached("dr:cells", 6 * 3600,
+                                   lambda: air_db.disclosure_cells(settings.air_database_url, dr.CELLS_VERSION), [])
+        if not cells:  # 표가 아직 비었다(적재 전): 10분 뒤 다시 본다
+            self.cache.set("dr:cells", [], 600)
+            return dr.Table()
+        codes = sorted({c for c in codes if c.isdigit()})
+        miss = [c for c in codes if self.cache.get(f"dr:prof:{c}") is None]
+        if miss:
+            try:
+                rows = await air_db.disclosure_profiles(settings.air_database_url, dr.EVENTS_VERSION, miss)
+            except Exception as e:
+                log.warning("공시 반응 종목 정보 조회 실패: %s", e)
+                rows = []
+            got = {r["stock_code"]: r for r in rows}
+            for c in miss:  # 없는 종목도 '없음'으로 기억한다 (공시 측정 사건이 없던 종목)
+                self.cache.set(f"dr:prof:{c}", got.get(c, {}), 6 * 3600)
+        profiles = [{"stock_code": c, **self.cache.get(f"dr:prof:{c}")} for c in codes if self.cache.get(f"dr:prof:{c}")]
+        return dr.build_table(cells, profiles)
 
     # ----- 뉴스·공시 -----
     async def news(self, code: str, name: str) -> list[NewsItem]:
@@ -322,7 +346,15 @@ class MarketService:
                 d -= timedelta(days=1)
                 back += 1
             return await dart.recent_disclosures(settings.dart_api_key, codes, back, corp)
-        return await self._cached(key, 300, real if settings.dart_enabled else None, [])
+        items = await self._cached(key, 300, real if settings.dart_enabled else None, [])
+        return await self.with_reaction(items)
+
+    async def with_reaction(self, items: list[NewsItem]) -> list[NewsItem]:
+        """공시마다 측정 유형·칸 별점·전형값을 붙인다 (analysis/disclosure_reaction.enrich)."""
+        if not items:
+            return items
+        table = await self.disclosure_table([i.code for i in items])
+        return [dr.enrich(i, table) for i in items]
 
     async def posted_times(self, day: date, corp_code: str) -> dict:
         """DART 웹 목록의 {접수번호: 게시 시각} (한 회사, 하루). 오늘은 10분, 지난 날은 하루 재사용."""

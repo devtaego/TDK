@@ -61,9 +61,11 @@ def data(monkeypatch):
         return [{"dt": DAY.strftime("%Y%m%d"), "ind": -50, "frgn": 12_000, "orgn": -4_000}] if code == "000660" else []
 
     async def timed_disclosures(codes):
-        return [NewsItem(code="000660", source="disclosure", title="단일판매ㆍ공급계약체결",
-                         url="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=1", published=DAY.strftime("%Y%m%d"),
-                         posted_at=DAY.strftime("%Y%m%d") + "1012")]
+        from app.analysis import disclosure_reaction as dr
+        from tests.fixtures import dr_table
+        return [dr.enrich(NewsItem(code="000660", source="disclosure", title="연결재무제표기준영업(잠정)실적(공정공시)",
+                                   url="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=1", published=DAY.strftime("%Y%m%d"),
+                                   posted_at=DAY.strftime("%Y%m%d") + "1012"), dr_table())]
 
     async def news(code, name):
         if code != "005930":
@@ -118,8 +120,9 @@ def test_disclosure_has_posting_time_and_precedent():
     d = ctx["facts"][fid(ctx, "[공시] SK하이닉스")]
     assert "10:12 게시" in d["display"]
     h = next(e for e in ctx["holdings"] if e["code"] == "000660")
-    assert h["fact_ids"]["precedent"], "고정 데이터의 과거 공급계약 3건으로 과거 반응이 나와야 한다"
-    assert "시장 조정 없음" in ctx["facts"][h["fact_ids"]["precedent"][0]]["display"]
+    assert h["fact_ids"]["precedent"], "고정 데이터의 과거 잠정실적 19건(최근 3건)으로 과거 반응이 나와야 한다"
+    disp = ctx["facts"][h["fact_ids"]["precedent"][0]]["display"]
+    assert "과거 '잠정실적' 공시 19건" in disp and "시장조정 초과수익률" in disp and "★3" in disp
 
 
 def test_flow_and_local_anomaly_fallback_are_labelled():
@@ -177,12 +180,12 @@ def test_verify_accepts_grounded_and_rejects_invented():
 
 def test_verify_cause_needs_evidence_and_precedent_is_not_evidence():
     ctx = run(build_context("demo", "lunch", NOON))
-    q, h = fid(ctx, "SK하이닉스 212,000원"), fid(ctx, "과거 3년")
+    q, h = fid(ctx, "SK하이닉스 212,000원"), fid(ctx, "과거 '잠정실적'")
     r = verify_output(_out([{"text": "과거 공시 때문에 올랐어요", "speech": "과거 공시 때문에 올랐어요",
                              "cite": [q, h], "kind": "interpretation"}], "000660"), ctx)
     assert any(e.startswith("E5") for e in r["errors"])
     d = fid(ctx, "[공시] SK하이닉스")
-    r2 = verify_output(_out([{"text": "공급계약 공시 영향으로 보여요", "speech": "공급계약 공시 영향으로 보여요",
+    r2 = verify_output(_out([{"text": "잠정실적 공시 영향으로 보여요", "speech": "잠정 실적 공시 영향으로 보여요",
                               "cite": [q, d], "kind": "interpretation"}], "000660"), ctx)
     assert r2["ok"], r2["errors"]
 

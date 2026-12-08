@@ -1,89 +1,91 @@
-"""과거 비슷한 공시 뒤 주가 반응.
+"""과거 비슷한 공시 뒤 주가 반응 — 데이터팀 공시 반응 측정(disclosure-precedent-v1)을 읽는다.
 
-오늘 '공급계약' 공시가 나왔다면, 같은 회사가 지난 3년간 낸 공급계약 공시마다
-공시 전날 종가 → 공시일 포함 3거래일째 종가 수익률을 구해 평균·상승 횟수로 요약한다.
-예측이 아니라 지나간 사실만 말한다 (문장에도 "앞으로도 그렇다는 뜻은 아니에요"를 붙인다).
+오늘 '잠정실적' 공시가 나왔다면
+  1. 이 회사가 예전에 낸 같은 유형 공시 (반영일이 오늘 전, 최근 3건): 반영일 하루 시장조정 초과수익률(AR)
+  2. 그 유형(× 섹터 × 규모) 칸의 전형값: 보통 평소의 몇 배 움직였나
+를 말한다. 같은 종목 사례는 한두 건이라 예측이 아니라 지나간 예시로만 쓴다.
 
-반영일 규칙은 데이터팀 반응 분석과 같다 (data_analysis analysis/event-reaction/sector_disclosure.py
-effective_trading_day, 2026-12-07):
-  게시 시각이 15:30 전이면 게시일의 거래일, 15:30 이후이거나 **시각을 모르면 접수일 다음 거래일**.
-OpenDART list.json 은 접수일만 주므로 과거 공시는 모두 다음 거래일 반영이다. 예전 코드는 접수일 당일을
-반영일로 봐서, 장 마감 뒤 공시의 경우 공시 전 움직임까지 반응으로 셌다.
-수익률은 시장 움직임을 빼지 않은 단순 수익률이다 (팀 분석은 시장모형 초과수익률을 쓴다 — 남은 차이).
+예전 방식(같은 회사 공시 2건 이상, 시장 움직임을 빼지 않은 3거래일 단순 수익률)은
+표본이 너무 작고 시장 전체가 오른 날도 '공시 뒤 올랐다' 로 셌다. 반영일 규칙(DART 웹 게시 시각 15:30 기준)과
+시장모형 β 는 데이터팀 측정이 정본이다.
 """
-from bisect import bisect_left, bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 
-from .importance import DISCLOSURE_HIGH, DISCLOSURE_MID
+from . import disclosure_reaction as dr
 
-HOLD_DAYS = 3  # 반영일 포함 3거래일
-MARKET_CLOSE = "1530"
-MIN_CASES = 2  # 사례가 이보다 적으면 말하지 않는다
+
+def category(title: str) -> str | None:
+    """측정한 12개 유형 중 하나. 측정하지 않은 공시는 None (과거 반응을 말하지 않는다)."""
+    return dr.event_type(title)
+
+
+@dataclass
+class Case:
+    day: date  # 반영 거래일
+    ar: float  # 그날 시장조정 초과수익률 (소수, 0.012 = +1.2%)
+    overlapped: bool  # 그날 같은 종목 다른 주가영향 공시가 겹쳤나
 
 
 @dataclass
 class Precedent:
-    category: str  # 공시 유형 키워드 (예: 공급계약)
-    n: int  # 사례 수
-    avg: float  # 평균 수익률(%)
-    ups: int  # 오른 횟수
-    best: float
-    worst: float
+    category: str
+    total: int  # 같은 종목·유형 과거 측정 사건 수
+    cases: list[Case] = field(default_factory=list)  # 최근 것부터 최대 3건
+    typical: float | None = None  # 칸 전형값 (평소 대비 배수)
+    stars: int | None = None
+
+    @property
+    def n(self) -> int:
+        return self.total
 
 
-def category(title: str) -> str | None:
-    t = title.replace(" ", "").replace("ㆍ", "")
-    for k in DISCLOSURE_HIGH + DISCLOSURE_MID:
-        if k.replace("ㆍ", "") in t:
-            return "공급계약" if k == "판매ㆍ공급" else k
-    return None
-
-
-def effective_index(dates: list[str], rcept_dt: str, posted_at: str | None = None) -> int:
-    """반영 거래일의 위치. posted_at = 'YYYYMMDDHHMM' (DART 웹 게시 시각). 없으면 접수일 다음 거래일."""
-    if posted_at and len(posted_at) >= 12:
-        day, hm = posted_at[:8], posted_at[8:12]
-        return bisect_left(dates, day) if hm < MARKET_CLOSE else bisect_right(dates, day)
-    return bisect_right(dates, rcept_dt)
-
-
-def reactions(past: list[tuple], series: list[tuple[str, float]], cat: str,
-              exclude_date: str | None = None) -> list[float]:
-    """past: [(접수일 YYYYMMDD, 제목[, 게시시각 YYYYMMDDHHMM])], series: [(거래일 YYYYMMDD, 종가)] 오래된 것부터."""
-    dates = [d for d, _ in series]
-    out = []
-    seen = set()
-    for row in past:
-        d, title = row[0], row[1]
-        posted = row[2] if len(row) > 2 else None
-        if d == exclude_date or category(title) != cat or d in seen:
-            continue
-        seen.add(d)  # 같은 날 여러 건은 한 번만
-        i = effective_index(dates, d, posted)
-        j = i + HOLD_DAYS - 1
-        if i == 0 or j >= len(series):
-            continue
-        base = series[i - 1][1]
-        if base:
-            out.append((series[j][1] / base - 1) * 100)
-    return out
-
-
-def summarize(cat: str, rets: list[float]) -> Precedent | None:
-    if len(rets) < MIN_CASES:
+def build(cat: str, rows: list[dict], total: int, cell: dr.Cell | None) -> Precedent | None:
+    """사례도 칸 값도 없으면 None."""
+    cases = [Case(r["effective_date"], r["ar1"], not r.get("isolated1", True) or (r.get("n_reports") or 1) > 1)
+             for r in rows if r.get("ar1") is not None and r.get("effective_date")]
+    typical = cell.relative if cell else None
+    if not cases and typical is None:
         return None
-    return Precedent(category=cat, n=len(rets), avg=sum(rets) / len(rets), ups=sum(r > 0 for r in rets),
-                     best=max(rets), worst=min(rets))
+    return Precedent(cat, total, cases, typical, cell.stars if cell else None)
+
+
+def _pct(ar: float) -> str:
+    return f"{ar * 100:+.1f}%"
+
+
+def _day(d: date) -> str:
+    return f"{d.year % 100}년 {d.month}월"
+
+
+def _cases_text(p: Precedent) -> str:
+    parts = [f"{_day(c.day)} {_pct(c.ar)}" + (" (다른 공시와 겹침)" if c.overlapped else "") for c in p.cases]
+    return ", ".join(parts)
 
 
 def speech(p: Precedent, mode: str = "normal") -> str:
-    a = f"{abs(p.avg):.1f}%"
-    avg = f"평균 {a} {'올랐' if p.avg >= 0 else '내렸'}어요"
+    typ = dr.typical_speech(p.stars, p.typical, mode)
     if mode == "investor":
-        return (f"과거 동일 유형 공시 {p.n}건, 3거래일 평균 {'+' if p.avg >= 0 else '-'}{a}, "
-                f"상승 {p.ups}건, 범위 {p.worst:+.1f}~{p.best:+.1f}%.")
+        head = (f"동일 유형 과거 {p.total}건, 최근 반영일 시장조정 AR {_cases_text(p)}." if p.cases else "")
+        return " ".join(x for x in (head, typ) if x)
+    if not p.cases:
+        return typ + (" 참고용 과거 기록이에요." if mode != "easy" else " 앞으로도 그렇다는 뜻은 아니에요.")
     if mode == "easy":
-        return (f"예전에 이 회사가 비슷한 공시를 {p.n}번 냈을 때, 사흘 뒤 주가는 {p.ups}번 올랐고 {avg}. "
-                f"앞으로도 그렇다는 뜻은 아니에요.")
-    return (f"지난 3년간 같은 종류의 공시가 {p.n}번 있었는데, 3거래일 동안 {p.ups}번 올랐고 {avg}. "
-            f"참고용 과거 기록이에요.")
+        ups = sum(c.ar > 0 for c in p.cases)
+        n = len(p.cases)
+        head = (f"예전에 이 회사가 같은 종류의 공시를 {p.total}번 냈는데, 최근 {n}번 중 {ups}번은 "
+                f"그날 시장보다 더 올랐어요.")
+        return " ".join(x for x in (head, typ, "앞으로도 그렇다는 뜻은 아니에요.") if x)
+    head = (f"이 회사가 같은 종류의 공시를 낸 게 {p.total}번 있었는데, 최근에는 시장 움직임을 빼고 "
+            f"그날 {_cases_text(p)} 움직였어요.")
+    return " ".join(x for x in (head, typ, "참고용 과거 기록이에요.") if x)
+
+
+def display(p: Precedent, name: str) -> str:
+    """화면용 한 줄 (구조화 브리핑 사실)."""
+    parts = [f"{name} 과거 '{p.category}' 공시 {p.total}건"]
+    if p.cases:
+        parts.append("최근 반영일 시장조정 초과수익률 " + _cases_text(p))
+    if p.typical is not None:
+        parts.append(f"유형 전형값 평소 대비 {p.typical:.2f}배 (★{p.stars})")
+    return " · ".join(parts) + " (데이터팀 공시 반응 측정, 지난 기록)"

@@ -21,7 +21,7 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
     c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, index)
     text = c.text + "."
     prec = None
-    if c.kind == "disclosure" and c.item:
+    if c.kind.startswith("disclosure") and c.item:
         prec = await market.precedent(code, c.item.title, today)
         if prec:
             text += " " + precedent.speech(prec, mode)

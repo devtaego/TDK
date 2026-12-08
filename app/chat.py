@@ -67,7 +67,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_disclosures", "description": "종목의 최근 공시를 조회한다.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
-    {"name": "get_move_reason", "description": "종목이 오늘 왜 움직였는지(공시·뉴스·시장 흐름 중 근거)와, 같은 종류의 과거 공시 뒤 3거래일 주가 반응을 조회한다.",
+    {"name": "get_move_reason", "description": "종목이 오늘 왜 움직였는지(공시·뉴스·시장 흐름 중 근거)와, 같은 종류의 과거 공시가 나온 날의 시장 대비 반응(데이터팀 측정)을 조회한다.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_investor_flow", "description": "종목의 외국인·기관·개인 일자별 순매수 금액(백만원, 최신순)과 연속 순매수·순매도 일수를 조회한다. 사실만 말하고 앞으로의 주가는 말하지 않는다.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},

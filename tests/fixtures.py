@@ -39,7 +39,7 @@ NEWS: dict[str, list[str]] = {
 
 DISCLOSURES = [
     ("035420", "타법인주식및출자증권취득결정"),
-    ("000660", "단일판매ㆍ공급계약체결"),
+    ("000660", "연결재무제표기준영업(잠정)실적(공정공시)"),
     ("005930", "기업설명회(IR)개최(안내공시)"),
 ]
 
@@ -93,9 +93,10 @@ def disc_day() -> date:
 
 async def disclosures(codes: list[str]) -> list[NewsItem]:
     """OpenDART 목록처럼 게시 시각 없이 접수일만."""
+    from app.analysis import disclosure_reaction as dr
     day = disc_day().strftime("%Y%m%d")
     items = [NewsItem(code=c, source="disclosure", title=t, published=day) for c, t in DISCLOSURES]
-    return [i for i in items if i.code in codes]
+    return [dr.enrich(i, dr_table()) for i in items if i.code in codes]
 
 
 async def timed_disclosures(codes: list[str]) -> list[NewsItem]:
@@ -148,14 +149,42 @@ async def series(code: str) -> list[tuple[str, float]]:
     return list(zip(days, reversed(closes)))
 
 
-# SK하이닉스는 과거에도 공급계약 공시가 세 번 있었던 것으로 설정 (과거 반응 분석 테스트용)
-PAST_DISCLOSURES = {"000660": [(20, "단일판매ㆍ공급계약체결"), (55, "단일판매ㆍ공급계약체결"), (90, "단일판매ㆍ공급계약체결"),
-                               (70, "기업설명회(IR)개최")]}
+# 데이터팀 공시 반응 측정 표를 본뜬 값 (air.disclosure_reaction_cells·events, 2026-12-08 값과 비슷하게)
+DR_CELLS = [
+    {"type": "잠정실적", "sector": "013", "size": "전체", "relative": 1.82, "stars": 3},
+    {"type": "잠정실적", "sector": "", "size": "전체", "relative": 1.64, "stars": 2},
+    {"type": "공급계약체결", "sector": "", "size": "전체", "relative": 1.18, "stars": 1},
+    {"type": "공급계약체결", "sector": "013", "size": "전체", "relative": 1.18, "stars": 1},
+    {"type": "유상증자", "sector": "", "size": "전체", "relative": 2.46, "stars": 3},
+    {"type": "자사주취득", "sector": "", "size": "대형", "relative": 1.19, "stars": 1},
+    {"type": "자사주취득", "sector": "", "size": "중형", "relative": 1.63, "stars": 2},
+    {"type": "자사주취득", "sector": "", "size": "소형", "relative": 3.46, "stars": 3},
+]
+DR_PROFILES = [{"stock_code": "000660", "sector": "013", "size": "대형", "as_of": "2026-10-28"},
+               {"stock_code": "005930", "sector": "013", "size": "대형", "as_of": "2026-10-30"}]
+# SK하이닉스는 예전에도 잠정실적을 냈다 (최근 3건만 돌려주고 전체 건수는 19건)
+DR_HISTORY = {("000660", "잠정실적"): ([
+    {"effective_date": date(2026, 10, 28), "ar1": 0.031, "isolated1": True, "n_reports": 1},
+    {"effective_date": date(2026, 7, 24), "ar1": -0.012, "isolated1": True, "n_reports": 1},
+    {"effective_date": date(2026, 4, 24), "ar1": 0.008, "isolated1": False, "n_reports": 2}], 19)}
 
 
-async def past_disclosures(code: str) -> list[tuple[str, str]]:
-    days = _trading_days(120)
-    return [(days[i], t) for i, t in PAST_DISCLOSURES.get(code, [])]
+def dr_table():
+    from app.analysis import disclosure_reaction as dr
+    return dr.build_table(DR_CELLS, DR_PROFILES)
+
+
+async def disclosure_table(codes):
+    return dr_table()
+
+
+async def precedent(code: str, title: str, today: str | None = None):
+    from app.analysis import precedent as prec
+    cat = prec.category(title)
+    if not cat:
+        return None
+    rows, total = DR_HISTORY.get((code, cat), ([], 0))
+    return prec.build(cat, rows, total, dr_table().cell(cat, code))
 
 
 # 팀 AIR DB(2026-12-07 조회값)를 본뜬 국내 일정. 날짜만 오늘 기준으로 옮긴다
@@ -189,7 +218,7 @@ async def base_rate() -> dict | None:
 def install(monkeypatch) -> None:
     """외부 API 호출을 고정 데이터로 바꾸고, 키를 비워 실제 네트워크 호출이 나가지 않게 한다."""
     monkeypatch.setattr(clock, "now_kst", now_kst)
-    for attr in ("holdings", "quote", "history", "news", "disclosures", "timed_disclosures", "index_for", "overseas", "schedule", "series", "past_disclosures", "kr_schedule", "base_rate"):
+    for attr in ("holdings", "quote", "history", "news", "disclosures", "timed_disclosures", "index_for", "disclosure_table", "precedent", "overseas", "schedule", "series", "kr_schedule", "base_rate"):
         monkeypatch.setattr(market, attr, globals()[attr])
     for key in ("kiwoom_appkey", "kiwoom_secretkey", "dart_api_key", "krx_api_key",
                 "naver_client_id", "naver_client_secret", "anthropic_api_key"):

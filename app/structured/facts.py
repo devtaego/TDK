@@ -9,7 +9,7 @@
   뉴스                 네이버 (pubDate 로 시간 창)
   이상 변동            데이터팀 판정 air.anomaly_signals(흐름 5·6) 우선, 없을 때만 analysis/anomaly.py
   일정 × 업종 반응      air_db.upcoming_events + analysis/event_impact.ranked (data_analysis 정렬 규칙)
-  과거 비슷한 공시 반응   analysis/precedent.py (반영일 규칙은 data_analysis 와 같게)
+  과거 비슷한 공시 반응   air.disclosure_reaction_events·cells (데이터팀 공시 반응 측정, 마이그레이션 22)
   근거 글(RAG)          air_db.chunks (data_analysis 마이그레이션 20 적용 후)
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 
 from .. import storage
-from ..analysis import anomaly, event_impact, flow, importance, team_anomaly
+from ..analysis import anomaly, event_impact, flow, importance, precedent, team_anomaly
 from ..analysis.impact import portfolio_impacts
 from ..clients import air_db
 from ..config import settings
@@ -272,10 +272,9 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
             p = await _safe(market.precedent(code, title, now.strftime("%Y%m%d")), None, "과거 공시 반응", missing)
             if p:
                 ids["precedent"].append(book.add(
-                    "H", f"H:{code}:{p.category}", kind="precedent", subject=code, source="DART·키움 일봉 (자체 계산)",
-                    display=f"{name} 과거 3년 '{p.category}' 공시 {p.n}건 · 반영일 포함 3거래일 평균 {p.avg:+.1f}% · "
-                            f"상승 {p.ups}건 · 범위 {p.worst:+.1f}~{p.best:+.1f}% (시장 조정 없음, 지난 기록)",
-                    speech=f"지난 3년 같은 종류 공시 {p.n}번 뒤 3거래일 동안 {p.ups}번 올랐어요", as_of=None))
+                    "H", f"H:{code}:{p.category}", kind="precedent", subject=code,
+                    source="데이터팀 공시 반응 측정 (air.disclosure_reaction_*)",
+                    display=precedent.display(p, name), speech=precedent.speech(p, mode), as_of=None))
 
         for n in news_list:
             pub = _pub(n.published)
