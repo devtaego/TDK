@@ -947,7 +947,7 @@ function easySwitch(on) {
 }
 function easyToast(t) {
   let el = document.getElementById('kezt'); if (!el) { el = document.createElement('div'); el.id = 'kezt'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-  el.textContent = t; el.className = 'show'; clearTimeout(easyToast.t); easyToast.t = setTimeout(() => { el.className = ''; }, 2000);
+  el.innerHTML = esc(t) + ' <button type="button" data-act="easy">되돌리기</button>'; el.className = 'show'; clearTimeout(easyToast.t); easyToast.t = setTimeout(() => { el.className = ''; }, 3000);
 }
 /* 알림에 '내 돈'으로 얼마인지: 보유 수량 × 현재가 × 등락률 */
 function myWon(code, rate) {

@@ -552,7 +552,7 @@ html.easy .scr .body.kpad{padding-bottom:calc(110px + env(safe-area-inset-bottom
 button.ywseg{border:0;cursor:pointer;flex:none}.kyw .ywname{white-space:nowrap}.kyw .ywseg i{padding:5px 9px}
 html.easy .scr .body.kyw.kpad{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
 #kezt{position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translate(-50%,-12px);opacity:0;pointer-events:none;z-index:99;background:#221a25;color:#fff;font-size:16px;font-weight:700;padding:12px 18px;border-radius:14px;transition:opacity .2s,transform .2s;white-space:nowrap}
-#kezt.show{opacity:1;transform:translate(-50%,0)}
+#kezt.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}#kezt button{margin-left:10px;border:0;background:none;color:#ff8cc6;font:inherit;font-weight:800;padding:6px 2px;min-height:36px}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.25s}
 </style>
 </head>
@@ -2099,7 +2099,7 @@ function easySwitch(on) {
 }
 function easyToast(t) {
   let el = document.getElementById('kezt'); if (!el) { el = document.createElement('div'); el.id = 'kezt'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-  el.textContent = t; el.className = 'show'; clearTimeout(easyToast.t); easyToast.t = setTimeout(() => { el.className = ''; }, 2000);
+  el.innerHTML = esc(t) + ' <button type="button" data-act="easy">되돌리기</button>'; el.className = 'show'; clearTimeout(easyToast.t); easyToast.t = setTimeout(() => { el.className = ''; }, 3000);
 }
 /* 알림에 '내 돈'으로 얼마인지: 보유 수량 × 현재가 × 등락률 */
 function myWon(code, rate) {
