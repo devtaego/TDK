@@ -36,6 +36,8 @@ def _speed(rate: float) -> int:
 
 
 ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}"
+ELEVEN_DEFAULT = "21m00Tcm4TlvDq8ikWAM"
+_voices_cache: tuple[float, list] = (0.0, [])
 _eleven_off_day = ""  # 키가 거절(401·403)된 날: 그날은 다시 부르지 않음 (키 만료 뒤 자동으로 기기 음성)
 _DISK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "tts_cache")
 
@@ -62,11 +64,50 @@ def _disk_put(key: str, audio: bytes) -> None:
         pass
 
 
-async def _eleven(text: str, rate: float) -> bytes:
+_DOWN = re.compile(r"내렸|떨어|하락|급락|손실|손해|잃|줄었|빠졌|마이너스|약세")
+_UP = re.compile(r"올랐|상승|급등|늘었|벌었|이익|강세")
+
+
+def mood(text: str) -> str:
+    """문장 분위기: down(내림·손실) / up(오름) / flat. 내림이 하나라도 있으면 down (들뜬 말투로 손실을 읽지 않게)."""
+    if _DOWN.search(text):
+        return "down"
+    return "up" if _UP.search(text) else "flat"
+
+
+def mood_settings(text: str) -> dict:
+    """ElevenLabs 말투: 기본은 차분하게(안정성 높게, 과장 없음). 내림·손실은 더 가라앉고 고르게, 오름도 들뜨지 않게."""
+    return {"down": {"stability": 0.85, "style": 0.0}, "up": {"stability": 0.65, "style": 0.0}}.get(mood(text), {"stability": 0.7, "style": 0.0})
+
+
+async def eleven_voices() -> list[dict]:
+    """계정에서 쓸 수 있는 목소리 (한국어 먼저, 1시간 캐시). [{id, name, desc, ko}]"""
+    global _voices_cache
+    import time
+    if _voices_cache[1] and time.time() - _voices_cache[0] < 3600:
+        return _voices_cache[1]
+    async with httpx.AsyncClient(timeout=8) as c:
+        r = await c.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": settings.elevenlabs_api_key})
+        r.raise_for_status()
+    out = []
+    for v in r.json().get("voices", []):
+        lab = v.get("labels") or {}
+        blob = " ".join([v.get("name", ""), v.get("description") or ""] + [str(x) for x in lab.values()]).lower()
+        ko = lab.get("language") in ("ko", "korean") or "korean" in blob or "한국" in blob
+        desc = " · ".join(x for x in (lab.get("gender"), lab.get("age"), lab.get("descriptive") or lab.get("description"), lab.get("use_case") or lab.get("use case")) if x)
+        out.append({"id": v.get("voice_id"), "name": v.get("name", ""), "desc": desc, "ko": ko})
+    out.sort(key=lambda x: (not x["ko"], x["name"]))
+    out = [x for x in out if x["ko"]] or out[:12]
+    _voices_cache = (time.time(), out[:30])
+    return _voices_cache[1]
+
+
+async def _eleven(text: str, rate: float, voice: str | None = None) -> bytes:
     global _eleven_off_day
     import datetime
+    voice = voice if voice and re.fullmatch(r"[A-Za-z0-9]{10,40}", voice) else (settings.eleven_voice_id or ELEVEN_DEFAULT)
     spd = max(0.7, min(1.2, rate))
-    key = hashlib.sha1(f"eleven|{(settings.eleven_voice_id or '21m00Tcm4TlvDq8ikWAM')}|{settings.eleven_model}|{spd:.2f}|{text}".encode()).hexdigest()
+    key = hashlib.sha1(f"eleven|{voice}|{settings.eleven_model}|{spd:.2f}|{mood(text)}|v2|{text}".encode()).hexdigest()
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
@@ -75,10 +116,10 @@ async def _eleven(text: str, rate: float) -> bytes:
         if not budget.take_tts(len(text)):
             raise RuntimeError("하루 음성 글자 상한을 넘었어요")
         async with httpx.AsyncClient(timeout=httpx.Timeout(8, connect=3)) as c:
-            r = await c.post(ELEVEN_URL.format(voice=settings.eleven_voice_id or "21m00Tcm4TlvDq8ikWAM"), params={"output_format": settings.eleven_format},
+            r = await c.post(ELEVEN_URL.format(voice=voice), params={"output_format": settings.eleven_format},
                              headers={"xi-api-key": settings.elevenlabs_api_key},
                              json={"text": text, "model_id": settings.eleven_model,
-                                   "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "speed": spd}})
+                                   "voice_settings": {**mood_settings(text), "similarity_boost": 0.75, "speed": round(max(0.7, spd * (0.95 if mood(text) == "down" else 1.0)), 2)}})
         if r.status_code in (401, 403):
             _eleven_off_day = datetime.date.today().isoformat()
         r.raise_for_status()
@@ -109,7 +150,7 @@ def _macos(text: str, rate: float) -> bytes:
 
 async def synthesize(text: str, rate: float = 1.0, speaker: str | None = None) -> bytes:
     if settings.tts_kind == "eleven":
-        return await _eleven(_spoken(text), rate)
+        return await _eleven(_spoken(text), rate, speaker)
     if settings.tts_kind == "clova" and not budget.take_tts(len(_spoken(text))):
         raise RuntimeError("하루 클로바 음성 글자 상한을 넘었어요")  # /v1/tts가 503 → 앱은 기기 음성으로
     if settings.tts_kind == "macos":

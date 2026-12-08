@@ -151,12 +151,12 @@ function prosody(text) {
   const out = [];
   text.split(/(?<=[.?!])\s+/).filter(Boolean).forEach((sen, si, all) => {
     const q = /[?]$|(까요|나요|세요)[.?]?$/.test(sen), first = si === 0, last = si === all.length - 1;
-    const num = /\d/.test(sen), excl = /(좋은|축하|수고|반가)/.test(sen);
+    const num = /\d/.test(sen), dn = /(내렸|떨어|하락|급락|손실|손해|잃|줄었|빠졌|마이너스)/.test(sen), excl = !dn && /(좋은|축하|수고|반가)/.test(sen);  // 내림·손실 문장은 낮고 고르게 (들뜬 말투 금지)
     // 긴 문장은 쉼표에서 끊어 숨 쉬는 틈을 만든다
     const cl = sen.length > 34 ? sen.split(/(?<=,)\s+/) : [sen];
     cl.forEach((c, ci) => {
       const end = ci === cl.length - 1, j = (Math.random() - .5) * .06;
-      let p = 1 + (first ? .1 : .03) + (excl ? .08 : 0) - ci * .04 + j, r = (num ? .94 : 1.02) + (ci ? .03 : 0);
+      let p = 1 + (first && !dn ? .06 : .02) + (excl ? .05 : 0) - (dn ? .08 : 0) - ci * .04 + (dn ? 0 : j), r = (num ? .94 : 1.0) + (ci ? .03 : 0) - (dn ? .03 : 0);
       if (end && q) { p += .14; r -= .05; }
       if (end && last && !q) { p -= .05; r -= .04; }
       out.push({ t: c, p: Math.max(.8, Math.min(1.35, p)), r });
@@ -186,6 +186,7 @@ if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
     API.on = true; API.src = h.sources || {}; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
+    if (/^eleven/.test(API.src.tts || '')) { try { const v = localStorage.getItem('kiba-ev'); if (v) S.set.voice = v; } catch (e) { } fetch('/v1/tts/voices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.voices) { API.evs = j.voices; API.evDef = j.default; if (S.screen === 'setup') render(); } }).catch(() => { }); }
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
     else if (NATIVE && !DICT && API.src.stt === 'whisper' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { DICT = whisperDict(); wireDict(); setTimeout(standbyOn, 300); }  // 예전 앱(음성 인식 없음)·권한 거절: Whisper로 받아쓰기
@@ -365,7 +366,7 @@ function sayServer(text, done) {
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   const fall = () => { if (my !== tok) return; S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
   const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 2500 : 10000);  // 늦으면 기기 음성으로
-  fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify({ text: clean(text), rate: S.set.rate }), signal: ac ? ac.signal : undefined }).then(r => {
+  fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify(Object.assign({ text: clean(text), rate: S.set.rate }, /^e:./.test(S.set.voice) ? { speaker: S.set.voice.slice(2) } : {})), signal: ac ? ac.signal : undefined }).then(r => {
     clearTimeout(tmo);
     if (r.status === 503) API.tts = false;
     if (!r.ok) throw new Error('tts'); return r.blob();
@@ -412,7 +413,7 @@ function say(text, done) {
   if (S.typedQuiet && S.set.quietType !== false) { setTimeout(() => done && done(), 0); return; }  // 글자로 물었을 때: 화면으로만 답함 (카드의 '듣기'로 읽기)
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
-  if (API.on && API.tts && S.sound && !say._noSrv && /^eleven/.test(API.src.tts || '')) return sayServer(text, done);  // ElevenLabs 목소리가 있으면 앱에서도 서버 음성 (늦거나 실패하면 기기 음성)
+  if (API.on && API.tts && S.sound && !say._noSrv && /^eleven/.test(API.src.tts || '') && S.set.voice !== 'device') return sayServer(text, done);  // ElevenLabs 목소리가 있으면 앱에서도 서버 음성 (늦거나 실패하면 기기 음성)
   if (NTTS && window.KIBA_APPV >= 2 && S.sound && !say._noSrv) return sayNative(text, done);  // 앱: 아이폰 한국어 음성으로 바로 읽음 (서버 합성 1.2초 없음)
   if (API.on && API.tts && S.sound && !say._noSrv) return sayServer(text, done);
   if (useC()) return sayC(text, done);
@@ -1253,7 +1254,7 @@ function kbHead(tab, back, extra) {
   return `<div class="kstick"><div class="khd"><button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span>${micBadge()}<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
   <nav class="ktabs${EZ ? '' : ' k3'}">${t.filter(x => x[0] !== 'alert' && (EZ || x[0] !== 'talk')).map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
-const kfab = t => isEasy() ? `<div class="ezdock"><button class="ezbar" data-act="talknow">${ki('mic', 24)} ${t || '말하기'}</button></div>` : `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-talk.png" alt="" width="44" height="44"></button>`;
+const kfab = t => isEasy() ? `<div class="ezdock"><button class="ezbar" data-act="talknow">${ki('mic', 24)} ${t || '말하기'}</button></div>` : `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-say.png" alt="" width="54" height="49"></button>`;
 /* 간편모드: 글자·버튼을 크게, 상단을 단순하게, 말하기 버튼은 모든 화면 같은 자리에 하나 (시니어용). 이 기기에만 저장 */
 // 키바 화면의 간편모드는 뺐음(항상 일반). S.set.easy는 이제 영웅문 홈의 일반/간편만 뜻함
 function isEasy() { return false; }
@@ -1660,7 +1661,7 @@ function scrSetup() {
   <div class="card knext" style="padding:14px 13px!important"><span class="kchip s">${ki('link')}</span><span style="flex:1"><b style="font-size:18px">${real ? '영웅문 계좌 연결됨' : '영웅문 계좌 미연결'}</b><span>${real ? '실시간 키움 데이터' + (OMOCK() ? ' · 모의투자 주문' : '') : '가상 데이터로 보여 드려요'}</span></span></div>
   <div class="ksec">듣는 방식</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '전문 용어 없이 일상적인 말로 설명해요. 퍼센트 대신 내 돈으로 얼마인지 알려 드려요.', normal: '퍼센트, 평균 단가, 공시 이름까지 넣어서 자연스럽게 말해 줘요.' }[S.mode] || ''}</div></div>
-  <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
+  <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리">${API.evs && API.evs.length ? `<option value="b:" ${/^(b:|e:)$/.test(S.set.voice) || S.set.voice === 'e:' + API.evDef ? 'selected' : ''}>기본 · ${esc((API.evs.find(v => v.id === API.evDef) || {}).name || 'AI 목소리')}</option>${API.evs.filter(v => v.id !== API.evDef).map(v => `<option value="e:${esc(v.id)}" ${S.set.voice === 'e:' + v.id ? 'selected' : ''}>${esc(v.name)}${v.desc ? ' · ' + esc(v.desc) : ''}</option>`).join('')}<option value="device" ${S.set.voice === 'device' ? 'selected' : ''}>휴대폰 기본 음성</option>` : `<option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>`}${API.evs && API.evs.length ? '' : vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   ${IOS || NATIVE || /[?&]micguide=1/.test(location.search) ? (() => { const ok = micOk(), den = NATIVE ? micDen() : MICPERM === 'denied';
     return `<div class="card"><div class="row"><span>${nsrNeed() ? '마이크·음성 인식' : '마이크'} <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b><br><span class="k">${ok ? '“키바야”를 바로 들을 수 있어요' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span>${ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`}</div></div>`; })() : ''}
   <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중에도 잘 알아듣기<br><span class="k">키바가 말하는 동안에도 “키바야”를 한 번 더 확인해요 · 소리는 저장 안 해요</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
@@ -2226,7 +2227,7 @@ document.addEventListener('click', e => {
   else if (a === 'liveclose') { S.live = null; render(); }
   else if (a === 'notilisten') { S.noti = null; startBrief('work'); }
   else if (a === 'notilater') { S.noti = null; logHist('work', '놓침'); render(); }
-  else if (a === 'preview') say('안녕하세요, 인애 님. 저는 키바예요. 이 목소리와 속도로 브리핑해 드릴게요.', render);
+  else if (a === 'preview') say('안녕하세요, 저는 키바예요. 이 목소리와 속도로 브리핑해 드릴게요.', render);
   else if (a === 'noise') { micStart(true); }
   else if (a === 'sound') { S.sound = !S.sound; if (!S.sound) { hush(); stopRing(); } render(); }
 });
@@ -2243,7 +2244,7 @@ document.addEventListener('change', e => {
   if (t.dataset.ale && S.alEdit) { const e = S.alEdit, sel = n => (document.querySelector('[data-ale="' + n + '"]') || {}).value; let h = +sel('h') % 12; if (sel('ap') === 'pm') h += 12; e.t = String(h).padStart(2, '0') + ':' + String(+sel('m')).padStart(2, '0'); render(); return; }
   if (t.dataset.al) { S.set.alarms[t.dataset.al].t = t.value || S.set.alarms[t.dataset.al].t; render(); }
   else if (t.id === 'oqty' || t.id === 'oprice') { const o = S.order; if (t.id === 'oprice') { const tk = otick(o.price || 1); o.price = Math.max(tk, Math.round(o.price / tk) * tk); t.value = owon(o.price); } else t.value = o.qty || ''; const el = document.getElementById('oamt'); if (el) el.textContent = owon((o.type === 'market' ? A.priceAt(A.find(o.code), snap()) : o.price) * o.qty) + '원'; }
-  else if (t.id === 'voice') S.set.voice = t.value;
+  else if (t.id === 'voice') { S.set.voice = t.value; if (API.evs && API.evs.length) { try { localStorage.setItem('kiba-ev', t.value); } catch (x) { } bargeIn && bargeIn(); say('안녕하세요, 저는 키바예요. 이 목소리로 브리핑해 드릴게요.', render); } }
   else if (t.id === 'wf') S.set.workFrom = t.value;
   else if (t.id === 'wt') S.set.workTo = t.value;
 });

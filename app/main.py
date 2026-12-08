@@ -164,7 +164,19 @@ async def chat(req: ChatRequest):
 class TTSRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     rate: float = Field(default=1.0, ge=0.5, le=2.0)
-    speaker: str | None = Field(default=None, pattern=r"^[a-z_]{2,20}$")
+    speaker: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_]{2,40}$")  # 클로바 화자 이름 또는 ElevenLabs 목소리 ID
+
+
+@app.get("/v1/tts/voices", dependencies=[Depends(auth)])
+async def tts_voices():
+    """설정 화면 목소리 고르기용: ElevenLabs 계정의 목소리 목록 (한국어 먼저). ElevenLabs가 아니면 빈 목록."""
+    if settings.tts_kind != "eleven":
+        return {"engine": settings.tts_kind or "device", "voices": [], "default": ""}
+    try:
+        vs = await tts.eleven_voices()
+    except Exception:
+        vs = []
+    return {"engine": "eleven", "voices": vs, "default": settings.eleven_voice_id or tts.ELEVEN_DEFAULT}
 
 
 @app.post("/v1/tts", dependencies=[Depends(auth)], responses={200: {"content": {"audio/mpeg": {}, "audio/mp4": {}}}})
