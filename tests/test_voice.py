@@ -156,3 +156,10 @@ def test_spoken_abbreviations_resolve_to_right_stock():
     assert market.resolve_code("키티앤지 얼마") == "033780"
     assert market.resolve_code("엔비 얼마야") == "NVDA"
     assert market.resolve_code("하닉 얼마야") == "000660"
+
+
+def test_iphone_hanik_variants():
+    from app.stt_fix import fix_transcript
+    from app.services.market import market
+    for t in ["하이가 얼마니", "하니가 얼마야"]:
+        assert market.resolve_code(fix_transcript(t)) == "000660", t

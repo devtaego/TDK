@@ -4,10 +4,41 @@
 import AVFoundation
 import WebKit
 
-final class NativeTTS: NSObject, AVAudioPlayerDelegate {
+final class NativeTTS: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
     weak var web: WKWebView?
     private var player: AVAudioPlayer?
     private var id = 0
+    private let synth = AVSpeechSynthesizer()
+    private var utter: AVSpeechUtterance?
+
+    override init() {
+        super.init()
+        synth.delegate = self
+        synth.usesApplicationAudioSession = true  // 받아쓰기와 같은 .playAndRecord 세션 그대로 (끊김 없음)
+    }
+
+    // 아이폰 한국어 음성 중 가장 좋은 것 (프리미엄 > 고품질 > 기본). 서버 목소리(맥 Yuna)와 같은 계열
+    static let voice: AVSpeechSynthesisVoice? = {
+        let ko = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "ko-KR" }
+        return ko.max { a, b in a.quality.rawValue < b.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "ko-KR")
+    }()
+
+    // 서버에서 소리 파일을 만들어 받는 1.2초 없이 바로 읽음
+    func speak(id: Int, text: String, rate: Float) {
+        stop()
+        self.id = id
+        let u = AVSpeechUtterance(string: text)
+        u.voice = Self.voice
+        u.rate = min(0.62, max(0.35, AVSpeechUtteranceDefaultSpeechRate * rate))
+        utter = u
+        synth.speak(u)
+    }
+
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
+        guard u === utter else { return }
+        utter = nil
+        done(id, true)
+    }
 
     func play(id: Int, b64: String, rate: Float) {
         stop()
@@ -21,6 +52,8 @@ final class NativeTTS: NSObject, AVAudioPlayerDelegate {
     }
 
     func stop() {
+        utter = nil
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
         player?.delegate = nil
         player?.stop()
         player = nil

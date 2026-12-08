@@ -14,6 +14,7 @@ final class NativeSTT {
     private var task: SFSpeechRecognitionTask?
     private var words: [String] = []
     private var last = ""
+    private var alts: [String] = []  // 인식 후보 (웹이 키바가 알아듣는 후보를 고름)
     private var gen = 0
     private var silence: Timer?
     private var on = false
@@ -137,9 +138,12 @@ final class NativeSTT {
                     if res.isFinal { self.finish(t); return }
                     if t != self.last {
                         self.last = t
+                        self.alts = res.transcriptions.prefix(3).map { $0.formattedString }
                         self.send(["type": "partial", "text": t])
                         self.silence?.invalidate()
-                        self.silence = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
+                        // 질문이 끝난 모양("…얼마야", "…어때", "…알려 줘")이면 0.3초, 아니면 0.6초 조용할 때 문장을 끝냄
+                        let done = t.range(of: "(얼마야|얼마예요|얼마지|얼마|어때|어때요|어떄|알려\\s?줘|알려\\s?주세요|해\\s?줘|떨어졌어|떨어졌지|올랐어|내렸어|뭐야|뭐예요|있어|있나|됐어|했어|니|나요|까)\\??$", options: .regularExpression) != nil
+                        self.silence = Timer.scheduledTimer(withTimeInterval: done ? 0.3 : 0.6, repeats: false) { [weak self] _ in
                             guard let self, g == self.gen else { return }
                             self.finish(self.last)
                         }
@@ -157,11 +161,12 @@ final class NativeSTT {
     private func finish(_ t: String) {
         silence?.invalidate(); silence = nil
         let text = t.trimmingCharacters(in: .whitespaces)
-        if !text.isEmpty { send(["type": "final", "text": text]) }
+        if !text.isEmpty { send(["type": "final", "text": text, "alts": alts]) }
+        alts = []
         newTask()
     }
 
-    private func send(_ o: [String: String]) {
+    private func send(_ o: [String: Any]) {
         guard let d = try? JSONSerialization.data(withJSONObject: o), let j = String(data: d, encoding: .utf8) else { return }
         DispatchQueue.main.async { self.web?.evaluateJavaScript("window.kibaStt && window.kibaStt(\(j))", completionHandler: nil) }
     }

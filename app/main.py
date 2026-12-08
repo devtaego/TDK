@@ -42,10 +42,20 @@ async def lifespan(_app: FastAPI):
             except Exception:
                 pass
             await asyncio.sleep(300)
+    async def _warm_prices():  # 보유 종목 시세를 25초마다 미리 받아 둠 (시세 질문이 바로 답하게)
+        while market.kiwoom:
+            try:
+                hs = await market.holdings(stale_ok=600)
+                await market.prefetch_quotes([h.code for h in hs][:12])
+            except Exception:
+                pass
+            await asyncio.sleep(25)
     wq = asyncio.create_task(_warm_quotes())
+    wp = asyncio.create_task(_warm_prices())
     yield
     warm.cancel()
     wq.cancel()
+    wp.cancel()
     if market.kiwoom:  # 서버 종료 시 HTTP 커넥션 정리
         await market.kiwoom.aclose()
 

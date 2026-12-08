@@ -272,6 +272,20 @@ class MarketService:
                 self.cache.set(f"quote:{h.code}", Quote(code=h.code, name=h.name, price=h.price, change_rate=h.change_rate), 10)
         return hs
 
+    async def prefetch_quotes(self, codes: list[str]) -> None:
+        """보유 종목 시세를 미리 받아 30초 캐시 (첫 '얼마야' 3.5초 → 즉시). 실패는 무시."""
+        if not self.kiwoom:
+            return
+        for c in codes:
+            if is_us(c):
+                continue
+            try:
+                v = await self.kiwoom.stock_info(c)
+                if v:
+                    self.cache.set(f"quote:{c}", v, 30)
+            except Exception:
+                pass
+
     async def quote(self, code: str) -> Quote | None:
         if is_us(code):
             iq = await self.us_quote(code)
