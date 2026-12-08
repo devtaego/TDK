@@ -109,12 +109,18 @@ def _signed(rate: float) -> str:
 
 
 # ---------- 항목별 문장 ----------
-def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str) -> str:
-    when, day = ("어제 마감 기준", "어제") if slot == "morning" else ("지금", "오늘")
+def before_open(now: datetime | None = None) -> bool:
+    """장이 열리기 전(평일 9시 전·주말): 시세의 등락은 지난 거래일 것. 홈 '오늘'과 같은 기준으로 말하려고 시각으로 정함."""
+    now = now or datetime.now(KST)
+    return now.weekday() >= 5 or now.hour < 9
+
+
+def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str, now: datetime | None = None) -> str:
+    when, day = ("지난 거래일 마감 기준", "지난 거래일") if before_open(now) else ("지금", "오늘")
     if mode == "easy":
         return f"{when} 갖고 계신 주식을 다 합치면 {krw_approx(total)}이에요. {day} 하루 동안 {gain(day_delta)}."
     if mode == "investor":
-        return (f"총 평가 {krw_approx(total)}, {'전일' if slot == 'morning' else '당일'} "
+        return (f"총 평가 {krw_approx(total)}, {'전일' if before_open(now) else '당일'} "
                 f"{'수익' if day_delta >= 0 else '손실'} {krw_approx(day_delta)}, 누적 수익률 {_signed(profit_rate)}.")
     rate = pct(profit_rate) if profit_rate >= 0 else f"마이너스 {pct(profit_rate)}"
     return f"{when} 총 평가금액은 {krw_approx(total)}이고, {day} {gain(day_delta)}. 전체 수익률은 {rate}예요."

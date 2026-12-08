@@ -33,8 +33,11 @@ async def build_view(text: str, used: list[str]) -> dict | None:
             cost = sum(h.qty * h.avg_price for h in hs)
             rows = sorted(({"name": h.name, "pr": round(h.profit_rate, 2), "chg": round(h.change_rate, 2), "value": round(h.value)} for h in hs),
                           key=lambda r: -r["pr"])
+            day = sum(h.value - h.value / (1 + h.change_rate / 100) for h in hs if h.change_rate > -100)  # 말 답·홈과 같은 '오늘' 기준
+            prev = total - day
             return {"kind": "pf", "total": round(total), "pnl": round(total - cost),
-                    "pr": round((total / cost - 1) * 100, 2) if cost else 0.0, "rows": rows}
+                    "pr": round((total / cost - 1) * 100, 2) if cost else 0.0, "rows": rows,
+                    "day": round(day), "dp": round(day / prev * 100, 2) if prev else 0.0}
     except Exception:  # 화면 카드는 덤: 실패해도 답은 그대로
         log.exception("view")
         return None

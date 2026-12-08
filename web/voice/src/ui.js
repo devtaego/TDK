@@ -283,7 +283,7 @@ function homeAcct() {
   return `<div class="card kacct">
     <div class="kah"><span class="klbl">내 계좌 · 평가금액</span>${S.snapAt ? `<span class="kvat">${esc(S.snapAt.slice(0, 5))} 기준</span>` : ''}</div>
     <div class="kat">${hide ? '••••' : esc(A.won(Math.round(P.val))).replace(/원$/, '<small>원</small>')}</div>
-    <div class="kad"><span>오늘</span><b class="${cls(P.dp)}">${hide ? '••••' : esc((d >= 0 ? '+' : '−') + A.won(Math.abs(d)))} (${esc(pc(P.dp))})</b></div>
+    <div class="kad"><span>${dayW()}</span><b class="${cls(P.dp)}">${hide ? '••••' : esc((d >= 0 ? '+' : '−') + A.won(Math.abs(d)))} (${esc(pc(P.dp))})</b></div>
     <div class="kad"><span>산 값 대비</span><b class="${cls(P.ret)}">${hide ? '••••' : esc((P.pl >= 0 ? '+' : '−') + A.won(Math.abs(Math.round(P.pl))))} (${esc(pc(P.ret))})</b></div>
     ${mv.length ? `<div class="kamvl">오늘 많이 움직인 종목</div><div class="kamv">${mv.map(x => `<span><small>${esc(x.s.name)}</small><b class="${cls(x.d)}">${esc(pc(x.d))}</b></span>`).join('')}</div>` : ''}
     <button class="kbtn w kasay" data-act="acctsay">${ki('play', 16)} 키바에게 듣기</button>
@@ -306,6 +306,8 @@ function homeToday() {
   </div>`;
 }
 // 받침에 맞는 조사 (LG에너지솔루션이 / SK하이닉스가). 한글로 안 끝나면 '가'
+// 장 열기 전(평일 9시 전·주말)엔 시세 등락이 지난 거래일 것: 서버 브리핑·말 답과 같은 기준으로 부름 (실제 시세일 때만)
+function dayW() { const d = new Date(); return API.on && (d.getDay() % 6 === 0 || d.getHours() < 9) ? '지난 거래일' : '오늘'; }
 function eul(w) { const c = String(w).charCodeAt(String(w).length - 1); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '을' : '를'); }
 function iga(w) { const c = String(w).charCodeAt(String(w).length - 1); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '이' : '가'); }
 function liveAlert(a) {
@@ -1972,7 +1974,7 @@ function stockCard() {
   const sv = S.talk && !S.talk.playing && S.talk.view && S.talk.view.kind === 'quote' && S.talk.view.code ? S.talk.view : null;
   if (sv && sv.cur !== 'USD') {
     const ls = A.find(sv.code);
-    return `<div>${`<div class="kstock"><span class="lg">${esc(sv.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(sv.name)}</b><span>${esc(sv.code)}${ls && ls.qty ? ` · 보유 ${ls.qty}주` : ''}</span></span>${spark(sv.code, +sv.price)}<span class="px"><b>${owon(+sv.price)}</b><span class="${cls(+sv.chg)}">${sign(+sv.chg, v => v.toFixed(2) + '%')}</span></span></div>`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${esc(sv.code)}" aria-expanded="${S.chart && S.chart.code === sv.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === sv.code ? '차트 닫기' : '차트 보기'}</button>${ls ? `<button class="kbtn" data-order="${esc(sv.code)}">주문하기 ${ki('ar', 18)}</button>` : ''}</div>${S.chart && S.chart.code === sv.code ? kchart(S.chart, +sv.price) : ''}</div>`;
+    return `<div>${`<div class="kstock"><span class="lg">${esc(sv.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(sv.name)}</b><span>${esc(sv.code)}${ls && ls.qty ? ` · <span class="nw">보유 ${ls.qty}주</span>` : ''}</span></span>${spark(sv.code, +sv.price)}<span class="px"><b>${owon(+sv.price)}</b><span class="${cls(+sv.chg)}">${sign(+sv.chg, v => v.toFixed(2) + '%')}</span></span></div>`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${esc(sv.code)}" aria-expanded="${S.chart && S.chart.code === sv.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === sv.code ? '차트 닫기' : '차트 보기'}</button>${ls ? `<button class="kbtn" data-order="${esc(sv.code)}">주문하기 ${ki('ar', 18)}</button>` : ''}</div>${S.chart && S.chart.code === sv.code ? kchart(S.chart, +sv.price) : ''}</div>`;
   }
   let apiH = API.on && S.talk && !S.talk.playing && S.talk.me ? A.findStock(S.talk.me) : null;
   // 서버 연결 중엔 질문에 종목 이름(또는 별칭)이 그대로 들어 있을 때만 종목 줄을 보여 줌 ('삼성SDS' → '삼성전자' 같은 어림짐작 방지)
@@ -1986,7 +1988,7 @@ function stockCard() {
   if (!st && apiH) st = apiH.s;
   if (!st) return '';
   const sn = snap(), qv = T.view && T.view.kind === 'quote' && !T.playing && T.view.name === st.name && T.view.price > 0 ? T.view : null, px = qv ? +qv.price : A.priceAt(st, sn), c = qv ? +qv.chg : A.chgAt(st, sn),  /* 답 문장과 같은 시세를 쓴다 */ n = API.on ? null : A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];  // 서버 연결 시 가상 뉴스·수급 문구는 숨김
-  return `<div>${dup ? '' : `<div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? ` · 보유 ${st.qty}주` : ' · 관심 종목'}</span></span>${spark(st.code, px)}<span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${st.code}" aria-expanded="${S.chart && S.chart.code === st.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === st.code ? '차트 닫기' : '차트 보기'}</button><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div>${S.chart && S.chart.code === st.code ? kchart(S.chart, px) : ''}</div>`;
+  return `<div>${dup ? '' : `<div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? ` · <span class="nw">보유 ${st.qty}주</span>` : ' · 관심 종목'}</span></span>${spark(st.code, px)}<span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${st.code}" aria-expanded="${S.chart && S.chart.code === st.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === st.code ? '차트 닫기' : '차트 보기'}</button><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div>${S.chart && S.chart.code === st.code ? kchart(S.chart, px) : ''}</div>`;
 }
 /* [차트 보기]: 최근 20거래일 종가 선 그래프. 누를 때만 받아 오고 서버가 10분 캐시 (실시간 갱신 없음) */
 /* 종목 줄의 작은 선 (시안 9): 서버 차트(10분 캐시)를 한 번만 받아 그린다. 자료가 없으면 그리지 않는다 */
@@ -2049,8 +2051,8 @@ function viewCard(v, at) {
   if (v.kind === 'pf') {
     const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
     return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
-    <div class="kvp"><span>${wonN(v.total)}<small>원</small></span>${v.day != null ? `<em class="kvc ${sgn(v.day)}">오늘 ${v.dp > 0 ? '+' : v.dp < 0 ? '−' : ''}${Math.abs(Math.round(v.dp * 100) / 100).toFixed(2)}%</em>` : `<em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em>`}</div>
-    ${v.day != null ? `<div class="kvs">오늘 <b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원</b> · 산 값 대비 <b class="${sgn(v.pr)}">${pctS(v.pr)}</b></div>` : ''}
+    <div class="kvp"><span>${wonN(v.total)}<small>원</small></span>${v.day != null ? `<em class="kvc ${sgn(v.day)}">${dayW()} ${v.dp > 0 ? '+' : v.dp < 0 ? '−' : ''}${Math.abs(Math.round(v.dp * 100) / 100).toFixed(2)}%</em>` : `<em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em>`}</div>
+    ${v.day != null ? `<div class="kvs">${dayW()} <b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원</b> · 산 값 대비 <b class="${sgn(v.pr)}">${pctS(v.pr)}</b></div>` : ''}
     <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
     <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
     <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar kvbar2"><i class="${sgn(r.pr)}" style="width:${Math.max(2, Math.abs(r.pr) / mx * 50)}%;${r.pr >= 0 ? 'left:50%' : 'right:50%'}"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
@@ -2101,7 +2103,7 @@ function scrTalk() {
   <div class="kfoot">
   ${hear && S.contOn === 'sr' && !S.contLive && (S.contFails || 0) >= 2 ? `<button class="kbtn" style="width:100%;height:56px;font-size:18px">${ki('mic', 20)} 탭해서 계속 말하기</button>` : ''}
   ${S.note ? `<div class="kinfo" role="status" style="color:var(--k-hi)">${ki('info', 15)}${esc(S.note)}</div>` : ''}
-  <div class="ktime"><span id="ktime">${ktime()}</span> · ${st}</div>
+  <div class="ktime">대화 <span id="ktime">${ktime()}</span> · ${st}</div>
   <div class="kbar">${act}<button class="kstop" data-act="kstop"><i></i>정지</button></div>
   </div>
   </div>`;

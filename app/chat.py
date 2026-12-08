@@ -525,7 +525,9 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             msg = (f"평가금액 {krw_approx(total)}, 누적 수익률 {pct(pr)} {'수익' if pr >= 0 else '손실'}, 평가손익 {signed_krw(total - cost)}. "
                    f"당일 손익 {signed_krw(day)}. 최대 상승 {best.name} {move(best.change_rate, False)}, 최대 하락 {worst.name} {move(worst.change_rate, False)}.")
         else:  # 자세히: 쉬운 문장에 퍼센트와 내 돈
-            msg = f"지금 계좌는 {krw_approx(total)}이에요. 산 값보다 {pct(pr)}, {gain(total - cost)}. 오늘 하루로는 {gain(day)}. {pick}"
+            from .briefing import before_open
+            dw = "지난 거래일" if before_open() else "오늘"
+            msg = f"지금 계좌는 {krw_approx(total)}이에요. 산 값보다 {pct(pr)}, {gain(total - cost)}. {dw} 하루로는 {gain(day)}. {pick}"
         return msg, ["get_portfolio"]
     return "죄송해요, 잘 못 알아들었어요. 종목 이름이나 '내 수익률', '미국 증시'처럼 말씀해 주세요.", []
 
