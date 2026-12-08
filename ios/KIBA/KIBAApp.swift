@@ -4,6 +4,7 @@
 import SwiftUI
 import WebKit
 import AVFoundation
+import Speech
 
 @main
 struct KIBAApp: App {
@@ -143,8 +144,12 @@ struct KibaWebView: UIViewRepresentable {
             if m.name == "mic" {
                 if (m.body as? String) == "settings" {
                     if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
-                } else if Mic.state == "undetermined" {
-                    Mic.request { [weak self] in self?.pushMic() }
+                } else if Mic.state == "undetermined" || NativeSTT.state == "undetermined" {
+                    // 마이크 → 음성 인식 순서로 둘 다 물음 (둘 다 허용해야 키바를 쓸 수 있음)
+                    let askSR = { SFSpeechRecognizer.requestAuthorization { _ in DispatchQueue.main.async { [weak self] in self?.pushMic() } } }
+                    if Mic.state == "undetermined" {
+                        Mic.request { if NativeSTT.state == "undetermined" { askSR() } else { self.pushMic() } }
+                    } else { askSR() }
                 } else {
                     pushMic()
                 }

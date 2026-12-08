@@ -72,9 +72,12 @@ function bargeTick(db) {
 // iOS 앱 껍데기(ios/)로 열면 ?native=1: 마이크는 앱 권한으로 받았으니 웹의 허용 안내를 건너뜀
 const NATIVE = window.KIBA_NATIVE = /[?&]native=1/.test(location.search) && !!(window.webkit && window.webkit.messageHandlers);
 // 앱은 마이크 권한을 window.KIBA_MIC('granted'|'denied'|'undetermined')로 알려 주고, 바뀌면 kibaMic(state)를 부름
-window.kibaMic = st => { window.KIBA_MIC = st; try { if (st !== 'granted') { contStop(); if (S.wakeOn) wakeOff(''); if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); } catch (x) { } } } if (S.micGuide && st === 'granted') { S.micGuide = null; S.note = '마이크가 켜졌어요. “키바야”라고 불러 보세요.'; setTimeout(() => { S.note = ''; renderPhone(); }, 3000); setTimeout(standbyOn, 50); } else if (st === 'denied' && S.micGuide === 'ask') S.micGuide = 'deny'; render(); } catch (e) { } };
+window.kibaMic = st => { window.KIBA_MIC = st; try { st = micOk() ? 'granted' : micDen() ? 'denied' : 'undetermined'; if (st !== 'granted') { contStop(); if (S.wakeOn) wakeOff(''); if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); } catch (x) { } } } if (S.micGuide && st === 'granted') { S.micGuide = null; S.note = '마이크가 켜졌어요. “키바야”라고 불러 보세요.'; setTimeout(() => { S.note = ''; renderPhone(); }, 3000); setTimeout(standbyOn, 50); } else if (st === 'denied' && S.micGuide === 'ask') S.micGuide = 'deny'; render(); } catch (e) { } };
 const nativeMsg = (n, v) => { try { window.webkit.messageHandlers[n].postMessage(v || ''); return true; } catch (e) { return false; } };
-function micOk() { if (NATIVE && window.KIBA_MIC) return window.KIBA_MIC === 'granted'; try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } }
+// 앱(새 버전)은 마이크와 아이폰 음성 인식을 둘 다 허용해야 키바를 쓸 수 있음. 하나라도 거절이면 설정으로 안내
+const nsrNeed = () => NATIVE && !!(window.webkit.messageHandlers.stt) && !!window.KIBA_SR;
+function micDen() { return window.KIBA_MIC === 'denied' || (nsrNeed() && window.KIBA_SR === 'denied'); }
+function micOk() { if (NATIVE && window.KIBA_MIC) return window.KIBA_MIC === 'granted' && (!nsrNeed() || window.KIBA_SR === 'granted'); try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } }
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));  // 홈 화면 아이콘으로 연 경우 (주소창 가가 버튼이 없음)
 function duckTick(db) {
@@ -184,7 +187,7 @@ if (location.protocol.indexOf('http') === 0) {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
     API.on = true; API.src = h.sources || {}; API.tts = /^(clova|macos)/.test(API.src.tts || '');
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
-    if (NATIVE && !DICT && NSTT && window.KIBA_SR !== 'denied') { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
+    if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
     else if (NATIVE && !DICT && API.src.stt === 'whisper' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { DICT = whisperDict(); wireDict(); setTimeout(standbyOn, 300); }  // 예전 앱(음성 인식 없음)·권한 거절: Whisper로 받아쓰기
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
@@ -696,7 +699,7 @@ function nativeDict() {
     if (o.type === 'error') {
       diag('ns err ' + o.error); on = false; const code = o.error === 'not_granted' ? 'not_granted' : o.error;
       if (pend) { pend.rej(Object.assign(new Error(code), { code })); pend = null; } else emit('s', { state: 'idle', reason: code });
-      if (o.error === 'sr_denied' && DICT && DICT.native) { DICT = whisperDict(); wireDict(); S.contOn = false; setTimeout(standbyOn, 300); }  // 음성 인식 권한 없음 → 맥 Whisper로
+      if (o.error === 'sr_denied') { window.KIBA_SR = 'denied'; window.kibaMic(window.KIBA_MIC); if (/^(air|talk|call|setup)$/.test(S.screen)) { S.micGuide = 'deny'; render(); } }  // 음성 인식 거절: 키바를 못 쓰고 설정으로 안내
       return;
     }
     if (o.type === 'state') { on = o.state === 'listening'; if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
@@ -915,7 +918,7 @@ function whEnd() {
 }
 function listen() {
   const auto = S.auto; S.auto = false;
-  if (!window.claude && !micOk()) { S.micGuide = (NATIVE ? window.KIBA_MIC === 'denied' : MICPERM === 'denied') ? 'deny' : 'ask'; render(); return; }
+  if (!window.claude && !micOk()) { S.micGuide = (NATIVE ? micDen() : MICPERM === 'denied') ? 'deny' : 'ask'; render(); return; }
   if (S.listening) { if (S.contOn === 'sr') contFlush(); else if (DICT && DICT.flush) whEnd(); else if (DICT) flushDict(); else { try { rec && rec.stop(); } catch (e) { } } return; }
   if (S.wakeOn) { if (!auto) wakeHit(''); return; }
   const ov = S.screen === 'order' && S.order;  // 주문 화면에서 말로 수량·가격 조절: 화면을 그대로 두고 들음
@@ -1569,8 +1572,8 @@ function scrSetup() {
   <div class="ksec">듣는 방식</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  ${IOS || NATIVE || /[?&]micguide=1/.test(location.search) ? (() => { const ok = micOk(), den = NATIVE ? window.KIBA_MIC === 'denied' : MICPERM === 'denied';
-    return `<div class="card"><div class="row"><span>마이크 <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b><br><span class="k">${ok ? '“키바야”를 바로 들을 수 있어요' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span>${ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`}</div></div>`; })() : ''}
+  ${IOS || NATIVE || /[?&]micguide=1/.test(location.search) ? (() => { const ok = micOk(), den = NATIVE ? micDen() : MICPERM === 'denied';
+    return `<div class="card"><div class="row"><span>${nsrNeed() ? '마이크·음성 인식' : '마이크'} <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b><br><span class="k">${ok ? '“키바야”를 바로 들을 수 있어요' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span>${ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`}</div></div>`; })() : ''}
   <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중 더 잘 알아듣기<br><span class="k">키바가 말하는 동안만 맥 Whisper로 “키바야”를 확인해요 · 소리는 저장 안 함</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
   <details class="kmore"><summary>더 보기 · 브리핑 내용, 관심 종목, 목소리 등록, 근무 시간, 대화 기록</summary>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
@@ -1833,23 +1836,24 @@ function notiHTML() {
 function micGuideCheck() {
   if (window.claude) return;
   const kiba = /^(air|talk|call|setup)$/.test(S.screen);
-  if (kiba && !micOk()) { const want = (NATIVE ? window.KIBA_MIC === 'denied' : MICPERM === 'denied') ? 'deny' : 'ask'; if (!S.micGuide || (S.micGuide !== want && S.micGuide !== 'tip')) S.micGuide = want; }  // 상태가 바뀌면 시트도 다시 맞춤
+  if (kiba && !micOk()) { const want = (NATIVE ? micDen() : MICPERM === 'denied') ? 'deny' : 'ask'; if (!S.micGuide || (S.micGuide !== want && S.micGuide !== 'tip')) S.micGuide = want; }  // 상태가 바뀌면 시트도 다시 맞춤
   else if (!kiba || micOk()) { if (S.micGuide === 'ask' || (!kiba && S.micGuide)) S.micGuide = null; }
 }
 function micGuideHTML() {
   const st = S.micGuide, ez = isEasy();
   // Safari는 '묻기'로 두면 주소를 열 때마다 허용 창을 다시 띄움 → 이 주소만 '허용'으로 한 번 바꾸면 다시 안 뜸
-  const steps = NATIVE && window.KIBA_MIC ? ['아래 <b>설정 열기</b>를 눌러요', '<b>마이크</b>를 켜요', '키바로 돌아오면 바로 쓸 수 있어요'] : STANDALONE ? ['아이폰 <b>설정</b> 앱을 열어요', '<b>앱</b> › <b>Safari</b> › <b>마이크</b>로 들어가요', '<b>허용</b>으로 바꿔요', st === 'tip' ? '발표가 끝나면 “묻기”로 되돌려도 돼요' : '키바로 돌아와 <b>다시 시도</b>를 눌러요']
+  const steps = NATIVE && window.KIBA_MIC ? ['아래 <b>설정 열기</b>를 눌러요', nsrNeed() ? '<b>마이크</b>와 <b>음성 인식</b>을 둘 다 켜요' : '<b>마이크</b>를 켜요', '키바로 돌아오면 바로 쓸 수 있어요'] : STANDALONE ? ['아이폰 <b>설정</b> 앱을 열어요', '<b>앱</b> › <b>Safari</b> › <b>마이크</b>로 들어가요', '<b>허용</b>으로 바꿔요', st === 'tip' ? '발표가 끝나면 “묻기”로 되돌려도 돼요' : '키바로 돌아와 <b>다시 시도</b>를 눌러요']
     : ['주소창 왼쪽 <b>가가</b>(aA) 버튼을 눌러요', '<b>웹사이트 설정</b>을 눌러요', '<b>마이크</b>를 <b>허용</b>으로 바꿔요', st === 'tip' ? '이제 이 주소에선 다시 묻지 않아요' : '<b>다시 시도</b>를 눌러요'];
   return `<div class="kmg${ez ? ' ez' : ''}" role="dialog" aria-modal="true" aria-labelledby="kmgt"><div class="kmgc">
   <img src="kiba-say.png" alt="키바" width="${ez ? 96 : 80}" height="${ez ? 87 : 73}" style="border-radius:0">
-  ${st === 'ask' ? `<h2 id="kmgt">키바는 마이크가 있어야 쓸 수 있어요</h2>
+  ${st === 'ask' ? `<h2 id="kmgt">키바는 마이크${nsrNeed() ? '와 음성 인식이' : '가'} 있어야 쓸 수 있어요</h2>
   <p>“키바야”라고 부르면 바로 들으려고 마이크를 써요. 소리는 저장하지 않아요.</p>
-  <p class="k">다음 창에서 <b>허용</b>을 눌러 주세요.${NATIVE ? '' : ` 창이 자꾸 뜨면 ${STANDALONE ? '설정 › 앱 › Safari › 마이크' : '주소창 가가 › 웹사이트 설정 › 마이크'}를 <b>허용</b>으로 한 번만 바꿔 주세요.`}</p>
-  <button class="kbtn kmgb" data-act="micok">${ki('mic')} 마이크 허용하기</button>
+  <p class="k">다음 창${nsrNeed() ? ' 두 개' : ''}에서 <b>허용</b>을 눌러 주세요.${NATIVE ? '' : ` 창이 자꾸 뜨면 ${STANDALONE ? '설정 › 앱 › Safari › 마이크' : '주소창 가가 › 웹사이트 설정 › 마이크'}를 <b>허용</b>으로 한 번만 바꿔 주세요.`}</p>
+  <button class="kbtn kmgb" data-act="micok">${ki('mic')} ${nsrNeed() ? '마이크·음성 인식 허용하기' : '마이크 허용하기'}</button>
   <button class="kmgl" data-act="micback">영웅문으로 돌아가기</button>`
-  : `<h2 id="kmgt">${st === 'tip' ? '허용 창이 다시 안 뜨게 하기' : '마이크가 꺼져 있어요'}</h2>
-  <p>${st === 'tip' ? 'Safari는 마이크를 “묻기”로 두면 열 때마다 물어봐요. 이 주소만 허용으로 한 번 바꾸면 끝이에요.' : '키바를 쓰려면 마이크를 허용해 주세요. 한 번만 바꾸면 돼요.'}</p>
+  : `<h2 id="kmgt">${st === 'tip' ? '허용 창이 다시 안 뜨게 하기' : nsrNeed() ? (window.KIBA_MIC !== 'denied' ? '음성 인식이 꺼져 있어요' : '마이크가 꺼져 있어요') : '마이크가 꺼져 있어요'}</h2>
+  <p>${st === 'tip' ? 'Safari는 마이크를 “묻기”로 두면 열 때마다 물어봐요. 이 주소만 허용으로 한 번 바꾸면 끝이에요.' : (nsrNeed() ? '키바를 쓰려면 마이크와 음성 인식을 둘 다 허용해 주세요. 한 번만 바꾸면 돼요.' : '키바를 쓰려면 마이크를 허용해 주세요. 한 번만 바꾸면 돼요.')}</p>
+  ${st !== 'tip' && NATIVE && nsrNeed() ? `<p class="kmgs">${[['마이크', window.KIBA_MIC], ['음성 인식', window.KIBA_SR]].map(([n, v]) => `<b class="${v === 'granted' ? 'kmok' : 'kmno'}">● ${n} ${v === 'granted' ? '켜짐' : '꺼짐'}</b>`).join(' &nbsp; ')}</p>` : ''}
   <ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol>
   ${st === 'tip' ? '<button class="kbtn kmgb" data-act="micx">확인</button>' : `<button class="kbtn kmgb" data-act="${NATIVE && window.KIBA_MIC ? 'micset' : 'micok'}">${NATIVE && window.KIBA_MIC ? '설정 열기' : '다시 시도'}</button>
   <button class="kmgl" data-act="micback">영웅문으로 돌아가기</button>`}`}
@@ -1988,7 +1992,7 @@ document.addEventListener('click', e => {
     if (S.screen === 'order') { S.note = '마이크를 허용해야 말로 주문 화면을 채울 수 있어요. 손으로 입력은 그대로 돼요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3500); return; }
     S.noti = null; S.live = null; if (S.ring) { stopRing(); S.ring = null; }
     if (!/^(air|talk|call|setup)$/.test(S.screen) || S.screen === 'call') { S.screen = 'air'; S.ktab = 'home'; }
-    S.micGuide = (NATIVE ? window.KIBA_MIC === 'denied' : MICPERM === 'denied') ? 'deny' : 'ask'; render(); return;
+    S.micGuide = (NATIVE ? micDen() : MICPERM === 'denied') ? 'deny' : 'ask'; render(); return;
   }
   if (d.say && qkEnd.skipClick && Date.now() - qkEnd.skipClick < 400) return;
   if (d.mode && segEnd.skipClick && Date.now() - segEnd.skipClick < 400) return;
@@ -2032,7 +2036,7 @@ document.addEventListener('click', e => {
   else if (a === 'ezrate') { const R = [0.85, 1.0, 1.15], i = R.findIndex(r => Math.abs(r - S.set.rate) < 0.08); S.set.rate = R[(i + 1) % R.length]; render(); }
   else if (a === 'snooze') { const k = S.ring; stopRing(); S.ring = null; S.screen = 'air'; S.note = '10분 뒤에 다시 알려 드릴게요.'; render(); setTimeout(() => { if (!S.talk && !S.ring) { S.ring = k; S.screen = 'call'; startRing(); render(); } }, 600000); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
-  else if (a === 'micbadge') { if (micOk() && S.micNoInput) { S.micNoInput = false; S.note = '마이크를 다시 켜 볼게요. 다른 앱이 마이크를 쓰고 있으면 닫아 주세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3000); if (S.wakeOn) wakeOff(''); setTimeout(wakeOn, 300); } else if (!micOk()) { S.micGuide = NATIVE ? (window.KIBA_MIC === 'denied' ? 'deny' : 'ask') : (MICPERM === 'denied' ? 'deny' : 'ask'); render(); } else if (!S.wakeOn) wakeOn(); else { S.note = '마이크가 켜져 있어요. “키바야”라고 불러 보세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } }
+  else if (a === 'micbadge') { if (micOk() && S.micNoInput) { S.micNoInput = false; S.note = '마이크를 다시 켜 볼게요. 다른 앱이 마이크를 쓰고 있으면 닫아 주세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3000); if (S.wakeOn) wakeOff(''); setTimeout(wakeOn, 300); } else if (!micOk()) { S.micGuide = NATIVE ? (micDen() ? 'deny' : 'ask') : (MICPERM === 'denied' ? 'deny' : 'ask'); render(); } else if (!S.wakeOn) wakeOn(); else { S.note = '마이크가 켜져 있어요. “키바야”라고 불러 보세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }
   else if (a === 'accept') accept();
   else if (a === 'decline') decline();
