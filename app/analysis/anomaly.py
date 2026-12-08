@@ -20,11 +20,11 @@ MIN_MOVE = 3.0  # 변동성이 아주 낮은 종목이 1%만 움직여도 울리
 
 
 def local_note(mode: str, adjusted: bool = True) -> str:
-    """자체 판정이라는 표시 (말하는 문장 끝에 붙인다)."""
-    basis = "최근 20일 변동폭, 시장 지수 차감" if adjusted else "최근 20일 변동폭"
+    """자체 판정이라는 표시 (말하는 문장 끝에 붙인다). 귀로 듣는 문장이라 괄호를 쓰지 않는다."""
     if mode == "investor":
-        return f"자체 판정({basis})."
-    return f"데이터팀 판정이 없는 종목이라 키바 자체 기준({basis})으로 본 거예요."
+        return "자체 판정, 20일 변동폭·지수 차감 기준." if adjusted else "자체 판정, 20일 변동폭 기준."
+    basis = "시장 지수를 뺀 최근 20일 변동폭과" if adjusted else "최근 20일 변동폭과"
+    return f"데이터팀 판정이 없는 종목이라 키바 자체 기준으로, {basis} 비교해 본 거예요."
 
 
 @dataclass

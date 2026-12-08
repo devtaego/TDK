@@ -19,8 +19,8 @@ import logging
 from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 
-from .. import storage
-from ..analysis import event_impact, flow, importance, precedent, team_anomaly
+from .. import clock, storage
+from ..analysis import anomaly, event_impact, flow, importance, precedent, team_anomaly
 from ..analysis.impact import portfolio_impacts
 from ..clients import air_db
 from ..config import settings
@@ -196,6 +196,7 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
     all_news = [n for ns in news_lists for n in ns]
     delivered = storage.already_delivered(user_id, [f"{i.source}:{i.code}:{i.title}" for i in discs + all_news])
     session_open = team_anomaly.kr_session_open(now)
+    kr_day = clock.move_word(now)  # 키움 국내 등락이 가리키는 거래일: 장 전·주말이면 '어제'·'지난 금요일'
     entries = []
     for code, news_list in zip(codes, news_lists):
         name, q = names.get(code, code), qby.get(code)
@@ -207,7 +208,8 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
             ids["quote"].append(book.add(
                 "Q", f"Q:{code}", kind="quote", subject=code, source="키움",
                 display=f"{name} {price} ({q.change_rate:+.2f}%) · {stamp(now)} {label}",
-                speech=f"{name} {price_text(q.price, q.currency)}, {move(q.change_rate)}",
+                speech=f"{name} {price_text(q.price, q.currency)}, "
+                       + ("" if is_us(code) or kr_day == "오늘" else f"{kr_day} ") + move(q.change_rate),
                 as_of=now.isoformat(timespec="seconds"), provisional=prov))
         else:
             missing.append(f"{name}({code}) 시세 조회 실패" + (" — 티커·상장 거래소 확인 필요" if is_us(code) else ""))
@@ -252,7 +254,8 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
                     display=f"{name} {_kr_day(now)} {q.change_rate:+.2f}% · {basis}"
                             f"{abs(a.z):.1f}배 · 자체 판정(데이터팀 판정 없음), 원인은 판정에 포함되지 않음",
                     speech=f"{_josa(name, '은는')} " + ("시장 움직임을 빼고 봐도 " if a.adjusted else "")
-                           + f"평소 하루 변동폭의 {abs(a.z):.1f}배로 크게 움직였어요",
+                           + f"평소 하루 변동폭의 {abs(a.z):.1f}배로 크게 움직였어요. "
+                           + anomaly.local_note(mode, a.adjusted).rstrip("."),
                     as_of=now.isoformat(timespec="seconds"), provisional=False))
 
         for d in [x for x in discs if x.code == code]:

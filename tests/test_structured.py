@@ -6,7 +6,9 @@ from datetime import date, datetime, timedelta
 
 os.environ.setdefault("DB_PATH", "test_air.db")
 
-import pytest  # noqa: E402
+import pytest
+
+from app import clock  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import settings  # noqa: E402
@@ -131,6 +133,17 @@ def test_flow_and_local_anomaly_fallback_are_labelled():
     ctx = run(build_context("demo", "close", CLOSE))
     a = ctx["facts"][fid(ctx, "자체 판정")]
     assert a["subject"] == "000660" and "데이터팀 판정 없음" in a["display"] and not a["provisional"]
+    assert "자체 기준" in a["speech"]  # 귀로 듣는 문장에도 자체 판정이라고 밝힌다
+
+
+def test_morning_quote_speech_says_previous_trading_day():
+    """장 전 키움 등락률은 직전 거래일 값이다. 화면 라벨(직전 종가)뿐 아니라 말하는 문장에도 거래일을 붙인다."""
+    morning = datetime.combine(DAY, datetime.min.time(), KST).replace(hour=7, minute=30)
+    ctx = run(build_context("demo", "morning", morning))
+    q = ctx["facts"][fid(ctx, "삼성전자 71,300원")]
+    assert "직전 종가" in q["display"] and clock.move_word(morning) in q["speech"]
+    noon = run(build_context("demo", "lunch", NOON))
+    assert "오늘" not in noon["facts"][fid(noon, "삼성전자 71,300원")]["speech"]
 
 
 def test_team_signal_replaces_local_anomaly(monkeypatch):
