@@ -760,6 +760,33 @@ html.app .kbdx{width:36px;height:36px;border:0;border-radius:50%;background:#f4f
 html.app .bar input{height:50px;border-radius:16px;font-size:17px}
 html.app .bar button[type=submit]{height:50px;border-radius:16px;background:var(--k-a1,#e60076);color:#fff}
 html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:rgba(20,10,25,.35)}
+/* 간편 영웅문 주문 (실제 간편 주문 화면 구성: 이름·가격, 매수/매도/미체결/예약, '지정 가격으로' 카드, 수량 카드, 아래 큰 '살게요') */
+.ezo{display:flex;flex-direction:column;gap:12px;flex:1}
+.ezoh{display:flex;flex-direction:column;gap:2px}.ezoh b{font-size:17px;font-weight:600}.ezoh span{font-size:19px;font-weight:800}
+.ezot{display:flex;gap:22px;border-bottom:2px solid var(--p-line)}.ezot button{border:0;background:none;color:var(--p-mut);font:inherit;font-size:19px;font-weight:700;padding:8px 0 10px;margin-bottom:-2px;border-bottom:3px solid transparent}
+.ezot button.on.buy{color:#f0434f;border-color:#f0434f}.ezot button.on.sell{color:#6b73ff;border-color:#6b73ff}.ezot button.off{opacity:.6}
+.ezoc{background:var(--p-card2);border-radius:20px;padding:18px 18px;display:flex;flex-direction:column;gap:10px}
+.ezor{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ezosel{border:0;background:none;color:var(--p-ink);font:inherit;font-size:17px;font-weight:700;padding:0;white-space:nowrap}.ezol{font-size:17px}
+.ezor>b{font-size:24px;font-weight:800}
+.ezoin{display:flex;align-items:center;gap:6px}.ezoin input{width:120px;border:0;background:none;color:var(--p-ink);font:inherit;font-size:24px;font-weight:800;text-align:right;padding:0}.ezoin input::placeholder{color:var(--p-mut);font-size:20px}
+.ezoin button{width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--p-ink);font-size:18px;flex:none}
+.ezok{display:flex;justify-content:space-between;font-size:15px;color:var(--p-mut)}.ezok b{color:var(--p-ink)}
+.ezob{margin-top:auto;height:64px;border:0;border-radius:20px;font:inherit;font-size:21px;font-weight:800;color:#fff;background:#ff5468}.ezob.sell{background:#6b73ff}.ezob:disabled{opacity:.4}
+/* 간편 탐색 홈: 실제 영웅문 간편처럼 어두운 화면 */
+.ezx{background:#121215!important;color:#f2f2f4}
+.ezx .ywseg{background:#26262c;border:1px solid #33333a}.ezx .ywseg i{color:#9b9aa2}.ezx .ywseg i.on{background:linear-gradient(90deg,#7c5cff,#b45cf6);color:#fff}.ezx .ywic{color:#f2f2f4}
+.ezxc span{background:#26262c;color:#d4d3da}.ezxc .on{background:#a47cf2;color:#fff}
+.ezxi div{border-left-color:#3a3a42}.ezxi small{color:#c9c8cf}.ezxi b{color:#f2f2f4}
+.ezx .up,.ezxn~* .up{color:#ff5f7e}.ezx .dn{color:#6f8bff}
+.ezxr{background:#1d1d22;border-color:#1d1d22}
+.ezxrh b{color:#f2f2f4}.ezxrh small{color:#9b9aa2}
+.ezxtab{border-bottom-color:#2e2e35}.ezxtab button{color:#9b9aa2}.ezxtab .on{color:#a47cf2!important;border-color:#a47cf2!important}
+.ezxrow{color:#f2f2f4}.ezxrow .n{color:#c9c8cf}.ezxrow .av{background:#2b2b55;color:#fff}
+.ezxsp{color:#b79cff}
+.ezxn{background:#121215!important;border-top:1px solid #26262c}.ezxn button{color:#c9c8cf!important}.ezxn button.on{color:#a47cf2!important}
+.ezob{}.ezor>b.ezol{font-size:17px}
+.ohot{font-size:14px;font-weight:700;color:#ffb020;background:rgba(255,176,32,.12);border-radius:10px;padding:8px 10px;text-align:center}
 </style>
 </head>
 <body>

@@ -1973,11 +1973,21 @@ function oBook(s) {
 function scrOrder() {
   const o = S.order, s = A.find(o.code), sn = snap(), px = A.priceAt(s, sn), c = A.chgAt(s, sn), B = oBook(s), buy = o.side === 'buy';
   const mx = oMax(o, s), p = o.type === 'market' ? px : o.price, amt = p * o.qty;
+  // 지금 가격보다 싸게 팔거나 비싸게 사는 지정가는 걸어 두는 게 아니라 바로 체결됨 → 알려 줌 (가격 추천은 하지 않음)
+  const hot = o.type === 'limit' && o.price > 0 && px > 0 && (buy ? o.price > px : o.price < px), hotTxt = hot ? `<div class="ohot">지금 ${owon(px)}원이라 바로 체결될 수 있어요</div>` : '';
   const row = (x, kind) => `<button class="obk ${kind}${o.type === 'limit' && x.p === o.price ? ' sel' : ''}${x.p === px ? ' cur' : ''}" data-oprice="${x.p}"><i style="width:${Math.round(x.v / B.max * 100)}%"></i><span class="${cls(x.p - (px / (1 + c / 100)))}">${owon(x.p)}</span><em>${owon(x.v)}</em></button>`;
   return sb() + `<div class="body od" style="gap:10px">
   <div class="hd"><button class="ywic" data-act="oback" aria-label="뒤로">‹</button><h2 style="font-size:17px;flex:1">주식주문</h2><button class="omic ${S.listening ? 'on' : ''}" data-act="mic" aria-label="${S.listening ? '말하기 끝' : '말로 수량·가격 정하기'}">${MICSVG}<span>${S.listening ? '듣는 중' : '말로 입력'}</span></button></div>
   ${S.listening || o.heard ? `<div class="ovoice">${S.listening ? `<span class="k">듣는 중…</span> ${esc(S.interim || '')}` : `<span class="k">들은 말</span> ${esc(o.heard)}${o.say ? `<br><b>${esc(o.say)}</b>` : ''}`}</div>` : `<div class="ovoice k">“10주”, “5주 더”, “18만 5천 원”, “한 호가 올려”, “시장가로”, “매도로”처럼 말해도 돼요. 주문은 확인 버튼을 직접 눌러야 나가요.</div>`}
   <div class="ofrom"><img src="kiba-face.png" alt="" width="22" height="22"><span>키바에서 <b>${esc(s.name)}</b>${ojosa(s.name)} 불러왔어요 · 종목 검색 없이 바로 주문</span></div>
+  ${S.set.easy ? `<div class="ezo">
+  <div class="ezoh"><b>${esc(s.name)}</b><span class="${cls(c)}">${owon(px)}원 (${sign(c, v => v.toFixed(2) + '%')})</span></div>
+  <div class="ezot">${[['buy', '매수'], ['sell', '매도']].map(([k, n]) => `<button data-oside="${k}" class="${o.side === k ? 'on ' + k : ''}">${n}</button>`).join('')}<button class="off" disabled>미체결</button><button class="off" disabled>예약</button></div>
+  <div class="ezoc"><div class="ezor"><button class="ezosel" data-otype="${o.type === 'market' ? 'limit' : 'market'}" aria-label="주문 방식 바꾸기">${o.type === 'market' ? '바로 사고팔기(시장가)' : '지정 가격으로'} ▾</button>${o.type === 'market' ? `<b>${owon(px)}원</b>` : `<span class="ezoin"><button data-op="-1" aria-label="가격 내리기">−</button><input id="oprice" inputmode="numeric" value="${owon(o.price)}" aria-label="주문 가격"><button data-op="1" aria-label="가격 올리기">+</button></span>`}</div></div>
+  <div class="ezoc"><div class="ezor"><b class="ezol">수량</b><span class="ezoin"><button data-oq="-1" aria-label="수량 빼기">−</button><input id="oqty" inputmode="numeric" value="${o.qty || ''}" placeholder="수량 입력" aria-label="주문 수량"><button data-oq="1" aria-label="수량 더하기">+</button></span></div>
+    ${API.on && buy ? '' : `<div class="ezok"><span>${buy ? '최대주수' : '보유'}</span><span>${owon(mx)}주</span></div>`}<div class="ezok"><span>총 주문금액</span><b id="oamt">${owon(amt)}원</b></div></div>
+  ${hotTxt}<div class="k" style="text-align:center">${OMOCK() ? '<b style="color:var(--p-ink)">모의투자 계좌</b>로 주문이 들어가요 (실전 계좌 아님)' : '시연 화면이라 실제 주문은 나가지 않아요'}</div>
+  <button class="ezob ${o.side}" data-act="oconfirm" ${o.qty > 0 ? '' : 'disabled'}>${buy ? '살게요' : '팔게요'}</button></div>` : `
   <div class="ohead"><b>${esc(s.name)}</b><span class="k">${s.code} · 코스피</span><span style="margin-left:auto;text-align:right"><b class="${cls(c)}">${owon(px)}</b> <span class="${cls(c)}" style="font-size:12px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>
   <div class="otabs">${(S.mode === 'easy' ? [['buy', '사기'], ['sell', '팔기']] : [['buy', '매수'], ['sell', '매도']]).map(([k, n]) => `<button data-oside="${k}" class="${o.side === k ? 'on ' + k : ''}">${n}</button>`).join('')}<button class="off" disabled>정정·취소</button><button class="off" disabled>잔고</button></div>
   <div class="ogrid">
@@ -1989,13 +1999,14 @@ function scrOrder() {
       <div class="opct" ${API.on && buy ? 'style="display:none"' : ''}>${[10, 25, 50, 100].map(v => `<button data-opct="${v}">${v === 100 ? '최대' : v + '%'}</button>`).join('')}</div>
       <label class="k">가격</label>
       ${o.type === 'market' ? `<div class="ostep"><input value="시장가" disabled aria-label="주문 가격"></div>` : `<div class="ostep"><button data-op="-1" aria-label="가격 내리기">−</button><input id="oprice" inputmode="numeric" value="${owon(o.price)}" aria-label="주문 가격"><button data-op="1" aria-label="가격 올리기">+</button></div>`}
-      <div class="oamt"><span class="k">주문금액</span><b id="oamt">${owon(amt)}원</b></div>
+      ${hotTxt}<div class="oamt"><span class="k">주문금액</span><b id="oamt">${owon(amt)}원</b></div>
       <button class="obtn ${o.side}" data-act="oconfirm" ${o.qty > 0 ? '' : 'disabled'}>${S.mode === 'easy' ? (buy ? '살게요' : '팔게요') : (buy ? '현금매수' : '현금매도')}</button>
     </div>
   </div>
   <div class="k" style="text-align:center">호가를 누르면 그 가격이 들어가요 · ${OMOCK() ? '<b style="color:var(--p-ink)">모의투자 계좌</b>로 실제 주문이 들어가요 (실전 계좌 아님)' : '시연 화면이라 실제 주문은 나가지 않아요'}${API.on && o.book ? ' · 호가는 키움 실시세' : ''}</div>
+  `}
   ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수(사기)' : '매도(팔기)'} 주문 확인</h3>
-    <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수(사기)' : '매도(팔기)'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>
+    <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수(사기)' : '매도(팔기)'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>${hotTxt}
     ${OMOCK() ? '<p class="k" style="margin:8px 0 0">모의투자 계좌로 주문이 나가요.</p>' : ''}<div class="obtns"><button data-act="osheetx">취소</button><button class="obtn ${o.side}" data-act="osend">확인</button></div></div></div>` : ''}
   ${o.sheet === 'sending' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>키움 모의계좌로 보내는 중…</h3></div></div>` : ''}
   ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}
