@@ -567,14 +567,5 @@ class MarketService:
         real = (lambda: air_db.anomalies(settings.air_database_url, codes, since)) if settings.air_db_enabled else None
         return await self._cached(f"anom:{days}:" + ",".join(sorted(codes)), 60, real, [])
 
-    async def intraday_covered(self, codes: list[str]) -> set[str]:
-        """오늘 데이터팀 장중 판정(흐름 6)이 도는 종목. 이 종목은 서버 자체 장중 판정을 쓰지 않는다."""
-        codes = [c for c in codes if not is_us(c)]
-        if not codes or not settings.air_db_enabled:
-            return set()
-        today = date.today()
-        real = lambda: air_db.intraday_covered(settings.air_database_url, codes, today)  # noqa: E731
-        return await self._cached(f"covered:{today}:" + ",".join(sorted(codes)), 3600, real, set())
-
 
 market = MarketService()

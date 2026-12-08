@@ -16,9 +16,6 @@ from datetime import date, datetime, time
 from .. import clock
 from ..speech import move
 
-SCOPE_KO = {"close": "장 마감 판정", "intraday": "장중 판정"}
-
-
 def _josa(name: str, pair: str = "이가") -> str:
     ch = name[-1] if name else ""
     has = "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0

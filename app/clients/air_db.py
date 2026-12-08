@@ -7,7 +7,6 @@
 - 이상치 판정: air.anomaly_signals — 흐름 5(signal_scope='close', 시장모형 β, 마이그레이션 18)와
   흐름 6(signal_scope='intraday', 5분봉 v4b, 마이그레이션 21)이 같은 표에 쓴다. 판정은 데이터팀 것이 정본이고,
   이 서버의 자체 판정(analysis/anomaly.py)은 팀 판정이 없을 때만 쓴다
-- 장중 판정 대상: air.intraday_baselines (새벽에 올라온 종목별 기준)
 - 근거 글: air.match_briefing_chunks (마이그레이션 20, 적용 전이면 빈 값)
 
 air 스키마는 RLS로 anon 접근이 막혀 있어 서버 측 자격으로만 읽는다. 두 가지 길이 있다.
@@ -88,13 +87,6 @@ select i.symbol, a.signal_id::text as signal_id, a.trade_date, a.direction, a.si
   from air.anomaly_signals a join air.instruments i on i.instrument_id = a.instrument_id
  where i.symbol = any($1::text[]) and a.trade_date >= $2 and a.signal_kind = 'price'
  order by a.trade_date desc, abs(a.z_score) desc
-"""
-
-# 흐름 6 이 오늘 판정할 수 있는 종목 (오늘보다 이전의 가장 최근 기준이 4일 안에 있는 것)
-INTRADAY_COVERED_SQL = """
-select distinct i.symbol
-  from air.intraday_baselines b join air.instruments i on i.instrument_id = b.instrument_id
- where i.symbol = any($1::text[]) and b.data_asof < $2 and b.data_asof >= $2 - 6
 """
 
 # 근거 글 검색 (data_analysis 마이그레이션 20 의 air.match_briefing_chunks). 읽기 전용 함수다
@@ -213,31 +205,6 @@ async def anomalies(dsn: str, codes: list[str], since: date) -> list[dict]:
     """흐름 5·6 판정. 장중(intraday)과 종가(close)가 섞여 온다 — signal_scope 로 구분한다."""
     rows = await _fetch(dsn, ANOMALY_SQL, codes, since) if dsn else await _rest_anomaly_rows(codes, since)
     return [_anomaly_row(r) for r in rows]
-
-
-async def intraday_covered(dsn: str, codes: list[str], day: date) -> set[str]:
-    """흐름 6 기준이 있어 데이터팀 장중 판정이 도는 종목. 이 종목은 서버 자체 장중 판정을 끈다."""
-    codes = [c for c in codes if c.isdigit()]
-    if not codes:
-        return set()
-    if dsn:
-        return {r["symbol"] for r in await _fetch(dsn, INTRADAY_COVERED_SQL, codes, day)}
-    from datetime import timedelta
-    async with _rest_client() as http:
-        db = _Rest(http)
-        sym = {i["instrument_id"]: i["symbol"] for i in await db.get("instruments", [
-            ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
-        if not sym:
-            return set()
-        try:
-            rows = await db.get("intraday_baselines", [
-                ("select", "instrument_id"), ("instrument_id", _in(sym)),
-                ("data_asof", f"lt.{day}"), ("data_asof", f"gte.{day - timedelta(days=6)}")])
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code in (401, 403, 404):
-                return set()
-            raise
-    return {sym[r["instrument_id"]] for r in rows}
 
 
 async def chunks(dsn: str, query: str, instrument_codes: list[str], since, until, limit: int = 3,

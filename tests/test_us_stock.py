@@ -1,7 +1,6 @@
 import asyncio
 
 from app import chat
-from app.services import market as market_mod
 from app.services.market import market, IndexQuote
 
 

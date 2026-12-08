@@ -73,12 +73,6 @@ def parse_real(msg: dict) -> list[dict]:
     return out
 
 
-def josa_ga(name: str) -> str:
-    ch = name[-1]
-    has = "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
-    return name + ("이" if has else "가")
-
-
 class Realtime:
     def __init__(self):
         self.last: dict[str, dict] = {}
@@ -91,7 +85,6 @@ class Realtime:
         self._task: asyncio.Task | None = None
         self._ws = None
         self._idle_since: float | None = None
-        self.team_covered: set[str] = set()  # 흐름 6 이 판정하는 종목 (자체 판정 끔)
         self._team_seen: set[str] = set()  # 이미 내보낸 팀 알림 signal_id
         self._team_task: asyncio.Task | None = None
 
@@ -129,16 +122,11 @@ class Realtime:
         """codes: {종목코드: 이름}. 필요하면 연결을 열고, 새 종목은 추가 등록한다."""
         if not settings.kiwoom_enabled:
             return
-        from .market import market
         codes = {c: n for c, n in codes.items() if c.isdigit()}  # 0B 실시간은 국내 종목만 (미국 티커 제외)
         self.names.update(codes)
         new = set(codes) - self.codes
         self.codes |= new
         if new and settings.air_db_enabled:
-            try:
-                self.team_covered = await market.intraday_covered(sorted(self.codes))
-            except Exception as e:
-                log.warning("팀 장중 판정 대상 조회 실패: %s", e)
             if self._team_task is None or self._team_task.done():
                 self._team_task = asyncio.create_task(self._poll_team())
         if self._task is None or self._task.done():

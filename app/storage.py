@@ -1,5 +1,4 @@
 """SQLite 저장소: 사용자 설정, 이미 전달한 정보 기록(중복 제거용)."""
-import json
 import sqlite3
 import threading
 from contextlib import contextmanager

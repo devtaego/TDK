@@ -78,12 +78,10 @@ def data(monkeypatch):
     async def anomaly_signals(codes, days=3):
         return []
 
-    async def intraday_covered(codes):
-        return set()
 
     for name, fn in dict(kr_indices=kr_indices, us_index_closes=us_index_closes, us_index_etfs=us_index_etfs,
                          fred_macro=fred_macro, investor_flow=investor_flow, timed_disclosures=timed_disclosures,
-                         news=news, anomaly_signals=anomaly_signals, intraday_covered=intraday_covered).items():
+                         news=news, anomaly_signals=anomaly_signals).items():
         monkeypatch.setattr(market, name, fn)
     from app import storage
     storage.reset_delivered("demo")

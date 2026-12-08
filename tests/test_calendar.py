@@ -25,7 +25,6 @@ def test_upcoming_merges_fred_and_fomc_in_window(monkeypatch):
 
     events = asyncio.run(calendar.upcoming_events("testkey"))
 
-    d2 = today + timedelta(days=2)
     d3 = today + timedelta(days=3)
     d5 = today + timedelta(days=5)
     assert [e.title for e in events] == ["미국 고용보고서 발표", "미국 연준 기준금리 결정", "미국 소비자물가 발표"]
