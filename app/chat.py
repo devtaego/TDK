@@ -554,11 +554,16 @@ async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
     ended = False
     for _ in range(4):  # 도구 호출 최대 4번
         resp = await client.messages.create(
-            model=settings.llm_model, max_tokens=400, system=system, tools=TOOLS, messages=history,
+            model=settings.llm_model, max_tokens=700, system=system, tools=TOOLS, messages=history,
         )
         history.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
         if resp.stop_reason != "tool_use":
             text = " ".join(b.text for b in resp.content if b.type == "text").strip()
+            if resp.stop_reason == "max_tokens":  # 길이 상한에 걸려 문장 중간에서 끊긴 답: 마지막 완결 문장까지만 (중간에 끊긴 문장을 읽지 않게)
+                import logging
+                logging.getLogger("kiba").warning("llm max_tokens cut %d자", len(text))
+                m = re.search(r"^.*[.?!요다죠까](?=\s|$)", text, re.S)
+                text = m.group(0) if m else text
             return text, used, ended
         results = []
         for b in resp.content:
