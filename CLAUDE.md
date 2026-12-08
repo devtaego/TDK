@@ -25,6 +25,7 @@ pytest -q
 - app/clients/dart_web.py: DART 웹 공시 게시 시각 (데이터팀 정본과 같은 원천)
 - app/market_calendar.py: 국내 휴장일·거래일 판단 (app/data/krx_holidays.json). 만드는 코드는 pipeline/krx_holidays (지수 일봉 실측 + 법정 공휴일·연말 휴장 규칙, analysis-data 에 적재)
 - pipeline/ecos_market: ECOS 원·달러 15:30 종가·국고채 3년·10년 일별 수집 (data_analysis ECOS 수집기 복사 + 거래일 검증) → economic_observations. 앱은 market.kr_market_rates / fx 로 읽는다 (없으면 FRED)
+- pipeline/disclosure_schedule: KIND 공시 본문 속 예정일 (유상증자 납입일·신주 상장일, IR 행사일, 주총일). 정정 공시는 뷰어 selected 문서를 받고 정정사항 표는 뺀다. 결과는 analysis-data 에만 (Supabase·앱 연결 전)
 - app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
 - app/speech.py: TTS용 숫자 표현
 - app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)
@@ -44,4 +45,5 @@ pytest -q
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체
 - 알림 푸시(APNs) 및 사용자별 인증
 - 구조화 브리핑 '시장 전체 외국인·기관 순매수': 오늘 값은 키움 ka10051 을 직접 부른다 (amt_qty_tp=0 이 금액·억원, base_dt 필수, 종합 행 inds_cd 001/101 — stex_tp=1(KRX)이면 접미사 없음, 3(통합)이면 _AL). 1년 분포 기준은 analysis-data evidence/flows/market_investor_check.json. 상세 pipeline/kiwoom_flows/README.md
+- 공시 본문 속 예정일을 브리핑 '다가오는 일정'에 붙이기: air 예정 일정 표 적재(마이그레이션) + air_db 읽기 + 매일 갱신 실행기(서버). 상세 pipeline/disclosure_schedule/README.md
 - 1년보다 오래된 환율·국고채 질문: Supabase 에는 최근 1년만 있으므로 ECOS 를 그때 불러 답한다 (앱 서버 .env 에 ECOS_API_KEY 필요). 통계표·항목은 pipeline/ecos_market/README.md
