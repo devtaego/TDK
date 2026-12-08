@@ -14,7 +14,7 @@ from .plain import easy_move
 from .view import build_view
 from . import storage
 from .analysis import flow
-from .briefing import _when, build_briefing, josa, josa_ro
+from .briefing import _when, build_briefing, josa, josa_ro, macro_speech
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import is_us as market_is_us, market
@@ -204,7 +204,7 @@ END_REPLY = "네, 대화를 마칠게요. 언제든 다시 불러 주세요."
 
 # ---------- 규칙 기반 (LLM 없을 때) ----------
 # "사도 돼?", "팔까?" 같은 매매 판단 질문: 추천·예측은 하지 않고 정보만 (주문 요청 '사줘'는 주문 화면 흐름이 따로 처리)
-_ADVICE = re.compile(r"(사도\s?(돼|되|될까)|살까|사야\s?(돼|할까|하나)|팔까|팔아야|팔아도\s?(돼|될까)|매수해도|매도해도|들어가도\s?(돼|될까)|추천해|오를까|내릴까|떨어질까)")
+_ADVICE = re.compile(r"(사도\s?(돼|되|될까)|살까|사야\s?(돼|할까|하나)|팔까|팔아야|팔아도\s?(돼|될까)|매수해도|매도해도|들어가도\s?(돼|될까)|추천해|오를까|내릴까|떨어질까|전망|어떻게\s?될까|가도\s?(돼|될까)|괜찮을까)")
 ADVICE_LINE = "사고팔지는 직접 판단하셔야 해요. 대신 지금 정보를 알려 드릴게요."
 
 
@@ -238,7 +238,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not want:
             return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]
         return " ".join(f"{josa(i.name, '은는')} {i.value:,.2f}, 오늘 {move(i.change_rate)}." for i in want), ["get_kr_market"]
-    if any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "다우", "s&p"]):
+    if not (code and not market_is_us(code)) and (any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "s&p"]) or re.search(r"다우(?!기술|데이타|데이터)", t)):  # '다우기술'은 국내 종목
         idx = await market.overseas()
         if not idx:
             return "미국 증시 데이터는 아직 연결되어 있지 않아요.", ["get_overseas_market"]
@@ -248,6 +248,12 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not br:
             return "기준금리 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
         return base_rate_speech(br, mode), ["get_schedule"]
+    if not code and re.search(r"실업|고용|성장률|gdp|경제지표|경기지표", t.lower()) and not any(k in t for k in ["언제", "발표일", "일정"]):
+        rows = await market.macro()
+        want = [r for r in rows if r["label"][:2] in t] or rows
+        if not want:
+            return "경제 지표 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
+        return macro_speech(mode, want), ["get_schedule"]
     if any(k in t for k in ["일정", "발표", "언제", "금통위", "금리결정", "이벤트"]):
         kr = await upcoming(message, code, mode)
         if kr["text"]:
@@ -282,6 +288,15 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not n:
             return f"{name} 관련 새 소식은 아직 없어요.", ["get_news"]
         return f"{name} 최신 소식이에요. {headline(n[0].title)}.", ["get_news"]
+    if not code and any(k in t for k in ["뉴스", "소식", "이슈"]) and any(k in t for k in ["내", "보유", "갖고", "종목"]):
+        hs = await market.holdings()
+        if not hs:
+            return "보유 종목을 아직 불러오지 못했어요.", ["get_news"]
+        items = await market.news_for([(h.code, h.name) for h in hs[:5]])
+        if not items:
+            return "갖고 계신 종목의 새 소식은 아직 없어요.", ["get_news"]
+        names = {h.code: h.name for h in hs}
+        return "내 종목 소식이에요. " + " ".join(f"{names.get(i.code, '')}, {headline(i.title)}." for i in items[:3]), ["get_news"]
     if not code and PF_RE.search(t):
         hs = await market.holdings()
         if not hs:

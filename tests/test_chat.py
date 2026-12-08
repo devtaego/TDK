@@ -71,3 +71,16 @@ def test_easy_mode_has_no_advice_or_prediction_words(monkeypatch):
     b = asyncio.run(build_briefing("easytest", mark=False))
     assert b.script and not bad.search(b.script), b.script
     assert "%" not in b.script.split("미국 증시")[0], b.script
+
+
+def test_rules_from_backend_review():
+    import asyncio
+    from app.chat import rule_based
+    r, _ = asyncio.run(rule_based("하이닉스 전망 어때", "normal"))
+    assert r.startswith("사고팔지는 직접 판단")
+    r, tools = asyncio.run(rule_based("다우기술 얼마야", "normal"))
+    assert "get_overseas_market" not in tools
+    _, tools = asyncio.run(rule_based("실업률 어때", "normal"))
+    assert tools == ["get_schedule"]
+    _, tools = asyncio.run(rule_based("내 종목 뉴스 알려줘", "normal"))
+    assert tools == ["get_news"]
