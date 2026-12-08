@@ -519,7 +519,7 @@
     if (/(되면|떨어지면|내려가면|오르면|올라가면|넘으면|도달하면|닿으면|예약|감시|스톱|손절|익절)/.test(t)) return { patch: patch, say: '가격 조건을 걸어 두는 주문은 할 수 없어요. 지금 거는 지정가나 시장가만 돼요.', act: null };
     if (/(뒤로|나가|그만|닫아|안\s?할래|취소해|취소)/.test(t) && !/(주문\s?취소|미체결)/.test(t)) return { patch: patch, say: '', act: /(뒤로|나가|그만|안\s?할래)/.test(t) ? 'back' : 'close' };
     if (/(매도|팔)/.test(t)) patch.side = 'sell'; else if (/(매수|사\s?줘|살래|사자|사\b|살게)/.test(t)) patch.side = 'buy';
-    if (/시장가/.test(n)) patch.type = 'market';
+    if (/시장가/.test(n)) says.push('말로는 지정가만 정할 수 있어요. 시장가는 화면에서 직접 눌러 주세요');  // 음성 실수가 가격으로 화면에 드러나도록
     else if (/(지정가|현재가)/.test(n)) { patch.type = 'limit'; if (/현재가/.test(n) && o.px) patch.price = o.px; }
     var side = patch.side || o.side, ez = !!o.easy, max = side === 'sell' ? (o.hold || 0) : (o.buyMax == null ? 9999 : o.buyMax);
     // 질문: 몇 주까지 살·팔 수 있는지, 지금 몇 주인지, 모두 얼마인지 (값은 바꾸지 않음)
