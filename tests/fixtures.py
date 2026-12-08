@@ -50,7 +50,7 @@ def _quote(code: str) -> Quote | None:
     return Quote(code=code, name=name, price=price, change_rate=rate)
 
 
-async def holdings() -> list[Holding]:
+async def holdings(stale_ok: float = 0) -> list[Holding]:
     out = []
     for code, (qty, avg) in HOLDINGS.items():
         q = _quote(code)

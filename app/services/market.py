@@ -233,12 +233,31 @@ class MarketService:
             log.warning("미국 잔고 조회 실패: %s", e)
         return out
 
-    async def holdings(self) -> list[Holding]:
+    async def holdings(self, stale_ok: float = 0) -> list[Holding]:
+        """보유 종목. 키움 호출(잔고 + 종목별 등락률)이 몇 초 걸리므로
+        - 동시에 여러 곳에서 불러도 키움은 한 번만 부른다 (앱을 열 때 잔고·일정·브리핑이 겹침)
+        - stale_ok초 안에 받은 잔고가 있으면 그걸 바로 돌려주고 뒤에서 새로 받는다 (앱 첫 화면용)"""
+        last = getattr(self, "_last_holdings", None)
+        age = time.monotonic() - getattr(self, "_holdings_at", 0.0)
+        if stale_ok and last and age < stale_ok and self.cache.get("holdings") is None:
+            if not getattr(self, "_holdings_bg", None) or self._holdings_bg.done():
+                self._holdings_bg = asyncio.create_task(self.holdings())
+            return last
+        if not hasattr(self, "_holdings_lock"):
+            self._holdings_lock = asyncio.Lock()
+        async with self._holdings_lock:  # 앞선 호출이 받는 중이면 기다렸다가 그 결과(캐시)를 씀
+            hs = await self._holdings_fetch()
+        return hs
+
+    async def _holdings_fetch(self) -> list[Holding]:
         real = self._all_holdings if self.kiwoom else None
+        fresh = self.cache.get("holdings") is None
         hs = await self._cached("holdings", 4, real, [])
         # 키움 잔고 조회가 잠깐 실패하면 빈 잔고 대신 마지막으로 받은 잔고를 씀 (화면 금액이 왔다 갔다 하지 않게)
         if hs:
             self._last_holdings = hs
+            if fresh:
+                self._holdings_at = time.monotonic()
         elif getattr(self, "_last_holdings", None):
             self.cache.drop("holdings")
             hs = self._last_holdings

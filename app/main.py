@@ -4,6 +4,7 @@
 문서:  http://localhost:8000/docs  (Swagger에서 바로 호출해볼 수 있음)
 """
 import asyncio
+import time
 import json
 import secrets
 from contextlib import asynccontextmanager
@@ -34,10 +35,12 @@ async def lifespan(_app: FastAPI):
     warm = asyncio.create_task(asyncio.to_thread(warm_up))  # 종목 목록 미리 받기 (첫 질문 20초 → 바로)
 
     async def _warm_quotes():  # 잔고를 한 번 받아 두면 보유 종목 이름·시세가 바로 잡힘 (첫 시세 질문 4~6초 → 즉시)
-        try:
-            await market.holdings()
-        except Exception:
-            pass
+        while market.kiwoom:  # 이후 5분마다 다시 받아 둬서, 앱을 처음 열 때 평가금액이 기다림 없이 뜸
+            try:
+                await market.holdings()
+            except Exception:
+                pass
+            await asyncio.sleep(300)
     wq = asyncio.create_task(_warm_quotes())
     yield
     warm.cancel()
@@ -142,9 +145,12 @@ async def alerts(user_id: str = "demo", mark: bool = True):
 
 @app.get("/v1/portfolio", dependencies=[Depends(auth)])
 async def portfolio():
-    """영웅문 키바 화면용 보유 종목 목록."""
-    hs = await market.holdings()
+    """영웅문 키바 화면용 보유 종목 목록. 앱 첫 화면이 기다리지 않게 10분 안에 받은 잔고면 바로 주고
+    뒤에서 새로 받는다 (age_s가 크면 앱이 몇 초 뒤 한 번 더 부름)."""
+    hs = await market.holdings(stale_ok=600)
+    age = time.monotonic() - getattr(market, "_holdings_at", 0.0) if hs else 0
     return {
+        "age_s": round(age, 1),
         "holdings": [
             {**h.model_dump(), "value": round(h.value), "profit_rate": round(h.profit_rate, 2)} for h in hs
         ],

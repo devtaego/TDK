@@ -228,6 +228,8 @@ function livePoll(force) {
   fetch('/v1/portfolio', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => {
     API.pfErr = !(j && Array.isArray(j.holdings) && j.holdings.length);
     if (!API.pfErr) { API.pf = true; API.pfAt = Date.now(); try { localStorage.setItem('kiba-hold', JSON.stringify(j.holdings)); } catch (e) { } }
+    // 서버가 몇 분 전에 받아 둔 잔고를 바로 준 경우: 먼저 보여 주고, 서버가 새로 받는 동안(3~5초) 기다렸다가 한 번 더 받음
+    if (!API.pfErr && j.age_s > 10 && !livePoll.again) { livePoll.again = true; setTimeout(() => { API.pfAt = 0; livePoll(); }, 4500); }
     if (j && A.setHoldings(j.holdings)) { S.snapAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); S.rows = null; }
   }).catch(() => { API.pfErr = true; }).finally(() => { API.pfBusy = false; if (S.screen !== 'talk') renderPhone(); else renderWatch(); });
 }
