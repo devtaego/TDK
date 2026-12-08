@@ -634,29 +634,37 @@ function whisperDict() {
         const ctx = ac(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(2048, 1, 1), sr = ctx.sampleRate;
         Object.assign(X, { on: true, ctx, src, node, seg: [], n: 0, pre: [], ring: [], vo: 0, sil: 0, frames: 0 });
         diag('wd start ctx=' + ctx.state + ' sr=' + sr);
-        setTimeout(() => diag('wd 3s frames=' + X.frames + ' ctx=' + (X.ctx && X.ctx.state) + ' floor=' + Math.round(X.floor) + ' on=' + X.on + ' wake=' + !!S.wakeOn + ' cont=' + S.contOn), 3000);
-        // 말소리 구간 잡기: 시작 = 바닥 소음 +15dB가 120ms 이어짐, 끝 = (바닥+8dB와 구간 최고-25dB 중 큰 값) 아래가 700ms 이어짐
-        // 아이폰은 자동 음량 조절(AGC)로 말하는 동안 바닥 소음도 같이 올라가서, 끝 판정은 구간 최고 소리 기준을 같이 씀
+        // 3초마다 실제 소리 크기 기록 (최고·상위 10%·바닥 dB). 오디오가 끊겼으면(interrupted·suspended) 다시 켬
+        X.lv = []; clearInterval(X.lvT); X.lvT = setInterval(() => {
+          if (!X.on) { clearInterval(X.lvT); return; }
+          if (X.ctx && X.ctx.state !== 'running') { try { X.ctx.resume(); } catch (e) { } }
+          const a = X.lv.slice().sort((p, q) => q - p); X.lv = [];
+          diag('wd lv fr=' + X.frames + ' ctx=' + (X.ctx && X.ctx.state) + ' pk=' + Math.round(a[0] || -99) + ' p90=' + Math.round(a[Math.floor(a.length / 10)] || -99) + ' fl=' + Math.round(X.floor) + ' man=' + !!S.listening + ' seg=' + Math.round(X.n / sr * 10) / 10);
+        }, 3000);
+        // 말소리 구간: ① '말하기'를 누른 뒤(S.listening)는 누른 순간부터 녹음, 소리가 한 번이라도 바닥+6dB를 넘은 뒤 0.7초 조용하면 보냄(최대 8초)
+        // ② '키바야' 대기는 바닥+9dB(최소 -55dB)가 0.1초 이어지면 시작, 끝은 (바닥+6dB, 구간 최고-28dB 중 큰 값) 아래 0.7초, 최대 6초
+        // 아이폰 일반 녹음은 자동 음량 조절이 없어 소리가 작게 들어오므로 기준을 바닥 소음에 맞춰 잡고, 보낼 때 소리를 키움(whWav)
         node.onaudioprocess = e => {
           if (!X.on) return; X.frames++;
           const d = new Float32Array(e.inputBuffer.getChannelData(0)); let q = 0; for (let i = 0; i < d.length; i++) q += d[i] * d[i];
-          const db = 10 * Math.log10(q / d.length + 1e-12), dur = d.length / sr;
-          if (S.micNoInput && db > -85) { S.micNoInput = false; renderPhone(); }
-          if (whTalking()) { X.seg = []; X.n = 0; X.vo = 0; X.pre = []; X.hot = 0; return; }  // 키바가 말하는 동안은 듣지 않음(끼어들기는 whStart)
+          const db = 10 * Math.log10(q / d.length + 1e-12), dur = d.length / sr, man = !!S.listening && !S.wakeOn;
+          X.lv.push(db); if (S.micNoInput && db > -85) { S.micNoInput = false; renderPhone(); }
+          if (whTalking()) { X.seg = []; X.n = 0; X.vo = 0; X.pre = []; X.ring = []; X.hot = 0; return; }  // 키바가 말하는 동안은 듣지 않음(끼어들기는 whStart)
           X.ring.push(d); while (X.ring.length > Math.ceil(6 / dur)) X.ring.shift();  // '말하기 끝'용: 최근 6초
           if (!X.n) {
             X.pre.push(d); while (X.pre.length > Math.ceil(0.3 / dur)) X.pre.shift();
-            if (db > Math.max(-58, X.floor + 15)) { X.hot += dur; } else { X.hot = 0; X.floor = X.floor * 0.97 + db * 0.03; }
-            if (X.hot >= 0.12) { X.seg = X.pre.slice(); X.n = X.seg.reduce((a, c) => a + c.length, 0); X.vo = X.hot; X.sil = 0; X.peak = db; X.hot = 0; X.t0 = Date.now(); pulse(); }
+            if (db > Math.max(-55, X.floor + 9)) { X.hot += dur; } else { X.hot = 0; X.floor = X.floor * 0.97 + db * 0.03; }
+            if (man || X.hot >= 0.1) { X.seg = X.pre.slice(); X.n = X.seg.reduce((a, c) => a + c.length, 0); X.vo = man ? 0 : X.hot; X.spoke = !man; X.sil = 0; X.peak = db; X.hot = 0; X.man = man; if (!man) pulse(); }
             return;
           }
           X.seg.push(d); X.n += d.length; X.peak = Math.max(X.peak, db);
-          const quiet = db < Math.max(X.floor + 8, X.peak - 25);
+          if (db > X.floor + 6) { X.spoke = true; }
+          const quiet = db < Math.max(X.floor + 6, X.peak - 28);
           if (quiet) X.sil += dur; else { X.sil = 0; X.vo += dur; pulse(); }
-          const why = X.sil >= 0.7 ? 'silence' : X.n / sr >= 6 ? 'max' : '';
+          const len = X.n / sr, why = X.spoke && X.sil >= 0.7 ? 'silence' : len >= (X.man ? 8 : 6) ? 'max' : '';
           if (why) {
             const c = X.seg, n = X.n, vo = X.vo, pk = X.peak; X.seg = []; X.n = 0; X.pre = []; X.ring = []; X.vo = 0; X.sil = 0;
-            if (vo >= 0.3) send(c, n, sr, { vo: Math.round(vo * 1000), pk: Math.round(pk), why, fl: Math.round(X.floor) });
+            if (vo >= 0.3 && X.spoke) send(c, n, sr, { vo: Math.round(vo * 1000), pk: Math.round(pk), why, fl: Math.round(X.floor), man: X.man ? 1 : 0 });
           }
         };
         src.connect(node); node.connect(ctx.destination);
