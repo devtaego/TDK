@@ -485,7 +485,7 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kb mark.ks{background:var(--k-soft);color:var(--k-hi);border-radius:6px;padding:0 4px}
 .kfull{width:100%;height:52px;font-size:17px}
 .kplay3{width:44px;height:44px;border-radius:50%;border:0;background:var(--k-soft);color:var(--k-a1);display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center}
-.kalc .kchip{align-self:center}
+.kalc .kchip{align-self:center}.kalc .kchip.up{color:#e0262f;background:#fdecee}.kalc .kchip.dn{color:#1f6fe5;background:#eaf1fd}
 .kmore{display:flex;flex-direction:column;gap:12px}.kmore>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:var(--k-mut);padding:0 4px}.kmore>summary::-webkit-details-marker{display:none}.kmore[open]>summary{color:var(--k-ink)}
 .kmore>.card{margin-top:12px}
 @media (max-width:380px),(max-height:700px){.kfab{padding:0;width:52px;height:52px;border-radius:26px}.kfab span{display:none}.kfab img{right:3px;top:3px}}
@@ -1560,6 +1560,8 @@ function homeToday() {
     <button class="kli" data-go="air" data-ktab="alert"><span class="kchip s">${ki('bell', 20)}</span><span class="tx"><b>${al ? esc(al.title) : '지금은 큰 변화가 없어요'}</b><small>${al ? '최근 알림' : '큰 움직임·중요 공시가 생기면 먼저 알려 드려요'}</small></span>${ki('cr')}</button>
   </div>`;
 }
+// 받침에 맞는 조사 (LG에너지솔루션이 / SK하이닉스가). 한글로 안 끝나면 '가'
+function iga(w) { const c = String(w).charCodeAt(String(w).length - 1); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '이' : '가'); }
 function liveAlert(a) {
   // 서버는 다시 연결할 때마다 오늘 마지막 알림을 한 번 더 보냄: 이미 띄운 알림이면 목록만 갱신하고 다시 울리지 않음
   const key = 'kiba-al:' + (a.date || '') + ':' + a.code + ':' + (a.change_rate > 0 ? 'u' : 'd');
@@ -2527,7 +2529,7 @@ const KI = {
   ar: '<path d="M5 12h14M12 5l7 7-7 7"/>', skip: '<path d="M6 4l10 8-10 8z"/><path d="M19 5v14"/>',
   alarm: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/>',
   callin: '<path d="M16 2v6h6M22 2l-6 6"/><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
-  trend: '<path d="m22 17-8.5-8.5-5 5L2 7"/><path d="M16 17h6v-6"/>', news: '<path d="M15 18h-5M18 14h-8M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect x="10" y="6" width="8" height="4" rx="1"/>', bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>', type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+  trend: '<path d="m22 17-8.5-8.5-5 5L2 7"/><path d="M16 17h6v-6"/>', trendup: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>', news: '<path d="M15 18h-5M18 14h-8M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect x="10" y="6" width="8" height="4" rx="1"/>', bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>', type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14M10 11v6M14 11v6"/>',
   ref: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
   plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', play: '<path d="M7 4.5v15l12-7.5z"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
@@ -2800,7 +2802,7 @@ function pvItems(kind) {
   if (API.on) { pvLoad(kind); const c = PV[kind]; return c && c.items ? c.items.filter(x => x.kind !== 'summary' || kind === 'alert') : null; }
   if (kind === 'brief') return A.briefing(pvSlot(), opts(), {}).segs.filter(g => g.k !== '인사').slice(0, 4).map(g => ({ kind: '', tag: g.k, title: String(g.t).split(/(?<=[.?!요])\s/)[0], speech: g.t }));
   const ch = A.sinceChanges(snap(), {}).filter(x => Math.abs(x.d) >= 2).slice(0, 3);
-  return ch.map(x => ({ kind: 'anomaly', title: x.s.name + (x.d > 0 ? '가 크게 올랐어요' : '가 크게 내렸어요'), sub: '오늘 ' + sign(x.d, v => v.toFixed(2) + '%') + myWon(x.s.code, x.d), speech: x.s.name + ' 오늘 ' + (x.d > 0 ? '올랐어요' : '내렸어요') + ', ' + Math.abs(x.d).toFixed(1) + '퍼센트예요.' }));
+  return ch.map(x => ({ kind: 'anomaly', title: iga(x.s.name) + (x.d > 0 ? ' 크게 올랐어요' : ' 크게 내렸어요'), up: x.d > 0, sub: '오늘 ' + sign(x.d, v => v.toFixed(2) + '%') + myWon(x.s.code, x.d), speech: x.s.name + ' 오늘 ' + (x.d > 0 ? '올랐어요' : '내렸어요') + ', ' + Math.abs(x.d).toFixed(1) + '퍼센트예요.' }));
 }
 // 한 줄만 바로 듣기: 대화 화면으로 가서 그 문장만 읽어 줌
 function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); answer(t); }
@@ -2843,13 +2845,16 @@ function scrAir() {
     ${wk ? `<div class="kdays" aria-label="평일 요일">${DAYS.slice(0, 5).map(d => `<button data-dayc="${d}" class="${S.set.days.includes(d) ? 'on' : ''}" aria-pressed="${S.set.days.includes(d)}">${d}</button>`).join('')}</div>` : ''}
     <button class="kbtn w kfull" data-slot="${wk ? 'morning' : 'sat'}">${ki('alarm', 20)} 알람 미리보기</button>`;
   } else if (tab === 'alert') {
-    const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', title: a.demo ? '[시연용] ' + a.name + ' 알림 예시' : a.name + (a.change_rate > 0 ? '가 크게 올랐어요' : '가 크게 내렸어요'), sub: (a.z ? '평소 하루 변동의 ' + Math.abs(a.z).toFixed(1) + '배 · ' : '') + sign(a.change_rate, v => v.toFixed(2) + '%') + myWon(a.code, a.change_rate), speech: a.speech }));
-    const it = S.set.alertOn ? live.concat(pvItems('alert') || []) : [];
+    const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', title: a.demo ? '[시연용] ' + a.name + ' 알림 예시' : iga(a.name) + (a.change_rate > 0 ? ' 크게 올랐어요' : ' 크게 내렸어요'), name: a.name, up: a.change_rate > 0, sub: (a.z ? '평소 하루 변동의 ' + Math.abs(a.z).toFixed(1) + '배 · ' : '') + sign(a.change_rate, v => v.toFixed(2) + '%') + myWon(a.code, a.change_rate), speech: a.speech }));
+    // 같은 종목의 이상 변동이 실시간 알림과 서버 목록에 둘 다 있으면 하나만 (실시간 쪽을 남김)
+    const srv = (pvItems('alert') || []).filter(x => !(x.kind === 'anomaly' && live.some(l => l.name && String(x.title || '').startsWith(l.name + ' '))))
+      .map(x => x.kind === 'anomaly' && x.up == null ? Object.assign({}, x, { up: /\s\+\d/.test(x.title || '') }) : x);
+    const it = S.set.alertOn ? live.concat(srv) : [];
     const AIC = { anomaly: 'trend', disclosure: 'doc', news: 'news' };
     main = `<div class="card knext kalt"><span class="kchip">${ki('bell', 21)}</span><span style="flex:1"><b>중요 변화 알림</b><span>이상 변동·주요 공시 시 알려드려요</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div>
     <div class="row kwq"><span><b>근무 중엔 진동만</b><small>${esc(S.set.workFrom)} ~ ${esc(S.set.workTo)}</small></span>${tg(S.set.workQuiet, 'opt', 'workQuiet')}</div>
     <div class="ksec kdemo">지금 확인된 변화<button data-act="demoalert">시연용 알림 보기</button></div>
-    ${!S.set.alertOn ? `<div class="card kemptyc"><b>중요 변화 알림이 꺼져 있어요</b><p>위 스위치를 켜면 큰 변화를 알려 드려요.</p></div>` : API.on && !PV.alert && !live.length ? '<p class="kempty">확인하는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => `<div class="card kalc"><span class="kchip">${ki(AIC[x.kind] || 'bell', 21)}</span><div class="tx"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><button class="kplay3" data-pv="alert:${i}" aria-label="${esc(x.title)} 음성으로 듣기">${ki('play', 18)}</button></div>`).join('') : '<p class="kempty">지금은 큰 변화가 없어요.</p>'}`;
+    ${!S.set.alertOn ? `<div class="card kemptyc"><b>중요 변화 알림이 꺼져 있어요</b><p>위 스위치를 켜면 큰 변화를 알려 드려요.</p></div>` : API.on && !PV.alert && !live.length ? '<p class="kempty">확인하는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => `<div class="card kalc"><span class="kchip${x.kind === 'anomaly' ? (x.up ? ' up' : ' dn') : ''}">${ki(x.kind === 'anomaly' && x.up ? 'trendup' : AIC[x.kind] || 'bell', 21)}</span><div class="tx"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><button class="kplay3" data-pv="alert:${i}" aria-label="${esc(x.title)} 음성으로 듣기">${ki('play', 18)}</button></div>`).join('') : '<p class="kempty">지금은 큰 변화가 없어요.</p>'}`;
     PV._alert = it;
   } else {
     const past = pastLoad(), cur = S.talk && S.talk.log.some(m => m.u) ? [{ t0: S.talk.t0, title: S.talk.log.find(m => m.u).u, n: S.talk.log.length, cur: true }] : [];
@@ -3357,7 +3362,7 @@ function renderPhone() {
   if (S.screen === 'order' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#scr .ostep')) return;
   const oq = scr.querySelector('.qk'), qx = oq ? oq.scrollLeft : 0, qsig = oq ? oq.textContent : '';
   micGuideCheck();
-  const html = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'order' && S.order ? scrOrder() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '') + (S.micGuide && !dark ? micGuideHTML() : '');
+  const html = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'order' && S.order ? scrOrder() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark && !(S.screen === 'air' && S.ktab === 'alert') ? liveHTML() : '') + (S.micGuide && !dark ? micGuideHTML() : '');
   // 같은 화면 안에서는 바뀐 글자·속성만 고쳐서(깜빡임·그림 다시 불러오기·스크롤 튐 없음) 자연스럽게 바꾸고, 다른 화면·탭으로 갈 때만 새로 그리면서 살짝 페이드
   const key = S.screen + '|' + (S.screen === 'air' ? (S.ktab || 'home') + '|' + (S.thread != null) : S.screen === 'setup' ? S.ssub || '' : '');
   if (key === renderPhone.key && scr.firstChild) {
