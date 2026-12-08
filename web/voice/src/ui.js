@@ -181,6 +181,7 @@ if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
     API.on = true; API.src = h.sources || {}; API.tts = /^(clova|macos)/.test(API.src.tts || '');
+    if (NATIVE) diag('boot stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && API.src.stt === 'whisper' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { DICT = whisperDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: Whisper로 받아쓰기
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
@@ -320,7 +321,7 @@ function audioUnlock() {
 /* '키바야'는 언제든: 처음 화면을 한 번 누른 뒤부터 대화 밖(홈·브리핑 탭·전화 화면)에서도 받아쓰기를 켜 두고 호출어만 기다림 */
 // 아이폰은 마이크를 열 때 시스템 허용 창이 뜨므로: 사용자가 직접 허용(설정 › 마이크 허용 또는 '말하기')한 뒤에만, 그리고 키바 화면에서만 대기를 자동으로 켬
 function standbyOn() { if (IOS && (!micOk() || !/^(air|talk|call|setup)$/.test(S.screen))) return; if (!S.contOn && !S.wakeOn && S.set.voiceBarge && S.sound && (SR || DICT) && S.screen !== 'order' && document.visibilityState !== 'hidden') contStart(); }
-document.addEventListener('pointerdown', () => { setTimeout(standbyOn, 0); if (S.contOn === 'sr' && brec && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { } } }, { capture: true, passive: true });
+document.addEventListener('pointerdown', () => { if (NATIVE) { try { ac(); } catch (e) { } } setTimeout(standbyOn, 0); if (S.contOn === 'sr' && brec && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { } } }, { capture: true, passive: true });
 function sayServer(text, done) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
@@ -601,15 +602,17 @@ function whWav(chunks, n, sr) {
 }
 /* 아이폰 앱(WKWebView)에는 Safari 받아쓰기가 없어서, 마이크 하나 + 맥 Whisper(/v1/stt)로 받아쓰는 DICT를 만들어 씀.
    말소리 구간(VAD)을 잡아 끝나면 보내고, 결과를 onFinal로 넘김 → 기존 '키바야' 대기·듣기·이어 듣기 코드가 그대로 동작 */
+// 앱 진단: 서버 로그에 한 줄 남김 (소리·내용은 안 보냄)
+function diag(m) { if (!NATIVE || !API.on) return; try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200) }) }).catch(() => { }); } catch (e) { } }
 function whisperDict() {
   const cb = { p: [], f: [], s: [] }, X = { on: false, ctx: null, node: null, src: null, seg: [], n: 0, pre: [], floor: -60, vo: 0, sil: 0, busy: 0 };
   const emit = (k, v) => cb[k].forEach(f => { try { f(v); } catch (e) { } });
-  const stopAudio = () => { try { X.node && X.node.disconnect(); X.src && X.src.disconnect(); X.ctx && X.ctx.close(); } catch (e) { } X.node = X.src = X.ctx = null; };
+  const stopAudio = () => { try { X.node && X.node.disconnect(); X.src && X.src.disconnect(); } catch (e) { } X.node = X.src = X.ctx = null; };  // 공용 AudioContext는 닫지 않음
   function send(chunks, n, sr) {
     const wav = whWav(chunks, n, sr); if (!wav) return;
-    X.busy++; emit('p', { text: '' });
+    X.busy++; emit('p', { text: '' }); diag('wd send ' + Math.round(n / sr * 10) / 10 + 's');
     fetch('/v1/stt', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'audio/wav' }), body: wav })
-      .then(r => r.ok ? r.json() : null).then(j => { const t = (j && j.text || '').trim(); if (t && X.on) emit('f', { text: t }); })
+      .then(r => r.ok ? r.json() : null).then(j => { const t = (j && j.text || '').trim(); diag('wd text ' + t.slice(0, 30)); if (t && X.on) emit('f', { text: t }); })
       .catch(() => { }).finally(() => { X.busy--; });
   }
   return {
@@ -620,10 +623,13 @@ function whisperDict() {
       const live = WH.keep && WH.keep.getTracks().some(t => t.readyState === 'live');
       return (live ? Promise.resolve(WH.keep) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).then(st => {
         WH.keep = st; st.getTracks().forEach(t => { t.enabled = true; });
-        const ctx = new (window.AudioContext || window.webkitAudioContext)(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(2048, 1, 1), sr = ctx.sampleRate;
-        Object.assign(X, { on: true, ctx, src, node, seg: [], n: 0, pre: [], vo: 0, sil: 0 });
+        // 앱(WKWebView)은 화면을 누를 때 만든 오디오만 돌아가므로, 터치로 깨워 둔 공용 AudioContext(ac)를 씀
+        const ctx = ac(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(2048, 1, 1), sr = ctx.sampleRate;
+        Object.assign(X, { on: true, ctx, src, node, seg: [], n: 0, pre: [], vo: 0, sil: 0, frames: 0 });
+        diag('wd start ctx=' + ctx.state + ' sr=' + sr);
+        setTimeout(() => diag('wd 3s frames=' + X.frames + ' ctx=' + (X.ctx && X.ctx.state) + ' floor=' + Math.round(X.floor) + ' on=' + X.on + ' wake=' + !!S.wakeOn + ' cont=' + S.contOn), 3000);
         node.onaudioprocess = e => {
-          if (!X.on) return;
+          if (!X.on) return; X.frames++;
           const d = new Float32Array(e.inputBuffer.getChannelData(0)); let q = 0; for (let i = 0; i < d.length; i++) q += d[i] * d[i];
           const db = 10 * Math.log10(q / d.length + 1e-12), dur = d.length / sr;
           if (S.micNoInput && db > -85) { S.micNoInput = false; renderPhone(); }
@@ -638,7 +644,7 @@ function whisperDict() {
         };
         src.connect(node); node.connect(ctx.destination);
         emit('s', { state: 'listening' });
-      }).catch(e => { const no = e && /NotAllowed|Security/.test(e.name || ''); throw Object.assign(new Error(no ? 'not_granted' : 'mic'), { code: no ? 'not_granted' : 'mic' }); });
+      }).catch(e => { diag('wd gum fail ' + (e && e.name)); const no = e && /NotAllowed|Security/.test(e.name || ''); throw Object.assign(new Error(no ? 'not_granted' : 'mic'), { code: no ? 'not_granted' : 'mic' }); });
     },
     stop() { if (!X.on) return Promise.resolve(); X.on = false; stopAudio(); try { WH.keep && WH.keep.getTracks().forEach(t => { t.enabled = false; }); } catch (e) { } emit('s', { state: 'idle', reason: 'viewer_stopped' }); return Promise.resolve(); },
   };

@@ -145,6 +145,18 @@ async def speak(body: TTSRequest):
     return Response(content=audio, media_type=tts.media_type(), headers={"Cache-Control": "private, max-age=86400"})
 
 
+class DiagReq(BaseModel):
+    m: str = Field(max_length=200)
+
+
+@app.post("/v1/diag", dependencies=[Depends(auth)], include_in_schema=False)
+async def diag(req: DiagReq):
+    """아이폰 앱 진단 한 줄 (마이크·받아쓰기 상태). 소리나 대화 내용은 받지 않는다."""
+    import logging
+    logging.getLogger("kiba.diag").warning("app: %s", req.m)
+    return {"ok": True}
+
+
 @app.post("/v1/stt", dependencies=[Depends(auth)])
 async def stt(request: Request):
     """짧은 음성(16kHz 모노 WAV, 최대 약 1MB)을 맥 Whisper로 받아 적어 돌려준다. 키바가 말하는 중 '키바야' 확인용.
