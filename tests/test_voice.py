@@ -172,3 +172,11 @@ def test_news_titles_read_cleanly():
     assert plain_news("SK하이닉스", "SK하이닉스") == ""
     h = headline("[단독] 한미사이언스 11%↓ ③ 액상형 문 다시 두드릴까")
     assert "↓" not in h and "③" not in h and "하락" in h
+
+
+def test_news_symbols_and_acronyms():
+    from app.plain import plain_news
+    from app.speech import headline
+    h = headline("HBM3E 양산 추격⋯삼성전자•SK하이닉스 긴장")
+    assert "⋯" not in h and "•" not in h
+    assert plain_news("HBM3E 양산 추격, 반도체 업계 긴장 고조", "SK하이닉스") == "반도체 업계 긴장 고조"

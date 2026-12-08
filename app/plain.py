@@ -1,6 +1,8 @@
 """쉽게(초등학생 수준) 설명에 쓰는 말 바꾸기. 공시 이름·등락률을 쉬운 말로 (예측·추천 문구 없음)."""
 from __future__ import annotations
 
+import re
+
 from .speech import headline
 
 _PLAIN = [  # 공시 이름 → 초등학생도 아는 말
@@ -41,7 +43,7 @@ def plain_news(title: str, name: str = "") -> str:
         rest = p.replace(" ", "")
         if key and rest.startswith(key):
             p = p[len(name):].strip() if p.startswith(name) else p
-        if len(p.split()) < 2:
+        if len(p.split()) < 2 or re.search(r"[A-Za-z]{2,}", p):  # 쉽게: 영문 약어(HBM3E 등)가 든 조각은 건너뜀
             continue
         return " ".join(p.split()[:6])
     return ""
