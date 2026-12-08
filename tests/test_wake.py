@@ -71,3 +71,12 @@ def test_make_data_trim_place():
     assert 6000 <= len(t) < 8000
     y = md.place(t, 16000)
     assert len(y) == 16000 and max(abs(v) for v in y) > 0.4
+
+
+def test_make_data_speed_chunks():
+    md = _md()
+    x = [0.3] * 16000
+    assert len(md.speed(x, 1.25)) == 12800 and len(md.speed(x, 0.8)) == 20000
+    cs = md.chunks([0.0] * 48000, 16000, 3)
+    assert len(cs) == 3 and all(len(c) == 16000 for c in cs)
+    assert md.chunks([0.0] * 9000, 16000, 3) == [[0.0] * 9000]

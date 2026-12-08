@@ -11,7 +11,7 @@ let out = URL(fileURLWithPath: args.count > 2 ? args[2] : "data/wake/KibaWake.ml
 
 print("학습 자료:", setDir.path)
 let t0 = Date()
-let params = MLSoundClassifier.ModelParameters(maxIterations: 60)
+let params = MLSoundClassifier.ModelParameters(maxIterations: 100)
 let model = try MLSoundClassifier(trainingData: .labeledDirectories(at: setDir), parameters: params)
 let trainErr = model.trainingMetrics.classificationError
 let valErr = model.validationMetrics.classificationError

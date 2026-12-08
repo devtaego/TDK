@@ -54,3 +54,19 @@ def test_short_name_needs_boundary():
         assert m.resolve_code("삼전 얼마야") == "005930"
     finally:
         mk._listed = old
+
+
+def test_stocks_resolve_endpoint(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main as m
+    from app.schemas import Quote
+
+    async def fake_quote(code):
+        return Quote(code=code, name="제이콘텐트리", price=15000, change_rate=1.2)
+
+    monkeypatch.setattr(m.market, "quote", fake_quote)
+    monkeypatch.setattr(m.settings, "api_token", "", raising=False)
+    c = TestClient(m.app)
+    j = c.get("/v1/stocks/resolve", params={"q": "제이콘텐트리 3주 사 줘"}).json()
+    assert j.get("code") == "036420" and j.get("price") == 15000
+    assert c.get("/v1/stocks/resolve", params={"q": "오늘 날씨 어때"}).json() == {}

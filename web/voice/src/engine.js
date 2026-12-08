@@ -394,7 +394,7 @@
     if (/기준\s?금리/.test(t) && /(몇|얼마|지금|현재)/.test(t) && !/(언제|발표|결정|일정)/.test(t)) return { say: baseRateLine(), intent: 'rate0', q: t };
     if (!/(미국|연준|fomc)/i.test(t) && /(금통위|금리\s?(결정|발표)|물가\s?(발표|지표)|소비자\s?물가|생산자\s?물가|국내\s?(일정|발표))/.test(t) || (/(금리|물가)/.test(t) && /(영향|발표|결정|언제)/.test(t) && !/(미국|연준|fomc)/i.test(t))) { var fs = findStock(t), kl = krSched(t, mode, fs && !fs.us ? fs.s : null); if (kl) return { say: kl, intent: 'krsched', q: t }; }
     var hit = findStock(t);
-    if (!hit && (QTY.test(t) || /(뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|목록)|어떤\s?종목\s?(갖|가지|있))/.test(t))) return { say: '지금 갖고 계신 건 ' + HOLD.map(function (x) { return x.name + ' ' + x.qty + '주'; }).join(', ') + '예요.' + (mode === 'easy' ? '' : ' 관심 종목으로 ' + WATCH.map(function (x) { return x.name; }).join(', ') + '도 보고 있어요.'), intent: 'qty', q: t };
+    if (!hit && (QTY.test(t) || /(뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|목록)|어떤\s?종목\s?(갖|가지|있))/.test(t))) return { say: '지금 갖고 계신 건 ' + HOLD.map(function (x) { return x.name + ' ' + x.qty + '주'; }).join(', ') + '예요.' + (mode === 'easy' ? '' : ' 관심 종목으로 ' + WATCH.filter(function (x) { return !x.temp; }).map(function (x) { return x.name; }).join(', ') + '도 보고 있어요.'), intent: 'qty', q: t };
     if (!hit && /(그거|그건|거기|그 종목|걔|아까 그)/.test(t) && st.last && st.last.ref) hit = findStock(st.last.ref);
     if (hit) {
       var s = hit.s;
@@ -425,7 +425,7 @@
       return { say: stockLine(r, snap, mode), intent: 'price', ref: s.al[0], q: t };
     }
     if (/(제일|가장|젤)\s?(많이)?\s?(오른|올랐|상승)/.test(t) || /(제일|가장|젤)\s?(많이)?\s?(내린|내렸|떨어|하락)/.test(t)) {
-      var dn = /(내린|내렸|떨어|하락)/.test(t), arr = HOLD.concat(WATCH).map(function (x) { return { s: x, c: chgAt(x, snap) }; }).sort(function (a, b) { return dn ? a.c - b.c : b.c - a.c; }), b0 = arr[0];
+      var dn = /(내린|내렸|떨어|하락)/.test(t), arr = HOLD.concat(WATCH.filter(function (x) { return !x.temp; })).map(function (x) { return { s: x, c: chgAt(x, snap) }; }).sort(function (a, b) { return dn ? a.c - b.c : b.c - a.c; }), b0 = arr[0];
       return { say: (mode === 'pro' ? '' : REF[snap] + ' ') + (dn ? '가장 많이 떨어진 건 ' : '가장 많이 오른 건 ') + (b0.s.qty ? '' : '관심 종목 ') + josa(b0.s.name, '이에요', '예요') + '. ' + pct(b0.c) + ' ' + mv(b0.c, true) + '.' + (arr[1] ? ' 그다음은 ' + arr[1].s.name + '로, ' + pct(arr[1].c) + ' ' + mv(arr[1].c, true) + '.' : ''), intent: 'top', ref: b0.s.al[0], q: t };
     }
     if (/(손해|손실|마이너스|물린|잃고\s?있)/.test(t) && /(종목|뭐|어떤|있어|있나)/.test(t)) {
@@ -465,11 +465,22 @@
     if (!next.length) return 0;
     HOLD.splice.apply(HOLD, [0, HOLD.length].concat(next));
     for (var i = WATCH.length - 1; i >= 0; i--) if (next.some(function (h) { return h.code === WATCH[i].code; })) WATCH.splice(i, 1);
+    reAlias();
+    return next.length;
+  }
+  function reAlias() {
     ALIAS.length = 0;
     all().forEach(function (x) { x.al.forEach(function (a) { ALIAS.push({ a: norm(a), s: x }); }); });
     US.forEach(function (u) { u.al.forEach(function (a) { ALIAS.push({ a: norm(a), s: u, us: true }); }); });
     ALIAS.sort(function (x, y) { return y.a.length - x.a.length; });
-    return next.length;
+  }
+  // 보유·관심에 없는 종목을 말로 주문할 때: 서버가 찾아 준 종목을 관심 목록 끝에 잠깐 붙여 주문 화면을 열 수 있게
+  function addStock(h) {
+    if (!h || !h.code || !(+h.price > 0)) return null;
+    var old = find(String(h.code)); if (old) return old;
+    var cur = Math.abs(+h.price), base = cur / (1 + (+h.change_rate || 0) / 100), nm = String(h.name || h.code);
+    var st = { code: String(h.code), name: nm, al: [nm.toLowerCase().replace(/\s/g, ''), nm], qty: 0, avg: cur, sig: 1.8, y: 0, w: 0, p: { pre: base, am: cur, noon: cur, close: cur }, rt: { cur: cur, chg: +h.change_rate || 0 }, live: true, temp: true };
+    WATCH.push(st); reAlias(); return st;
   }
   // 실시간 체결 한 건 반영. 바뀌었으면 true
   function tick(code, price, chg) {
@@ -557,7 +568,7 @@
     }
     var changed = Object.keys(patch).length > 0;
     // 확인 창은 '주문해 줘·넣어·보내·진행'처럼 분명히 말할 때만. '열 주로 해 줘'처럼 값만 바꾸는 말로는 열지 않음
-    var wantSend = /(주문|넣어|보내|진행|체결|확인\s?창|ㄱㄱ)/.test(t) && !/(얼마|뭐|어떻게)/.test(t);
+    var wantSend = /(주문|넣어|보내|진행|체결|확인\s?창|^(네\s?)?확인(해\s?줘|할게|해요|이요)?$|ㄱㄱ)/.test(t.replace(/[\s.!?]+$/, '')) && !/(얼마|뭐|어떻게)/.test(t);
     if (!changed && !wantSend) return { patch: patch, say: '주문 화면에서는 "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로"처럼 말해 주세요.', act: null };
     var f = Object.assign({}, o, patch), parts = [];
     if (patch.side) parts.push(ez ? (f.side === 'sell' ? '파는 주문' : '사는 주문') : (f.side === 'sell' ? '매도' : '매수'));
@@ -573,6 +584,6 @@
     return { patch: patch, say: say.trim(), act: null };
   }
   var api = { tick: tick, setHoldings: setHoldings, KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
-    won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, fix: fix, newsFor: newsFor, orderCmd: orderCmd, qtyNum: qtyNum, sinoNum: sinoNum };
+    won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, addStock: addStock, fix: fix, newsFor: newsFor, orderCmd: orderCmd, qtyNum: qtyNum, sinoNum: sinoNum };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Air = api;
 })(this);

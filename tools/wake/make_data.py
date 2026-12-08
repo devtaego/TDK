@@ -76,6 +76,26 @@ def resample(x: list[float], sr: int) -> list[float]:
     return out
 
 
+def speed(x: list[float], f: float) -> list[float]:
+    """빠르기·높낮이를 함께 바꿈 (f>1이면 빠르고 높게). 같은 목소리도 다른 사람처럼 들리게 해 처음 듣는 목소리에 강해짐."""
+    n = max(1, int(len(x) / f))
+    out = []
+    for i in range(n):
+        t = i * f; j = int(t); g = t - j
+        out.append(x[j] * (1 - g) + (x[j + 1] if j + 1 < len(x) else 0) * g if j < len(x) else 0.0)
+    return out
+
+
+def chunks(x: list[float], n: int, cap: int) -> list[list[float]]:
+    """긴 소리를 1초 조각으로 (모델이 1초 창으로 보므로). 너무 많지 않게 cap개까지 고르게."""
+    if len(x) <= n:
+        return [x]
+    starts = list(range(0, len(x) - n + 1, n // 2))
+    if len(starts) > cap:
+        starts = random.sample(starts, cap)
+    return [x[s:s + n] for s in starts]
+
+
 def rms(x: list[float]) -> float:
     return math.sqrt(sum(v * v for v in x) / max(1, len(x)))
 
@@ -244,6 +264,7 @@ def main() -> None:
     ap.add_argument("--holdout", type=int, default=4, help="학습에 안 쓰고 시험에만 쓸 일레븐랩스 목소리 수 (처음 듣는 목소리 시험)")
     ap.add_argument("--aug", type=int, default=4, help="소리 하나당 늘릴 벌 수")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--ratio", type=float, default=1.3, help="other 개수 상한 = kibaya 개수 × ratio (한쪽으로 쏠리면 '키바야'를 덜 잡음)")
     a = ap.parse_args()
     random.seed(a.seed)
     cache, out, test = WAKE / "cache", WAKE / "set", WAKE / "test"
@@ -347,9 +368,13 @@ def main() -> None:
         w = trim(x)
         if not w:
             continue
-        reps = a.aug * (3 if s == "rec" else 1)  # 내 목소리는 더 많이
+        reps = a.aug * (3 if s == "rec" else 2)  # 내 목소리는 더 많이
         for k in range(reps):
             y = norm(w, random.uniform(0.15, 0.9))
+            if k:  # 첫 벌은 그대로, 나머지는 빠르기·높낮이를 바꿔 다른 목소리처럼
+                y = speed(y, random.choice([0.8, 0.86, 0.92, 1.08, 1.15, 1.22]))
+                if len(y) > SR:
+                    y = speed(y, len(y) / (SR - 400))
             bed = None
             if k % 3 == 1 and beds:
                 bed = norm(random.choice(beds), random.uniform(0.03, 0.15))
@@ -367,10 +392,13 @@ def main() -> None:
             continue
         for k in range(max(1, a.aug // 2) * (2 if s in ("rec", "kiba") else 1)):  # 내 녹음·키바 목소리는 더 많이
             y = norm(w, random.uniform(0.15, 0.9))
-            y = place(y, SR) if len(y) < SR else y
-            if k % 2 == 0:
-                y = [v + e for v, e in zip(y, noise(len(y), random.uniform(0.001, 0.02), k % 4 == 0))]
-            save("other", y)
+            if k % 2 == 1:  # 'other'도 같은 방식으로 바꿔야 '바뀐 소리 = 키바야'로 배우지 않음
+                y = speed(y, random.choice([0.86, 0.92, 1.08, 1.15]))
+            for c in chunks(y, SR, 2 if s == "kiba" else 3):  # 긴 문장은 1초 조각으로 (조각 수가 쏠림의 원인이었음)
+                c = place(c, SR) if len(c) < SR else c
+                if k % 2 == 0:
+                    c = [v + e for v, e in zip(c, noise(len(c), random.uniform(0.001, 0.02), k % 4 == 0))]
+                save("other", c)
     for i in range(max(150, n["kibaya"] // 4)):
         save("background", noise(SR, random.choice([0.0005, 0.002, 0.008, 0.03]), i % 2 == 0))
     for i in range(max(100, n["kibaya"] // 6)):  # 웅성거림·박수만 있는 소리 (부르지 않았는데 깨지 않게)
@@ -381,6 +409,13 @@ def main() -> None:
     for _, x in src.get("bg_rec", []):
         for i in range(0, max(1, len(x) - SR), SR // 2):
             save("background", x[i:i + SR])
+    # 균형: other·background가 kibaya보다 너무 많으면 무작위로 덜어 냄 (내 녹음 파일은 원본이 data/wake/rec에 그대로 있음)
+    for lb, cap in (("other", int(n["kibaya"] * a.ratio)), ("background", int(n["kibaya"] * 0.5))):
+        fs = sorted((out / lb).glob("*.wav"))
+        if cap > 0 and len(fs) > cap:
+            for f in random.sample(fs, len(fs) - cap):
+                f.unlink()
+            n[lb] = cap
     print("만든 자료:", json.dumps(n, ensure_ascii=False), "→", out)
 
 

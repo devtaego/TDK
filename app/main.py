@@ -48,7 +48,7 @@ from .chat import handle_chat
 from .config import settings
 from .speech import tone
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
-from .services.market import market
+from .services.market import market, is_us as market_is_us
 from .services.realtime import realtime
 from .analysis import alert_budget
 from . import tts
@@ -411,6 +411,18 @@ async def indices():
 async def stocks_search(q: str = Query(min_length=1, max_length=20)):
     """관심 종목 추가 화면의 종목 이름 검색 (코스피·코스닥 상장사 + 미국 주요 종목)."""
     return {"items": await market.search(q)}
+
+
+@app.get("/v1/stocks/resolve", dependencies=[Depends(auth)])
+async def stocks_resolve(q: str = Query(min_length=1, max_length=60)):
+    """말한 문장에서 종목 하나를 찾아 현재가와 함께 돌려줌 (보유·관심에 없는 종목을 말로 주문 화면에 채울 때). 못 찾으면 빈 값."""
+    code = market.resolve_code(q)
+    if not code or market_is_us(code):
+        return {}
+    qt = await market.quote(code)
+    if not qt or not qt.price:
+        return {}
+    return {"code": code, "name": qt.name or market.name_of(code), "price": qt.price, "change_rate": qt.change_rate}
 
 
 @app.get("/v1/market/glance", dependencies=[Depends(auth)])

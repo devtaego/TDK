@@ -221,7 +221,8 @@ def _wants_end(text: str) -> bool:
 
 
 def _wants_order(text: str) -> bool:
-    return any(w in text for w in ORDER_WORDS)
+    # "팔아야 할까", "사도 될까"는 주문이 아니라 판단 질문: 정보만 답하는 쪽(_ADVICE)으로 보냄
+    return any(w in text for w in ORDER_WORDS) and not _ADVICE.search(text)
 
 
 ORDER_REPLY = "주문은 키바가 대신 넣지 않아요. 키바 화면에서 '삼성전자 3주 18만 원에 사 줘'처럼 말하면 주문 화면을 채워 드리고, 마지막 확인은 직접 눌러 주세요."
