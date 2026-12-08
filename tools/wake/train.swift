@@ -17,6 +17,13 @@ let trainErr = model.trainingMetrics.classificationError
 let valErr = model.validationMetrics.classificationError
 print(String(format: "학습 정확도 %.1f%% · 검증 정확도 %.1f%% · %.0f초", (1 - trainErr) * 100, (1 - valErr) * 100, Date().timeIntervalSince(t0)))
 print("검증 혼동표:\n\(model.validationMetrics.confusion)")
+// 학습에 안 쓴 목소리(data/wake/test)로 시험: 처음 듣는 사람 목소리에서 '키바야'를 몇 번 알아듣는지
+let testDir = setDir.deletingLastPathComponent().appendingPathComponent("test", isDirectory: true)
+if FileManager.default.fileExists(atPath: testDir.appendingPathComponent("kibaya").path) {
+    let ev = model.evaluation(on: .labeledDirectories(at: testDir))
+    print(String(format: "처음 듣는 목소리 시험 정확도 %.1f%%", (1 - ev.classificationError) * 100))
+    print("시험 혼동표:\n\(ev.confusion)")
+}
 let meta = MLModelMetadata(author: "KIBA", shortDescription: "키바야 호출어 소리 분류 (kibaya/other/background)", version: ISO8601DateFormatter().string(from: Date()))
 let tmp = out.deletingLastPathComponent().appendingPathComponent("KibaWake.tmp.mlmodel")
 try? FileManager.default.removeItem(at: tmp)

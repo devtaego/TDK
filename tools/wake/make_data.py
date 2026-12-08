@@ -191,13 +191,15 @@ def eleven(text: str, voice: str, stab: float, key: str, cache: Path) -> Path | 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-eleven", action="store_true")
-    ap.add_argument("--eleven-voices", type=int, default=12)
+    ap.add_argument("--eleven-voices", type=int, default=30)
+    ap.add_argument("--holdout", type=int, default=4, help="학습에 안 쓰고 시험에만 쓸 일레븐랩스 목소리 수 (처음 듣는 목소리 시험)")
     ap.add_argument("--aug", type=int, default=4, help="소리 하나당 늘릴 벌 수")
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
     random.seed(a.seed)
-    cache, out = WAKE / "cache", WAKE / "set"
+    cache, out, test = WAKE / "cache", WAKE / "set", WAKE / "test"
     src: dict[str, list[tuple[str, list[float]]]] = {"kibaya": [], "other": []}
+    held: dict[str, list[list[float]]] = {"kibaya": [], "other": []}
 
     vs = mac_voices()
     print("맥 한국어 목소리:", ", ".join(vs) or "없음")
@@ -214,7 +216,14 @@ def main() -> None:
             ev = eleven_voices(key, a.eleven_voices)
         except Exception as e:
             print("일레븐랩스 목소리 목록 실패:", e); ev = []
-        print("일레븐랩스 목소리", len(ev), "개")
+        random.shuffle(ev)
+        hv, ev = ev[:a.holdout], ev[a.holdout:]
+        print("일레븐랩스 목소리", len(ev), "개 학습 ·", len(hv), "개 시험용")
+        for v in hv:  # 학습에 안 넣는 목소리: 처음 듣는 사람 목소리에서 몇 번 알아듣는지 시험
+            for t in POS[:5]:
+                if (p := eleven(t, v, 0.5, key, cache)): held["kibaya"].append(read_wav(p))
+            for t in random.sample(NEG, 12) + random.sample(SENT, 4):
+                if (p := eleven(t, v, 0.5, key, cache)): held["other"].append(read_wav(p))
         for v in ev:
             for stab in (0.3, 0.7):
                 for t in POS[:5]:
@@ -237,8 +246,16 @@ def main() -> None:
     if not src["kibaya"]:
         sys.exit("'키바야' 재료가 없어요. 맥 한국어 음성(유나)을 내려받거나 일레븐랩스 키·녹음을 확인해 주세요.")
 
-    if out.exists():
-        shutil.rmtree(out)
+    for d in (out, test):
+        if d.exists():
+            shutil.rmtree(d)
+    for lb, xs in held.items():
+        for i, x in enumerate(xs):
+            w = trim(x)
+            if w:
+                write_wav(test / lb / f"{i:04d}.wav", place(norm(w, 0.5), SR) if len(w) < SR else norm(w, 0.5))
+    if held["kibaya"]:
+        print("시험용(처음 듣는 목소리):", {k: len(v) for k, v in held.items()}, "→", test)
     beds = [x for _, x in src["other"] if len(x) > SR]  # 뒤에 깔 말소리 (키바가 말하는 중 부르는 경우)
     n = {"kibaya": 0, "other": 0, "background": 0}
 
