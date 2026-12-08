@@ -282,7 +282,7 @@ function homeAcct() {
   const pc = v => sign(v, x => x.toFixed(2) + '%');
   return `<div class="card kacct">
     <div class="kah"><span class="klbl">내 계좌 · 평가금액</span>${S.snapAt ? `<span class="kvat">${esc(S.snapAt.slice(0, 5))} 기준</span>` : ''}</div>
-    <div class="kat">${hide ? '••••' : esc(A.won(Math.round(P.val)))}</div>
+    <div class="kat">${hide ? '••••' : esc(A.won(Math.round(P.val))).replace(/원$/, '<small>원</small>')}</div>
     <div class="kad"><span>오늘</span><b class="${cls(P.dp)}">${hide ? '••••' : esc((d >= 0 ? '+' : '−') + A.won(Math.abs(d)))} (${esc(pc(P.dp))})</b></div>
     <div class="kad"><span>산 값 대비</span><b class="${cls(P.ret)}">${hide ? '••••' : esc((P.pl >= 0 ? '+' : '−') + A.won(Math.abs(Math.round(P.pl))))} (${esc(pc(P.ret))})</b></div>
     ${mv.length ? `<div class="kamvl">오늘 많이 움직인 종목</div><div class="kamv">${mv.map(x => `<span><small>${esc(x.s.name)}</small><b class="${cls(x.d)}">${esc(pc(x.d))}</b></span>`).join('')}</div>` : ''}
@@ -1648,7 +1648,7 @@ function pvItems(kind) {
 // 한 줄만 바로 듣기: 대화 화면으로 가서 그 문장만 읽어 줌
 function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); answer(t); }
 // 브리핑 탭 항목: 꼬리표는 앞 줄과 다를 때만, 숫자는 오름 빨강·내림 파랑, 줄 전체를 누르면 그 항목만 듣기
-const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || '소식'), pt = prev ? esc(prev.tag || KTAG[prev.kind] || '소식') : ''; return `<button class="kpvr kpvb" data-pv="${kind}:${i}" aria-label="${esc(it.title)} 듣기">${tg !== pt ? `<span class="ktag">${tg}</span>` : ''}<span class="t">${emNum(it.title)}</span>${ki('play', 16)}</button>`; };
+const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || '소식'), pt = prev ? esc(prev.tag || KTAG[prev.kind] || '소식') : ''; const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, ''); return `${tg !== pt ? `<div class="kpvg">${tg}</div>` : ''}<button class="kpvr kpvb" data-pv="${kind}:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}</span>${ki('play', 16)}</button>`; };
 /* 브리핑 탭 맨 위 요약 두세 문장: 홈 계좌 카드와 같은 값 */
 function briefSum() {
   if (pfWait() || S.hideAmt) return '';
@@ -1968,7 +1968,7 @@ function viewCard(v, at) {
   if (v.kind === 'pf') {
     const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
     return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
-    <div class="kvp"><span>${wonN(v.total)}원</span><em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em></div>
+    <div class="kvp"><span>${wonN(v.total)}<small>원</small></span><em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em></div>
     ${v.day != null ? `<div class="kvs">오늘 <b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원 (${v.dp > 0 ? '+' : ''}${(Math.round(v.dp * 100) / 100).toFixed(2)}%)</b></div>` : ''}
     <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
     <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
