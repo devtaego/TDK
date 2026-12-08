@@ -554,10 +554,10 @@ button.knext>svg:last-child{color:var(--k-mut);flex:none}
 .kmodep{height:44px;flex:1;min-width:0;max-width:200px;padding:0 14px;white-space:nowrap;border-radius:22px;border:1px solid var(--k-line);background:#fff;color:var(--k-hi);font-size:15px;font-weight:700}
 .kmsgs{display:flex;flex-direction:column;gap:16px;padding-bottom:84px}
 .kmu{align-self:flex-end;max-width:78%;padding:12px 16px;border-radius:20px 20px 6px 20px;background:var(--k-soft);border:1px solid #f4d9e8;font-size:18px;font-weight:800;line-height:1.35}
-.kmu small,.kma small{display:block;font-size:12px;font-weight:600;color:var(--k-mut);margin-bottom:3px}.kma small{color:var(--k-hi)}
+.kmu>small,.kma>div>small{display:block;font-size:12px;font-weight:600;color:var(--k-mut);margin-bottom:3px}.kma>div>small{color:var(--k-hi)}
 .kma{display:flex;gap:8px;align-items:flex-start}.kma img{border-radius:50%;flex:none}
 .kma>div{flex:1;padding:14px 16px;border-radius:6px 20px 20px 20px;background:#fff;border:1px solid var(--k-line);font-size:17px;line-height:1.5;font-weight:500}
-.kma em{display:block;margin-top:10px;font-style:normal;font-size:12px;color:var(--k-mut)}
+.kma>div>em{display:block;margin-top:10px;font-style:normal;font-size:12px;color:var(--k-mut)}
 .kcomp{position:absolute;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;gap:10px;height:60px;padding:0 8px;border-radius:20px;background:#fff;border:1px solid var(--k-line);box-shadow:0 6px 18px -8px rgba(34,26,37,.25)}
 .kcomp input{flex:1;min-width:0;height:44px;border:0;background:none;font:inherit;font-size:17px;color:var(--k-ink);outline:none}
 .kcomp .kmic,.kcomp .ksend{width:44px;height:44px;border:0;border-radius:13px;background:linear-gradient(180deg,var(--k-a1),var(--k-a2));color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -793,6 +793,12 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kvg span,.kvg b,.kvs b,.kvp span,.ezcard b,.ezp{white-space:nowrap}.kvg span{min-width:0}
 @media (max-width:380px){.kvg span{font-size:14px}.kvg{gap:6px}}
 #ktoast{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translate(-50%,10px);z-index:80;background:rgba(30,26,34,.92);color:#fff;font-size:14px;font-weight:600;padding:10px 16px;border-radius:20px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}#ktoast.on{opacity:1;transform:translate(-50%,0)}
+/* 브리핑 탭: 시간대 고르기 */
+.kbslot{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:2px 0 4px}.kbslot button{flex:none;display:inline-flex;align-items:center;gap:5px;height:38px;padding:0 15px;border-radius:19px;border:1px solid var(--k-line);background:#fff;color:var(--k-ink);font:600 15px/1 inherit}
+.kbslot button.on{background:#1d1a21;border-color:#1d1a21;color:#fff}.kbslot i{font-style:normal;font-size:11px;font-weight:700;color:var(--k-a1);background:var(--k-soft);border-radius:8px;padding:2px 6px}.kbslot .on i{background:rgba(255,255,255,.18);color:#fff}
+.kma .ksayit{margin-top:10px;height:38px;font-size:14px}
+/* '대기 중' 표시가 가운데 KIBA 글자와 겹치지 않게 작게 (점만, 듣는 중일 때만 글자) */
+.kwk{padding:0;width:30px;justify-content:center;font-size:0;gap:0}.kwk.hot{width:auto;padding:0 10px;font-size:12px;gap:5px}
 </style>
 </head>
 <body>
