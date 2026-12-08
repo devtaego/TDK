@@ -787,6 +787,12 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .ezxn{background:#121215!important;border-top:1px solid #26262c}.ezxn button{color:#c9c8cf!important}.ezxn button.on{color:#a47cf2!important}
 .ezob{}.ezor>b.ezol{font-size:17px}
 .ohot{font-size:14px;font-weight:700;color:#ffb020;background:rgba(255,176,32,.12);border-radius:10px;padding:8px 10px;text-align:center}
+/* 떠 있는 '말로 물어보세요' 버튼이 맨 아래 내용(지난 대화 안내 등)을 가리지 않게 여백 */
+.body.kpad:has(+ .kfab){padding-bottom:calc(92px + env(safe-area-inset-bottom))!important}
+/* 손익·금액이 숫자 중간에서 줄바꿈되지 않게 */
+.kvg span,.kvg b,.kvs b,.kvp span,.ezcard b,.ezp{white-space:nowrap}.kvg span{min-width:0}
+@media (max-width:380px){.kvg span{font-size:14px}.kvg{gap:6px}}
+#ktoast{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translate(-50%,10px);z-index:80;background:rgba(30,26,34,.92);color:#fff;font-size:14px;font-weight:600;padding:10px 16px;border-radius:20px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}#ktoast.on{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
 <body>

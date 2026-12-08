@@ -324,9 +324,12 @@ async function apiFetch(url, opt) {
   if (r.status === 401 && askToken()) r = await fetch(url, Object.assign({}, opt, { headers: apiH() }));
   return r;
 }
+// 기기별 id: 모든 폰이 같은 데모 계정을 써도 대화 횟수 제한은 기기마다 따로
+function devId() { try { let v = localStorage.getItem('kiba-dev'); if (!v) { v = 'd' + Math.random().toString(36).slice(2, 12); localStorage.setItem('kiba-dev', v); } return v; } catch (e) { return undefined; } }
+function kToast(t) { let el = document.getElementById('ktoast'); if (!el) { el = document.createElement('div'); el.id = 'ktoast'; el.setAttribute('role', 'status'); document.body.appendChild(el); } el.textContent = t; el.className = 'on'; clearTimeout(kToast.t); kToast.t = setTimeout(() => { el.className = ''; }, 1800); }
 async function apiChat(text) {
   const ac = window.AbortController ? new AbortController() : null, to = ac && setTimeout(() => ac.abort(), 15000);  // 서버가 응답 없이 멈추면 15초 뒤 포기 (무한 대기 방지)
-  let r; try { r = await apiFetch('/v1/chat', Object.assign({ method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid }) }, ac ? { signal: ac.signal } : {})); } finally { clearTimeout(to); }
+  let r; try { r = await apiFetch('/v1/chat', Object.assign({ method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid, device: devId() }) }, ac ? { signal: ac.signal } : {})); } finally { clearTimeout(to); }
   if (!r.ok) { const e = new Error('chat ' + r.status); e.status = r.status; throw e; }
   const j = await r.json(); API.sid = j.session_id; return j;
 }
@@ -1808,8 +1811,9 @@ function viewCard(v, at) {
   if (v.kind === 'pf') {
     const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
     return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
-    <div class="kvp"><span>${wonN(v.total)}원</span><em class="kvc ${sgn(v.pr)}">${pctS(v.pr)}</em></div>
+    <div class="kvp"><span>${wonN(v.total)}원</span><em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em></div>
     <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
+    <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
     <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar"><i class="${sgn(r.pr)}" style="width:${Math.max(3, Math.abs(r.pr) / mx * 100)}%"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
   }
   return '';
@@ -1974,11 +1978,11 @@ function scrOrder() {
   const o = S.order, s = A.find(o.code), sn = snap(), px = A.priceAt(s, sn), c = A.chgAt(s, sn), B = oBook(s), buy = o.side === 'buy';
   const mx = oMax(o, s), p = o.type === 'market' ? px : o.price, amt = p * o.qty;
   // 지금 가격보다 싸게 팔거나 비싸게 사는 지정가는 걸어 두는 게 아니라 바로 체결됨 → 알려 줌 (가격 추천은 하지 않음)
-  const hot = o.type === 'limit' && o.price > 0 && px > 0 && (buy ? o.price > px : o.price < px), hotTxt = hot ? `<div class="ohot">지금 ${owon(px)}원이라 바로 체결될 수 있어요</div>` : '';
+  const hot = o.type === 'limit' && o.typed && o.price > 0 && px > 0 && (buy ? o.price > px : o.price < px), hotTxt = hot ? `<div class="ohot">지금 ${owon(px)}원이라 바로 체결될 수 있어요</div>` : '';
   const row = (x, kind) => `<button class="obk ${kind}${o.type === 'limit' && x.p === o.price ? ' sel' : ''}${x.p === px ? ' cur' : ''}" data-oprice="${x.p}"><i style="width:${Math.round(x.v / B.max * 100)}%"></i><span class="${cls(x.p - (px / (1 + c / 100)))}">${owon(x.p)}</span><em>${owon(x.v)}</em></button>`;
   return sb() + `<div class="body od" style="gap:10px">
   <div class="hd"><button class="ywic" data-act="oback" aria-label="뒤로">‹</button><h2 style="font-size:17px;flex:1">주식주문</h2><button class="omic ${S.listening ? 'on' : ''}" data-act="mic" aria-label="${S.listening ? '말하기 끝' : '말로 수량·가격 정하기'}">${MICSVG}<span>${S.listening ? '듣는 중' : '말로 입력'}</span></button></div>
-  ${S.listening || o.heard ? `<div class="ovoice">${S.listening ? `<span class="k">듣는 중…</span> ${esc(S.interim || '')}` : `<span class="k">들은 말</span> ${esc(o.heard)}${o.say ? `<br><b>${esc(o.say)}</b>` : ''}`}</div>` : `<div class="ovoice k">${S.set.easy ? '“3주”, “18만 원에”, “팔게요로”처럼 말해도 돼요. 마지막 확인은 직접 눌러 주세요.' : '“10주”, “5주 더”, “18만 5천 원”, “한 호가 올려”, “시장가로”, “매도로”처럼 말해도 돼요. 주문은 확인 버튼을 직접 눌러야 나가요.'}</div>`}
+  ${S.listening || o.heard ? `<div class="ovoice">${S.listening ? `<span class="k">듣는 중…</span> ${esc(S.interim || '')}` : `<span class="k">들은 말</span> ${esc(o.heard)}${o.say ? `<br><b>${esc(o.say)}</b>` : ''}`}</div>` : `<div class="ovoice k">${S.set.easy ? '“3주”, “18만 원에”, “팔게요로”처럼 말해도 돼요. 마지막 확인은 직접 눌러 주세요.' : '“10주”, “5주 더”, “18만 5천 원”, “한 호가 올려”, “매도로”처럼 말해도 돼요. 말로는 지정가만 정하고, 주문은 확인 버튼을 직접 눌러야 나가요.'}</div>`}
   <div class="ofrom"><img src="kiba-face.png" alt="" width="22" height="22"><span>키바에서 <b>${esc(s.name)}</b>${ojosa(s.name)} 불러왔어요 · 종목 검색 없이 바로 주문</span></div>
   ${S.set.easy ? `<div class="ezo">
   <div class="ezoh"><b>${esc(s.name)}</b><span class="${cls(c)}">${owon(px)}원 (${sign(c, v => v.toFixed(2) + '%')})</span></div>
@@ -2177,6 +2181,8 @@ document.addEventListener('click', e => {
   if (!b && S.screen === 'talk' && S.talk && (S.speaking || S.talk.playing) && e.target.closest('.ktalk')) { bargeIn(); chime(); listen(); return; }
   if (!b) return;
   const d = b.dataset;
+  // 시연 화면의 영웅문 버튼 중 아직 연결 안 된 것(관심종목·차트·계좌 등): 아무 반응 없지 않게 짧게 안내
+  if (b.tagName === 'BUTTON' && !Object.keys(d).length && !b.id && !b.disabled && !b.closest('form,details,.osheet') && b.closest('#scr') && !b.onclick) { kToast('시연에서는 키바 기능만 동작해요'); return; }
   // 마이크가 허용되지 않았으면 키바 기능(말하기·질문·브리핑 듣기)은 어디서 눌러도 시작하지 않고 마이크 안내로 보냄
   if (!window.claude && !micOk() && !b.closest('.kmg') && (d.say || d.replay || d.slot || /^(talknow|talknew|mic|listen|wake|kbd|accept|notilisten|livelisten)$/.test(d.act || ''))) {
     if (S.screen === 'order') { S.note = '마이크를 허용해야 말로 주문 화면을 채울 수 있어요. 손으로 입력은 그대로 돼요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3500); return; }
@@ -2285,7 +2291,7 @@ document.addEventListener('input', e => {
   const t = e.target; if (!S.order || (t.id !== 'oqty' && t.id !== 'oprice')) return;
   const n = parseInt(String(t.value).replace(/[^0-9]/g, ''), 10) || 0, o = S.order, s = A.find(o.code);
   if (!o.typed) { o.typed = true; o.taps++; }
-  if (t.id === 'oqty') o.qty = Math.min(n, oMax(o, s)); else o.price = n;
+  if (t.id === 'oqty') o.qty = Math.min(n, oMax(o, s)); else { o.price = n; o.typed = true; }
   const p = o.type === 'market' ? A.priceAt(s, snap()) : o.price, el = document.getElementById('oamt'); if (el) el.textContent = owon(p * o.qty) + '원';
   const b = document.querySelector('#scr [data-act=oconfirm]'); if (b) b.disabled = !(o.qty > 0);
 });

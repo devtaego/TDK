@@ -97,6 +97,7 @@ class ChatRequest(BaseModel):
     user_id: str = "demo"
     message: str
     session_id: str | None = None
+    device: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{4,40}$")  # 기기별 대화 횟수 제한용 (모든 폰이 demo를 같이 써도 따로 셈)
 
 
 class ChatResponse(BaseModel):

@@ -138,3 +138,23 @@ def test_llm_answer_tidied_like_rules():
     from app.chat import tidy_llm
     out = tidy_llm("**코스피**는 5296.48로 1.46% 올랐고 SK하이닉스는 보합이에요.", "easy")
     assert "5,296" in out and "1.5%" in out and "*" not in out and "거의 그대로예요" in out
+
+
+def test_follow_up_uses_last_stock(monkeypatch):
+    import asyncio
+    from app import chat
+    from app.schemas import ChatRequest
+    seen = []
+
+    async def fake_rule(text, mode):
+        seen.append(text)
+        return "답이에요.", []
+
+    async def no_view(text, used):
+        return None
+    monkeypatch.setattr(chat, "rule_based", fake_rule)
+    monkeypatch.setattr(chat, "build_view", no_view)
+    r = asyncio.run(chat._handle_chat(ChatRequest(message="삼성전자 얼마야")))
+    asyncio.run(chat._handle_chat(ChatRequest(message="왜 올랐어", session_id=r.session_id)))
+    asyncio.run(chat._handle_chat(ChatRequest(message="오늘 시장 어때", session_id=r.session_id)))
+    assert seen[1] == "삼성전자 왜 올랐어" and seen[2] == "오늘 시장 어때"

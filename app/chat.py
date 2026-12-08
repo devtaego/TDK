@@ -89,6 +89,9 @@ LIST_RE = re.compile(r"뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|�
 ORDER_WORDS = ["사줘", "팔아", "매수해", "매도해", "주문해", "사 줘", "팔아줘", "구매해"]
 MAX_TURNS = 10
 
+_ref: dict[str, str] = {}  # 세션별 마지막으로 말한 종목 이름 (이어 묻기용)
+_FOLLOW = re.compile(r"(왜|이유|얼마|어때|올랐|내렸|떨어|빠졌|뉴스|공시|소식|몇\s?주|수익|손익)")
+_MARKET_WORD = re.compile(r"(시장|코스피|코스닥|지수|나스닥|환율|내\s?종목|전체|계좌|자산)")
 _sessions: dict[str, list] = defaultdict(list)  # 세션별 대화 기록 (메모리. 운영 시 Redis 등으로)
 _SESSIONS_MAX = 200  # 오래된 대화 세션부터 지움 (서버 메모리가 끝없이 늘지 않게, 대화 원문을 오래 들고 있지 않게)
 
@@ -96,6 +99,8 @@ _SESSIONS_MAX = 200  # 오래된 대화 세션부터 지움 (서버 메모리가
 def _prune_sessions() -> None:
     while len(_sessions) > _SESSIONS_MAX:
         _sessions.pop(next(iter(_sessions)))
+    while len(_ref) > _SESSIONS_MAX:
+        _ref.pop(next(iter(_ref)))
 
 MODE_GUIDE = {
     "easy": "주식 용어에 익숙하지 않은 사람도 바로 이해하도록 전문 용어를 일상적인 말로 풀어서 설명한다. 듣는 사람을 낮추거나 가르치는 말투는 쓰지 않는다. 보합·순매수·시가총액 같은 말 대신 '거의 그대로', '산 게 더 많아요'처럼 쉬운 말로 한다.",
@@ -601,6 +606,12 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
     r_raw, r_fix = market.resolve_code(raw), (market.resolve_code(fixed) if fixed != raw else None)
     text = fixed if fixed != raw and (not r_raw or (r_fix and r_fix != r_raw)) else raw
     heard = text if text != raw else None
+    # 이어 묻기: "삼성전자 얼마야" 다음 "왜 올랐어"처럼 종목 없이 물으면 바로 앞 종목으로 이어서 답함
+    code_now = r_fix if text == fixed and fixed != raw else r_raw
+    if code_now:
+        _ref[session_id] = market.name_of(code_now)
+    elif session_id in _ref and len(text) <= 25 and _FOLLOW.search(text) and not _MARKET_WORD.search(text):
+        text = f"{_ref[session_id]} {text}"
 
     # 빠른 처리: 종료·주문은 LLM을 거치지 않아 즉시 응답 (음성은 지연이 체감되기 쉬움)
     if re.search(r"다시\s?(말해|한\s?번|얘기|들려)|뭐라고(\s?했|요)?\??$|못\s?들었", text) and _last.get(req.user_id):

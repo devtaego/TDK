@@ -58,6 +58,11 @@ def _us_exchange(name: str) -> str:
     return "ND"
 
 
+# 키움 호출 줄: 동시에 여러 폰이 열려도 서버가 밀려 멈추지 않도록 대기 수·대기 시간에 상한
+MAX_QUEUE = 16
+QUEUE_WAIT = 8.0
+
+
 class KiwoomError(RuntimeError):
     pass
 
@@ -75,7 +80,8 @@ class KiwoomClient:
         # 호출 사이 최소 간격. 모의서버는 연달아 부르면 429가 자주 나서(실측 9번 중 4번), 미리 띄워 재시도 대기를 줄인다
         self._gap = 0.25 if use_mock_server else 0.06
         self._last = 0.0
-        self._http = httpx.AsyncClient(timeout=10)
+        self._http = httpx.AsyncClient(timeout=httpx.Timeout(6, connect=3))
+        self._waiting = 0  # 줄 선 호출 수: 너무 길면 바로 실패시켜 서버가 밀려 멈추지 않게
 
     async def _get_token(self) -> str:
         async with self._lock:
@@ -100,7 +106,16 @@ class KiwoomClient:
 
     async def _post(self, path: str, api_id: str, body: dict) -> dict:
         token = await self._get_token()
-        async with self._call_sem:
+        if self._waiting >= MAX_QUEUE:
+            raise KiwoomError(f"{api_id} 대기 초과(요청이 몰림)")
+        self._waiting += 1
+        try:
+            await asyncio.wait_for(self._call_sem.acquire(), QUEUE_WAIT)
+        except asyncio.TimeoutError:
+            raise KiwoomError(f"{api_id} 대기 시간 초과") from None
+        finally:
+            self._waiting -= 1
+        try:
             for attempt in range(3):  # 429(요청 과다)면 잠시 쉬고 재시도
                 wait = self._last + self._gap - asyncio.get_running_loop().time()
                 if wait > 0:
@@ -118,6 +133,8 @@ class KiwoomClient:
                 if r.status_code != 429 or attempt == 2:
                     break
                 await asyncio.sleep(0.5 * (attempt + 1))
+        finally:
+            self._call_sem.release()
         r.raise_for_status()
         data = r.json()
         if str(data.get("return_code", "0")) != "0":

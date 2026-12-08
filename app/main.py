@@ -151,14 +151,22 @@ async def _preview(user_id: str, slot):
     return await make()
 
 
+CHAT_TIMEOUT = 12.0  # 초. 휴대폰은 15초에 끊으므로 그 전에 답
+
+
 @app.post("/v1/chat", response_model=ChatResponse, dependencies=[Depends(auth)])
 async def chat(req: ChatRequest):
     """음성 대화 한 턴. 같은 대화는 응답의 session_id를 다음 요청에 넣어 이어간다."""
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="message가 비어 있어요")
-    if not budget.take_chat(req.user_id):
+    if not budget.take_chat(f"{req.user_id}:{req.device or '-'}"):
         raise HTTPException(status_code=429, detail="질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.")
-    return await handle_chat(req)
+    try:  # 키움이 밀려도 대화가 무한히 기다리지 않게: 상한을 넘으면 짧게 사과하고 다음 질문을 받음
+        return await asyncio.wait_for(handle_chat(req), CHAT_TIMEOUT)
+    except asyncio.TimeoutError:
+        _logging.getLogger("kiba").warning("chat timeout")
+        return ChatResponse(session_id=req.session_id or secrets.token_hex(8), reply="지금 시세를 불러오는 게 늦어지고 있어요. 잠시 뒤에 다시 물어봐 주세요.",
+                            end_conversation=False, tools_used=[])
 
 
 class TTSRequest(BaseModel):
