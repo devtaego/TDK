@@ -1,7 +1,10 @@
 -- ============================================================================
 -- 사건 → 종목 중요도 (event_instrument_impacts 채우기)
 --
--- 흐름 4가 쓰는 마지막 연결이다. 업종 프로필의 점수를 그 시점 업종에 속한 종목으로 내린다.
+-- 흐름 4가 쓰는 마지막 연결이다. 업종 프로필을 그 시점 업종에 속한 종목으로 내린다.
+--
+-- 2026-12-08 (마이그레이션 23): 점수를 싣지 않는다. impact_score 는 NULL 이고, 종목은 profile_id 로
+-- 업종 프로필(반응 배율 relative_reaction, 표본, 상태, 달력 별점)을 가리킨다. 반응성으로 별점을 매기지 않는다.
 --
 --   event_versions.type_code + events.case_key(지표) ──┐
 --   instrument_classifications (그 시점)              ──┼→ event_sector_impact_profiles
@@ -23,13 +26,13 @@
 --             (2026-12-07 최종 결과 묶음으로 확정). 전체 구간 배율을 지표 고유 영향도로 쓰면
 --             안 된다 (수출입 2일 구간은 59회 중 47회가 다른 발표와 겹친다).
 --   horizon = '1d'                            흐름 5가 장마감 후 일 1회 돈다.
---   model   = 'combined-stars-v1'             실증+달력 결합 발행본.
+--   model   = 'reaction-profile-v1'           업종 반응 발행본 (별점 없음. 전에는 combined-stars-v1)
 --
--- 점수가 없으면 impact_basis='unscored', impact_score=NULL. **0 이 아니다.**
+-- 업종 프로필을 찾으면 impact_basis='sector_profile'(점수 NULL), 못 찾으면 'unscored'.
 --
 -- 다시 돌리면 갱신한다 (2026-12-07). 같은 (사건 버전, 종목, horizon, rule_version) 행이 있으면
 -- 점수·근거·프로필이 달라졌을 때만 고치고 computed_at 을 새로 찍는다. 같으면 건드리지 않는다.
--- 결합 별점을 새로 발행하면 publish_sector_impact.py 가 이 파일을 읽어 이미 계산된 사건 전부에 다시 돌린다
+-- 업종 반응을 새로 발행하면 publish_sector_impact.py 가 이 파일을 읽어 이미 계산된 사건 전부에 다시 돌린다
 -- (아래 `where ev.event_version_id = :event_version_id` 한 줄만 바꿔서. 그 줄을 고치면 스크립트도 고친다).
 --
 -- 쓰는 법: :event_version_id 하나만 채운다.
@@ -53,14 +56,17 @@ insert into air.event_instrument_impacts
    rule_version, impact_basis, impact_score, rationale, computed_at)
 select t.event_version_id, t.type_code, i.instrument_id, p.profile_id, '1d',
        'sector-profile-v1',
-       case when p.importance_score is null then 'unscored' else 'sector_profile' end,
-       p.importance_score,
+       case when p.profile_id is null then 'unscored' else 'sector_profile' end,
+       null::numeric,
        case when t.family is null
               then '일정 키에 대응하는 반응 분석 family 가 없다'
-            when p.importance_score is null
-              then '업종 프로필에 점수 없음 (' || t.family || ')'
-            else '업종 ' || e.name || ' 결합 별점 ' || p.importance_score::text
-                 || ' (' || p.estimate_status || ', 표본 ' || p.sample_count || ')' end,
+            when p.profile_id is null
+              then '업종 프로필 없음 (' || t.family || ')'
+            when p.estimate_status = 'ready'
+              then '업종 ' || e.name || ' 반응 배율 ' || round(p.relative_reaction, 2)::text
+                   || '배 (표본 ' || p.sample_count || ')'
+            else '업종 ' || e.name || ' 반응 측정 부족 (' || p.estimate_status || ', 표본 '
+                 || coalesce(p.sample_count, 0) || ')' end,
        now()
   from target t
   join air.instrument_classifications c
@@ -73,7 +79,7 @@ select t.event_version_id, t.type_code, i.instrument_id, p.profile_id, '1d',
    and p.variant_key  = t.family || '|without_macro_and_disclosure_in_window'
    and p.horizon      = '1d'
    and p.model_run_id = (select model_run_id from air.impact_model_runs
-                          where model_version = 'combined-stars-v1'
+                          where model_version = 'reaction-profile-v1'
                             and published_at is not null
                           order by published_at desc limit 1)
 on conflict (event_version_id, instrument_id, horizon, rule_version) do update
@@ -84,7 +90,7 @@ on conflict (event_version_id, instrument_id, horizon, rule_version) do update
        is distinct from (excluded.profile_id, excluded.impact_basis, excluded.impact_score, excluded.rationale);
 
 -- 확인
-select coalesce(impact_score::text,'점수없음') as 결합별점, impact_basis, count(*) as 종목
-  from air.event_instrument_impacts
- where event_version_id = :event_version_id and rule_version = 'sector-profile-v1'
- group by 1,2 order by 1;
+select x.impact_basis, p.estimate_status, count(*) as 종목, min(p.relative_reaction) as 최소배율, max(p.relative_reaction) as 최대배율
+  from air.event_instrument_impacts x left join air.event_sector_impact_profiles p on p.profile_id = x.profile_id
+ where x.event_version_id = :event_version_id and x.rule_version = 'sector-profile-v1'
+ group by 1,2 order by 1,2;

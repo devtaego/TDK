@@ -120,7 +120,7 @@ class DemoRepository:
     def schedule_impacts(self, evs, ids):
         if "sv-demo-1" in evs and U_SAMSUNG in ids:
             return [{"event_version_id": "sv-demo-1", "instrument_id": U_SAMSUNG, "impact_basis": "sector_profile",
-                     "impact_score": 2.5, "estimate_status": "ready", "relative_reaction": 1.376}]
+                     "impact_score": None, "estimate_status": "ready", "relative_reaction": 1.376}]
         return []
 
     def anomalies(self, ids, since, cutoff):

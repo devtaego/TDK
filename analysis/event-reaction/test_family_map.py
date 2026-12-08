@@ -86,21 +86,21 @@ class TestHorizon(unittest.TestCase):
 
 
 class TestEstimateStatus(unittest.TestCase):
-    def test_구간이_있고_별점이_있으면_ready(self):
+    def test_구간이_있고_측정을_쓸_수_있으면_ready(self):
         self.assertEqual(
-            estimate_status_for(M, "exploratory_interval_available", 3), "ready")
+            estimate_status_for(M, "exploratory_interval_available", True), "ready")
 
-    def test_별점이_보류면_ready_로_안_보낸다(self):
+    def test_측정을_못_쓰면_ready_로_안_보낸다(self):
         self.assertEqual(
-            estimate_status_for(M, "exploratory_interval_available", None), "low_sample")
+            estimate_status_for(M, "exploratory_interval_available", False), "low_sample")
 
     def test_표본_부족은_low_sample(self):
         self.assertEqual(
-            estimate_status_for(M, "insufficient_events_for_interval", 2), "low_sample")
+            estimate_status_for(M, "insufficient_events_for_interval", True), "low_sample")
 
     def test_모르는_상태는_멈춘다(self):
         with self.assertRaises(UnknownFamily):
-            estimate_status_for(M, "whatever", 1)
+            estimate_status_for(M, "whatever", True)
 
 
 class TestCheck(unittest.TestCase):

@@ -38,6 +38,8 @@
 | 18 | **적용 (2026-12-07 저녁).** 문서에는 적용이라 적혀 있었지만 운영 DB 에 없어서 이때 적용했다. `anomaly_signals.beta` 추가 (시장모형 β, 판정 근거 15 → 16개) |
 | 21 | **적용 (2026-12-07 저녁, 18 다음).** 장중 이상치 (흐름 6): `intraday_thresholds`(시간대×규모군 k), `intraday_baselines`(종목별 새벽 기준, 슬롯 77개 배열), `anomaly_signals` 에 `signal_scope`·`bar_time`·`time_bucket`·`baseline_asof`. 18 다음에 적용 |
 | 19 | **적용 (2026-12-07).** `index_reaction_profiles.cohort` 에 `without_macro_and_disclosure_in_window` 허용 (섹터 공시 코호트, 최종 결과 묶음). 12-07 재분석본 적재 전에 적용 |
+| 22 | 공시 반응 앱용 표 (`disclosure_reaction_cells`·`_stocks`·`_recent`). 별점 없이 배수·95% 구간·표본 수. **적용 (2026-12-08, Supabase 이력 22 → 22b → 22c).** 적재(`load_disclosure_reaction.py --execute`)는 아직 |
+| 23 | **반응성 별점 제거 (2026-12-08, 미적용).** `index_reaction_profiles.stars` 비우고 잠금(15 이전), `event_sector_impact_profiles.importance_score` 비움 + `calendar_stars`·`calendar_is_proxy` 열, `ready` 조건에서 점수 제외, 종목 영향은 점수 없이 업종 프로필을 가리킬 수 있게. 적용 뒤 `publish_sector_impact.py` (`reaction-profile-v1`) |
 
 ## queries/
 운영 점검용 조회다. 쓰기를 하지 않는다.

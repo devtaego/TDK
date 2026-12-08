@@ -2,6 +2,16 @@
 
 발표일 주변의 지수 반응을 측정해 사건 유형별 중요도를 만든다. **현재 지수 단위 반응까지 끝났고, 0~100 점수 발행은 안 했다.**
 
+
+> **2026-12-08 결정 — 반응성으로 별점을 매기지 않는다 (공시·거시 공통).** 배율을 별 1~3 으로 접으면 측정이 거의 같아도
+> 계산 방식만 바뀌면 경계(1.2·1.5배)를 넘나들며 별이 바뀐다. 반응 크기는 배율·95% 구간·표본 수로만 싣는다.
+> - 거시: `publish_sector_impact.py` 가 `reaction-profile-v1` 을 발행한다. `importance_score` 는 비우고(NULL), 배율은 `relative_reaction`,
+>   달력 별점은 `calendar_stars`·`calendar_is_proxy` 열에 따로 싣는다. 종목 영향(`instrument_impact.sql`)은 점수 없이 업종 프로필을 가리킨다.
+> - 공시: `analyze_disclosure_sector.py`·`build_disclosure_precedents.py`·`load_disclosure_reaction.py` 에서 별점 열을 뺐다 (배수·구간·표본 수).
+> - 스키마: `db/migrations/23_drop_reaction_stars.sql`, `22_disclosure_reaction.sql`(다시 씀). **운영 DB 미적용.**
+> - 예전 별점 코드(`publish_importance.py`, `combine_importance.py`)와 테스트는 `_retired/` 로 옮겼다.
+> - 아래 "두 별점의 결합", "발행 완료", "종목까지 내려가는 사슬" 절의 별점 숫자는 **그때 기록**이다.
+
 ## 버전 흐름
 | 버전 | 범위 | 스크립트 |
 |---|---|---|
@@ -10,7 +20,7 @@
 | v3 (sectors) | 업종·그룹 지수 45개 추가 (총 47개) | `analyze_sectors.py` → `verify_sectors.py` |
 | v4 (market-adjusted) | 시장조정 AR/CAR 추가 | `analyze_market_adjusted.py` → `verify_market_adjusted.py` |
 | 적재 | Supabase 발행 | `prepare_storage.py` → `verify_storage.py` → `load_storage.py` (운영 DB 적재·서버 검증, `AIR_REACTION_DATABASE_URL`) → `complete_storage.py` |
-| 중요도 발행 | 결합 별점 → 업종 중요도 | `publish_sector_impact.py` (실증 별점 + 달력 별점 → `event_sector_impact_profiles`, `combined-stars-v1`) |
+| 중요도 발행 | 업종 반응 → 업종 중요도 | `publish_sector_impact.py` (배율·표본·상태 + 달력 별점 따로 → `event_sector_impact_profiles`, `reaction-profile-v1`. 2026-12-07 까지는 결합 별점 `combined-stars-v1`) |
 
 ```powershell
 python analyze_daily.py && python verify_outputs.py
@@ -187,7 +197,7 @@ DB 가 발행인(issuer) 엔티티를 가리키는 것을 물리적으로 막는
 | 별점 보류를 `ready` 로 | 차단 → `low_sample` 로 내려야 한다 |
 | 종목 영향 `horizon='2d'` (복합 외래키) | OK |
 
-## 두 별점의 결합 — **평균** (2026-12-06 결정)
+## 두 별점의 결합 — **평균** (2026-12-06 결정, **2026-12-08 폐기**: 반응성 별점을 쓰지 않는다. 기록으로 남긴다)
 
 별점이 두 종류다. 다른 것을 재고 있다.
 
@@ -257,7 +267,7 @@ family 별 (1거래일, 단독 구간 135행씩):
 
 `GNI`·`HOUSING` 두 family 는 중요도가 아예 없다. 달력이 대용이고 실증 표본이 0이다.
 
-## 발행 완료 (2026-12-06)
+## 발행 완료 (2026-12-06, 결합 별점 — 2026-12-08 폐기된 방식의 기록)
 
 > **2026-12-07: 이 수동 발행을 `publish_sector_impact.py` 로 자동화했다.** 계산은 운영 DB 안에서 SQL 한 번으로 하고
 > (재료가 이미 DB 에 있다), 규칙은 `publish_importance`·`combine_importance`·`family_type_map.json`·달력 `mapping.json` 에서 가져온다.

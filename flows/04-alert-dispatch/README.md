@@ -30,7 +30,7 @@
 | 그 뒤 | `research_prior`(달력 사전값)는 `ready` 전부 뒤에 |
 | 제외 | `low_sample` |
 
-결합 별점(`importance_score`)은 **표시용**이고 정렬에 쓰지 않는다.
+결합 별점(`importance_score`)은 **표시용**이고 정렬에 쓰지 않는다. 2026-12-08 부터는 비어 있다 (반응성 별점 제거, 마이그레이션 23). 표시는 배율로 한다.
 근거와 숫자는 [docs/05-alerting.md](../../docs/05-alerting.md) 를 본다.
 
 ## 발송 결정 — **확정**

@@ -19,7 +19,7 @@ STAGE_KO = {
 
 ESTIMATE_KO = {
     "ready": "측정 근거 있음",
-    "research_prior": "달력 사전값",
+    "research_prior": "달력 중요도만 있음",
     "low_sample": "표본 부족",
 }
 
@@ -124,14 +124,17 @@ def event_display(row: dict, max_facts: int) -> str:
 
 
 def impact_display(link: dict) -> str | None:
-    """종목에 붙은 중요도. 별점은 estimate_status 와 함께만 보인다 (같은 별이 같은 근거가 아니다)."""
-    if link.get("impact_score") is None:
+    """종목 업종의 과거 반응. 별점은 쓰지 않는다 (2026-12-08, 마이그레이션 23).
+
+    측정이 있는 업종(ready)만 배율을 말한다. 측정이 부족하면 숫자 없이 그렇다고만 한다.
+    업종 프로필이 없으면(unscored) 말하지 않는다.
+    """
+    if link.get("impact_basis") in (None, "unscored"):
         return None
-    status = ESTIMATE_KO.get(link.get("estimate_status"), link.get("estimate_status") or "상태 미상")
-    text = f"과거 반응 별점 {num(link['impact_score']):.1f} ({status}"
-    if link.get("relative_reaction") is not None:
-        text += f", 평소 대비 {num(link['relative_reaction']):.2f}배"
-    return text + ")"
+    status = link.get("estimate_status")
+    if status == "ready" and link.get("relative_reaction") is not None:
+        return f"업종 과거 반응 평소 대비 {num(link['relative_reaction']):.2f}배 ({ESTIMATE_KO.get(status, status)})"
+    return f"업종 과거 반응 측정 부족 ({ESTIMATE_KO.get(status, status or '상태 미상')})"
 
 
 def schedule_display(row: dict) -> str:

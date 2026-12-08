@@ -206,24 +206,18 @@ python run_validation.py --config config.json                          # 파라�
 python daily_check.py --config config.json --verify-eval --sample 30   # 위 산출물과 대조
 cd ..\..
 
-# 4) 중요도 별점 — 데이터만 있으면 된다
+# 4) 반응 적재·발행 — 데이터만 있으면 된다. 별점은 매기지 않는다 (2026-12-08, 마이그레이션 23)
+#    예전 별점 코드(publish_importance.py, combine_importance.py)는 analysis\event-reaction\_retired\ 에 있다
 cd analysis\event-reaction
 pip install -r requirements.txt
-python publish_importance.py `
-  --profiles "$env:AIR_REACTION_ROOT\market-adjusted-v4\profiles.parquet" `
-  --out .\out --horizon 1 --cohort without_macro_and_disclosure_in_window `
-  --model-run-id 1e04d2e1-c4c1-51a9-a056-878da8566ab4
-# model_run_id 는 profiles 파일 해시에서 나온다 (prepare_storage.py 가 같은 값을 만든다).
-# 1e04d2e1… 은 2026-12-07 재분석본이다. 운영 DB 에는 아직 12-06 분석본(3181e3bb-28b4-52e4-abe0-f3f727e08a34)이
-# 올라가 있으므로, 재분석본을 적재하기 전에는 out\importance_service.sql 을 운영 DB 에 적용하지 않는다.
 python prepare_storage.py   # reactions.duckdb 를 AIR_DUCKDB_ROOT 에, 발행 배치를 AIR_REACTION_ROOT\storage 에 만든다
 python verify_storage.py    # 로컬 검증 + 서버에서 나와야 할 해시
 # 운영 DB 적재 (연결 문자열이 필요하다. 출력하지 않는다)
 # $env:AIR_REACTION_DATABASE_URL = "<Supabase 연결 문자열>"
 # python load_storage.py    # 배치 262개 적재 + 서버 검증 (다시 돌려도 중복 없음)
 # python complete_storage.py
-# python publish_sector_impact.py --dry-run   # 결합 별점 발행을 운영 DB 에서 돌려 보고 되돌린다
-# python publish_sector_impact.py             # 결합 별점 → event_sector_impact_profiles (종목 중요도의 입력)
+# python publish_sector_impact.py --dry-run   # 업종 반응 발행(reaction-profile-v1)을 운영 DB 에서 돌려 보고 되돌린다 (23번 적용 뒤)
+# python publish_sector_impact.py             # 업종 반응 배율 → event_sector_impact_profiles (점수 칸은 비움) + 종목 영향 갱신
 cd ..\..
 
 # 5) 거래일 캘린더 / 종목 이력 / 정정 매칭 — 데이터만 있으면 된다

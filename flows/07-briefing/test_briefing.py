@@ -70,9 +70,10 @@ class ContextTest(unittest.TestCase):
         ctx = ctx_at("close", datetime(2026, 12, 8, 16, 10, tzinfo=KST))
         samsung = next(h for h in ctx["holdings"] if h["symbol"] == "005930")
         sid = samsung["fact_ids"]["schedule"][0]
-        self.assertIn("별점 2.5", ctx["facts"][sid]["links"]["005930"]["impact"])
+        self.assertIn("평소 대비 1.38배", ctx["facts"][sid]["links"]["005930"]["impact"])
+        self.assertNotIn("별점", ctx["facts"][sid]["links"]["005930"]["impact"])
         out = {"headline": "장마감", "market": [], "watch": [], "holdings": [{"symbol": "005930", "lines": [
-            {"text": "내일 GDP 발표, 삼성전자 업종은 과거 별점 2.5", "cite": [sid], "kind": "fact"}]}]}
+            {"text": "내일 GDP 발표, 삼성전자 업종은 과거 평소 대비 1.38배", "cite": [sid], "kind": "fact"}]}]}
         self.assertTrue(verify_output(out, ctx)["ok"])
 
     def test_serializable(self):

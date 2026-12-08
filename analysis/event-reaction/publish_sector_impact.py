@@ -1,33 +1,33 @@
-"""결합 별점을 운영 DB 의 업종 중요도 테이블에 발행한다 (종목 중요도 사슬의 입력).
+"""업종 반응을 운영 DB 의 업종 중요도 테이블에 발행한다 (종목 영향 사슬의 입력). 별점은 매기지 않는다.
 
     index_reaction_profiles (적재된 반응 분석)
-        → 실증 별점 stars-v1           → index_reaction_profiles.stars
-        → + 달력 별점 (family 단위)    → combined-stars-v1
-        → event_sector_impact_profiles  (db/queries/instrument_impact.sql 이 읽는다)
+        → event_sector_impact_profiles  반응 배율·표본·상태 + 달력 별점(따로 싣는다)   model_version='reaction-profile-v1'
         → event_instrument_impacts      이미 계산된 사건 전부를 새 발행 기준으로 갱신 (instrument_impact.sql 을 그대로 실행)
+
+2026-12-08 결정 (마이그레이션 23): 반응성으로 별점을 매기지 않는다.
+    전에는 실증 별점(stars-v1)을 index_reaction_profiles.stars 에 쓰고, 달력 별점과 평균해 importance_score 에 넣었다
+    (combined-stars-v1). 이제 importance_score 는 비우고(NULL), 반응 크기는 relative_reaction(배율)으로만 싣는다.
+    달력 별점은 반응이 아니라 발표 자체의 정적 우선순위라 calendar_stars·calendar_is_proxy 열에 따로 둔다.
+    예전 규칙은 _retired/ (publish_importance.py, combine_importance.py) 에 남겨 두었다.
 
 순서: prepare_storage → verify_storage → load_storage → complete_storage → **publish_sector_impact**
 
-계산은 전부 운영 DB 안에서 SQL 한 번으로 한다. 재료(프로필·지수·업종 엔티티)가 이미 DB 에 있어서
-큰 파일을 옮길 필요가 없다. 규칙은 이 저장소의 코드에서 가져와 SQL 로 옮긴다 — 다른 곳에 따로 적지 않는다.
-    실증 별점    publish_importance.assign_stars 의 임계값 (THREE_STAR_MULTIPLE, TWO_STAR_MULTIPLE, MIN_EVENTS, HOLD_STATUSES)
-    결합 규칙    combine_importance.combine / ESTIMATE_STATUS
-    달력 별점    $AIR_EVIDENCE_ROOT/importance/mapping.json 의 families (importance_stars, importance_is_proxy)
-    type_code    family_type_map.json (매핑에 없는 family 는 발행하지 않는다)
-
-검증: 2026-12-06 수동 발행분(3,240행)을 같은 SQL 로 다시 계산해 모든 열이 일치함을 확인했다 (`--reproduce`).
+계산은 전부 운영 DB 안에서 SQL 한 번으로 한다. 재료(프로필·지수·업종 엔티티)가 이미 DB 에 있다.
+    측정 쓸 수 있음   보류 상태가 아니고, 표본 >= MIN_EVENTS, 배율·|CAR| 중앙값이 있다
+    상태             측정 쓸 수 있음 → ready / 아니고 달력 별점(대용 아님)이 있음 → research_prior / 그 밖 → low_sample
+    달력 별점        $AIR_EVIDENCE_ROOT/importance/mapping.json 의 families (importance_stars, importance_is_proxy)
+    type_code       family_type_map.json (매핑에 없는 family 는 발행하지 않는다)
 
 발행 대상
     원본 실행   가장 최근에 분석된 `sector_market_adjusted` 실행 (또는 --source-run-id)
-    별점 갱신   가장 최근의 market_raw / sector_raw / sector_market_adjusted 실행 3개
-    새 실행     model_version='combined-stars-v1', model_run_id 는 원본 실행에서 정해진다 (다시 돌려도 같은 값, 중복 없음)
+    새 실행     model_version='reaction-profile-v1', model_run_id 는 원본 실행에서 정해진다 (다시 돌려도 같은 값, 중복 없음)
     시장지수(001·101)는 발행하지 않는다 (sector_kind 가 'sector' 고정)
 
-    python publish_sector_impact.py --sql-only        # SQL 만 만든다 (out/publish_sector_impact.sql)
-    python publish_sector_impact.py --dry-run         # 운영 DB 에서 실행 후 되돌린다 (결과 숫자만 본다)
-    python publish_sector_impact.py                   # 발행 + 검증
-    python publish_sector_impact.py --reproduce       # 12-06 발행분 재현 대조 (읽기만)
+    python publish_sector_impact.py --sql-only --source-run-id <uuid>   # SQL 만 만든다 (out/publish_sector_impact.sql)
+    python publish_sector_impact.py --dry-run                           # 운영 DB 에서 실행 후 되돌린다 (결과 숫자만 본다)
+    python publish_sector_impact.py                                     # 발행 + 검증
 연결: 환경변수 AIR_REACTION_DATABASE_URL (load_storage.py 와 같다. 출력하지 않는다)
+전제: 마이그레이션 23 적용 (calendar_stars 열, ready 조건에서 importance_score 제외, 종목 영향 점수 없이 프로필 연결)
 """
 import argparse
 from datetime import datetime
@@ -37,15 +37,13 @@ from pathlib import Path
 import uuid
 
 from analyze_daily import HERE, KST, write_json
-from combine_importance import ESTIMATE_STATUS, RULE_VERSION as COMBINED_RULE
 from family_map import load_map
-from publish_importance import (HOLD_STATUSES, MIN_EVENTS, RULE_VERSION as EMPIRICAL_RULE,
-                                THREE_STAR_MULTIPLE, TWO_STAR_MULTIPLE)
 
+PUBLISH_RULE = "reaction-profile-v1"
 CALENDAR_RULE = "calendar-importance-v1"
 SECTOR_NAMESPACE = "KRX_SECTOR_INDEX"
-OLD_PUBLISHED_RUN = "f1c59040-4ac7-4142-8031-04390d9b7740"     # 2026-12-06 수동 발행
-OLD_SOURCE_RUN = "3181e3bb-28b4-52e4-abe0-f3f727e08a34"
+MIN_EVENTS = 10             # 이보다 적으면 측정을 쓰지 않는다 (예전 stars-v1 의 보류 기준과 같다)
+HOLD_STATUSES = {"insufficient_controls", "insufficient_events", "withheld", "held", "pending"}
 IMPACT_SQL = HERE.parent.parent / "db" / "queries" / "instrument_impact.sql"
 IMPACT_RULE = "sector-profile-v1"
 IMPACT_TARGET_LINE = "   where ev.event_version_id = :event_version_id"
@@ -80,25 +78,22 @@ def load_rules():
     return rows, horizons, mapping.get("rule_version", CALENDAR_RULE)
 
 
-def empirical_case(p="p") -> str:
-    """publish_importance.assign_stars 를 SQL 로."""
-    holds = ",".join(lit(s) for s in sorted(HOLD_STATUSES))
-    return (f"case when lower(coalesce({p}.estimate_status,'')) in ({holds}) then null "
-            f"when {p}.sample_count is null or {p}.sample_count < {MIN_EVENTS} then null "
-            f"when {p}.reaction_multiple is null then null "
-            f"when {p}.ci95_low > 1 and {p}.reaction_multiple >= {THREE_STAR_MULTIPLE} then 3 "
-            f"when {p}.reaction_multiple >= {TWO_STAR_MULTIPLE} then 2 else 1 end")
+def usable_case(p="p") -> str:
+    """측정을 쓸 수 있나 (SQL boolean). 별점을 매기지 않고, 쓸 수 있는지만 본다."""
+    holds = ",".join(lit(x) for x in sorted(HOLD_STATUSES))
+    return (f"(lower(coalesce({p}.estimate_status,'')) not in ({holds}) "
+            f"and coalesce({p}.sample_count, 0) >= {MIN_EVENTS} "
+            f"and {p}.reaction_multiple is not null and {p}.median_abs_car is not null)")
 
 
 def calc_cte(source_run: str, rules, horizons) -> str:
-    """원본 실행의 프로필 → 업종 중요도 행. combine_importance.combine 을 SQL 로."""
+    """원본 실행의 프로필 → 업종 중요도 행. 점수(importance_score)는 비운다."""
     cal = ",\n  ".join(f"({lit(f)},{s if s is not None else 'null'},{lit(x)},{lit(t)})" for f, s, x, t in rules)
     hz = " ".join(f"when {k} then {lit(v)}" for k, v in sorted(horizons.items()))
-    st = ESTIMATE_STATUS
     return f"""cal(family, cal_stars, is_proxy, type_code) as (values
   {cal}),
 emp as (
-  select p.*, {empirical_case('p')} as e from air.index_reaction_profiles p
+  select p.*, {usable_case('p')} as usable from air.index_reaction_profiles p
    where p.model_run_id = {lit(source_run)}::uuid and p.split = 'pooled'
      and p.horizon_days in ({",".join(str(k) for k in sorted(horizons))})),
 calc as (
@@ -109,47 +104,43 @@ calc as (
          round((emp.median_abs_car * 10000)::numeric, 2) as median_abs_car_bps,
          round((emp.median_signed_car * 10000)::numeric, 2) as mean_signed_car_bps,
          round(emp.reaction_multiple::numeric, 6) as relative_reaction,
-         case when c.is_proxy then emp.e when emp.e is null then c.cal_stars else (emp.e + c.cal_stars) / 2.0 end as importance_score,
-         case when c.is_proxy and emp.e is null then {lit(st['unscored'])}
-              when c.is_proxy then {lit(st['empirical_only'])}
-              when emp.e is null then {lit(st['calendar_only'])}
-              else {lit(st['blended'])} end as estimate_status
+         null::numeric as importance_score,
+         c.cal_stars::smallint as calendar_stars, c.is_proxy as calendar_is_proxy,
+         case when emp.usable then 'ready'
+              when not c.is_proxy and c.cal_stars is not null then 'research_prior'
+              else 'low_sample' end as estimate_status
     from emp join cal c using (family)
     join air.index_reaction_indices i on i.index_code = emp.index_code
     join air.entities en on en.namespace = {lit(SECTOR_NAMESPACE)} and en.entity_kind = 'sector'
                         and en.canonical_code = emp.index_code)"""
 
 
-def build_publish_sql(source_run, star_runs, published_run, run_row, rules, horizons) -> str:
-    stars = empirical_case("p")
-    return f"""-- combined-stars 발행 (publish_sector_impact.py 가 만든다. 손으로 고치지 않는다)
+def build_publish_sql(source_run, published_run, run_row, rules, horizons) -> str:
+    return f"""-- 업종 반응 발행 {PUBLISH_RULE} (publish_sector_impact.py 가 만든다. 손으로 고치지 않는다). 별점 없음
 -- 원본 실행 {source_run} → 발행 실행 {published_run}
 begin;
 
--- 1) 실증 별점 ({EMPIRICAL_RULE}) → index_reaction_profiles.stars
-update air.index_reaction_profiles p set stars = {stars}
- where p.model_run_id = any(array[{",".join(lit(r) for r in star_runs)}]::uuid[])
-   and p.stars is distinct from ({stars});
-
--- 2) 발행 실행
+-- 1) 발행 실행
 insert into air.impact_model_runs (model_run_id, model_version, dataset_version, trained_from, trained_through,
                                    method, artifact_ref, published_at)
-select {lit(published_run)}::uuid, {lit(COMBINED_RULE)}, {lit(run_row['dataset_version'])},
+select {lit(published_run)}::uuid, {lit(PUBLISH_RULE)}, {lit(run_row['dataset_version'])},
        m.trained_from, m.trained_through, {lit(json.dumps(run_row['method'], ensure_ascii=False))}::jsonb,
        'analysis/event-reaction/publish_sector_impact.py', now()
   from air.impact_model_runs m where m.model_run_id = {lit(source_run)}::uuid
 on conflict do nothing;
 
--- 3) 업종 중요도
+-- 2) 업종 중요도 (importance_score 는 비운다)
 insert into air.event_sector_impact_profiles (model_run_id, type_code, sector_id, variant_key, reaction_scope, horizon,
-       benchmark_code, sample_count, median_abs_car_bps, mean_signed_car_bps, relative_reaction, importance_score, estimate_status)
+       benchmark_code, sample_count, median_abs_car_bps, mean_signed_car_bps, relative_reaction, importance_score,
+       calendar_stars, calendar_is_proxy, estimate_status)
 with {calc_cte(source_run, rules, horizons)}
 select {lit(published_run)}::uuid, type_code, sector_id, variant_key, reaction_scope, horizon, benchmark_code, sample_count,
-       median_abs_car_bps, mean_signed_car_bps, relative_reaction, importance_score, estimate_status
+       median_abs_car_bps, mean_signed_car_bps, relative_reaction, importance_score, calendar_stars, calendar_is_proxy,
+       estimate_status
   from calc
 on conflict (model_run_id, type_code, sector_id, variant_key, reaction_scope, horizon, benchmark_code) do nothing;
 
--- 4) 이미 계산된 사건의 종목 영향 갱신 (db/queries/instrument_impact.sql)
+-- 3) 이미 계산된 사건의 종목 영향 갱신 (db/queries/instrument_impact.sql)
 {refresh_impacts_sql()};
 """
 
@@ -183,9 +174,10 @@ select count(*) filter (where p.profile_id is null) as only_calc,
        count(*) filter (where p.profile_id is not null and k.sector_id is not null) as matched,
        count(*) filter (where p.profile_id is not null and k.sector_id is not null and (
             k.sample_count, k.median_abs_car_bps, k.mean_signed_car_bps, k.relative_reaction, k.importance_score,
-            k.estimate_status, k.benchmark_code) is distinct from (
+            k.calendar_stars, k.calendar_is_proxy, k.estimate_status, k.benchmark_code) is distinct from (
             p.sample_count, p.median_abs_car_bps, p.mean_signed_car_bps, p.relative_reaction, p.importance_score,
-            p.estimate_status, p.benchmark_code)) as value_mismatch,
+            p.calendar_stars, p.calendar_is_proxy, p.estimate_status, p.benchmark_code)) as value_mismatch,
+       count(*) filter (where p.importance_score is not null) as scored_rows,
        count(distinct split_part(coalesce(k.variant_key, p.variant_key), '|', 2)) as cohorts
   from calc k full join pub p using (type_code, sector_id, variant_key, horizon)"""
 
@@ -207,7 +199,7 @@ def latest_runs(cur):
 
 
 def summary_sql(published_run) -> str:
-    return f"""select horizon, estimate_status, count(*), min(importance_score), max(importance_score)
+    return f"""select horizon, estimate_status, count(*), min(relative_reaction), max(relative_reaction)
                  from air.event_sector_impact_profiles where model_run_id = {lit(published_run)}::uuid
                 group by 1, 2 order by 1, 2"""
 
@@ -217,24 +209,14 @@ def main():
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--sql-only", action="store_true")
     g.add_argument("--dry-run", action="store_true")
-    g.add_argument("--reproduce", action="store_true")
     ap.add_argument("--source-run-id", default=None, help="원본 시장조정 실행 (기본: 가장 최근)")
     ap.add_argument("--out", type=Path, default=HERE / "out")
     args = ap.parse_args()
     rules, horizons, calendar_rule = load_rules()
 
-    if args.reproduce:
-        with connect() as conn, conn.cursor() as cur:
-            cur.execute(verify_sql(OLD_SOURCE_RUN, OLD_PUBLISHED_RUN, rules, horizons))
-            row = dict(zip([d.name for d in cur.description], cur.fetchone()))
-        print(json.dumps(row))
-        ok = row["only_calc"] == 0 and row["only_published"] == 0 and row["value_mismatch"] == 0
-        raise SystemExit(0 if ok else "12-06 발행분과 다르다. 규칙이 바뀌었는지 확인하세요.")
-
     conn = None if args.sql_only else connect()
     if args.source_run_id:
         source = args.source_run_id
-        star_runs = [source]
     elif conn is None:
         raise SystemExit("--sql-only 에는 --source-run-id 를 준다 (DB 에 묻지 않으므로).")
     else:
@@ -243,18 +225,16 @@ def main():
         if "sector_market_adjusted" not in runs:
             raise SystemExit("운영 DB 에 시장조정 실행이 없다. load_storage.py 를 먼저 돌리세요.")
         source = runs["sector_market_adjusted"][0]
-        star_runs = [r for r, _ in runs.values()]
-    published = str(uuid.uuid5(uuid.NAMESPACE_URL, f"AIR:{COMBINED_RULE}:{source}"))
+    published = str(uuid.uuid5(uuid.NAMESPACE_URL, f"AIR:{PUBLISH_RULE}:{source}"))
     run_row = {"dataset_version": f"sector-market-adjusted {source} + {calendar_rule}",
-               "method": {"scale": "stars-1-3", "note": "importance_score 는 0~100 점수가 아니라 별 1~3 이다. 0.5 단위가 나올 수 있다",
-                          "empirical_rule": f"{EMPIRICAL_RULE}: 표본>={MIN_EVENTS}, CI하단>1 & 배율>={THREE_STAR_MULTIPLE} -> 3, 배율>={TWO_STAR_MULTIPLE} -> 2, 그외 1",
-                          "calendar_rule": f"{calendar_rule} (einfomax 글로벌모니터, family 단위)",
-                          "combine_rule": f"{COMBINED_RULE}: 평균. 대용(proxy) 달력 별점은 제외. 실증 보류면 달력 단독",
-                          "basis_map": ESTIMATE_STATUS, "variant_key": "<FAMILY>|<cohort>",
-                          "source_model_run": source, "star_runs": star_runs,
+               "method": {"scale": "none", "note": "importance_score 는 비운다 (2026-12-08, 마이그레이션 23). 반응 크기는 relative_reaction",
+                          "usable_rule": f"보류 상태 아님, 표본>={MIN_EVENTS}, 배율·|CAR| 중앙값 있음 -> ready",
+                          "calendar_rule": f"{calendar_rule} (einfomax 글로벌모니터, family 단위) -> calendar_stars 열에 따로",
+                          "status_rule": "ready / 측정 못 씀 + 달력(대용 아님) -> research_prior / 그 밖 low_sample",
+                          "variant_key": "<FAMILY>|<cohort>", "source_model_run": source,
                           "excluded": "시장지수(001·101)는 sector_kind 가 'sector' 고정이라 발행하지 않는다",
                           "publisher": "analysis/event-reaction/publish_sector_impact.py"}}
-    sql = build_publish_sql(source, star_runs, published, run_row, rules, horizons)
+    sql = build_publish_sql(source, published, run_row, rules, horizons)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "publish_sector_impact.sql").write_text(sql + "commit;\n", encoding="utf-8")
     print(f"원본 {source} → 발행 {published}")
@@ -272,7 +252,8 @@ def main():
             cur.execute(summary_sql(published))
             summary = [list(map(lambda v: float(v) if hasattr(v, "as_tuple") else v, r)) for r in cur.fetchall()]
         ok = (check["only_calc"] == 0 and check["only_published"] == 0 and check["value_mismatch"] == 0
-              and check["matched"] > 0 and impacts["stale_profile"] == 0)
+              and check["matched"] > 0 and check["scored_rows"] == 0
+              and impacts["stale_profile"] == 0 and impacts["scored"] == 0)
         for r in summary:
             print("  ", r)
         print("검증:", json.dumps(check))
@@ -285,7 +266,7 @@ def main():
             return
         conn.commit()
     result = {"published_at": datetime.now(KST).isoformat(), "source_model_run": source, "published_model_run": published,
-              "star_runs": star_runs, "check": check, "impacts": impacts, "summary": summary}
+              "check": check, "impacts": impacts, "summary": summary}
     write_json(args.out / "publish_sector_impact.json", result)
     print("발행 완료. 종목 영향도 갱신했다. db/queries/instrument_impact.sql 이 이 실행을 쓴다 (published_at 최신).")
 

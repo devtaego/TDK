@@ -144,6 +144,8 @@ RLS 는 기존 관례를 따랐다. 시스템 데이터(`anomaly_signals`, `aler
 | 제외 | `low_sample`(점수 없음) |
 
 결합 별점(`importance_score`)은 **표시용 숫자**다. 정렬에는 쓰지 않는다.
+**2026-12-08: 반응성 별점을 없앴다 (마이그레이션 23).** 새 발행(`reaction-profile-v1`)부터 `importance_score` 는 비어 있다.
+표시도 배율(`relative_reaction`)과 상태로 한다. 달력 별점은 `calendar_stars` 열에 따로 있다. 정렬 규칙은 그대로다.
 
 ### 왜 달력 별점으로 거르지 않는가
 

@@ -70,7 +70,7 @@ flowchart LR
 | 지수·종목 가격, 등락률, 거래량 배율 | `market_quotes` | SQL. 마감시각 이전 최신 행. 배율·bp 는 코드가 계산 |
 | 외국인·기관 수급 | `market_flows` | SQL |
 | 내 종목에 걸린 공시·사건 | `event_targets` → `event_versions` (+ `event_facts` 숫자) | SQL |
-| 사건의 과거 반응 강도 (별점) | `event_instrument_impacts` + `event_sector_impact_profiles` | SQL. 별점은 **`estimate_status` 와 함께만** 보인다 |
+| 사건의 과거 반응 강도 (배율) | `event_instrument_impacts` + `event_sector_impact_profiles` | SQL. `ready` 만 배율을 말하고, 그 밖은 "측정 부족". 별점은 쓰지 않는다 (2026-12-08, 마이그레이션 23) |
 | 오늘·내일 일정 + 내 종목 과거 반응 | 예정 `event_versions` + `event_instrument_impacts` | SQL |
 | 이상치 판정 | `anomaly_signals` | SQL. "원인은 판정에 포함되지 않음" 을 붙인다 |
 | 왜 움직였나를 설명할 근거 글 | `briefing_chunks` | **RAG.** 종목·시간 창으로 먼저 거르고 그 안에서 벡터 + 3-gram 순위 융합 |
@@ -88,7 +88,7 @@ flowchart LR
     "Q6": {"kind": "quote", "display": "삼성전자 70,900원 (-1.25%) 거래량 20일 평균의 0.8배 · 정규장 잠정 · 12/08 12:25 기준", "provisional": true},
     "E1": {"kind": "event", "display": "[계약·수주] 단일판매ㆍ공급계약체결 · 발표 12/08 10:12 · 출처 DART · 계약금액 4,870억원"},
     "S1": {"kind": "schedule", "display": "12/09 08:00 성장 통계: 국민소득(잠정)",
-           "links": {"005930": {"impact": "과거 반응 별점 2.5 (측정 근거 있음, 평소 대비 1.38배)"}}}
+           "links": {"005930": {"impact": "업종 과거 반응 평소 대비 1.38배 (측정 근거 있음)"}}}
   },
   "market":   {"quotes": ["Q1"], "flows": ["F1"], "events": [], "docs": []},
   "holdings": [{"symbol": "005930", "name": "삼성전자", "role": "held",

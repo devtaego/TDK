@@ -3,7 +3,7 @@
   "_why_family_is_the_key": [
     "반응 분석(air.index_reaction_profiles)의 키는 family 다. type_code 가 아니다.",
     "family 12종이 type_code 8종으로 다대일로 접히므로, type_code 만으로 발행하면",
-    "CPI 반응과 PPI 반응이 한 칸에 섞인다. 그래서 별점 산출·발행의 키는 family 로 두고,",
+    "CPI 반응과 PPI 반응이 한 칸에 섞인다. 그래서 반응 발행의 키는 family 로 두고,",
     "type_code 는 사건 연결용으로만 쓴다.",
     "서비스 테이블(air.event_sector_impact_profiles)에 올릴 때는 family 를 variant_key 에 담는다.",
     "variant_key 는 유니크 키에 들어 있어(model_run_id, type_code, sector_id, variant_key,",
@@ -60,13 +60,12 @@
     "exploratory_interval_available": "ready",
     "insufficient_events_for_interval": "low_sample",
     "insufficient_exact_clock_events_or_controls": "low_sample",
-    "_ready_requires": "서비스 테이블 CHECK: estimate_status='ready' 이면 sample_count>0 이고 importance_score, median_abs_car_bps, relative_reaction 이 모두 NOT NULL 이어야 한다. 별점이 보류(NULL)면 'ready' 로 보낼 수 없으므로 'low_sample' 로 내린다."
+    "_ready_requires": "서비스 테이블 CHECK (마이그레이션 23): estimate_status='ready' 이면 sample_count>0 이고 median_abs_car_bps, relative_reaction 이 NOT NULL 이어야 한다. importance_score 는 비운다. 측정을 쓸 수 없으면 'ready' 로 보내지 않고 'low_sample' 로 내린다."
   },
 
   "importance_score": {
-    "_note": "서비스 테이블의 importance_score 는 0~100 CHECK 가 걸려 있다. 여기에 별점 1~3 을 넣는다.",
-    "_scale": "stars-1-3",
-    "_record_scale_in": "impact_model_runs.method (jsonb) 에 눈금을 적어 둔다. 0~100 점수로 오해하지 않게 한다.",
-    "_held": "보류는 NULL. 0 이 아니다."
+    "_note": "2026-12-08 부터 비운다 (NULL, reaction-profile-v1). 반응성으로 별점을 매기지 않는다 (마이그레이션 23).",
+    "_reaction_size": "반응 크기는 relative_reaction(배율). 달력 별점은 calendar_stars 열에 따로.",
+    "_history": "combined-stars-v1 발행분(2026-12-06·07)에만 별 1~3 이 들어 있다."
   }
 }

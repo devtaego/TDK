@@ -98,7 +98,7 @@ family 12종이 `type_code` 7종으로 접히므로, 발행할 때 family 를 `v
 | `instrument_classifications` | 2,680 | 종목 → 업종. 44업종, `scheme='KRX_SECTOR_INDEX'`, `valid_from=2026-12-06` |
 | `impact_model_runs` | 7 | 반응 분석 12-06 3 + 12-07 3 + **발행 1** (`combined-stars-v1`). 조회 뷰는 분석 시점이 가장 늦은 실행(12-07)을 쓴다 |
 | `event_sector_impact_profiles` | 3,240 | 결합 중요도. ready 684 / research_prior 2,047 / low_sample 509 |
-| `index_reaction_profiles.stars` | 1,402 | 실증 별점 (★3 104 / ★2 476 / ★1 822, 보류 5,222) |
+| `index_reaction_profiles.stars` | 1,402 | 실증 별점 (★3 104 / ★2 476 / ★1 822, 보류 5,222). **마이그레이션 23 적용 시 비우고 잠근다 (반응성 별점 폐기, 2026-12-08)** |
 
 | `event_instrument_impacts` | 2,680 | 종목 중요도. 예정 금통위(2027-01-14) 1건 시범 적재 |
 

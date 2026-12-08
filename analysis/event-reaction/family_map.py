@@ -79,11 +79,11 @@ def horizon_for(mapping: dict, horizon_days) -> str:
     return value
 
 
-def estimate_status_for(mapping: dict, status: str, stars) -> str:
+def estimate_status_for(mapping: dict, status: str, usable: bool) -> str:
     """반응 분석 상태 -> 서비스 테이블 상태.
 
-    별점이 보류(None)면 'ready' 로 보낼 수 없다. 서비스 테이블 CHECK 가
-    estimate_status='ready' 일 때 importance_score NOT NULL 을 요구한다.
+    측정을 쓸 수 없으면(usable=False: 보류·표본 부족·배율 없음) 'ready' 로 보내지 않는다.
+    2026-12-08 부터 별점이 아니라 측정 사용 가능 여부로 판단한다 (마이그레이션 23).
     """
     table = mapping["estimate_status"]
     key = (status or "").strip()
@@ -93,7 +93,7 @@ def estimate_status_for(mapping: dict, status: str, stars) -> str:
             f"아는 값: {', '.join(k for k in table if not k.startswith('_'))}"
         )
     mapped = table[key]
-    if mapped == "ready" and stars is None:
+    if mapped == "ready" and not usable:
         return "low_sample"
     return mapped
 
