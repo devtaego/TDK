@@ -193,6 +193,21 @@ async def disclosure_profiles(codes: list[str]) -> list[dict]:
     return await _reaction_rows("disclosure_reaction_stocks", [("select", "stock_code,sector,size,as_of"), ("stock_code", _in(codes))])
 
 
+# 같은 종목·같은 유형 공시의 과거 반응 (데이터팀 disclosure-precedent-v1, briefing 브랜치에서 가져옴)
+async def disclosure_history(code: str, typ: str, before: date) -> tuple[list[dict], int]:
+    """반영일이 before 보다 앞선 최근 사건(최근 것부터, 최대 3건)과 그 전체 건수.
+    표에는 최근 3건과 전체 건수(n_total)만 있다. before 이후 사건은 건수에서도 뺀다."""
+    rows = await _reaction_rows("disclosure_reaction_recent", [
+        ("select", "effective_date,ar1,overlapped,n_total"), ("stock_code", f"eq.{code}"), ("type", f"eq.{typ}"),
+        ("order", "effective_date.desc")])
+    rows = [{**r, "ar1": None if r.get("ar1") is None else float(r["ar1"]),
+             "effective_date": date.fromisoformat(str(r["effective_date"])[:10])} for r in rows]
+    if not rows:
+        return [], 0
+    keep = [r for r in rows if r["effective_date"] < before]
+    return keep, int(rows[0]["n_total"]) - (len(rows) - len(keep))
+
+
 # 원·달러 환율·국고채 3년·10년 최신값 (거래일 종가)
 async def latest_market_rates() -> list[tuple[str, float, str]]:
     """[(이름, 값, 단위)]. 같은 날 값이 여러 번 올라오면 마지막에 관측된 값을 쓴다. 값이 없는 계열은 뺀다."""

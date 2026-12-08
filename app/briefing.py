@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from . import clock, speech, storage
 from .market_calendar import last_trading_day
-from .analysis import anomaly, importance, team_anomaly
+from .analysis import anomaly, cause, importance, precedent, team_anomaly
 from .analysis.impact import Impact, portfolio_impacts, total_profit_rate
 from .clients.supabase import sector_name
 from .schemas import BriefingItem, BriefingResponse, NewsItem, Quote, ScheduleEvent, Slot, UserSettings
@@ -135,6 +135,10 @@ async def anomaly_items(c: Context) -> list[BriefingItem]:
     """데이터팀 판정은 그 판정의 거래일로, 자체 판정은 등락이 가리키는 거래일로 키를 만든다.
     자체 판정은 화면 제목(' · 자체 판정')과 data.source='local' 에만 밝히고 음성으로는 말하지 않는다."""
     out = []
+    found = [i for i in c.impacts if c.anomalies.get(i.holding.code)]
+    codes = [i.holding.code for i in found]
+    discs, news = await asyncio.gather(market.timed_disclosures(codes) if codes else asyncio.sleep(0, []),
+                                       market.news_for([(i.holding.code, i.holding.name) for i in found]))
     for i in c.impacts:
         h, a = i.holding, c.anomalies.get(i.holding.code)
         if not a:
@@ -151,6 +155,15 @@ async def anomaly_items(c: Context) -> list[BriefingItem]:
                                        "오늘" if is_us(h.code) else c.day)
             score, title = 50 + abs(a.z) * 5, title + " · 자체 판정"
             extra = {"z": round(a.z, 2), "source": "local", "market_adjusted": a.adjusted}
+        # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
+        why = cause.explain(h.change_rate, extra["z"] or 0.0, [d for d in discs if d.code == h.code],
+                            [n for n in news if n.code == h.code], await market.index_for(h.code),
+                            market_removed=extra["source"] == "team" or bool(extra.get("market_adjusted")))
+        if c.user.mode != "investor" or why.kind in ("disclosure", "disclosure_untimed", "disclosure_weak", "news"):
+            sp = speech.end_sentence(sp) + " " + why.text
+        extra["cause"] = why.kind
+        if why.kind.startswith("disclosure") and why.item:  # 이 공시는 따로 또 읽지 않는다 (build_briefing 이 합친다)
+            extra["cause_key"] = f"disclosure:{why.item.code}:{why.item.title}:{why.item.published}"
         out.append(BriefingItem(
             key=key, kind="anomaly", title=title, score=score, speech=sp,
             data={"code": h.code, "name": h.name, "change_rate": h.change_rate, "delta": i.delta,
@@ -184,10 +197,34 @@ def _article_items(c: Context, articles: list[NewsItem]) -> list[BriefingItem]:
     return sorted((i for i in out if i.key not in c.delivered), key=lambda i: i.score, reverse=True)
 
 
-# 보유·관심 종목 공시 3건까지
+# 보유·관심 종목 공시 3건까지. 측정한 유형이면 같은 회사 같은 유형 공시의 과거 반응을 덧붙인다
 async def disclosure_items(c: Context) -> list[BriefingItem]:
     codes = [i.holding.code for i in c.impacts] + c.user.watchlist
-    return _article_items(c, await market.disclosures(codes))[:3]
+    items = _article_items(c, await market.disclosures(codes))[:3]
+    precs = await asyncio.gather(*(market.precedent(i.data["code"], i.data["title"], i.key.rsplit(":", 1)[-1] or None)
+                                   for i in items))
+    for i, p in zip(items, precs):
+        i.data["precedent"] = p.__dict__ if p else None
+        if p:
+            i.data["precedent_speech"] = precedent.speech(p, c.user.mode)
+            i.speech = speech.end_sentence(i.speech) + " " + i.data["precedent_speech"]
+    return items
+
+
+# 이상 변동의 원인으로 이미 말한 공시는 따로 읽지 않고, 과거 반응만 그 이상 변동 항목에 붙인다
+def merge_cause_disclosures(items: list[BriefingItem]) -> tuple[list[BriefingItem], list[str]]:
+    hosts = {i.data["cause_key"]: i for i in items if i.kind == "anomaly" and i.data.get("cause_key")}
+    out, merged = [], []
+    for i in items:
+        host = hosts.get(i.key) if i.kind == "disclosure" else None
+        if host is None:
+            out.append(i)
+            continue
+        if i.data.get("precedent_speech"):
+            host.speech = speech.end_sentence(host.speech) + " " + i.data["precedent_speech"]
+            host.data["precedent"] = i.data["precedent"]
+        merged.append(i.key)
+    return out, merged
 
 
 # 보유 종목 뉴스 2건까지
@@ -315,10 +352,11 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     c = await load_context(user, delivered, slot, "anomaly" in kinds)
 
     made = await asyncio.gather(*(MAKERS[k](c) for k in kinds))
-    items = sorted((i for group in made for i in group), key=lambda i: i.score, reverse=True)[:MAX_ITEMS]
+    items, merged = merge_cause_disclosures([i for group in made for i in group])
+    items = sorted(items, key=lambda i: i.score, reverse=True)[:MAX_ITEMS]
     script = " ".join([GREETING[slot], *(i.speech for i in items), "궁금한 점이 있으면 바로 물어보세요."])
     if mark:
-        keys = [i.key for i in items if i.kind in ("news", "disclosure", "anomaly")]
+        keys = [i.key for i in items if i.kind in ("news", "disclosure", "anomaly")] + merged
         await asyncio.to_thread(storage.or_default, None, storage.mark_delivered, user_id, keys)
     return BriefingResponse(slot=slot, generated_at=datetime.now(KST), mode=user.mode, items=items, script=script)
 

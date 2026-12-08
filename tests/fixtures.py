@@ -103,6 +103,39 @@ async def schedule(days: int = 7, codes: list[str] | None = None) -> list[Schedu
     return [ScheduleEvent(date="12월 10일", title="미국 고용보고서 발표")] + (later if days > 30 else [])
 
 
+# 데이터팀 공시 반응 측정 표를 본뜬 값 (briefing 브랜치 테스트에서 가져옴)
+DR_CELLS = [  # (유형, 섹터, 규모, 배수, 구간 하단) — 2026-12-08 sector_shrunk.csv 값
+    {"type": t, "sector": sec, "size": z, "relative": r, "ci_low": lo, "ci_high": r * 1.2, "n": 100}
+    for t, sec, z, r, lo in [
+        ("잠정실적", "013", "전체", 1.82, 1.40), ("잠정실적", "", "전체", 1.64, 1.25),
+        ("공급계약체결", "", "전체", 1.177, 1.12), ("유상증자", "", "전체", 2.464, 2.191),
+        ("실적예고", "", "전체", 1.024, 0.941),
+        ("자사주취득", "", "대형", 1.188, 0.589), ("자사주취득", "", "중형", 1.633, 0.843),
+        ("자사주취득", "", "소형", 3.463, 2.836)]]
+DR_PROFILES = [{"stock_code": "000660", "sector": "013", "size": "대형", "as_of": "2026-10-28"},
+               {"stock_code": "005930", "sector": "013", "size": "대형", "as_of": "2026-10-30"}]
+# SK하이닉스는 예전에도 잠정실적을 냈다 (최근 3건만 돌려주고 전체 건수는 19건)
+DR_HISTORY = {("000660", "잠정실적"): ([
+    {"effective_date": date(2026, 10, 28), "ar1": 0.031, "overlapped": False},
+    {"effective_date": date(2026, 7, 24), "ar1": -0.012, "overlapped": False},
+    {"effective_date": date(2026, 4, 24), "ar1": 0.008, "overlapped": True}], 19)}
+
+
+def dr_table():
+    from app.analysis import disclosure_reaction as dr
+    return dr.build_table(DR_CELLS, DR_PROFILES)
+
+
+
+async def precedent(code: str, title: str, today: str | None = None):
+    from app.analysis import precedent as prec
+    cat = prec.category(title)
+    if not cat:
+        return None
+    rows, total = DR_HISTORY.get((code, cat), ([], 0))
+    return prec.build(cat, rows, total, dr_table().cell(cat, code))
+
+
 def install(monkeypatch) -> None:
     """외부 API 호출을 고정 데이터로 바꾸고, 키를 비워 실제 네트워크 호출이 나가지 않게 한다."""
     for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "domestic", "schedule"):

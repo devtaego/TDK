@@ -137,6 +137,33 @@ def clean_title(t: str) -> str:
     return re.sub(r"[ㆍ()\[\]\s]+", " ", t).strip()
 
 
+def disclosure_title(title: str) -> str:
+    """공시 제목을 귀로 읽게: 'ㆍ'·괄호를 띄어쓰기로. '기업설명회(IR)개최(안내공시)' → '기업설명회 IR 개최 안내공시'"""
+    import re
+    return re.sub(r"\s+", " ", re.sub(r"[ㆍ()\[\]]", " ", title or "")).strip()
+
+
+def headline(title: str) -> str:
+    """뉴스·공시 제목을 귀로 듣기 좋게 다듬는다. 말줄임표·가운뎃점·따옴표·대괄호 머리말을 정리하고, 잘린 꼬리는 버린다.
+
+    예) "[단독] D램값 급등의 부메랑…스마트폰·PC 수요 위축" -> "D램값 급등의 부메랑, 스마트폰, PC 수요 위축"
+    """
+    import re
+    t = re.sub(r"[\ufeff\u200b-\u200d\u2060]", "", title or "").strip()  # BOM·폭 없는 문자
+    t = re.sub(r"^\s*(\[[^\]]{1,12}\]|【[^】]{1,12}】|<[^>]{1,12}>)\s*", "", t)  # [단독] [속보] 같은 머리말
+    t = re.sub(r"\s*(…|\.{2,}|·{2,})\s*$", "", t)  # 잘린 끝의 말줄임표
+    t = re.sub(r"[,·]\s*$", "", t)
+    t = re.sub(r"\s*(…|\.{2,})\s*", ", ", t)
+    # 숫자·숫자는 '와/과'로: '12·16GB' → '12와 16GB' (쉼표로 바꾸면 '12, 16'이 헷갈림)
+    t = re.sub(r"(\d)\s*[·ㆍ]\s*(\d)", lambda m: m.group(1) + ("와 " if m.group(1) in "2459" else "과 ") + m.group(2), t)
+    t = re.sub(r"\s*[·ㆍ]\s*", ", ", t)
+    t = re.sub(r"[\"'“”‘’「」『』]", "", t)
+    t = re.sub(r"\s*[\[\]()<>【】]\s*", " ", t)
+    t = re.sub(r"\s{2,}", " ", t)
+    t = re.sub(r"(\s*,\s*)+", ", ", t)  # '수출, , , 9억불' 같은 빈 쉼표
+    return t.strip(" ,")
+
+
 # 등락률 앞에 '플러스/마이너스'를 붙여 문자열로
 def _signed(rate: float) -> str:
     return ("플러스 " if rate > 0 else "마이너스 " if rate < 0 else "") + pct(rate)

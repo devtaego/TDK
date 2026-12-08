@@ -12,7 +12,8 @@ import httpx
 
 from .. import clock
 from ..analysis import anomaly
-from ..clients import dart, fred, krx, news, supabase
+from ..analysis import disclosure_reaction as dr, precedent
+from ..clients import dart, dart_web, fred, krx, news, supabase
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -330,7 +331,62 @@ class MarketService:
         newest: dict[tuple[str, str], NewsItem] = {}  # 임원마다 따로 낸 같은 제목의 공시는 최신 것 하나만
         for i in items:
             newest.setdefault((i.code, i.title), i)
-        return list(newest.values())
+        return await self.with_reaction(list(newest.values()))
+
+    async def with_reaction(self, items: list[NewsItem]) -> list[NewsItem]:
+        """공시마다 측정 유형·반응 크기·전형값을 붙인다 (disclosure_reaction.enrich). 중요도가 이 값을 쓴다."""
+        if not items:
+            return items
+        table = await self.disclosure_table([i.code for i in items])
+        return [dr.enrich(i, table) for i in items]
+
+    async def posted_times(self, day: date, corp_code: str) -> dict:
+        """DART 웹 목록의 {접수번호: 게시 시각} (한 회사, 하루). 오늘은 10분, 지난 날은 하루 재사용."""
+        if not settings.dart_web_time or not corp_code:
+            return {}
+        ttl = 600 if day >= date.today() else 24 * 3600
+        return await self._cached(f"dartweb:{corp_code}:{day}", ttl, lambda: dart_web.posted_times(day, corp_code), {})
+
+    async def corp_codes(self) -> dict[str, str]:
+        """종목코드 → DART 고유번호. 하루 재사용."""
+        real = (lambda: asyncio.to_thread(dart.corp_codes, settings.dart_api_key)) if settings.dart_enabled else None
+        return await self._cached("corp_codes", 24 * 3600, real, {})
+
+    async def timed_disclosures(self, codes: list[str]) -> list[NewsItem]:
+        """disclosures() + 게시 시각(posted_at, DART 웹). '왜 움직였나' 는 움직임보다 먼저 나온 공시만 근거로 쓴다.
+        전날 저녁 접수분은 다음 날 07:30 에 게시되므로 접수일과 그다음 날 목록을 함께 본다."""
+        items = await self.disclosures(codes)
+        if not items or not settings.dart_web_time:
+            return items
+        corp = await self.corp_codes()
+        pairs = set()
+        for i in items:
+            if len(i.published) == 8 and corp.get(i.code):
+                d = date(int(i.published[:4]), int(i.published[4:6]), int(i.published[6:8]))
+                pairs |= {(corp[i.code], d), (corp[i.code], d + timedelta(days=1))}
+        times: dict = {}
+        for c, d in sorted(p for p in pairs if p[1] <= date.today()):  # 한 번에 하나씩 (DART 웹은 몰아서 부르면 막힌다)
+            for k, v in (await self.posted_times(d, c)).items():
+                times.setdefault(k, v)
+        out = []
+        for i in items:
+            t = times.get(dart_web.rcept_no(i.url) or "")
+            out.append(i.model_copy(update={"posted_at": t.strftime("%Y%m%d%H%M")}) if t else i)
+        return out
+
+    async def precedent(self, code: str, title: str, today: str | None = None):
+        """오늘 공시(title)와 같은 유형의 과거 측정 사건(최근 3건)과 칸 전형값. 측정 안 된 유형·연결 없음이면 None.
+        today 'YYYYMMDD': 반영일이 이 날보다 앞선 사건만 (오늘 공시 자신은 빠진다)."""
+        cat = precedent.category(title)
+        if not cat or is_us(code) or not settings.supabase_enabled:
+            return None
+        before = date(int(today[:4]), int(today[4:6]), int(today[6:8])) if today and len(today) >= 8 else date.today()
+
+        async def real():
+            (rows, total), table = await asyncio.gather(supabase.disclosure_history(code, cat, before),
+                                                        self.disclosure_table([code]))
+            return precedent.build(cat, rows, total, table.cell(cat, code))
+        return await self._cached(f"prec:{code}:{cat}:{before}", 6 * 3600, real, None)
 
     async def news_for(self, codes_names: list[tuple[str, str]]) -> list[NewsItem]:
         results = await asyncio.gather(*(self.news(c, n) for c, n in codes_names))
@@ -406,7 +462,6 @@ class MarketService:
 
     async def disclosure_table(self, codes: list[str]):
         """공시 반응 칸 표 + 종목 최근 섹터·규모 (6시간 재사용). 연결이 없으면 빈 표."""
-        from ..analysis import disclosure_reaction as dr
         if not settings.supabase_enabled:
             return dr.Table()
         cells = await self._cached("dr:cells", 6 * 3600, supabase.disclosure_cells, [])

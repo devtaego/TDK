@@ -4,6 +4,7 @@ corp_code 없이 날짜 범위로 전체 공시를 받은 뒤, 응답의 stock_c
 (종목코드→corp_code 변환표를 받지 않아도 되는 간단한 방식)
 """
 import io
+import threading
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date
@@ -17,13 +18,32 @@ URL = "https://opendart.fss.or.kr/api/list.json"
 CORP_URL = "https://opendart.fss.or.kr/api/corpCode.xml"
 
 
+_corp_xml: dict = {}
+_corp_lock = threading.Lock()
+
+
+# corpCode.xml 을 프로세스당 한 번만 받아 상장사 목록과 고유번호 표가 같이 쓴다
+def _corp_root(api_key: str):
+    with _corp_lock:
+        if api_key not in _corp_xml:
+            r = httpx.get(CORP_URL, params={"crtfc_key": api_key}, timeout=60)
+            r.raise_for_status()
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            _corp_xml[api_key] = ET.fromstring(z.read(z.namelist()[0]))
+        return _corp_xml[api_key]
+
+
+# 종목코드 → DART 고유번호(corp_code). 공시 게시 시각(DART 웹 목록)을 회사별로 받을 때 쓴다
+def corp_codes(api_key: str) -> dict[str, str]:
+    root = _corp_root(api_key)
+    return {(row.findtext("stock_code") or "").strip(): (row.findtext("corp_code") or "").strip()
+            for row in root.findall("list") if (row.findtext("stock_code") or "").strip()}
+
+
 # DART 상장사 목록(종목명→코드)을 받음
 def listed_names(api_key: str) -> dict[str, str]:
     """상장사 회사명→종목코드 (전체 법인 중 종목코드가 있는 것만)."""
-    r = httpx.get(CORP_URL, params={"crtfc_key": api_key}, timeout=60)
-    r.raise_for_status()
-    z = zipfile.ZipFile(io.BytesIO(r.content))
-    root = ET.fromstring(z.read(z.namelist()[0]))
+    root = _corp_root(api_key)
     out = {}
     for row in root.findall("list"):
         code = (row.findtext("stock_code") or "").strip()

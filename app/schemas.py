@@ -45,6 +45,12 @@ class NewsItem(BaseModel):
     source: Literal["news", "disclosure"]
     url: str = ""
     published: str = ""
+    posted_at: str = ""  # 공시 게시 시각 'YYYYMMDDHHMM' (DART 웹 목록). 모르면 빈 값 — 지어내지 않는다
+    # 공시 반응 측정 (analysis/disclosure_reaction.py). 측정 안 된 공시·뉴스는 비어 있다
+    reaction_type: str = ""  # 잠정실적·공급계약체결·… (데이터팀 event_type)
+    reaction_level: str = ""  # strong / weak / none
+    typical: float | None = None  # 칸 전형값: 평소 대비 몇 배 움직였나 (1일)
+    reaction_basis: str = ""  # cell / no_sector / no_size / unmeasured / table_missing
 
 
 # 지수 값과 등락률
