@@ -57,7 +57,7 @@ async def upcoming(message: str = "", code: str | None = None, mode: str = "norm
     """
     from .analysis.event_impact import event_speech, pick
 
-    hs = await market.holdings()
+    hs = await market.holdings(stale_ok=30)
     names = {h.code: h.name for h in hs}
     codes = [code] if code else list(names)
     if code and code not in names:

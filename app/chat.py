@@ -159,7 +159,7 @@ TOOLS = [
 # ---------- 도구 실행 ----------
 async def run_tool(name: str, args: dict) -> dict:
     if name == "get_portfolio":
-        hs = await market.holdings()
+        hs = await market.holdings(stale_ok=30)
         return {"holdings": [
             {"name": h.name, "qty": h.qty, "price": h.price, "change_rate_today": h.change_rate,
              "value": round(h.value), "profit_rate": round(h.profit_rate, 2)} for h in hs
@@ -313,7 +313,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             code = None
 
     if not code and re.search(r"(오늘|어제보다|하루).{0,6}(얼마|벌|잃|손익|수익|늘|줄)|얼마나\s?(벌|잃)|오늘\s?(손익|수익)", message):
-        hs = await market.holdings()
+        hs = await market.holdings(stale_ok=30)
         if not hs:
             return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
         day = sum(h.value * h.change_rate / (100 + h.change_rate) for h in hs if h.change_rate > -100)
@@ -329,7 +329,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             extra += " 오늘 많이 움직인 종목은 " + ", ".join(f"{h.name} {pct(h.change_rate)} {'상승' if h.change_rate >= 0 else '하락'}" for h in movers) + "이에요."
         return f"오늘 내 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}. {pct(rate)} {'올랐어요' if day >= 0 else '떨어졌어요'}.{extra}", ["get_portfolio"]
     if not code and re.search(r"(외국인|기관).{0,6}(뭐|어떤|무슨|어느).{0,6}(샀|사|팔|팔았)|(외국인|기관).{0,4}(많이)?\s?(산|판)\s?(거|종목)", message):
-        hs = await market.holdings()
+        hs = await market.holdings(stale_ok=30)
         if not hs:
             return "보유 종목을 아직 불러오지 못했어요.", ["get_investor_flow"]
         who = "orgn" if "기관" in t else "frgn"
@@ -350,7 +350,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         g = await market.market_glance()
         if g and g.get("kospi"):  # 키움 시장 데이터가 있으면 '오늘의 시장 한눈에'로 (오른·떨어진 종목 수, 강한 테마, 외국인 매매)
             from .analysis.glance import glance_speech
-            hs = await market.holdings()
+            hs = await market.holdings(stale_ok=30)
             return glance_speech(g, mode, {h.name for h in hs}), ["get_market_glance"]
         idx = await market.kr_indices()
         if not idx:
@@ -428,7 +428,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             # "이번 주 일정": 7일 안의 미국·국내 일정만, 중요한 것 셋까지 (45일 안 국내 일정이 섞이던 것)
             from datetime import date as _date
             from .analysis.event_impact import spoken_date
-            hs = await market.holdings()
+            hs = await market.holdings(stale_ok=30)
             kr, us = await asyncio.gather(market.kr_schedule([h.code for h in hs]), market.schedule())
             items = [f"{e.date} {e.title}" for e in us if re.search(r"연준|FOMC|금리|CPI|물가|고용", e.title)][:2]
             held = {h.name for h in hs}
@@ -477,7 +477,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return f"{name} 관련 새 소식은 아직 없어요.", ["get_news"]
         return f"{name} 최신 소식이에요. {headline(n[0].title)}.", ["get_news"]
     if not code and any(k in t for k in ["뉴스", "소식", "이슈"]) and any(k in t for k in ["내", "보유", "갖고", "종목"]):
-        hs = await market.holdings()
+        hs = await market.holdings(stale_ok=30)
         if not hs:
             return "보유 종목을 아직 불러오지 못했어요.", ["get_news"]
         items = await market.news_for([(h.code, h.name) for h in hs[:5]])
@@ -493,7 +493,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return f"{n}, {h}."
         return "내 종목 소식이에요. " + " ".join(line(i) for i in picked[:3]), ["get_news"]
     if not code and "공시" in t and any(k in t for k in ["내", "보유", "갖고", "종목"]):
-        hs = await market.holdings()
+        hs = await market.holdings(stale_ok=30)
         if not hs:
             return "보유 종목을 아직 불러오지 못했어요.", ["get_disclosures"]
         names = {h.code: h.name for h in hs if not market_is_us(h.code)}
@@ -507,12 +507,12 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         say = lambda i: (plain_disclosure(i.title) + " 발표") if mode == "easy" else spoken_disclosure(i.title)
         return "내 종목 최근 공시예요. " + " ".join(f"{names.get(i.code, '')}, {say(i)}." for i in picked[:3]), ["get_disclosures"]
     if not code and PF_RE.search(t):
-        hs = await market.holdings()
+        hs = await market.holdings(stale_ok=30)
         if not hs:
             return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
         return portfolio_detail(t, hs, mode), ["get_portfolio"]
     if QTY_RE.search(message) and not any(k in t for k in ["수익", "손익", "벌", "잃"]) or (not code and LIST_RE.search(message)):
-        hs = await market.holdings()
+        hs = await market.holdings(stale_ok=30)
         if not code:
             if not hs:
                 return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
@@ -529,7 +529,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         q = await market.quote(code)
         if not q or not q.name or not q.price:
             return "시세를 가져오지 못했어요.", ["get_quote"]
-        hs = {h.code: h for h in await market.holdings()}
+        hs = {h.code: h for h in await market.holdings(stale_ok=30)}
         h = hs.get(code)
         if mode == "easy":  # 쉽게(일상적인 말): 퍼센트·용어 없이, 숫자는 둘까지
             msg = f"{q.name} 한 주는 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {easy_move(q.change_rate)}."
@@ -545,7 +545,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
                 msg += f" 갖고 계신 {h.qty}주는 평균 {krw(h.avg_price)}에 사셨고, 수익률은 {'플러스' if h.profit_rate >= 0 else '마이너스'} {pct(h.profit_rate)}, {gain(_pnl(h))}."
         return msg, ["get_quote"]
     if any(k in t for k in ["수익", "잔고", "보유", "내주식", "내종목", "자산", "계좌", "포트폴리오", "움직인"]):
-        hs = await market.holdings()
+        hs = await market.holdings(stale_ok=30)
         if not hs:
             return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
         total = sum(h.value for h in hs)

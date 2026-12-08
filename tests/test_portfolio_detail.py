@@ -16,7 +16,7 @@ HS = [
 
 @pytest.fixture
 def held(monkeypatch):
-    async def h():
+    async def h(stale_ok=0):
         return HS
     monkeypatch.setattr(chat.market, "holdings", h)
 
