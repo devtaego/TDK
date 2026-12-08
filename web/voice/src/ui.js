@@ -1057,8 +1057,8 @@ function scrHome() {
   <div class="kytabs"><span class="on">주식</span><span>커뮤니티</span><span>상품</span><span>혜택</span></div>
   <div class="card kyasset">${pfHead('위탁종합 · 평가금액')}${pfWait() ? '<div class="big kwait">불러오는 중…</div>' : `<div class="big">${A.won(P.val)}</div><div style="font-size:14px;font-weight:600" class="${cls(P.d)}">오늘 ${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</div>`}</div>
   <button class="kyban" data-go="air"><img src="kiba-wave.png" alt="" width="62" height="62"><span style="flex:1"><em>NEW</em><b>키바 음성 비서</b><small>키바가 내 투자를 말로 알려드려요</small><small style="white-space:nowrap">다음 브리핑 · ${esc(nextBrief())}</small></span></button>
-  <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${stockRows(A.HOLD, sn)}</div>
-  ${API.on ? '' : `<div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>`}
+  <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${pfWait() ? '<div class="kwait" style="padding:14px 0">불러오는 중…</div>' : stockRows(A.HOLD, sn)}</div>
+  ${API.on || location.protocol.indexOf('http') === 0 ? '' : `<div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>`}
   </div><nav class="nav"><button class="on">${ki('home', 22)}홈</button><button>${ki('star', 22)}관심종목</button><button>${ki('chart', 22)}현재가</button><button data-go="air">${ki('audio', 22)}키바</button><button data-go="menu">${ki('menu', 22)}메뉴</button></nav>`;
 }
 // 설명 수준 바: 눌러도 되고, 손잡이를 끌어서 골라도 됨
@@ -1821,11 +1821,10 @@ try { speechSynthesis.onvoiceschanged = () => { renderEng(); if (S.screen === 's
   S.screen = 'home';
   const el = document.createElement('div'); el.className = 'ksplash'; el.setAttribute('aria-label', '영웅문S# 시작 화면');
   el.innerHTML = `<div class="ksp-top"><p>바쁜 출근길, 화면 대신 <b>귀로!</b></p><h1>투자 비서 <em>키바</em></h1></div>
-  <div class="ksp-spin" aria-hidden="true"></div>
-  <div class="ksp-art"><span class="ksp-say">오늘 내 종목, 들려드릴게요</span><img src="kiba-run.png" alt="" width="210" height="243"></div>
+  <div class="ksp-art"><span class="ksp-say"><span class="ksp-wv" aria-hidden="true"><i></i><i></i><i></i></span>오늘 내 종목, 들려드릴게요</span><img src="kiba-run.png" alt="" width="210" height="243"></div>
   <div class="ksp-bot"><b>키움증권</b></div>`;
   $('phone').appendChild(el);
-  const go = () => { if (el.dataset.out) return; el.dataset.out = '1'; el.classList.add('out'); setTimeout(() => el.remove(), 400); };
+  const go = () => { if (el.dataset.out) return; el.dataset.out = '1'; el.classList.add('out'); setTimeout(() => el.remove(), 260); };
   el.addEventListener('pointerdown', go); setTimeout(go, 1800);
 })();
 render();
