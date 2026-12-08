@@ -2195,7 +2195,7 @@ const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e
 // 키바 화면 공통 머리: 뒤로 · KIBA · 음성 · 내 정보 · 메뉴, 그 아래 탭 (홈·대화·브리핑·알림·설정)
 function kbHead(tab, back, extra) {
   const EZ = isEasy(), t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
-  return `<div class="kstick"><div class="khd"><button class="kib" ${tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : `data-go="${back || 'home'}"`} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b><span class="kbadge">음성</span>${EZ ? `<button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : '<span class="sp"></span>'}${EZ ? '' : `<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><button class="kib" data-go="setup" aria-label="내 설정">${ki('user')}</button><button class="kib" data-go="menu" aria-label="영웅문 메뉴">${ki('menu')}</button>`}</div>
+  return `<div class="kstick"><div class="khd"><button class="kib" ${tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : `data-go="${back || 'home'}"`} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b><span class="kbadge">음성</span>${EZ ? `<button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : '<span class="sp"></span>'}${EZ ? '' : `<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><button class="kib" data-go="setup" aria-label="내 설정">${ki('user')}</button>`}</div>
   <nav class="ktabs">${t.filter(x => x[0] !== 'alert').map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
 const kfab = t => isEasy() ? `<div class="ezdock"><button class="ezbar" data-act="talknow">${ki('mic', 24)} ${t || '말하기'}</button></div>` : `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-talk.png" alt="" width="44" height="44"></button>`;
@@ -2538,7 +2538,7 @@ function scrSetup() {
   <div class="ksec">듣는 방식</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  ${IOS ? `<div class="card"><div class="row"><span>마이크 허용<br><span class="k">허용 창이 자주 뜨면 한 번만 설정해 두세요</span></span><button class="btn g" data-act="micguide" style="height:44px;font-size:14px">안내 보기</button></div></div>` : ''}
+  ${IOS || /[?&]micguide=1/.test(location.search) ? `<div class="card"><div class="row"><span>마이크 허용<br><span class="k">${micOk() ? '허용됨 · 허용 창이 자주 뜨면 설정에서 바꾸는 방법 보기' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span><button class="btn g" data-act="${micOk() ? 'micguide' : 'micok'}" style="height:44px;font-size:14px">${micOk() ? '방법 보기' : '허용하기'}</button></div></div>` : ''}
   <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중 더 잘 알아듣기<br><span class="k">키바가 말하는 동안만 맥 Whisper로 “키바야”를 확인해요 · 소리는 저장 안 함</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
   <details class="kmore"><summary>더 보기 · 브리핑 내용, 관심 종목, 목소리 등록, 근무 시간, 대화 기록</summary>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
@@ -2785,11 +2785,8 @@ function notiHTML() {
   return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 중요 변화 · 진동으로 알림</div><b>SK하이닉스 ${sign(r.c, v => v.toFixed(1) + '%')}, 평소의 ${r.anom.toFixed(1)}배</b><div style="font-size:13px;color:#55515b">HBM 장기 공급 계약 공시가 나왔어요. 내 자산 영향 ${sign(Math.round(r.dw), A.kmoney)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="notilisten">이어폰으로 듣기</button><button class="btn g" style="height:36px;font-size:13px" data-act="notilater">나중에</button></div></div></div>`;
 }
 // ---------- 아이폰 첫 실행 마이크 안내: 버튼으로 한 번 허용받고(그 마이크를 계속 다시 씀), 막혔으면 설정에서 '허용'으로 바꾸는 길을 보여 줌
-function micGuideCheck() {
-  if (S.micGuide || !(IOS || /[?&]micguide=1/.test(location.search))) return;
-  let seen = false; try { seen = !!localStorage.getItem('kiba-micok'); } catch (e) { }
-  if (!seen && (S.screen === 'air' || S.screen === 'call')) S.micGuide = 'ask';
-}
+function micGuideCheck() { }  // 첫 실행 팝업 없이 설정 › 마이크 허용에서 처리
+const micOk = () => { try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } };
 function micGuideHTML() {
   const st = S.micGuide, ez = isEasy();
   const steps = ['아이폰 <b>설정</b> 앱을 열어요', '<b>앱</b> › <b>Safari</b>로 들어가요 (iOS 17 이하는 바로 Safari)', '<b>마이크</b>를 눌러 <b>허용</b>으로 바꿔요', '키바로 돌아와 <b>다시 시도</b>를 눌러요'];
@@ -2936,7 +2933,7 @@ document.addEventListener('click', e => {
   else if (a === 'easy') { easySwitch(!isEasy()); }
   else if (a === 'micok') micAsk();
   else if (a === 'micskip') { S.micGuide = null; try { localStorage.setItem('kiba-micok', 'skip'); } catch (x) { } render(); }
-  else if (a === 'micguide') { S.micGuide = 'ask'; render(); }
+  else if (a === 'micguide') { S.micGuide = 'deny'; render(); }
   else if (a === 'whisper') { S.set.whisper = S.set.whisper === false; try { localStorage.setItem('kiba-wh', S.set.whisper ? '1' : '0'); } catch (x) { } if (!S.set.whisper) whStop(); render(); }
   else if (a === 'reheard') { S.interim = ''; render(); }
   else if (a === 'ezmode') { const ks = Object.keys(ML); setMode(ks[(ks.indexOf(S.mode) + 1) % ks.length]); }
