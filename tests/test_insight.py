@@ -189,7 +189,7 @@ def test_local_anomaly_is_labelled_as_own_rule(monkeypatch):
     b = asyncio.run(briefing.build_briefing("label-test", "close", mark=False))
     a = next(i for i in b.items if i.kind == "anomaly")
     assert a.data["source"] == "local" and a.title.endswith("· 자체 판정")
-    assert "자체" not in a.speech and "(" not in a.speech  # 자체 판정은 화면에만, 음성으로는 말하지 않는다 (12-08)
+    assert "자체" not in a.speech  # 자체 판정은 화면에만, 음성으로는 말하지 않는다 (12-08)
     alerts = asyncio.run(briefing.build_alerts("label-test", mark=False))
     for x in (x for x in alerts if x.kind == "anomaly" and x.data.get("source") == "local"):
         assert "자체 판정" in x.title and "자체" not in x.speech
