@@ -898,6 +898,12 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .ksayrow .kkbd2{height:36px;padding:0 14px;border:1px solid #dfe2e7;border-radius:18px;background:#fff;color:var(--k-ink);font-size:14px;font-weight:600;gap:6px}
 .ksayrow .kkbd2 svg{color:var(--k-a1)}
 .ksayrow .kkbd2.on{border-color:var(--k-a1);color:var(--k-a1)}
+
+/* 보유·평균 단가·내 손익: 세 칸 대신 줄마다 '이름 … 값' (숫자가 길어도 깨지지 않게) */
+.kvg{display:flex;flex-direction:column;gap:2px;padding-top:8px}
+.kvg span{flex-direction:row;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:700;padding:3px 0;font-variant-numeric:tabular-nums}
+.kvg small{font-size:14px;font-weight:500;margin:0;color:var(--k-mut)}
+.kvg b{font-weight:700}
 </style>
 </head>
 <body>

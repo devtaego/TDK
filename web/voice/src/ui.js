@@ -1939,7 +1939,7 @@ function viewCard(v, at) {
     const usd = v.cur === 'USD', pr = usd ? '$' + (+v.price).toFixed(2) : wonN(v.price) + '원';
     return `<div class="kv"><div class="kvh"><b>${esc(v.name)}</b>${when}</div>
     <div class="kvp"><span>${pr}</span><em class="kvc ${sgn(v.chg)}">${v.chg > 0 ? '▲' : v.chg < 0 ? '▼' : ''} ${pctS(v.chg)}</em></div>
-    ${v.qty ? `<div class="kvg"><span><small>보유</small>${v.qty}주</span><span><small>평균 단가</small>${wonN(v.avg)}원</span><span><small>내 손익</small><b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></span></div>` : ''}</div>`;
+    ${v.qty ? `<div class="kvg"><span><small>보유</small>${wonN(v.qty)}주</span><span><small>평균 단가</small>${wonN(v.avg)}원</span><span><small>내 손익</small><b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></span></div>` : ''}</div>`;
   }
   if (v.kind === 'pf') {
     const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
@@ -1958,7 +1958,7 @@ function sentList(t) {
   if (xs.length < 3) return '';
   return `<div class="kv"><div class="kvt">${emNum(xs[0])}</div><ul class="kvb">${xs.slice(1).map(x => `<li>${emNum(x)}</li>`).join('')}</ul></div>`;
 }
-const kvgQ = v => v && v.qty ? `<div class="kvg"><span><small>보유</small>${v.qty}주</span><span><small>평균 단가</small>${wonN(v.avg)}원</span><span><small>내 손익</small><b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></span></div>` : '';
+const kvgQ = v => v && v.qty ? `<div class="kvg"><span><small>보유</small>${wonN(v.qty)}주</span><span><small>평균 단가</small>${wonN(v.avg)}원</span><span><small>내 손익</small><b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></span></div>` : '';
 function ansBlock(text, v, at) {
   // 시안 9: 시세 답은 들은 문장을 먼저 크게, 숫자 줄은 아래 종목 줄(stockCard)이 맡는다
   if (v && v.kind === 'quote') return `<div class="cap" aria-live="polite">${emNum(text)}</div>${kvgQ(v)}`;
