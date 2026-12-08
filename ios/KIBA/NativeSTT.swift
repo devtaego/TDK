@@ -34,7 +34,7 @@ final class NativeSTT {
     private let lock = NSLock()
     // '키바야' 전용 모델 (서버에서 받음, 없으면 꺼진 채로) + 설정 › 호출어 녹음 중이면 모든 문장의 소리를 웹에 넘김
     let wake = KibaWake()
-    private var rec = false
+    private var recording = false
 
     static var state: String {
         switch SFSpeechRecognizer.authorizationStatus() {
@@ -105,7 +105,7 @@ final class NativeSTT {
     }
 
     // '말하기 끝'으로 웹이 지금 문장을 가져갔으면, 같은 문장이 final로 또 오지 않게 새로 시작
-    func record(_ want: Bool) { rec = want; send(["type": "log", "text": "rec \(want)"]) }
+    func record(_ want: Bool) { recording = want; send(["type": "log", "text": "rec \(want)"]) }
 
     func reset() { guard on else { return }; silence?.invalidate(); silence = nil; newTask() }
 
@@ -205,7 +205,7 @@ final class NativeSTT {
             lock.lock(); let audio = pcm; pcm = Data(); lock.unlock()
             var o: [String: Any] = ["type": "final", "text": text, "alts": alts, "srv": srv && srvErrs < 2, "conf": conf, "ms": ms]
             // 질문을 듣는 중이거나 '키바야'로 시작한 문장만, 0.4초 이상일 때 소리를 같이 넘김 (주변 대화는 넘기지 않음)
-            if rec && audio.count >= 9_600 { o["wav"] = NativeSTT.wav(audio).base64EncodedString(); o["rec"] = true }
+            if recording && audio.count >= 9_600 { o["wav"] = NativeSTT.wav(audio).base64EncodedString(); o["rec"] = true }
             else if audio.count >= 12_800 && (srv || text.range(of: "[키기치]\\s?바", options: .regularExpression) != nil) {
                 o["wav"] = NativeSTT.wav(audio).base64EncodedString()
             }
