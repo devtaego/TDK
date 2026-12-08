@@ -143,12 +143,16 @@ class KiwoomClient:
 
     async def stock_info(self, code: str) -> Quote:
         d = await self._post("/api/dostk/stkinfo", "ka10001", {"stk_cd": code})
-        return Quote(
-            code=code,
-            name=d.get("stk_nm", code),
-            price=abs(_num(d.get("cur_prc"))),
-            change_rate=_num(d.get("flu_rt")),
-        )
+        price, rate = abs(_num(d.get("cur_prc"))), _num(d.get("flu_rt"))
+        # 장 마감 뒤 모의투자 서버는 cur_prc가 등락률(flu_rt)·잔고 현재가와 다른 값(호가 쪽)으로 오는 경우가 있음 (12/09 확인: 186,200 vs 잔고 187,000·+0.38%).
+        # 기준가(base_pric)+전일대비(pred_pre)가 있으면 그 값과 맞춰 봄: 0.2% 넘게 다르면 등락률과 맞는 쪽을 씀 (답·주문 화면·잔고가 같은 값을 말하게)
+        base, diff = abs(_num(d.get("base_pric"))), _num(d.get("pred_pre"))
+        if base > 0 and diff and price > 0:
+            implied = base + diff
+            if abs(implied - price) / price > 0.002 and abs((implied / base - 1) * 100 - rate) < 0.05:
+                log.info("ka10001 %s cur_prc %r → %r (base %r pred %r flu %r)", code, price, implied, base, diff, rate)
+                price = implied
+        return Quote(code=code, name=d.get("stk_nm", code), price=price, change_rate=rate)
 
     async def sector_index(self, mrkt_tp: str, inds_cd: str, name: str) -> IndexQuote:
         """업종(지수) 현재가 ka20001. 코스피 mrkt_tp=0·inds_cd=001, 코스닥 mrkt_tp=1·inds_cd=101.

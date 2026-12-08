@@ -70,3 +70,16 @@ def test_stocks_resolve_endpoint(monkeypatch):
     j = c.get("/v1/stocks/resolve", params={"q": "제이콘텐트리 3주 사 줘"}).json()
     assert j.get("code") == "036420" and j.get("price") == 15000
     assert c.get("/v1/stocks/resolve", params={"q": "오늘 날씨 어때"}).json() == {}
+
+
+def test_stock_info_prefers_consistent_price(monkeypatch):
+    import asyncio
+    from app.clients.kiwoom import KiwoomClient
+
+    async def fake_post(self, path, api_id, body):
+        return {"stk_nm": "삼성전자", "cur_prc": "186200", "base_pric": "186300", "pred_pre": "+700", "flu_rt": "+0.38"}
+
+    monkeypatch.setattr(KiwoomClient, "_post", fake_post)
+    k = KiwoomClient.__new__(KiwoomClient)
+    q = asyncio.run(k.stock_info("005930"))
+    assert q.price == 187000 and q.change_rate == 0.38
