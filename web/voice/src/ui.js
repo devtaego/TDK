@@ -285,7 +285,7 @@ function homeAcct() {
     <div class="kat">${hide ? '••••' : esc(A.won(Math.round(P.val)))}</div>
     <div class="kad"><span>오늘</span><b class="${cls(P.dp)}">${hide ? '••••' : esc((d >= 0 ? '+' : '−') + A.won(Math.abs(d)))} (${esc(pc(P.dp))})</b></div>
     <div class="kad"><span>산 값 대비</span><b class="${cls(P.ret)}">${hide ? '••••' : esc((P.pl >= 0 ? '+' : '−') + A.won(Math.abs(Math.round(P.pl))))} (${esc(pc(P.ret))})</b></div>
-    ${mv.length ? `<div class="kamv">${mv.map(x => `<span><small>${esc(x.s.name)}</small><b class="${cls(x.d)}">${esc(pc(x.d))}</b></span>`).join('')}</div><div class="kamvl">오늘 많이 움직인 종목</div>` : ''}
+    ${mv.length ? `<div class="kamvl">오늘 많이 움직인 종목</div><div class="kamv">${mv.map(x => `<span><small>${esc(x.s.name)}</small><b class="${cls(x.d)}">${esc(pc(x.d))}</b></span>`).join('')}</div>` : ''}
     <button class="kbtn w kasay" data-act="acctsay">${ki('play', 16)} 키바에게 듣기</button>
   </div>`;
 }
@@ -1633,6 +1633,19 @@ function pvItems(kind) {
 }
 // 한 줄만 바로 듣기: 대화 화면으로 가서 그 문장만 읽어 줌
 function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); answer(t); }
+// 브리핑 탭 항목: 꼬리표는 앞 줄과 다를 때만, 숫자는 오름 빨강·내림 파랑, 줄 전체를 누르면 그 항목만 듣기
+const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || '소식'), pt = prev ? esc(prev.tag || KTAG[prev.kind] || '소식') : ''; return `<button class="kpvr kpvb" data-pv="${kind}:${i}" aria-label="${esc(it.title)} 듣기">${tg !== pt ? `<span class="ktag">${tg}</span>` : ''}<span class="t">${emNum(it.title)}</span>${ki('play', 16)}</button>`; };
+/* 브리핑 탭 맨 위 요약 두세 문장: 홈 계좌 카드와 같은 값 */
+function briefSum() {
+  if (pfWait() || S.hideAmt) return '';
+  const sn = snap(), P = A.portfolio(sn), hs = A.HOLD.filter(h => h.qty);
+  if (!hs.length) return '';
+  const mv = hs.map(s => ({ s, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c)).sort((a, b) => b.c - a.c);
+  const up = mv[0], dn = mv[mv.length - 1], pc = v => `<em class="kn ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}%</em>`;
+  const l1 = `오늘 내 계좌는 ${pc(P.dp)}, <em class="kn ${P.d >= 0 ? 'up' : 'dn'}">${P.d >= 0 ? '+' : '−'}${esc(A.won(Math.abs(Math.round(P.d))))}</em>이에요.`;
+  const l2 = up && dn && up !== dn ? `${esc(up.s.name)} ${pc(up.c)}로 가장 좋고, ${esc(dn.s.name)} ${pc(dn.c)}로 가장 약해요.` : '';
+  return `<div class="card kbsum"><div class="klbl">한 줄 요약</div><p>${l1} ${l2}</p></div>`;
+}
 const kpv = (it, i, kind) => `<div class="kpvr"><span class="ktag">${esc(it.tag || KTAG[it.kind] || '소식')}</span><span class="t">${esc(it.title)}</span><button class="kplay" data-pv="${kind}:${i}" aria-label="${esc(it.title)} 듣기">${ki('play', 20)}</button></div>`;
 const tsayBtn = i => S.tsay === i && S.speaking ? `<button class="kbtn w ksayit kfill" data-tsay="${i}"${fillAttr()}>${ki('pause', 16)} 멈추기</button>` : `<button class="kbtn w ksayit" data-tsay="${i}">${ki('play', 16)} 소리로 듣기</button>`;
 function kseg(cur, list, attr) { return `<div class="kseg2" role="tablist">${list.map(([k, n]) => `<button role="tab" data-${attr}="${k}" class="${cur === k ? 'on' : ''}" aria-selected="${cur === k}">${n}</button>`).join('')}</div>`; }
@@ -1664,9 +1677,10 @@ function scrAir() {
     const wk = [0, 6].includes(new Date().getDay()) && API.on, BS = wk ? [['sat', '토요일'], ['sun', '일요일']] : [['morning', '아침'], ['lunch', '점심'], ['evening', '퇴근길'], ['night', '취침 전']];
     main = `<div class="kbslot" role="tablist" aria-label="시간대별 브리핑">${BS.map(([k, n]) => `<button role="tab" data-bslot="${k}" class="${pvSlot() === k ? 'on' : ''}" aria-selected="${pvSlot() === k}">${n}${!S.bslot && pvSlot() === k ? '<i>지금</i>' : ''}</button>`).join('')}</div>
     <div class="ksec">${esc(SL[pvSlot()].label)}</div>
-    <div class="card kpv">${it == null ? '<p class="kempty">브리핑 내용을 불러오는 중이에요…</p>' : it.length ? it.slice(0, 3).map((x, i) => kpv(x, i, 'brief')).join('') : '<p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p>'}</div>
+    ${briefSum()}
     ${bplayBtn(pvSlot(), 'kbtn kfull', 20)}
-    <button class="card knext" data-go="air" data-ktab="alarm"><span class="kchip">${ki('cal', 21)}</span><span style="flex:1"><b>${esc(nextBrief())}</b><span>${esc(BRIEF_WHAT[nextBrief.key] || '알람 시간·요일 바꾸기')}</span></span>${ki('cr')}</button>`;
+    <div class="card kpv">${it == null ? '<p class="kempty">브리핑 내용을 불러오는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => kpv2(x, i, 'brief', i ? it[i - 1] : null)).join('') : '<p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p>'}</div>
+    <button class="knext2" data-go="air" data-ktab="alarm">${ki('cal', 16)} 다음 브리핑 ${esc(nextBrief())}<span>시간 바꾸기 ${ki('cr', 14)}</span></button>`;
   } else if (tab === 'alarm' && S.alEdit) {
     // 피그마 5-2 브리핑 시간 설정: 오전/오후·시·분, 반복 요일, 전화처럼 알려주기, 10분 뒤 다시 알림, 저장
     const k = S.alEdit.k, dr = S.alEdit, h24 = +dr.t.slice(0, 2), mm = +dr.t.slice(3, 5), pm = h24 >= 12, h12 = h24 % 12 || 12;
@@ -1708,7 +1722,7 @@ function scrAir() {
   <div class="ksec kpast">지난 대화${list.length > 4 ? '<button data-go="air" data-ktab="talk">모두 보기</button>' : ''}</div>
   ${list.length ? `<div class="card klist">${list.slice(0, 4).map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>` : `<p class="kempty">아직 대화가 없어요. “삼성전자 왜 떨어졌어?”처럼 말로 물어보세요.</p>`}`;
   }
-  return sb() + `<div class="body kpad">${kbHead(tab === 'alarm' ? 'brief' : tab, tab === 'alarm' ? 'air' : 'home')}${main}</div>${fab && tab !== 'alarm' && tab !== 'home' ? kfab() : ''}`;
+  return sb() + `<div class="body kpad">${kbHead(tab === 'alarm' ? 'brief' : tab, tab === 'alarm' ? 'air' : 'home')}${main}</div>${fab && !['alarm', 'home', 'brief'].includes(tab) ? kfab() : ''}`;
 }
 // ---------- 간편모드 화면 (피그마 '간편모드' 페이지 · KIBA 간편 화면 v2 개선안 기준)
 const ezHm = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + '시' + (m ? ' ' + m + '분' : ''); };
@@ -1934,7 +1948,7 @@ function viewCard(v, at) {
     ${v.day != null ? `<div class="kvs">오늘 <b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원 (${v.dp > 0 ? '+' : ''}${(Math.round(v.dp * 100) / 100).toFixed(2)}%)</b></div>` : ''}
     <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
     <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
-    <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar"><i class="${sgn(r.pr)}" style="width:${Math.max(3, Math.abs(r.pr) / mx * 100)}%"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
+    <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar kvbar2"><i class="${sgn(r.pr)}" style="width:${Math.max(2, Math.abs(r.pr) / mx * 50)}%;${r.pr >= 0 ? 'left:50%' : 'right:50%'}"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
   }
   return '';
 }
@@ -1967,7 +1981,7 @@ function scrTalk() {
   ${T.segs.length ? `<div class="kprog" aria-label="브리핑 ${T.segs.length}개 중 ${Math.min(T.i + 1, T.segs.length)}번째">${T.segs.map((g, i) => `<i class="${i === T.i && T.playing ? 'on' : i < T.i || (T.resumeAt != null && i < T.resumeAt) ? 'done' : ''}" title="${esc(g.k)}"></i>`).join('')}</div>` : ''}
   ${asked ? `<div class="kq"><img src="kiba-say.png" alt="키바" width="98" height="89" class="${S.speaking ? 'bob' : ''}"><div><small>내 질문</small>${esc(T.me)}</div></div>` : `<div class="kmas${T.segs.length ? ' s' : ''}"><img src="${brief || S.speaking ? 'kiba-say.png' : 'kiba-wave2.png'}" alt="키바" width="176" height="176" class="${S.speaking ? 'bob' : ''}"></div>`}
   <div class="card kcap">
-    <div class="klbl khrow"><span>키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : T.at && !hear ? ' · ' + esc(T.at) + ' 기준' : ''}</span><span class="khbtns">${T.sayit && S.speaking ? `<button class="kkbd2 ksayit kfill" data-act="sayit"${fillAttr()}>${ki('pause', 16)} 멈추기</button>` : T.lastSay && !hear && !brief && !think && !S.speaking ? `<button class="kkbd2 ksayit" data-act="sayit">${ki('play', 16)} ${S.typedQuiet && S.set.quietType !== false ? '소리로 듣기' : '다시 듣기'}</button>` : ''}<button class="kkbd2" data-act="kbd" aria-label="글로 쓰기" aria-pressed="${document.documentElement.classList.contains('kbd')}">${ki('kb', 16)}<span class="t"> 글로 쓰기</span></button></span></div>
+    <div class="klbl khrow"><span>키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : T.at && !hear ? ' · ' + esc(T.at) + ' 기준' : ''}</span><span class="khbtns">${S.speaking && !brief && T.lastSay && T.cap === T.lastSay ? `<button class="kkbd2 ksayit kfill on" data-act="ansstop"${fillAttr()}>${ki('pause', 16)} 정지</button>` : T.lastSay && !hear && !brief && !think && !S.speaking ? `<button class="kkbd2 ksayit" data-act="sayit">${ki('play', 16)} ${S.typedQuiet && S.set.quietType !== false ? '소리로 듣기' : '다시 듣기'}</button>` : ''}<button class="kkbd2" data-act="kbd" aria-label="글로 쓰기" aria-pressed="${document.documentElement.classList.contains('kbd')}">${ki('kb', 16)}<span class="t"> 글로 쓰기</span></button></span></div>
     ${brief && T.segs[T.i] ? briefChips(T.segs[T.i].t) : ''}
     ${(() => { const blk = !hear && !think && !brief && T.me && T.cap === T.lastSay ? ansBlock(T.cap, T.view, null) : ''; return blk || `<div class="cap" aria-live="polite">${emNum(T.cap)}</div>`; })()}
     ${asked ? stockCard() : ''}
@@ -2417,6 +2431,7 @@ document.addEventListener('click', e => {
   else if (a === 'ezrank') { S.ezRank = d.v; render(); }
   else if (a === 'acct') { S.acctOpen = !S.acctOpen; render(); }
   else if (a === 'hideamt') { S.hideAmt = !S.hideAmt; render(); }
+  else if (a === 'ansstop') { const T = S.talk; hush(); S.speaking = false; S.readHold = true; if (T) { T.sayit = false; if (T.sayQ != null) S.typedQuiet = T.sayQ; } render(); }
   else if (a === 'bstop') { const T = S.talk; if (T) { T.playing = false; T.resumeAt = null; } hush(); S.speaking = false; render(); }
   else if (a === 'kend') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
   else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } hush(); $('txt').focus(); } render(); }
