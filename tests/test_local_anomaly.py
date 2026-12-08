@@ -124,3 +124,13 @@ def test_team_signal_wins_over_local(monkeypatch):
     a = next(i for i in b.items if i.kind == "anomaly")
     assert a.key == f"anomaly:000660:{date.today()}" and a.data["source"] == "team"
     assert "시장 흐름을 빼고 봐도" in a.speech and "자체" not in a.title
+
+
+def test_several_moves_become_one_alert():
+    from app.schemas import BriefingItem
+    items = [BriefingItem(key=f"anomaly:{c}:d", kind="anomaly", title="", speech="", score=s,
+                          data={"code": c, "name": n, "change_rate": r})
+             for c, n, r, s in (("000660", "SK하이닉스", 6.8, 60), ("005930", "삼성전자", 4.1, 55))]
+    b = briefing.bundle_anomalies(items, "2026-12-09")
+    assert b.title == "보유 종목 2개 큰 움직임" and "같은 방향이라 시장 전체 흐름일 수 있어요" in b.speech
+    assert b.score == 65 and b.data["merged_keys"] == ["anomaly:000660:d", "anomaly:005930:d"]

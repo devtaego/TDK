@@ -85,6 +85,7 @@ class UserSettings(BaseModel):
     pitch: Pitch = "normal"
     speech_rate: float = 1.0
     alerts_enabled: bool = True
+    alerts_daily_max: int = Field(default=2, ge=0, le=5)  # 하루 알림(푸시) 최대 개수. 넘친 건 다음 브리핑으로. 0이면 제한 없음
 
 
 # ---------- API 응답 ----------

@@ -8,6 +8,7 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -17,6 +18,7 @@ from .schemas import UserSettings
 DEMO_ID = "demo"  # 앱·테스트가 쓰는 사용자 이름. Supabase에서는 데모 사용자 UUID로 바꿔 쓴다
 _lock = threading.Lock()
 log = logging.getLogger("air.storage")
+_KST = ZoneInfo("Asia/Seoul")  # 하루 알림 상한의 '오늘' 은 서버가 어디 있든 한국 날짜
 
 
 # ---------- SQLite (기본) ----------
@@ -116,6 +118,29 @@ def mark_delivered(user_id: str, keys: list[str]) -> None:
             " ON CONFLICT(user_id, item_key) DO UPDATE SET delivered_at = excluded.delivered_at",
             [(user_id, k, now) for k in keys],
         )
+
+
+# ---------- 하루 알림 상한 (briefing 브랜치에서 가져옴, 2026-12-09) ----------
+# 새 표 없이 전달 기록(delivered)에 'push:{한국 날짜}:{알림 키}' 로 남겨 센다 (SQLite·Supabase 둘 다 그대로 쓴다)
+def _push_prefix() -> str:
+    return f"push:{datetime.now(_KST).date().isoformat()}:"
+
+
+def pushes_today(user_id: str) -> int:
+    p = _push_prefix()
+    return sum(1 for k in delivered_keys(user_id) if k.startswith(p))
+
+
+def claim_push(user_id: str, key: str, cap: int) -> bool:
+    """하루 알림 상한에서 한 칸을 쓴다. 오늘 이미 보낸 키면 True(다시 보여줘도 됨), 다 썼으면 False."""
+    p = _push_prefix()
+    keys = delivered_keys(user_id)
+    if p + key in keys:
+        return True
+    if cap and sum(1 for k in keys if k.startswith(p)) >= cap:
+        return False
+    mark_delivered(user_id, [p + key])
+    return True
 
 
 # 전달 기록 초기화

@@ -383,7 +383,54 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
     for i in discs:
         i.title += " " + speech.clean_title(i.data["title"])
 
-    alerts = sorted(moves + discs, key=lambda i: i.score, reverse=True)
+    alerts = sorted(merge_disclosures(moves + discs), key=lambda i: i.score, reverse=True)
+    # 같은 때 여러 종목이 크게 움직이면 알림 하나로 묶는다 (하루 알림 칸 아끼기)
+    anoms = [a for a in alerts if a.kind == "anomaly"]
+    if len(anoms) >= 2:
+        alerts = sorted([a for a in alerts if a.kind != "anomaly"] + [bundle_anomalies(anoms, c.today)],
+                        key=lambda i: i.score, reverse=True)
+    # 하루 알림은 최대 alerts_daily_max개 (기본 2). 못 보낸 건 전달 표시를 하지 않아 다음 브리핑에서 들려준다
     if mark:
-        await asyncio.to_thread(storage.mark_delivered, user_id, [a.key for a in alerts])
+        alerts = [a for a in alerts if await asyncio.to_thread(storage.claim_push, user_id, a.key, user.alerts_daily_max)]
+        await asyncio.to_thread(storage.mark_delivered, user_id,
+                                [k for a in alerts for k in (a.key, *a.data.get("merged_keys", []))])
+    elif user.alerts_daily_max:
+        left = user.alerts_daily_max - await asyncio.to_thread(storage.pushes_today, user_id)
+        alerts = alerts[:max(0, left)]
     return alerts
+
+
+# 같은 종목의 이상 변동과 중요 공시는 알림 하나로 (2026-12-08 사용자 결정: 하루 알림 칸 아끼기)
+def merge_disclosures(alerts: list[BriefingItem]) -> list[BriefingItem]:
+    """이상 변동 문장이 이미 그 공시를 원인으로 말했으면 그대로 두고, 아니면 '공시도 나왔어요' 를 붙인다.
+    합친 공시 키는 data.merged_keys 에 남겨 알림을 보낼 때 같이 전달 표시한다."""
+    hosts = {a.data["code"]: a for a in alerts if a.kind == "anomaly"}
+    out = []
+    for a in alerts:
+        host = hosts.get(a.data.get("code")) if a.kind == "disclosure" else None
+        if host is None:
+            out.append(a)
+            continue
+        if host.data.get("cause_key") != a.key:
+            name = host.data.get("name") or a.data["code"]
+            host.speech = speech.end_sentence(host.speech) + f" {name}에서 {speech.clean_title(a.data['title'])} 공시도 나왔어요."
+        host.score = max(host.score, a.score)
+        host.data.setdefault("merged_keys", []).append(a.key)
+        host.data.setdefault("disclosures", []).append({"title": a.data["title"], "url": a.data["url"]})
+    return out
+
+
+# 여러 종목 이상 변동을 알림 하나로. 점수는 가장 큰 것 + 종목 수만큼 조금 더
+def bundle_anomalies(items: list[BriefingItem], today: str) -> BriefingItem:
+    items = sorted(items, key=lambda x: x.score, reverse=True)
+    n = len(items)
+    ups = sum(1 for i in items if i.data["change_rate"] > 0)
+    head = f"보유 종목 {({2: '두', 3: '세', 4: '네'}.get(n, str(n)))} 개가 평소보다 크게 움직이고 있어요."
+    if ups in (0, n):
+        head += " 같은 방향이라 시장 전체 흐름일 수 있어요."
+    parts = [f"{i.data.get('name', i.data['code'])} {speech.move(i.data['change_rate'])}" for i in items[:3]]
+    return BriefingItem(key=f"anomaly-bundle:{today}:" + ",".join(sorted(i.data["code"] for i in items)), kind="anomaly",
+                        title=f"보유 종목 {n}개 큰 움직임", score=items[0].score + 5 * (n - 1),
+                        speech=head + " " + " ".join(speech.end_sentence(p) for p in parts),
+                        data={"codes": [i.data["code"] for i in items], "items": [i.data for i in items],
+                              "merged_keys": [k for i in items for k in (i.key, *i.data.get("merged_keys", []))]})
