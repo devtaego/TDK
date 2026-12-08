@@ -149,7 +149,7 @@ async def series(code: str) -> list[tuple[str, float]]:
     return list(zip(days, reversed(closes)))
 
 
-# 데이터팀 공시 반응 측정 표를 본뜬 값 (air.disclosure_reaction_cells·events, 2026-12-08 값과 비슷하게)
+# 데이터팀 공시 반응 측정 표를 본뜬 값 (air.disclosure_reaction_cells·stocks·recent, 2026-12-08 값과 비슷하게)
 DR_CELLS = [
     {"type": "잠정실적", "sector": "013", "size": "전체", "relative": 1.82, "stars": 3},
     {"type": "잠정실적", "sector": "", "size": "전체", "relative": 1.64, "stars": 2},
@@ -164,9 +164,9 @@ DR_PROFILES = [{"stock_code": "000660", "sector": "013", "size": "대형", "as_o
                {"stock_code": "005930", "sector": "013", "size": "대형", "as_of": "2026-10-30"}]
 # SK하이닉스는 예전에도 잠정실적을 냈다 (최근 3건만 돌려주고 전체 건수는 19건)
 DR_HISTORY = {("000660", "잠정실적"): ([
-    {"effective_date": date(2026, 10, 28), "ar1": 0.031, "isolated1": True, "n_reports": 1},
-    {"effective_date": date(2026, 7, 24), "ar1": -0.012, "isolated1": True, "n_reports": 1},
-    {"effective_date": date(2026, 4, 24), "ar1": 0.008, "isolated1": False, "n_reports": 2}], 19)}
+    {"effective_date": date(2026, 10, 28), "ar1": 0.031, "overlapped": False},
+    {"effective_date": date(2026, 7, 24), "ar1": -0.012, "overlapped": False},
+    {"effective_date": date(2026, 4, 24), "ar1": 0.008, "overlapped": True}], 19)}
 
 
 def dr_table():

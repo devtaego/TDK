@@ -294,7 +294,7 @@ class MarketService:
 
         async def real():
             (rows, total), table = await asyncio.gather(
-                air_db.disclosure_history(settings.air_database_url, dr.EVENTS_VERSION, code, cat, before),
+                air_db.disclosure_history(settings.air_database_url, code, cat, before),
                 self.disclosure_table([code]))
             return precedent.build(cat, rows, total, table.cell(cat, code))
         return await self._cached(f"prec:{code}:{cat}:{before}", 6 * 3600, real, None)
@@ -305,7 +305,7 @@ class MarketService:
         if not settings.air_db_enabled:
             return dr.Table()
         cells = await self._cached("dr:cells", 6 * 3600,
-                                   lambda: air_db.disclosure_cells(settings.air_database_url, dr.CELLS_VERSION), [])
+                                   lambda: air_db.disclosure_cells(settings.air_database_url), [])
         if not cells:  # 표가 아직 비었다(적재 전): 10분 뒤 다시 본다
             self.cache.set("dr:cells", [], 600)
             return dr.Table()
@@ -313,7 +313,7 @@ class MarketService:
         miss = [c for c in codes if self.cache.get(f"dr:prof:{c}") is None]
         if miss:
             try:
-                rows = await air_db.disclosure_profiles(settings.air_database_url, dr.EVENTS_VERSION, miss)
+                rows = await air_db.disclosure_profiles(settings.air_database_url, miss)
             except Exception as e:
                 log.warning("공시 반응 종목 정보 조회 실패: %s", e)
                 rows = []

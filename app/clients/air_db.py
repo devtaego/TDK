@@ -384,87 +384,61 @@ async def macro(dsn: str) -> list[dict]:
     return macro_rows(latest)
 
 
-# ---------- 공시 반응 측정 (마이그레이션 22, analysis/disclosure_reaction.py) ----------
-DR_CELLS_SQL = """
-select type, sector, size, relative, ci_low, ci_high, stars, basis from air.disclosure_reaction_cells
- where rule_version = $1 and horizon = 1
-"""
+# ---------- 공시 반응 측정 (마이그레이션 22: 앱이 쓰는 값만, analysis/disclosure_reaction.py) ----------
+DR_CELLS_SQL = "select type, sector, size, relative, stars from air.disclosure_reaction_cells"
 DR_PROFILES_SQL = """
-select stock_code, sector, size, as_of from air.disclosure_reaction_stock_latest
- where rule_version = $1 and stock_code = any($2::text[])
+select stock_code, sector, size, as_of from air.disclosure_reaction_stocks where stock_code = any($1::text[])
 """
-DR_HISTORY_SQL = """
-select rcept_no, effective_date, ar1, car2, ratio1, isolated1, n_reports, timed, size, sector,
-       count(*) over () as total
-  from air.disclosure_reaction_events
- where rule_version = $1 and stock_code = $2 and type = $3 and effective_date < $4
- order by effective_date desc
- limit $5
+DR_RECENT_SQL = """
+select effective_date, ar1, overlapped, n_total from air.disclosure_reaction_recent
+ where stock_code = $1 and type = $2 order by effective_date desc
 """
-DR_HISTORY_COLS = "rcept_no,effective_date,ar1,car2,ratio1,isolated1,n_reports,timed,size,sector"
 _dr_denied = False
 
 
-def _dr_row(r: dict) -> dict:
-    return {**r, **{k: _f(r.get(k)) for k in ("relative", "ci_low", "ci_high", "ar1", "car2", "ratio1") if k in r}}
-
-
-async def _dr_rest(table: str, params: list[tuple[str, str]], prefer_count: bool = False) -> tuple[list[dict], int | None]:
+async def _dr_rest(table: str, params: list[tuple[str, str]]) -> list[dict]:
     """공시 반응 표 REST 조회. 표가 없거나(마이그레이션 22 전) 권한이 없으면 빈 값을 한 번만 알린다."""
     global _dr_denied
     if _dr_denied:
-        return [], None
+        return []
     async with _rest_client() as http:
-        headers = {"Prefer": "count=exact"} if prefer_count else {}
-        r = await http.get("/" + table, params=params, headers=headers)
+        r = await http.get("/" + table, params=params)
         if r.status_code in (401, 403, 404):
             _dr_denied = True
             log.info("air.%s 읽기 불가 (%s). 공시 중요도는 예전 키워드 표로 대신한다", table, r.status_code)
-            return [], None
+            return []
         r.raise_for_status()
-        total = None
-        cr = r.headers.get("content-range", "")
-        if "/" in cr and cr.rsplit("/", 1)[1].isdigit():
-            total = int(cr.rsplit("/", 1)[1])
-        return r.json(), total
+        return r.json()
 
 
-async def disclosure_cells(dsn: str, version: str) -> list[dict]:
-    if dsn:
-        rows = await _fetch(dsn, DR_CELLS_SQL, version)
-    else:
-        rows, _ = await _dr_rest("disclosure_reaction_cells", [
-            ("select", "type,sector,size,relative,ci_low,ci_high,stars,basis"),
-            ("rule_version", f"eq.{version}"), ("horizon", "eq.1")])
-    return [_dr_row(r) for r in rows]
+async def disclosure_cells(dsn: str) -> list[dict]:
+    rows = await _fetch(dsn, DR_CELLS_SQL) if dsn else await _dr_rest(
+        "disclosure_reaction_cells", [("select", "type,sector,size,relative,stars")])
+    return [{**r, "relative": _f(r["relative"])} for r in rows]
 
 
-async def disclosure_profiles(dsn: str, version: str, codes: list[str]) -> list[dict]:
+async def disclosure_profiles(dsn: str, codes: list[str]) -> list[dict]:
     codes = [c for c in codes if c.isdigit()]
     if not codes:
         return []
     if dsn:
-        return await _fetch(dsn, DR_PROFILES_SQL, version, codes)
-    rows, _ = await _dr_rest("disclosure_reaction_stock_latest", [
-        ("select", "stock_code,sector,size,as_of"), ("rule_version", f"eq.{version}"), ("stock_code", _in(codes))])
-    return rows
+        return await _fetch(dsn, DR_PROFILES_SQL, codes)
+    return await _dr_rest("disclosure_reaction_stocks", [("select", "stock_code,sector,size,as_of"), ("stock_code", _in(codes))])
 
 
-async def disclosure_history(dsn: str, version: str, code: str, typ: str, before: date,
-                             limit: int = 3) -> tuple[list[dict], int]:
-    """같은 종목·같은 유형의 반영일이 before 보다 앞선 측정 사건 (최근 것부터 limit 건)과 전체 건수."""
+async def disclosure_history(dsn: str, code: str, typ: str, before: date) -> tuple[list[dict], int]:
+    """같은 종목·같은 유형의 최근 사건 중 반영일이 before 보다 앞선 것(최근 것부터, 최대 3건)과 그 전체 건수.
+    표에는 최근 3건과 전체 건수(n_total)만 있다. before 이후 사건은 건수에서도 뺀다."""
     if dsn:
-        rows = await _fetch(dsn, DR_HISTORY_SQL, version, code, typ, before, limit)
-        total = int(rows[0]["total"]) if rows else 0
+        rows = await _fetch(dsn, DR_RECENT_SQL, code, typ)
     else:
-        rows, total = await _dr_rest("disclosure_reaction_events", [
-            ("select", DR_HISTORY_COLS), ("rule_version", f"eq.{version}"), ("stock_code", f"eq.{code}"),
-            ("type", f"eq.{typ}"), ("effective_date", f"lt.{before}"), ("order", "effective_date.desc"),
-            ("limit", str(limit))], prefer_count=True)
-        total = total if total is not None else len(rows)
-    out = []
-    for r in rows:
-        d = r["effective_date"]
-        out.append({**_dr_row({k: v for k, v in r.items() if k != "total"}),
-                    "effective_date": d if isinstance(d, date) else _d(d)})
-    return out, total
+        rows = await _dr_rest("disclosure_reaction_recent", [
+            ("select", "effective_date,ar1,overlapped,n_total"), ("stock_code", f"eq.{code}"), ("type", f"eq.{typ}"),
+            ("order", "effective_date.desc")])
+    rows = [{**r, "ar1": _f(r["ar1"]),
+             "effective_date": r["effective_date"] if isinstance(r["effective_date"], date) else _d(r["effective_date"])}
+            for r in rows]
+    if not rows:
+        return [], 0
+    keep = [r for r in rows if r["effective_date"] < before]
+    return keep, int(rows[0]["n_total"]) - (len(rows) - len(keep))

@@ -42,7 +42,7 @@ class Precedent:
 
 def build(cat: str, rows: list[dict], total: int, cell: dr.Cell | None) -> Precedent | None:
     """사례도 칸 값도 없으면 None."""
-    cases = [Case(r["effective_date"], r["ar1"], not r.get("isolated1", True) or (r.get("n_reports") or 1) > 1)
+    cases = [Case(r["effective_date"], r["ar1"], bool(r.get("overlapped")))
              for r in rows if r.get("ar1") is not None and r.get("effective_date")]
     typical = cell.relative if cell else None
     if not cases and typical is None:

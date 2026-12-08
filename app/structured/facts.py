@@ -9,7 +9,7 @@
   뉴스                 네이버 (pubDate 로 시간 창)
   이상 변동            데이터팀 판정 air.anomaly_signals(흐름 5·6) 우선, 없을 때만 analysis/anomaly.py
   일정 × 업종 반응      air_db.upcoming_events + analysis/event_impact.ranked (data_analysis 정렬 규칙)
-  과거 비슷한 공시 반응   air.disclosure_reaction_events·cells (데이터팀 공시 반응 측정, 마이그레이션 22)
+  과거 비슷한 공시 반응   air.disclosure_reaction_recent·cells (데이터팀 공시 반응 측정, 마이그레이션 22)
   근거 글(RAG)          air_db.chunks (data_analysis 마이그레이션 20 적용 후)
 """
 from __future__ import annotations

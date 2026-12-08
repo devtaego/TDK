@@ -205,16 +205,17 @@ def test_kiwoom_market_codes_reads_first_list(monkeypatch):
     assert asyncio.run(c.market_codes("10")) == {"247540"}
 
 
-def test_disclosure_reaction_rest_reads_count_and_tolerates_missing_table(monkeypatch):
+def test_disclosure_reaction_rest_and_today_exclusion(monkeypatch):
     import httpx
     from app.clients import air_db
 
     def handler(req):
-        if req.url.path.endswith("/disclosure_reaction_events"):
-            assert req.headers["Prefer"] == "count=exact" and req.headers["Accept-Profile"] == "air"
-            assert ("effective_date", "lt.2026-12-08") in req.url.params.multi_items()
-            return httpx.Response(200, json=[{"rcept_no": "1", "effective_date": "2026-10-28", "ar1": "0.031",
-                                              "isolated1": True, "n_reports": 1}], headers={"content-range": "0-0/19"})
+        if req.url.path.endswith("/disclosure_reaction_recent"):
+            assert req.headers["Accept-Profile"] == "air"
+            return httpx.Response(200, json=[
+                {"effective_date": "2026-12-08", "ar1": 0.05, "overlapped": False, "n_total": 19},   # 오늘 것 → 뺀다
+                {"effective_date": "2026-10-28", "ar1": 0.031, "overlapped": False, "n_total": 19},
+                {"effective_date": "2026-07-24", "ar1": -0.012, "overlapped": True, "n_total": 19}])
         return httpx.Response(404, json={"message": "relation does not exist"})
 
     def client():
@@ -222,7 +223,8 @@ def test_disclosure_reaction_rest_reads_count_and_tolerates_missing_table(monkey
                                  headers={"Accept-Profile": "air"})
     monkeypatch.setattr(air_db, "_rest_client", client)
     monkeypatch.setattr(air_db, "_dr_denied", False)
-    rows, total = asyncio.run(air_db.disclosure_history("", "v", "000660", "잠정실적", date(2026, 12, 8)))
-    assert total == 19 and rows[0]["ar1"] == 0.031 and rows[0]["effective_date"] == date(2026, 10, 28)
-    assert asyncio.run(air_db.disclosure_cells("", "v")) == []        # 표 없음(마이그레이션 전) → 빈 값
-    assert air_db._dr_denied                                          # 한 번 알리고 다시 부르지 않는다
+    rows, total = asyncio.run(air_db.disclosure_history("", "000660", "잠정실적", date(2026, 12, 8)))
+    assert total == 18 and [r["effective_date"] for r in rows] == [date(2026, 10, 28), date(2026, 7, 24)]
+    assert rows[1]["overlapped"] is True
+    assert asyncio.run(air_db.disclosure_cells("")) == []          # 표 없음(마이그레이션 전) → 빈 값
+    assert air_db._dr_denied                                       # 한 번 알리고 다시 부르지 않는다

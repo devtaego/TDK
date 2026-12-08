@@ -1,10 +1,10 @@
 """공시 반응 측정 (데이터팀 disclosure-reaction-v1 / disclosure-sector-v1 / disclosure-precedent-v1).
 
 데이터팀이 5년치 공시 29,081건마다 그 종목의 시장조정 초과수익률(AR)을 재고, (공시 유형 × 섹터 × 규모) 칸으로
-모아 '평소 대비 몇 배 움직이나'(relative)와 별점(stars-v1)을 냈다. 운영 DB 의 두 테이블(마이그레이션 22)을 읽는다.
-  air.disclosure_reaction_cells   칸 전형값·별점
-  air.disclosure_reaction_events  사건별 AR (같은 종목의 과거 사례)
-  air.disclosure_reaction_stock_latest  종목의 최근 섹터·규모
+모아 '평소 대비 몇 배 움직이나'(relative)와 별점(stars-v1)을 냈다. 운영 DB 에는 앱이 바로 쓰는 값만 있다 (마이그레이션 22, 분석 결과 전체는 데이터팀 로컬).
+  air.disclosure_reaction_cells   칸 전형값·별점 (약 60행)
+  air.disclosure_reaction_stocks  종목의 최근 섹터·규모
+  air.disclosure_reaction_recent  같은 종목·유형 최근 3건의 시장조정 AR + 전체 건수
 
 앱에서 쓰는 곳
   - 공시 중요도(importance.base_score): 키워드 상/중 대신 칸 별점
@@ -18,8 +18,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-CELLS_VERSION = "disclosure-sector-v1"
-EVENTS_VERSION = "disclosure-precedent-v1"
 
 # analyze_disclosure_reaction.py EXCLUDE / event_type (2026-12-07) 그대로
 EXCLUDE = ("정정", "결과보고서", "자회사의주요경영사항", "종속회사의주요경영사항", "매매거래정지", "연장결정", "전망")
@@ -107,7 +105,7 @@ class Table:
 
 
 def build_table(cell_rows: list[dict], profile_rows: list[dict]) -> Table:
-    """DB 행 → Table. cell_rows 는 horizon=1, rule_version=CELLS_VERSION 만."""
+    """DB 행 → Table."""
     cells = {(r["type"], r.get("sector") or "", r["size"]): r for r in cell_rows}
     profiles = {r["stock_code"]: Profile(r.get("sector"), r.get("size"), str(r.get("as_of") or "") or None)
                 for r in profile_rows}

@@ -51,8 +51,8 @@ def test_importance_follows_stars():
 
 
 def test_precedent_speech_uses_market_adjusted_cases_and_never_predicts():
-    rows = [{"effective_date": date(2026, 10, 28), "ar1": 0.031, "isolated1": True, "n_reports": 1},
-            {"effective_date": date(2026, 7, 24), "ar1": -0.012, "isolated1": False, "n_reports": 1}]
+    rows = [{"effective_date": date(2026, 10, 28), "ar1": 0.031, "overlapped": False},
+            {"effective_date": date(2026, 7, 24), "ar1": -0.012, "overlapped": True}]
     p = precedent.build("잠정실적", rows, 19, dr_table().cell("잠정실적", "000660"))
     s = precedent.speech(p, "normal")
     assert "19번" in s and "26년 10월 +3.1%" in s and "26년 7월 -1.2% (다른 공시와 겹침)" in s
