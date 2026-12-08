@@ -106,6 +106,15 @@ def test_missing_label_is_unresolved_not_guessed():
     assert c.status_of("RIGHTS_ISSUE", got)[0] == "unresolved"
 
 
+def test_meeting_without_date_is_no_date():
+    # 2025-03-31 실측: 법원 결정으로 정기주총 소집 정지. 본문 '1. 일시' 날짜 '-', 시간 '미정'
+    cells = [(1, "정정항목"), (1, "정정전"), (1, "정정후"), (1, "소집일정"), (1, "소집일시 2025년3월31일"),
+             (1, "주총소집의유예"), (2, "1. 일시"), (2, "날짜"), (2, "-"), (2, "시간"), (2, "미정"), (2, "2. 장소"), (2, "본사")]
+    got = c.extract_from_cells(cells, "SHAREHOLDER_MEETING")
+    assert got["meeting_date"]["date"] is None
+    assert c.status_of("SHAREHOLDER_MEETING", got)[0] == "no_date"
+
+
 # ---------- 작은 함수 ----------
 def test_dates_and_times():
     assert c.to_date("2027년 2월 26일") == "2027-02-26"

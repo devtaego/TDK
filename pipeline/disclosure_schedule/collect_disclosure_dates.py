@@ -34,6 +34,7 @@
                     다른 파라미터에 넣으면 조용히 0건이 온다.
 
 상태 (DuckDB `fetches.status`)
+    no_date     첫째 필드 라벨은 있는데 회사가 날짜를 적지 않았다 ('-', '미정'). 검토 목록에 같이 나간다
     ok          필수 라벨을 다 찾았다 (값이 '-' 여도 라벨이 있으면 찾은 것이다. 예: 신주권교부예정일 '-' = 전자등록)
     partial     첫째 필드는 찾았고 나머지 일부를 못 찾았다
     unresolved  첫째 필드(납입일 / 행사일 / 주총 날짜)를 못 찾았다 → 검토 큐
@@ -71,7 +72,7 @@ TIME_RE = re.compile(r"(?<!\d)([01]?\d|2[0-3])\s*:\s*([0-5]\d)(?!\d)")
 KO_TIME_RE = re.compile(r"(오전|오후)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?")
 TOP_LABEL = re.compile(r"^\d{1,2}\s*\.\s*\S")          # '9. 납입일', '1. 일시' 처럼 번호가 붙은 칸
 CORRECTION_HEAD = re.compile(r"^정\s*정\s*[전후]$")
-EMPTY_VALUE = re.compile(r"^[-–—\s]*$|^해당\s*(사항)?\s*없음$")
+EMPTY_VALUE = re.compile(r"^[-–—\s]*$|^해당\s*(사항)?\s*없음$|^미\s*정$")
 
 # ---------- 공시 유형 ----------
 #: 제목 판정. 위에서부터 먼저 맞는 것을 쓴다. exclude 에 걸리면 대상이 아니다.
@@ -280,6 +281,9 @@ def _value(cells: list[str], i: int, mode: str) -> dict | None:
     dates = [d for d in (to_date(c) for c in sec) if d]
     times = [t for c in sec for t in to_times(c)]
     if not dates:
+        if any(EMPTY_VALUE.match(c) for c in sec):          # '날짜 - / 시간 미정': 라벨은 있고 날짜를 안 적었다
+            return {"date": None, "end_date": None, "time": None, "end_time": None,
+                    "value_text": " | ".join(sec)[:300]}
         return None
     return {"date": dates[0], "end_date": dates[1] if len(dates) > 1 else None,
             "time": times[0] if times else None, "end_time": times[1] if len(times) > 1 else None,
@@ -333,6 +337,8 @@ def status_of(doc_type: str, found: dict) -> tuple[str, str | None]:
     fields = [f for f, _, _ in FIELDS[doc_type]]
     if fields[0] not in found:
         return "unresolved", f"'{fields[0]}' 라벨 또는 날짜가 없다"
+    if found[fields[0]].get("date") is None:
+        return "no_date", f"'{fields[0]}' 라벨은 있고 날짜를 적지 않았다: {found[fields[0]].get('value_text')}"[:300]
     missing = [f for f in fields[1:] if f not in found and f not in OPTIONAL_FIELDS]
     if missing:
         return "partial", "없는 필드: " + ", ".join(missing)
@@ -413,19 +419,16 @@ def connect(db_path: Path):
 
 def add_targets(con, rows: list[dict], source: str) -> int:
     now = dt.datetime.now()
-    n = 0
+    have = {a for (a,) in con.execute("select acptno from targets").fetchall()}
+    new = {}
     for r in rows:
         t = doc_type_of(r.get("title"))
-        if not t:
-            continue
-        exists = con.execute("select 1 from targets where acptno = ?", [r["acptno"]]).fetchone()
-        if exists:
-            continue
-        con.execute("insert into targets values (?,?,?,?,?,?,?,?,?,?)",
-                    [r["acptno"], r.get("filed_at"), r.get("kind_code"), r.get("name"), r.get("title"), t,
-                     bool(r.get("is_correction")), r.get("market"), source, now])
-        n += 1
-    return n
+        if t and r["acptno"] not in have:
+            new[r["acptno"]] = [r["acptno"], r.get("filed_at"), r.get("kind_code"), r.get("name"), r.get("title"), t,
+                                bool(r.get("is_correction")), r.get("market"), source, now]
+    if new:
+        con.executemany("insert into targets values (?,?,?,?,?,?,?,?,?,?)", list(new.values()))
+    return len(new)
 
 
 def seed_rows(seed_db: Path) -> list[dict]:
@@ -566,7 +569,7 @@ def export(con, out_root: Path, seed_parquet: Path | None) -> dict:
     ev.mkdir(parents=True, exist_ok=True)
     review = con.execute(
         "select t.acptno, t.filed_at, t.name, t.title, t.doc_type, f.status, f.attempts, f.reason, f.doc_no "
-        "from fetches f join targets t using (acptno) where f.status in ('unresolved', 'partial', 'error') "
+        "from fetches f join targets t using (acptno) where f.status in ('unresolved', 'partial', 'error', 'no_date') "
         "order by t.filed_at desc").df()
     review.to_csv(ev / "disclosure_dates_review.csv", index=False, encoding="utf-8-sig")
 
@@ -574,6 +577,7 @@ def export(con, out_root: Path, seed_parquet: Path | None) -> dict:
         "select t.doc_type, count(*) as targets, count(f.acptno) as fetched, "
         "count(*) filter (where f.status = 'ok') as ok, count(*) filter (where f.status = 'partial') as partial, "
         "count(*) filter (where f.status = 'unresolved') as unresolved, "
+        "count(*) filter (where f.status = 'no_date') as no_date, "
         "count(*) filter (where f.status = 'error') as error, min(t.filed_at) as first_filed, "
         "max(t.filed_at) as last_filed from targets t left join fetches f using (acptno) group by 1 order by 1"
     ).df().to_dict("records")
@@ -616,7 +620,7 @@ def main(argv=None) -> int:
     ap.add_argument("--since", type=dt.date.fromisoformat, default=None, help="이 날 이후 공시만 받는다")
     ap.add_argument("--until", type=dt.date.fromisoformat, default=None, help="이 날까지 공시만 받는다")
     ap.add_argument("--limit", type=int, default=None, help="이번 실행에서 받을 공시 수 상한")
-    ap.add_argument("--sleep", type=float, default=0.4, help="요청 사이 간격(초). 공시 1건 = 요청 3번")
+    ap.add_argument("--sleep", type=float, default=0.3, help="요청 사이 간격(초). 공시 1건 = 요청 3번")
     ap.add_argument("--max-attempts", type=int, default=3)
     ap.add_argument("--no-fetch", action="store_true", help="대상만 추가하고 받지 않는다")
     ap.add_argument("--reextract", action="store_true", help="저장된 표 칸으로 다시 뽑기만 한다 (네트워크 없음)")
@@ -666,7 +670,7 @@ def main(argv=None) -> int:
     con.close()
     for r in report["by_type"]:
         print(f"  {r['doc_type']}: 대상 {r['targets']} · 받음 {r['fetched']} · ok {r['ok']} · partial {r['partial']} "
-              f"· unresolved {r['unresolved']} · error {r['error']}")
+              f"· no_date {r['no_date']} · unresolved {r['unresolved']} · error {r['error']}")
     print(f"  내보냄 {report['exported_disclosures']}건 → {report['files']['parquet']} "
           f"(사슬 {report['chains']}, 최신 버전 못 받은 사슬 {report['newer_version_missing']})")
     return 0
