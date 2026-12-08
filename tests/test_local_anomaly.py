@@ -63,7 +63,7 @@ def test_local_anomaly_uses_index_and_falls_back_without_it(monkeypatch):
     _patch(monkeypatch)
     a = asyncio.run(market.local_anomaly("000660", 6.8, [100.0] * 20, date(2026, 12, 8)))
     assert a.adjusted and not a.is_anomaly          # 시장이 6.5% 오른 날 6.8%: 시장 흐름
-    _patch(monkeypatch, mc=None)                      # 시장 구분을 모르면 예전 규칙
+    _patch(monkeypatch, mc=None)                      # 시장 구분을 모르면 지수를 빼지 않은 규칙
     hist = [100 * (1.01 if k % 2 else 0.99) for k in range(20)]
     a = asyncio.run(market.local_anomaly("000660", 6.8, hist, date(2026, 12, 8)))
     assert not a.adjusted and a.is_anomaly
@@ -77,7 +77,7 @@ def test_briefing_says_market_removed_and_skips_intraday(monkeypatch):
     monkeypatch.setattr(market, "index_for", index_for)
     b = asyncio.run(briefing.build_briefing("local-adj", "close", mark=False))
     a = next(i for i in b.items if i.kind == "anomaly")
-    assert "시장 움직임을 빼고 봐도" in a.speech and "시장 지수 차감" in a.speech
+    assert "시장 움직임을 빼고 봐도" in a.speech and "자체" not in a.speech
     assert a.data["cause"] != "market"
     # 장중(10:30)에는 자체 판정을 하지 않는다
     monkeypatch.setattr(clock, "now_kst", lambda: datetime.combine(date.today(), datetime.min.time(), clock.KST)
@@ -86,3 +86,43 @@ def test_briefing_says_market_removed_and_skips_intraday(monkeypatch):
         b = asyncio.run(briefing.build_briefing("local-adj2", "lunch", mark=False))
         assert not [i for i in b.items if i.kind == "anomaly"]
         assert not [x for x in asyncio.run(briefing.build_alerts("local-adj2", mark=False)) if x.kind == "anomaly"]
+
+
+def test_local_anomaly_key_is_move_day_so_next_morning_does_not_realert(monkeypatch):
+    """장 마감 뒤(16:10) 알린 자체 판정 이상 변동을 다음 날 아침(07:30)에 새 알림으로 다시 보내지 않는다.
+    키는 움직인 거래일, 아침 문장은 '어제'."""
+    import asyncio
+    from datetime import date, datetime, time, timedelta
+    from app import briefing, clock, storage
+    from tests.fixtures import install
+    install(monkeypatch)
+    today = date.today()
+    while today.weekday() >= 4:  # 오늘~내일이 평일인 날로 (금요일이면 다음 날이 토요일)
+        today -= timedelta(days=1)
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime.combine(today, time(16, 10), clock.KST))
+    storage.reset_delivered("realert")
+    first = asyncio.run(briefing.build_alerts("realert", mark=True))
+    keys = [a.key for a in first if a.kind == "anomaly"]
+    assert keys == [f"anomaly:000660:{today.isoformat()}"]
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime.combine(today + timedelta(days=1), time(7, 30), clock.KST))
+    again = asyncio.run(briefing.build_alerts("realert", mark=False))
+    assert not [a for a in again if a.kind == "anomaly"]
+    storage.reset_delivered("realert")
+    fresh = [a for a in asyncio.run(briefing.build_alerts("realert", mark=False)) if a.kind == "anomaly"]
+    assert fresh and fresh[0].key == keys[0] and "어제" in fresh[0].speech
+
+
+def test_dated_anomaly_keys_are_remembered_over_the_weekend(monkeypatch):
+    """금요일 16:10 에 알린 이상 변동 키는 월요일 아침(64시간 뒤)에도 '이미 알림' 이다. 공시 키는 24시간."""
+    from datetime import datetime, timedelta
+    from app import storage
+    storage.reset_delivered("wk")
+    storage.mark_delivered("wk", ["anomaly:000660:2026-12-04", "disclosure:000660:잠정실적"])
+    later = datetime.now() + timedelta(hours=64)
+    class Late(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return later
+    monkeypatch.setattr(storage, "datetime", Late)
+    assert storage.already_delivered("wk", ["anomaly:000660:2026-12-04", "disclosure:000660:잠정실적"]) \
+        == {"anomaly:000660:2026-12-04"}

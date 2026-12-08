@@ -55,16 +55,12 @@ def test_team_speech_states_fact_not_cause():
     assert "β 0.90" in d and "기준 5.0" in d and "원인은 판정에 포함되지 않음" in d
 
 
-def _with_team(monkeypatch, rows, covered=frozenset()):
+def _with_team(monkeypatch, rows):
     install(monkeypatch)
 
     async def sig(codes, days=3):
         return rows
-
-    async def cov(codes):
-        return set(covered)
     monkeypatch.setattr(market, "anomaly_signals", sig)
-    monkeypatch.setattr(market, "intraday_covered", cov)
 
 
 def test_briefing_uses_team_signal_over_local_rule(monkeypatch):
@@ -81,11 +77,22 @@ def test_local_rule_is_fallback_without_team_data(monkeypatch):
     assert a.data["source"] == "local"
 
 
-def test_covered_stock_during_session_has_no_local_alert(monkeypatch):
-    _with_team(monkeypatch, [], covered={"000660"})
+def test_no_local_judgment_during_session(monkeypatch):
+    _with_team(monkeypatch, [])
     monkeypatch.setattr(team_anomaly, "kr_session_open", lambda now: True)
     r = asyncio.run(briefing.build_briefing("demo", "lunch", mark=False))
     assert not any(i.kind == "anomaly" and i.data.get("code") == "000660" for i in r.items)
+
+
+def test_intraday_team_signal_goes_to_alerts_not_briefing(monkeypatch):
+    """장중(5분봉) 판정은 브리핑에 넣지 않고 실시간 알림으로만 (12-08 사용자 결정)."""
+    _with_team(monkeypatch, [intraday_signal()])
+    r = asyncio.run(briefing.build_briefing("demo", "close", mark=False))
+    assert not any(i.kind == "anomaly" and i.data.get("source") == "team" for i in r.items)
+    from app import storage
+    storage.reset_delivered("demo")
+    a = asyncio.run(briefing.build_alerts("demo", mark=False))
+    assert any(x.data.get("scope") == "intraday" for x in a)
 
 
 def test_alerts_carry_team_signal(monkeypatch):
@@ -97,9 +104,9 @@ def test_alerts_carry_team_signal(monkeypatch):
     assert team and team[0].data["scope"] == "intraday" and team[0].data["bar_time"] == "10:35"
 
 
-def test_realtime_skips_covered_and_publishes_team_signal_once():
+def test_realtime_publishes_only_team_signal_once():
     rt = Realtime()
-    rt.names, rt.vol, rt.team_covered = {"000660": "SK하이닉스"}, {"000660": 1.0}, {"000660"}
+    rt.names = {"000660": "SK하이닉스"}
     q = rt.subscribe()
     rt.on_tick({"code": "000660", "price": 1, "change_rate": 9.0, "time": "10:35:00"})
     events = [q.get_nowait() for _ in range(q.qsize())]

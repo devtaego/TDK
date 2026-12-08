@@ -36,3 +36,24 @@ def test_bundle_same_time_anomalies():
     b = bundle_anomalies(it, "normal", "2026-12-07")
     assert b.speech.startswith("보유 종목 두 개가 평소보다 크게 움직이고 있어요. 같은 방향이라 시장 전체 흐름일 수 있어요.")
     assert b.score == 75 and b.key == "anomaly-bundle:2026-12-07:000660,005930"
+
+
+def test_anomaly_and_its_disclosure_become_one_alert(monkeypatch):
+    """같은 종목의 이상 변동과 중요 공시는 알림 하나 (12-08 결정). 공시 키도 같이 '전달' 로 남아 따로 다시 오지 않는다."""
+    import asyncio
+    from datetime import date, datetime, time, timedelta
+    from app import briefing, clock, storage
+    from tests.fixtures import install
+    install(monkeypatch)
+    d = date.today()
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime.combine(d, time(16, 10), clock.KST))
+    storage.reset_delivered("merge")
+    al = asyncio.run(briefing.build_alerts("merge", mark=False))
+    sk = [a for a in al if (a.data.get("code") == "000660")]
+    assert len(sk) == 1 and sk[0].kind == "anomaly"
+    assert "공시 영향으로 보여요" in sk[0].speech and sk[0].data["merged_keys"][0].startswith("disclosure:000660:")
+    sent = asyncio.run(briefing.build_alerts("merge", mark=True))
+    assert sent and storage.already_delivered("merge", sk[0].data["merged_keys"])
+    assert not [a for a in asyncio.run(briefing.build_alerts("merge", mark=False)) if a.data.get("code") == "000660"]

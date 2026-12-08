@@ -58,3 +58,24 @@ def test_morning_briefing_includes_kr_schedule(monkeypatch):
     install(monkeypatch)
     r = asyncio.run(briefing.build_briefing("demo", "morning", mark=False))
     assert any(i.key.startswith("krsched:") and "1.4배" in i.speech for i in r.items)
+
+
+def test_schedule_importance_is_calendar_stars(monkeypatch):
+    """거시 일정의 중요도 = 달력 중요도 (12-08 사용자 결정). 반응 배율로 만든 별점은 쓰지 않는다."""
+    from app.analysis import importance
+    assert importance.macro_importance(3) == 1.0 and importance.macro_importance(1) == 0.33
+    assert importance.macro_importance(None) is None
+    assert importance.schedule_score(3) == 30 and importance.schedule_score(2) == 20 and importance.schedule_score(None) == 5
+    install(monkeypatch)
+    r = asyncio.run(briefing.build_briefing("demo", "morning", mark=False))
+    sched = {i.data["family"]: i.score for i in r.items if i.key.startswith("krsched:")}
+    # 내일 국제수지(★2)보다 닷새 뒤 소비자물가(★3)를 먼저 말한다 (★2 는 7개 안에 못 들 수도 있다)
+    assert "CPI" in sched and sched["CPI"] > sched.get("BOP", 0)
+
+
+def test_week_card_uses_calendar_stars(monkeypatch):
+    install(monkeypatch)
+    from app import main
+    out = asyncio.run(main.schedule())["events"]
+    kr = {e["n"]: e["imp"] for e in out}
+    assert kr["국제수지 발표"] == 2 and kr["소비자물가 발표"] == 3

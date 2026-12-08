@@ -15,9 +15,8 @@
 장중 이상 변동의 정본은 데이터팀 흐름 6(data_analysis flows/06-anomaly-intraday, v4b)이다.
   - 흐름 6 기준(air.intraday_baselines)이 있는 종목은 여기서 판정하지 않고, 팀이 air.anomaly_signals 에
     signal_scope='intraday' 로 넣은 알림을 1분마다 읽어 그대로 내보낸다
-  - 기준이 없는 종목(코스닥·미분류·신규 상장 등)은 장중 알림을 내지 않는다. 예전에는 서버 자체 규칙
-    (20일 변동폭 2.5배 & 3%)으로 대신했는데, 과거 시세로 세 보니 종목당 월 2.3회·절반 이상이 시장 급변일에 몰려
-    2026-12-08 에 껐다 (analysis/anomaly.py 머리말). 그 종목들은 장 마감 뒤 종가 자체 판정(지수 차감)으로만 본다
+  - 기준이 없는 종목(코스닥·미분류·신규 상장 등)은 장중 알림을 내지 않는다. 그 종목들은 장 마감 뒤
+    종가 자체 판정(지수 차감, analysis/anomaly.py)으로만 본다
 """
 from __future__ import annotations
 
@@ -73,12 +72,6 @@ def parse_real(msg: dict) -> list[dict]:
     return out
 
 
-def josa_ga(name: str) -> str:
-    ch = name[-1]
-    has = "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
-    return name + ("이" if has else "가")
-
-
 class Realtime:
     def __init__(self):
         self.last: dict[str, dict] = {}
@@ -91,7 +84,6 @@ class Realtime:
         self._task: asyncio.Task | None = None
         self._ws = None
         self._idle_since: float | None = None
-        self.team_covered: set[str] = set()  # 흐름 6 이 판정하는 종목 (자체 판정 끔)
         self._team_seen: set[str] = set()  # 이미 내보낸 팀 알림 signal_id
         self._team_task: asyncio.Task | None = None
 
@@ -129,16 +121,11 @@ class Realtime:
         """codes: {종목코드: 이름}. 필요하면 연결을 열고, 새 종목은 추가 등록한다."""
         if not settings.kiwoom_enabled:
             return
-        from .market import market
         codes = {c: n for c, n in codes.items() if c.isdigit()}  # 0B 실시간은 국내 종목만 (미국 티커 제외)
         self.names.update(codes)
         new = set(codes) - self.codes
         self.codes |= new
         if new and settings.air_db_enabled:
-            try:
-                self.team_covered = await market.intraday_covered(sorted(self.codes))
-            except Exception as e:
-                log.warning("팀 장중 판정 대상 조회 실패: %s", e)
             if self._team_task is None or self._team_task.done():
                 self._team_task = asyncio.create_task(self._poll_team())
         if self._task is None or self._task.done():

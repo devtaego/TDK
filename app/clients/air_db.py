@@ -2,13 +2,13 @@
 
 데이터 파이프라인(data_analysis 브랜치)이 채우는 표를 음성 답변에 쓴다.
 - 예정 일정: air.event_versions (stage='scheduled') + air.events.case_key
-- 일정이 종목에 주는 영향: air.event_instrument_impacts → air.event_sector_impact_profiles (업종 반응, 별점)
+- 일정이 종목에 주는 영향: air.event_instrument_impacts → air.event_sector_impact_profiles (업종 반응 배율, 달력 중요도)
+- 공시 반응: air.disclosure_reaction_cells·_stocks·_recent (데이터팀 공시 반응 측정 v1)
 - 기준금리: air.economic_observations (BOK_BASE_RATE)
 - 환율·국고채 일별: air.economic_observations (KR_USDKRW_CLOSE·KR_KTB_3Y·KR_KTB_10Y, pipeline/ecos_market)
 - 이상치 판정: air.anomaly_signals — 흐름 5(signal_scope='close', 시장모형 β, 마이그레이션 18)와
   흐름 6(signal_scope='intraday', 5분봉 v4b, 마이그레이션 21)이 같은 표에 쓴다. 판정은 데이터팀 것이 정본이고,
   이 서버의 자체 판정(analysis/anomaly.py)은 팀 판정이 없을 때만 쓴다
-- 장중 판정 대상: air.intraday_baselines (새벽에 올라온 종목별 기준)
 - 근거 글: air.match_briefing_chunks (마이그레이션 20, 적용 전이면 빈 값)
 
 air 스키마는 RLS로 anon 접근이 막혀 있어 서버 측 자격으로만 읽는다. 두 가지 길이 있다.
@@ -35,6 +35,17 @@ INDICATOR_NAME = {
     "CPI": "소비자물가 발표", "PPI": "생산자물가 발표", "GDP": "국내총생산 발표",
     "GNI": "국민소득 발표", "BOP": "국제수지 발표", "M2": "통화량 발표",
 }
+
+# 일정 키의 지표 → 발표 family. 정본은 data_analysis flows/02-calendar-sync/schedule_family.py INDICATOR_TO_FAMILY.
+# None = 대응 family 없음 (추측하지 않는다)
+INDICATOR_TO_FAMILY = {"RATE_MEETING": "RATE", "RATE_DECISION": "RATE", "PPI": "PPI", "CPI": "CPI",
+                       "GDP": "GDP", "GNI": "GNI", "BOP": "BOP", "M2": None}
+# family 별 달력 중요도 (calendar-importance-v1, 마이그레이션 23 의 event_sector_impact_profiles.calendar_stars).
+# 반응 측정이 아니라 발표 자체의 정적 우선순위라 업종마다 같다
+CALENDAR_SQL = """
+select split_part(variant_key, '|', 1) as family, max(calendar_stars) as stars, bool_or(calendar_is_proxy) as proxy
+  from air.event_sector_impact_profiles where calendar_stars is not null group by 1
+"""
 
 UPCOMING_SQL = """
 select coalesce(ev.scheduled_date, ev.announced_date) as d, e.case_key, ev.title, ev.type_code,
@@ -79,13 +90,6 @@ select i.symbol, a.signal_id::text as signal_id, a.trade_date, a.direction, a.si
   from air.anomaly_signals a join air.instruments i on i.instrument_id = a.instrument_id
  where i.symbol = any($1::text[]) and a.trade_date >= $2 and a.signal_kind = 'price'
  order by a.trade_date desc, abs(a.z_score) desc
-"""
-
-# 흐름 6 이 오늘 판정할 수 있는 종목 (오늘보다 이전의 가장 최근 기준이 4일 안에 있는 것)
-INTRADAY_COVERED_SQL = """
-select distinct i.symbol
-  from air.intraday_baselines b join air.instruments i on i.instrument_id = b.instrument_id
- where i.symbol = any($1::text[]) and b.data_asof < $2 and b.data_asof >= $2 - 6
 """
 
 # 근거 글 검색 (data_analysis 마이그레이션 20 의 air.match_briefing_chunks). 읽기 전용 함수다
@@ -136,18 +140,48 @@ def group_events(rows: list[dict]) -> list[dict]:
         if r.get("symbol"):
             ev["impacts"].append({
                 "code": r["symbol"], "sector": (r.get("sector") or "").split(" (")[0],
-                "stars": _f(r.get("impact_score")), "status": r.get("estimate_status") or "",
+                "status": r.get("estimate_status") or "",
                 "samples": r.get("sample_count") or 0, "reaction": _f(r.get("relative_reaction")),
                 "mean_car_bps": _f(r.get("mean_signed_car_bps")),
             })
     return list(out.values())
 
 
+async def calendar_importance(dsn: str) -> dict[str, dict]:
+    """{family: {"stars": 1~3, "proxy": 다른 지표에서 빌려 온 값인가}}"""
+    if dsn:
+        rows = await _fetch(dsn, CALENDAR_SQL)
+    else:
+        rows = []
+        async with _rest_client() as http:
+            db = _Rest(http)
+            for fam in sorted({f for f in INDICATOR_TO_FAMILY.values() if f}):
+                got = await db.get("event_sector_impact_profiles", [
+                    ("select", "calendar_stars,calendar_is_proxy"), ("variant_key", f"like.{fam}|*"),
+                    ("calendar_stars", "not.is.null"), ("limit", "1")])
+                if got:
+                    rows.append({"family": fam, "stars": got[0]["calendar_stars"], "proxy": got[0]["calendar_is_proxy"]})
+    return {r["family"]: {"stars": int(r["stars"]), "proxy": bool(r["proxy"])} for r in rows if r.get("stars")}
+
+
+def attach_calendar(events: list[dict], cal: dict[str, dict]) -> list[dict]:
+    for ev in events:
+        fam = INDICATOR_TO_FAMILY.get(ev.get("indicator"))
+        c = cal.get(fam) if fam else None
+        ev["family"] = fam
+        ev["calendar_stars"] = c["stars"] if c else None
+        ev["calendar_is_proxy"] = c["proxy"] if c else None
+    return events
+
+
 async def upcoming_events(dsn: str, codes: list[str], start: date, end: date) -> list[dict]:
-    if not dsn:
-        return group_events(await _rest_upcoming_rows(codes, start, end))
-    rows = await _fetch(dsn, UPCOMING_SQL, start, end, codes)
-    return group_events(rows)
+    rows = await _fetch(dsn, UPCOMING_SQL, start, end, codes) if dsn else await _rest_upcoming_rows(codes, start, end)
+    try:
+        cal = await calendar_importance(dsn)
+    except Exception as e:  # 달력 중요도가 없어도 일정은 말한다
+        log.info("달력 중요도 조회 실패: %s", e)
+        cal = {}
+    return attach_calendar(group_events(rows), cal)
 
 
 async def base_rate(dsn: str) -> dict | None:
@@ -174,31 +208,6 @@ async def anomalies(dsn: str, codes: list[str], since: date) -> list[dict]:
     """흐름 5·6 판정. 장중(intraday)과 종가(close)가 섞여 온다 — signal_scope 로 구분한다."""
     rows = await _fetch(dsn, ANOMALY_SQL, codes, since) if dsn else await _rest_anomaly_rows(codes, since)
     return [_anomaly_row(r) for r in rows]
-
-
-async def intraday_covered(dsn: str, codes: list[str], day: date) -> set[str]:
-    """흐름 6 기준이 있어 데이터팀 장중 판정이 도는 종목. 이 종목은 서버 자체 장중 판정을 끈다."""
-    codes = [c for c in codes if c.isdigit()]
-    if not codes:
-        return set()
-    if dsn:
-        return {r["symbol"] for r in await _fetch(dsn, INTRADAY_COVERED_SQL, codes, day)}
-    from datetime import timedelta
-    async with _rest_client() as http:
-        db = _Rest(http)
-        sym = {i["instrument_id"]: i["symbol"] for i in await db.get("instruments", [
-            ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
-        if not sym:
-            return set()
-        try:
-            rows = await db.get("intraday_baselines", [
-                ("select", "instrument_id"), ("instrument_id", _in(sym)),
-                ("data_asof", f"lt.{day}"), ("data_asof", f"gte.{day - timedelta(days=6)}")])
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code in (401, 403, 404):
-                return set()
-            raise
-    return {sym[r["instrument_id"]] for r in rows}
 
 
 async def chunks(dsn: str, query: str, instrument_codes: list[str], since, until, limit: int = 3,
@@ -449,7 +458,7 @@ async def _dr_rest(table: str, params: list[tuple[str, str]]) -> list[dict]:
         r = await http.get("/" + table, params=params)
         if r.status_code in (401, 403, 404):
             _dr_denied = True
-            log.info("air.%s 읽기 불가 (%s). 공시 중요도는 예전 키워드 표로 대신한다", table, r.status_code)
+            log.info("air.%s 읽기 불가 (%s). 공시 중요도는 키워드 표로 대신한다", table, r.status_code)
             return []
         r.raise_for_status()
         return r.json()

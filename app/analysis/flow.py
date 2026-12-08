@@ -1,10 +1,20 @@
 """투자자별 매매(수급) 한 줄 설명. 키움 ka10059 일자별 순매수 금액(백만원)을 쓴다.
 
 사실만 말한다: 누가 얼마나 사고팔았는지, 며칠 연속인지. 앞으로 오를지 내릴지는 말하지 않는다.
+
+금액을 말할 기준은 종목 크기에 맞춘다 (2026-12-08 사용자 결정): 순매수·순매도가 그 종목 하루 평균 거래대금
+(최근 60거래일, 키움 ka10081)의 3% 이상일 때만 말한다 (제품 규칙. 거래대금 약 33억 원 종목에서 1억 원).
+거래대금을 모르면 1억 원 기준으로 대신한다. 연속 일수(3거래일 이상)는 금액과 상관없이 말한다.
 """
 from ..speech import krw_approx
 
 WHO = (("frgn", "외국인"), ("orgn", "기관"))
+SHARE_OF_VALUE = 0.03  # 하루 평균 거래대금 대비
+FALLBACK_WON = 100_000_000  # 거래대금을 모를 때
+
+
+def threshold(avg_value_won: float | None) -> float:
+    return avg_value_won * SHARE_OF_VALUE if avg_value_won and avg_value_won > 0 else FALLBACK_WON
 
 
 def streak(rows: list[dict], key: str) -> int:
@@ -19,15 +29,16 @@ def streak(rows: list[dict], key: str) -> int:
     return n * sign
 
 
-def flow_speech(rows: list[dict], intraday: bool = True) -> str:
+def flow_speech(rows: list[dict], intraday: bool = True, avg_value_won: float | None = None) -> str:
     """예) '오늘 지금까지 외국인은 약 120억 원 순매수, 기관은 약 40억 원 순매도예요. 외국인은 3거래일 연속 순매수예요.'"""
     if not rows:
         return ""
     today = rows[0]
     parts = []
+    cut = threshold(avg_value_won)
     for key, name in WHO:
         v = today.get(key, 0) * 1_000_000  # 백만원 → 원
-        if abs(v) >= 100_000_000:  # 1억 원 미만은 의미가 작아 생략
+        if abs(v) >= cut:  # 종목 하루 거래대금의 3% 미만은 생략
             parts.append(f"{name}은 {krw_approx(v)} {'순매수' if v > 0 else '순매도'}")
     out = ""
     if parts:

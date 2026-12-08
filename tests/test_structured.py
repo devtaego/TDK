@@ -6,7 +6,9 @@ from datetime import date, datetime, timedelta
 
 os.environ.setdefault("DB_PATH", "test_air.db")
 
-import pytest  # noqa: E402
+import pytest
+
+from app import clock  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import settings  # noqa: E402
@@ -78,12 +80,10 @@ def data(monkeypatch):
     async def anomaly_signals(codes, days=3):
         return []
 
-    async def intraday_covered(codes):
-        return set()
 
     for name, fn in dict(kr_indices=kr_indices, us_index_closes=us_index_closes, us_index_etfs=us_index_etfs,
                          fred_macro=fred_macro, investor_flow=investor_flow, timed_disclosures=timed_disclosures,
-                         news=news, anomaly_signals=anomaly_signals, intraday_covered=intraday_covered).items():
+                         news=news, anomaly_signals=anomaly_signals).items():
         monkeypatch.setattr(market, name, fn)
     from app import storage
     storage.reset_delivered("demo")
@@ -133,6 +133,17 @@ def test_flow_and_local_anomaly_fallback_are_labelled():
     ctx = run(build_context("demo", "close", CLOSE))
     a = ctx["facts"][fid(ctx, "자체 판정")]
     assert a["subject"] == "000660" and "데이터팀 판정 없음" in a["display"] and not a["provisional"]
+    assert "자체" not in a["speech"]  # 자체 판정은 화면에만, 음성으로는 말하지 않는다 (12-08)
+
+
+def test_morning_quote_speech_says_previous_trading_day():
+    """장 전 키움 등락률은 직전 거래일 값이다. 화면 라벨(직전 종가)뿐 아니라 말하는 문장에도 거래일을 붙인다."""
+    morning = datetime.combine(DAY, datetime.min.time(), KST).replace(hour=7, minute=30)
+    ctx = run(build_context("demo", "morning", morning))
+    q = ctx["facts"][fid(ctx, "삼성전자 71,300원")]
+    assert "직전 종가" in q["display"] and clock.move_word(morning) in q["speech"]
+    noon = run(build_context("demo", "lunch", NOON))
+    assert "오늘" not in noon["facts"][fid(noon, "삼성전자 71,300원")]["speech"]
 
 
 def test_team_signal_replaces_local_anomaly(monkeypatch):
@@ -141,9 +152,18 @@ def test_team_signal_replaces_local_anomaly(monkeypatch):
                  "bar_time": "10:35", "z_score": 6.1, "raw_return": 0.068, "stock_return": 0.041, "excess_return": 0.037,
                  "index_code": "001", "index_return": 0.01, "beta": 0.9, "threshold_on": 4.99}]
     monkeypatch.setattr(market, "anomaly_signals", sig)
+    # 장중(5분봉) 판정은 브리핑에 넣지 않는다 — 실시간 알림으로만 (12-08)
     ctx = run(build_context("demo", "lunch", NOON))
+    assert not [f for f in ctx["facts"].values() if f["kind"] == "anomaly"]
+
+    async def close_sig(codes, days=3):
+        return [{"symbol": "000660", "signal_id": "s8", "trade_date": DAY, "direction": "up", "signal_scope": "close",
+                 "bar_time": None, "z_score": 4.2, "raw_return": 0.068, "stock_return": 0.0658, "excess_return": 0.051,
+                 "index_code": "001", "index_return": 0.012, "beta": 0.9, "threshold_on": 3.5}]
+    monkeypatch.setattr(market, "anomaly_signals", close_sig)
+    ctx = run(build_context("demo", "close", CLOSE))
     a = [f for f in ctx["facts"].values() if f["kind"] == "anomaly" and f["subject"] == "000660"]
-    assert len(a) == 1 and a[0]["source"] == "데이터팀 흐름 5·6" and "10:35" in a[0]["display"]
+    assert len(a) == 1 and a[0]["source"] == "데이터팀 흐름 5·6" and "자체 판정" not in a[0]["display"]
 
 
 def test_news_outside_window_is_dropped():

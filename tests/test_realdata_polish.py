@@ -35,7 +35,7 @@ def test_briefing_request_in_chat(monkeypatch):
 
 
 def test_resolve_code_does_not_wait_for_listing(monkeypatch):
-    """종목 목록을 아직 받는 중이어도 보유 종목·별칭은 바로 찾는다 (예전엔 첫 질문이 20초 멈춤)."""
+    """종목 목록을 아직 받는 중이어도 보유 종목·별칭은 바로 찾는다."""
     monkeypatch.setattr(market_mod, "_listed", None)
     monkeypatch.setattr(market_mod.settings, "dart_api_key", "x")
     monkeypatch.setattr(market_mod, "_listed_names", lambda: (_ for _ in ()).throw(AssertionError("목록을 기다림")))

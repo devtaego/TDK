@@ -5,6 +5,7 @@ iOS 앱이 음성 인식(STT)으로 받은 문장을 보내면, 필요한 데이
 - 없으면: 키워드 규칙으로 동작 (시연·오프라인용)
 음성 주문·자동매매는 기획상 제외 범위라 요청이 와도 실행하지 않는다.
 """
+import asyncio
 import json
 import re
 import uuid
@@ -17,7 +18,7 @@ from .briefing import _when, build_briefing, josa, josa_ro
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import is_us as market_is_us, market
-from .speech import gain, headline, krw, krw_approx, move, pct, price_text
+from .speech import disclosure_title, gain, headline, krw, krw_approx, move, pct, price_text
 from .stt_fix import fix_transcript, strip_wake
 from . import budget
 from .insight import move_reason, upcoming
@@ -81,7 +82,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러 환율(as_of 거래일의 서울 외환시장 15:30 종가, 없으면 FRED 값)을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
+    {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, status가 ready일 때만 근거 충분), 일정 자체의 달력 중요도(calendar_stars 1~3), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string", "description": "선택. 종목명"}}}},
     {"name": "end_conversation", "description": "사용자가 대화를 끝내려 할 때 호출한다.",
      "input_schema": {"type": "object", "properties": {}}},
@@ -117,8 +118,10 @@ async def run_tool(name: str, args: dict) -> dict:
         code = market.resolve_code(args.get("stock", ""))
         if not code:
             return {"error": f"'{args.get('stock')}' 종목을 찾지 못했어요."}
-        rows = await market.investor_flow(code)
-        return {"days": rows[:5], "unit": "백만원, 양수=순매수", "suggested_speech": flow.flow_speech(rows),
+        rows, avg_value = await asyncio.gather(market.investor_flow(code), market.avg_trade_value(code))
+        return {"days": rows[:5], "unit": "백만원, 양수=순매수", "avg_trade_value_won": avg_value,
+                "mention_threshold_won": flow.threshold(avg_value),
+                "suggested_speech": flow.flow_speech(rows, avg_value_won=avg_value),
                 "streak": {"외국인": flow.streak(rows, "frgn"), "기관": flow.streak(rows, "orgn")}}
     if name == "get_overseas_market":
         return {"indices": [i.model_dump() for i in await market.overseas()]}
@@ -207,7 +210,8 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     if code and any(k in t for k in ["수급", "외국인", "기관", "개인", "누가사", "누가팔"]):
         q = await market.quote(code)
         name = q.name if q else code
-        fl = flow.flow_speech(await market.investor_flow(code))
+        rows, avg_value = await asyncio.gather(market.investor_flow(code), market.avg_trade_value(code))
+        fl = flow.flow_speech(rows, avg_value_won=avg_value)
         if not fl:
             return f"{name} 투자자별 매매 정보는 아직 가져오지 못했어요.", ["get_investor_flow"]
         return f"{name} 매매 동향이에요. {fl}", ["get_investor_flow"]
@@ -222,7 +226,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         name = q.name if q else code
         if not d:
             return f"{name}의 최근 공시는 없어요.", ["get_disclosures"]
-        return f"{name} 최근 공시는 {d[0].title.replace('ㆍ', ' ')}이에요.", ["get_disclosures"]
+        return f"{name} 최근 공시는 {disclosure_title(d[0].title)}입니다.", ["get_disclosures"]
     if code and any(k in t for k in ["뉴스", "소식", "이슈"]):
         q = await market.quote(code)
         n = await market.news(code, q.name if q else code)
@@ -268,8 +272,8 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if best.change_rate > 0:
             pick = f"가장 많이 오른 종목은 {josa_ro(best.name)}, {move(best.change_rate)}."
         else:
-            pick = f"오늘은 오른 종목이 없고, {josa(worst.name, '이가')} {move(worst.change_rate)}."
-        msg = f"총 평가금액은 {krw_approx(total)}이고, {whole}. 오늘은 {gain(day)}. {pick}"
+            pick = f"{josa(clock.move_word(), '은는')} 오른 종목이 없고, {josa(worst.name, '이가')} {move(worst.change_rate)}."
+        msg = f"총 평가금액은 {krw_approx(total)}이고, {whole}. {josa(clock.move_word(), '은는')} {gain(day)}. {pick}"
         if mode == "easy":
             msg += " 종목 이름을 말씀하시면 자세히 알려드릴게요."
         return msg, ["get_portfolio"]

@@ -278,6 +278,17 @@ class MarketService:
         real = (lambda: self.kiwoom.daily_series(code)) if self.kiwoom else None
         return await self._cached(f"series:{code}", 6 * 3600, real, [])
 
+    async def avg_trade_value(self, code: str, days: int = 60) -> float | None:
+        """하루 평균 거래대금(원), 오늘을 뺀 최근 days 거래일. 수급 문장 기준용 (analysis/flow.py). 모르면 None."""
+        if is_us(code) or not self.kiwoom:
+            return None
+
+        async def real():
+            today = date.today().strftime("%Y%m%d")
+            vals = [v for d, v in await self.kiwoom.daily_amounts(code) if d != today and v > 0][-days:]
+            return sum(vals) / len(vals) * 1_000_000 if len(vals) >= 20 else None
+        return await self._cached(f"avgval:{code}", 6 * 3600, real, None)
+
     async def dated_closes(self, code: str) -> list[tuple[str, float]]:
         """(거래일 YYYYMMDD, 종가) — 국내는 원, 미국은 달러. 주간 변화처럼 날짜 기준이 필요한 계산용."""
         if not is_us(code):
@@ -302,7 +313,7 @@ class MarketService:
 
     async def disclosure_table(self, codes: list[str]) -> dr.Table:
         """공시 반응 칸 표 + 종목 최근 섹터·규모. 칸 표는 6시간, 종목 정보는 종목마다 6시간 재사용.
-        DB 연결이 없거나 표가 비었으면 빈 Table (중요도는 예전 키워드 표로 대신한다)."""
+        DB 연결이 없거나 표가 비었으면 빈 Table (중요도는 키워드 표로 대신한다)."""
         if not settings.air_db_enabled:
             return dr.Table()
         cells = await self._cached("dr:cells", 6 * 3600,
@@ -465,7 +476,7 @@ class MarketService:
     async def local_anomaly(self, code: str, rate: float, hist: list[float] | None = None,
                             day: date | None = None) -> anomaly.Anomaly:
         """키바 자체 이상 변동 판정 (analysis/anomaly.py). 지수를 뺀 규칙이 정본이고,
-        지수·날짜 붙은 종가를 못 받으면 예전 규칙(지수 차감 없음)으로 대신한다 (adjusted=False)."""
+        지수·날짜 붙은 종가를 못 받으면 지수를 빼지 않은 같은 규칙으로 대신한다 (adjusted=False)."""
         day = day or clock.move_day(clock.now_kst())
         if not is_us(code):
             mc = await self.market_code(code)
@@ -562,15 +573,6 @@ class MarketService:
         since = date.today() - timedelta(days=days)
         real = (lambda: air_db.anomalies(settings.air_database_url, codes, since)) if settings.air_db_enabled else None
         return await self._cached(f"anom:{days}:" + ",".join(sorted(codes)), 60, real, [])
-
-    async def intraday_covered(self, codes: list[str]) -> set[str]:
-        """오늘 데이터팀 장중 판정(흐름 6)이 도는 종목. 이 종목은 서버 자체 장중 판정을 쓰지 않는다."""
-        codes = [c for c in codes if not is_us(c)]
-        if not codes or not settings.air_db_enabled:
-            return set()
-        today = date.today()
-        real = lambda: air_db.intraday_covered(settings.air_database_url, codes, today)  # noqa: E731
-        return await self._cached(f"covered:{today}:" + ",".join(sorted(codes)), 3600, real, set())
 
 
 market = MarketService()

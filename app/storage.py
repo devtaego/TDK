@@ -1,5 +1,4 @@
 """SQLite 저장소: 사용자 설정, 이미 전달한 정보 기록(중복 제거용)."""
-import json
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -34,7 +33,7 @@ def _conn() -> sqlite3.Connection:
         " user_id TEXT NOT NULL, day TEXT NOT NULL, item_key TEXT NOT NULL, sent_at TEXT NOT NULL,"
         " PRIMARY KEY (user_id, day, item_key))"
     )
-    try:  # 예전 DB에는 점수 칸이 없다
+    try:  # 점수 칸이 생기기 전에 만든 DB 파일에도 칸을 더한다
         conn.execute("ALTER TABLE push_log ADD COLUMN score REAL NOT NULL DEFAULT 0")
     except sqlite3.OperationalError:
         pass
@@ -68,18 +67,26 @@ def save_settings(user_id: str, s: UserSettings) -> UserSettings:
     return s
 
 
+# 키 안에 날짜가 든 항목(이상 변동 'anomaly:{code}:{거래일}')은 같은 키가 다른 날 다시 나올 일이 없어 오래 기억한다.
+# 24시간만 보면 금요일 장 마감 뒤 알린 움직임을 토·일·월요일 아침에 키움 '직전 등락률' 그대로 다시 알린다.
+DATED_KEY_HOURS = 24 * 7
+
+
 def already_delivered(user_id: str, keys: list[str], within_hours: int = 24) -> set[str]:
-    """최근 within_hours 안에 전달한 키 집합."""
+    """최근 within_hours 안에 전달한 키 집합 (날짜가 든 이상 변동 키는 7일)."""
     if not keys:
         return set()
-    since = (datetime.now() - timedelta(hours=within_hours)).isoformat()
+    now = datetime.now()
     marks = ",".join("?" * len(keys))
     with _lock, _db() as conn:
         rows = conn.execute(
-            f"SELECT item_key FROM delivered WHERE user_id = ? AND delivered_at >= ? AND item_key IN ({marks})",
-            (user_id, since, *keys),
+            f"SELECT item_key, delivered_at FROM delivered WHERE user_id = ? AND delivered_at >= ? AND item_key IN ({marks})",
+            (user_id, (now - timedelta(hours=max(within_hours, DATED_KEY_HOURS))).isoformat(), *keys),
         ).fetchall()
-    return {r[0] for r in rows}
+    def since(k: str) -> str:
+        hours = max(within_hours, DATED_KEY_HOURS) if k.startswith("anomaly:") else within_hours
+        return (now - timedelta(hours=hours)).isoformat()
+    return {k for k, at in rows if at >= since(k)}
 
 
 def mark_delivered(user_id: str, keys: list[str]) -> None:

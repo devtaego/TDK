@@ -40,6 +40,10 @@ def _install(monkeypatch, methods, denied=()):
         if table in denied:
             return httpx.Response(403, json={"code": "42501"})
         rows = TABLES.get(table, [])
+        if table == "event_sector_impact_profiles" and "variant_key" in req.url.params:  # 달력 중요도 (family 별 1행)
+            fam = req.url.params["variant_key"][len("like."):].split("|")[0]
+            cal = {"RATE": 3, "CPI": 3, "BOP": 2, "GNI": 3}
+            rows = [{"calendar_stars": cal[fam], "calendar_is_proxy": fam == "GNI"}] if fam in cal else []
         if table == "event_versions" and req.url.params.get("stage") == "eq.scheduled":
             rows = [r for r in rows if r["event_version_id"] != V1_OLD] + [r for r in rows if r["event_version_id"] == V1_OLD]
         return httpx.Response(200, json=rows)
@@ -55,7 +59,8 @@ def test_rest_upcoming_keeps_latest_kr_version_with_sector(monkeypatch):
     evs = asyncio.run(air_db.upcoming_events("", ["039490"], date(2027, 1, 1), date(2027, 1, 31)))
     assert [e["title"] for e in evs] == ["한국은행 기준금리 결정"]  # 옛 버전, 미국 일정 제외
     imp = evs[0]["impacts"][0]
-    assert imp["code"] == "039490" and imp["sector"] == "증권" and imp["stars"] == 3 and imp["reaction"] == 2.83
+    assert imp["code"] == "039490" and imp["sector"] == "증권" and imp["reaction"] == 2.83
+    assert evs[0]["family"] == "RATE" and evs[0]["calendar_stars"] == 3 and evs[0]["calendar_is_proxy"] is False
     assert set(methods) == {"GET"}
 
 

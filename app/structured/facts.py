@@ -20,14 +20,14 @@ import logging
 from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 
-from .. import storage
+from .. import clock, storage
 from ..analysis import event_impact, flow, importance, precedent, team_anomaly
 from ..analysis.impact import portfolio_impacts
 from ..clients import air_db
 from ..config import settings
 from ..schemas import Holding
 from ..services.market import is_us, market
-from ..speech import krw, krw_approx, move, pct, price_text
+from ..speech import disclosure_title, krw, krw_approx, move, pct, price_text
 from ..market_calendar import is_trading_day, prev_trading_day
 from .slots import KST, SESSION_KO, Window, build_window, kr_session_at, previous_us_session_date, us_session_at
 
@@ -219,6 +219,7 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
     all_news = [n for ns in news_lists for n in ns]
     delivered = storage.already_delivered(user_id, [f"{i.source}:{i.code}:{i.title}" for i in discs + all_news])
     session_open = team_anomaly.kr_session_open(now)
+    kr_day = clock.move_word(now)  # 키움 국내 등락이 가리키는 거래일: 장 전·주말이면 '어제'·'지난 금요일'
     entries = []
     for code, news_list in zip(codes, news_lists):
         name, q = names.get(code, code), qby.get(code)
@@ -230,7 +231,8 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
             ids["quote"].append(book.add(
                 "Q", f"Q:{code}", kind="quote", subject=code, source="키움",
                 display=f"{name} {price} ({q.change_rate:+.2f}%) · {stamp(now)} {label}",
-                speech=f"{name} {price_text(q.price, q.currency)}, {move(q.change_rate)}",
+                speech=f"{name} {price_text(q.price, q.currency)}, "
+                       + ("" if is_us(code) or kr_day == "오늘" else f"{kr_day} ") + move(q.change_rate),
                 as_of=now.isoformat(timespec="seconds"), provisional=prov))
         else:
             missing.append(f"{name}({code}) 시세 조회 실패" + (" — 티커·상장 거래소 확인 필요" if is_us(code) else ""))
@@ -247,16 +249,18 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
 
         rows = flow_by.get(code) or []
         if rows and slot in ("lunch", "close") and rows[0]["dt"] == now.strftime("%Y%m%d"):
+            avg_value = await _safe(market.avg_trade_value(code), None, "하루 평균 거래대금", missing)
             fr, org = rows[0]["frgn"] / 100, rows[0]["orgn"] / 100  # 백만원 → 억원
             ids["flow"].append(book.add(
                 "F", f"F:{code}", kind="flow", subject=code, source="키움 ka10059",
                 display=f"{name} 외국인 {fr:+,.0f}억원 · 기관 {org:+,.0f}억원 순매수 · {stamp(now)}"
                         + (" 장중 잠정" if session_open else ""),
-                speech=flow.flow_speech(rows, intraday=session_open) or f"{name} 수급 변화는 크지 않아요",
+                speech=flow.flow_speech(rows, intraday=session_open, avg_value_won=avg_value)
+                       or f"{name} 수급 변화는 크지 않아요",
                 as_of=now.isoformat(timespec="seconds"), provisional=session_open))
 
         # 이상 변동: 데이터팀 판정이 정본, 장중에 팀 기준이 있으면 '신호 없음 = 정상'
-        t = team_anomaly.pick(team_rows, code, now.date(), slot) if not is_us(code) else None
+        t = team_anomaly.pick(team_rows, code, now.date(), slot, intraday=False) if not is_us(code) else None
         if t:
             ids["anomaly"].append(book.add(
                 "A", f"A:{t.get('signal_id') or code}", kind="anomaly", subject=code, source="데이터팀 흐름 5·6",
@@ -287,7 +291,7 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
             ids["disclosure"].append(book.add(
                 "D", key, kind="disclosure", subject=code, source="DART", url=d.url, dedup_key=key,
                 display=f"[공시] {name} · {d.title} · {when}" + (" · 장 마감 뒤 게시, 다음 거래일 반영" if after_close else ""),
-                speech=f"{name} 공시, {d.title.replace('ㆍ', ' ')}", as_of=d.posted_at or d.published,
+                speech=f"{name} 공시, {disclosure_title(d.title)}", as_of=d.posted_at or d.published,
                 importance=importance.score(d, weight.get(code, 0.0))))
             if len(ids["disclosure"]) >= 3:
                 break
@@ -325,14 +329,15 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
         if not (w.cutoff_at.date() <= ev["date"] <= w.schedule_to.date()):
             continue
         sid = book.add("S", f"S:{ev['case_key']}", kind="schedule", subject=ev.get("indicator", ""),
-                       source="Supabase air (흐름 2)", display=f"{ev['date'].strftime('%m/%d')} {ev['title']} (시각 미표기)",
+                       source="Supabase air (흐름 2)",
+                       display=f"{ev['date'].strftime('%m/%d')} {ev['title']} (시각 미표기)"
+                               + (f" · 달력 중요도 {'★' * ev['calendar_stars']}" if ev.get("calendar_stars") else ""),
                        speech=f"{event_impact.spoken_date(ev['date'], now.date())} {ev['title']}", as_of=ev["date"].isoformat())
         schedule_ids.append(sid)
         for imp in event_impact.ranked(ev, kr):
             if imp["status"] == "ready":
                 txt = (f"{names.get(imp['code'], imp['code'])} 업종({imp['sector']}) 과거 이 발표 다음 날 반응 "
-                       f"평소의 {imp['reaction']:.1f}배 · 표본 {imp['samples']}회 · 측정 근거 있음"
-                       + (f" · 결합 별점 {imp['stars']:g}" if imp.get("stars") else ""))
+                       f"평소의 {imp['reaction']:.1f}배 · 표본 {imp['samples']}회 · 측정 근거 있음")
             else:
                 txt = f"{names.get(imp['code'], imp['code'])} 업종({imp['sector']}) 과거 반응 측정 기록 부족 (달력 사전값만)"
             book.facts[sid]["links"].setdefault(imp["code"], {"impact": txt})

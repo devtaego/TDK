@@ -240,6 +240,15 @@ class KiwoomClient:
         rows = d.get("stk_dt_pole_chart_qry", []) or []
         return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if r.get("dt"))
 
+    async def daily_amounts(self, code: str) -> list[tuple[str, float]]:
+        """(거래일 YYYYMMDD, 거래대금 백만원), 오래된 것부터 (ka10081 trde_prica — 데이터팀 hist_daily amount_mil 과 같은 칸)."""
+        d = await self._post(
+            "/api/dostk/chart", "ka10081",
+            {"stk_cd": code, "base_dt": date.today().strftime("%Y%m%d"), "upd_stkpc_tp": "1"},
+        )
+        rows = d.get("stk_dt_pole_chart_qry", []) or []
+        return sorted((str(r.get("dt")), abs(_num(r.get("trde_prica")))) for r in rows if r.get("dt") and r.get("trde_prica"))
+
     async def investor_flow(self, code: str) -> list[dict]:
         """일자별 투자자 순매수 금액(백만원), 최신 → 과거. [{dt, ind, frgn, orgn}]
 

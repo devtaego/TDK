@@ -1,16 +1,21 @@
-"""뉴스·공시 중요도 점수 (0~1+). 기본 점수 × 내 보유 비중.
+"""중요도 (0~1). 2026-12-08 사용자 결정:
+  - 거시 경제 지표(일정)  → 달력 중요도 (calendar_stars 1~3, 발표 자체의 정적 우선순위) — macro_importance
+  - 공시                  → 측정된 주가 반응(변동성)을 중요도로 바꾼 값 — base_score (아래)
+  두 값 모두 0~1 눈금이라 나란히 비교할 수 있다 (★3 = 1.0 ↔ 평소보다 확실히 4배 이상 움직이는 공시 = 1.0).
+
+뉴스·공시 점수 = 기본 점수 × (0.5 + 내 보유 비중).
 
 공시 기본 점수
   1. 데이터팀이 반응을 잰 12개 유형 (잠정실적·공급계약·배당·자사주·증자·감자 등) → 칸의 반응 크기
        strong(확실히 크고 1.3배 이상) = 0.7 + 0.1 × (배수 − 1), 최대 1.0  → 푸시·원인 설명 기준(0.7)을 넘는다
        weak(확실히 크지만 1.3배 미만) = 0.5,  none(평소와 구분 안 됨) = 0.3
-       (예전 키워드 표는 공급계약·배당(측정 1.2배 안팎)도 '중' 0.7 이라 알림 기준을 넘었다)
   2. 반응을 재지 않은 공시
        - 합병·분할·최대주주변경·거래정지·상장폐지·관리종목·횡령·배임·회생·부도·영업정지·소송 → 1.0
          (주가 반응 측정 대상이 아니라 회사 상태가 바뀌는 사건이라 그대로 알린다)
        - 정정·결과보고서·자회사 경영사항 등 데이터팀이 측정에서 뺀 공시 → 0.3
        - 그 밖(타법인주식·전환사채·시설투자 등) → 0.5 (근거가 없어 알림 기준 아래로 둔다)
-  3. 측정 표를 못 읽었을 때(DB 연결 없음)만 예전 키워드 표로 대신한다 (reaction_basis = 'table_missing')
+  3. 측정 표를 못 읽었을 때(DB 연결 없음)만 키워드 표(아래 DISCLOSURE_HIGH·MID)로 대신한다
+     (reaction_basis = 'table_missing')
 """
 from ..schemas import NewsItem
 from . import disclosure_reaction as dr
@@ -19,7 +24,7 @@ LEVEL_SCORE = {"weak": 0.5, "none": 0.3}
 CRITICAL = ["합병", "분할", "최대주주변경", "거래정지", "상장폐지", "관리종목", "횡령", "배임", "회생", "부도",
             "영업정지", "소송"]
 
-# 측정 표가 없을 때만 쓰는 예전 키워드 표
+# 측정 표가 없을 때만 쓰는 키워드 표 (상 1.0 / 중 0.7). 측정 안 된 공시의 '그 밖 0.5' 판단에도 MID 를 쓴다
 DISCLOSURE_HIGH = [
     "유상증자", "무상증자", "감자", "합병", "분할", "최대주주변경", "거래정지", "매매거래정지",
     "상장폐지", "관리종목", "횡령", "배임", "회생", "부도", "영업정지", "소송",
@@ -43,7 +48,7 @@ def base_score(item: NewsItem) -> float:
         if item.reaction_level:
             return LEVEL_SCORE[item.reaction_level]
         typ = item.reaction_type or dr.event_type(item.title)
-        if typ and item.reaction_basis in ("table_missing", ""):  # 측정 표를 못 읽었다: 예전 키워드 표
+        if typ and item.reaction_basis in ("table_missing", ""):  # 측정 표를 못 읽었다: 키워드 표
             return keyword_score(t)
         if any(k in t for k in CRITICAL):  # 거래정지는 측정 제외 목록에도 있지만 알려야 하는 사건이다
             return 1.0
@@ -51,6 +56,16 @@ def base_score(item: NewsItem) -> float:
             return 0.3
         return 0.5 if any(k in t for k in DISCLOSURE_MID) else 0.3
     return min(0.4 + sum(w for k, w in NEWS_KEYWORDS.items() if k in t), 0.9)
+
+
+def macro_importance(stars: int | None) -> float | None:
+    """달력 중요도 ★1~3 → 0~1 (★3 = 1.0, ★2 = 0.67, ★1 = 0.33). 모르면 None (0 이 아니다)."""
+    return round(stars / 3, 2) if stars else None
+
+
+def schedule_score(stars: int | None) -> float:
+    """브리핑 정렬 점수: ★3 30 · ★2 20 · ★1 10, 달력 중요도가 없는 일정 5."""
+    return 10 * stars if stars else 5
 
 
 def keyword_score(t: str) -> float:

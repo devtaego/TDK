@@ -3,7 +3,7 @@
 근거는 팀 반응 분석(data_analysis analysis/event-reaction, publish_sector_impact.py)이 발행한 업종 프로필이다.
 - reaction: 그 발표 다음 거래일, 업종이 시장 대비 평소보다 몇 배 움직였나 (1d).
   2026-12-07 재분석부터 '거시 발표 겹침 + 구성 종목 공시 겹침(노출도 20% 이상)' 이 모두 없는 날만 쓴다
-- stars: 결합 별점(combined-stars-v1) = 실증 별점 + 달력 별점. **표시용이다. 고르는 데 쓰지 않는다**
+- 일정의 중요도는 달력 중요도(calendar_stars, family 단위 1~3)다. 반응 배율과 섞지 않는다
 - status: ready(실증 근거 있음) / research_prior(달력 사전값만, 측정 기록 없음) / low_sample(점수 없음)
 
 고르는 규칙은 data_analysis docs/05-alerting.md "정렬 — 확정(2026-12-06)" 을 그대로 따른다.
@@ -65,8 +65,7 @@ def reaction_phrase(imp: dict, mode: str, who: str = "") -> str:
     if who and mode != "investor":
         sec = f"{who}{'이' if _has_batchim(who) else '가'} 속한 {sec}"
     if mode == "investor":
-        star = f", 결합 별점 {imp['stars']:g}" if imp.get("stars") else ""
-        return f"{who + ': ' if who else ''}과거 이 발표 다음 날 {sec} 반응은 평소의 {_times(r)}, 표본 {imp['samples']}회{star}."
+        return f"{who + ': ' if who else ''}과거 이 발표 다음 날 {sec} 반응은 평소의 {_times(r)}, 표본 {imp['samples']}회."
     if r >= THREE_STAR_MULTIPLE:
         feel = "평소보다 크게 움직였어요" if mode == "easy" else f"평소보다 {_times(r)} 크게 움직였어요"
     elif r >= TWO_STAR_MULTIPLE:

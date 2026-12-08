@@ -14,14 +14,14 @@ pytest -q
 
 ## 구조
 - app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio)
-- app/services/realtime.py: 키움 웹소켓 0B 실시간 체결 → /v1/stream(SSE) + 장중 이상 변동 알림
+- app/services/realtime.py: 키움 웹소켓 0B 실시간 체결 → /v1/stream(SSE) + 데이터팀 장중 이상 변동(흐름 6) 알림 전달. 자체 장중 판정은 하지 않는다
 - app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
-- app/clients/: kiwoom.py(키움 REST, 국내 지수 ka20001 포함), dart.py(OpenDART), news.py(네이버 뉴스), air_db.py(팀 Supabase air 스키마 읽기 전용: 예정 일정·업종 반응·기준금리·이상치·환율·국고채 일별)
-- app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도), cause(왜 움직였나), precedent(과거 비슷한 공시 뒤 3거래일 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응)
+- app/clients/: kiwoom.py(키움 REST, 국내 지수 ka20001·지수 일봉 ka20006·거래대금 ka10081 포함), dart.py(OpenDART), news.py(네이버 뉴스), air_db.py(팀 Supabase air 스키마 읽기 전용: 예정 일정·업종 반응·달력 중요도·공시 반응·기준금리·이상치·환율·국고채 일별)
+- app/analysis/: impact(자산 영향도), anomaly(자체 이상 변동, 종가·지수 차감), importance(중요도: 거시 일정은 달력 중요도, 공시는 측정 반응), disclosure_reaction(데이터팀 공시 반응 측정 v1 읽기), cause(왜 움직였나), precedent(같은 회사 같은 유형 공시의 과거 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응), flow(수급 문장, 기준은 종목 하루 평균 거래대금의 3%), alert_budget(하루 알림 2개·마지막 칸 아끼기·14:30)
 - app/insight.py: 대화·브리핑이 같이 쓰는 '왜 움직였나 + 과거 반응' (LLM 도구 get_move_reason)
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
 - app/structured/: 구조화 브리핑(/v1/briefing/structured). 숫자는 facts.py 가 고정, LLM 출력은 verify.py 가 대조, 실패 시 규칙 기반
-- app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본, analysis/anomaly.py 는 대체용
+- app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본. analysis/anomaly.py 는 팀 판정이 없는 종목의 종가 대체용(장 마감 뒤만, '자체 판정' 은 화면에만 표시, 음성으로는 말하지 않음). 장중(5분봉) 판정은 브리핑에 넣지 않고 실시간 알림으로만
 - app/clients/dart_web.py: DART 웹 공시 게시 시각 (데이터팀 정본과 같은 원천)
 - app/market_calendar.py: 국내 휴장일·거래일 판단 (app/data/krx_holidays.json). 만드는 코드는 pipeline/krx_holidays (지수 일봉 실측 + 법정 공휴일·연말 휴장 규칙, analysis-data 에 적재)
 - pipeline/ecos_market: ECOS 원·달러 15:30 종가·국고채 3년·10년 일별 수집 (data_analysis ECOS 수집기 복사 + 거래일 검증) → economic_observations. 앱은 market.kr_market_rates / fx 로 읽는다 (없으면 FRED)
@@ -39,7 +39,7 @@ pytest -q
 - API 키는 .env에만. 코드·커밋에 넣지 않는다.
 - 키움 응답 필드명은 공식 문서(openapi.kiwoom.com)로 확인 후 수정.
 - 변경 후 pytest -q 통과 확인.
-- 판정·정렬 규칙이 data_analysis 브랜치와 겹치면 data_analysis 최신판을 따른다 (docs/data-sync-review.md). 업종 반응 정렬은 ready → 배율 내림차순, 별점은 표시용.
+- 판정·정렬 규칙이 data_analysis 브랜치와 겹치면 data_analysis 최신판을 따른다 (docs/structured-briefing.md). 업종 반응 정렬은 ready → 배율 내림차순, 별점은 표시용.
 
 ## 남은 일 (TODO)
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체

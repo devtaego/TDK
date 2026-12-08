@@ -17,23 +17,22 @@ from .. import clock
 from ..market_calendar import is_trading_day
 from ..speech import move
 
-SCOPE_KO = {"close": "장 마감 판정", "intraday": "장중 판정"}
-
-
 def _josa(name: str, pair: str = "이가") -> str:
     ch = name[-1] if name else ""
     has = "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
     return name + (pair[0] if has else pair[1])
 
 
-def pick(rows: list[dict], code: str, today: date, slot: str | None = None) -> dict | None:
+def pick(rows: list[dict], code: str, today: date, slot: str | None = None, intraday: bool = True) -> dict | None:
     """그 종목에 대해 지금 말할 판정 하나.
-    오늘 종가 판정 > 오늘 장중 판정(가장 늦은 봉) > (아침·주말이면) 직전 거래일 종가 판정."""
+    오늘 종가 판정 > 오늘 장중 판정(가장 늦은 봉) > (아침·주말이면) 직전 거래일 종가 판정.
+    intraday=False: 장중(5분봉, 흐름 6) 판정은 고르지 않는다. 브리핑이 이렇게 부른다 — 장중 판정은 브리핑에 넣지 않고
+    실시간 알림으로만 보낸다 (2026-12-08 사용자 결정)."""
     mine = [r for r in rows if r.get("symbol") == code]
     today_close = [r for r in mine if r["trade_date"] == today and r["signal_scope"] == "close"]
     if today_close:
         return max(today_close, key=lambda r: abs(r.get("z_score") or 0))
-    today_intra = [r for r in mine if r["trade_date"] == today and r["signal_scope"] == "intraday"]
+    today_intra = [r for r in mine if intraday and r["trade_date"] == today and r["signal_scope"] == "intraday"]
     if today_intra:
         return max(today_intra, key=lambda r: r.get("bar_time") or "")
     if slot in ("morning", "weekend"):
