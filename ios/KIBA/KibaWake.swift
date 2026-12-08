@@ -1,0 +1,89 @@
+// '키바야' 전용 호출어 귀: 맥에서 학습한 소리 분류 모델(Create ML, tools/wake)을 서버에서 받아 기기 안에서 돌린다.
+// - 받아쓰기(SFSpeech)와 같은 마이크 버퍼를 0.25초 간격으로 보고, '키바야' 확률을 웹에 알린다 (웹이 기준값을 정함)
+// - 서버에 모델이 없거나(학습 전) 받기·불러오기에 실패하면 아무것도 하지 않는다 → 지금의 받아쓰기 방식으로만 '키바야'를 찾음
+// - 소리는 저장하지 않는다
+import AVFoundation
+import CoreML
+import SoundAnalysis
+
+final class KibaWake: NSObject, SNResultsObserving {
+    var onScore: ((Double) -> Void)?
+    var onLog: ((String) -> Void)?
+    private(set) var ready = false
+    private var classify: SNClassifySoundRequest?
+    private var analyzer: SNAudioStreamAnalyzer?
+    private let q = DispatchQueue(label: "kiba.wake")
+    private var pos: AVAudioFramePosition = 0
+    private var loading = false
+    private let target = "kibaya"
+    private var fmt: AVAudioFormat?
+
+    // 서버 /v1/wake/model 에서 모델을 받아 컴파일 (앱이 켜질 때 한 번, 웹이 다시 받으라고 하면 또)
+    func load() {
+        guard !loading else { return }
+        loading = true
+        let base = (Bundle.main.object(forInfoDictionaryKey: "KIBABaseURL") as? String) ?? ""
+        let token = (Bundle.main.object(forInfoDictionaryKey: "KIBAToken") as? String) ?? ""
+        guard let root = URL(string: base.isEmpty ? "https://node.taila69fc5.ts.net/app/voice/" : base),
+              let url = URL(string: "/v1/wake/model", relativeTo: root) else { loading = false; return }
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        if !token.isEmpty, !token.hasPrefix("$(") { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        URLSession.shared.downloadTask(with: r) { [weak self] file, resp, err in
+            guard let self else { return }
+            defer { self.loading = false }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard let file, code == 200 else { self.log("wake model none \(code)"); return }
+            do {
+                let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("KibaWake.mlmodel")
+                try? FileManager.default.removeItem(at: tmp)
+                try FileManager.default.moveItem(at: file, to: tmp)
+                let compiled = try MLModel.compileModel(at: tmp)
+                let model = try MLModel(contentsOf: compiled)
+                let req = try SNClassifySoundRequest(mlModel: model)
+                req.overlapFactor = 0.75  // 창(약 1초)을 0.25초씩 밀며 봄 → 말 끝나고 빨리 알아챔
+                let ver = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Wake-Ver") ?? "-"
+                DispatchQueue.main.async {
+                    self.classify = req
+                    self.ready = true
+                    if let f = self.fmt { self.setup(format: f) }
+                    self.log("wake model ok v=\(ver) labels=\(req.knownClassifications.joined(separator: ","))")
+                }
+            } catch {
+                self.log("wake model fail \(error.localizedDescription)")
+            }
+        }.resume()
+    }
+
+    // 마이크 엔진을 (다시) 켤 때마다: 입력 형식에 맞춰 분석기를 새로 만든다
+    func setup(format: AVAudioFormat) {
+        fmt = format
+        guard let classify else { return }
+        let a = SNAudioStreamAnalyzer(format: format)
+        do { try a.add(classify, withObserver: self) } catch { log("wake add fail \(error.localizedDescription)"); return }
+        let old = analyzer
+        analyzer = a
+        q.async { old?.completeAnalysis() }
+        pos = 0
+    }
+
+    func stop() { let a = analyzer; analyzer = nil; q.async { a?.completeAnalysis() } }
+
+    // 마이크 버퍼 (오디오 스레드에서 불림): 분석은 별도 줄에서
+    func feed(_ b: AVAudioPCMBuffer) {
+        guard let a = analyzer else { return }
+        let p = pos
+        pos += AVAudioFramePosition(b.frameLength)
+        q.async { a.analyze(b, atAudioFramePosition: p) }
+    }
+
+    func request(_ request: SNRequest, didProduce result: SNResult) {
+        guard let r = result as? SNClassificationResult else { return }
+        let c = r.classifications.first { $0.identifier == target }?.confidence ?? 0
+        guard c >= 0.5 else { return }  // 0.5 넘는 창만 알림 (기준값·중복 거르기는 웹이: 한 번 부른 말이 여러 창에 걸쳐 잡힘)
+        DispatchQueue.main.async { self.onScore?(c) }
+    }
+
+    func request(_ request: SNRequest, didFailWithError error: Error) { log("wake err \(error.localizedDescription)") }
+
+    private func log(_ t: String) { DispatchQueue.main.async { self.onLog?(t) } }
+}

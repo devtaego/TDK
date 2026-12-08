@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		5EB7AD3222AB0F9392D84B23 /* KIBAApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 818056DBD7E201243206B9C7 /* KIBAApp.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* NativeSTT.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* NativeSTT.swift */; };
+		B7C1D2E3F4A5061728394A5B /* KibaWake.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C1D2E3F4A5061728394A5C /* KibaWake.swift */; };
 		B1B2C3D4E5F60718293A4B5C /* NativeTTS.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F60718293A4B5D /* NativeTTS.swift */; };
 		0E6469C82B38633DA090D51B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 32BB636196F91ED59D7A4919 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -17,6 +18,7 @@
 		0B8FE8C58B23D2288819C897 /* KIBA.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KIBA.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		818056DBD7E201243206B9C7 /* KIBAApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KIBAApp.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* NativeSTT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSTT.swift; sourceTree = "<group>"; };
+		B7C1D2E3F4A5061728394A5C /* KibaWake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KibaWake.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F60718293A4B5D /* NativeTTS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTTS.swift; sourceTree = "<group>"; };
 		32BB636196F91ED59D7A4919 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		707A1B8AA6F495C9BF6658C2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -48,6 +50,7 @@
 			children = (
 				818056DBD7E201243206B9C7 /* KIBAApp.swift */,
 				A1B2C3D4E5F60718293A4B5D /* NativeSTT.swift */,
+				B7C1D2E3F4A5061728394A5C /* KibaWake.swift */,
 				B1B2C3D4E5F60718293A4B5D /* NativeTTS.swift */,
 				32BB636196F91ED59D7A4919 /* Assets.xcassets */,
 				707A1B8AA6F495C9BF6658C2 /* Info.plist */,
@@ -135,6 +138,7 @@
 			files = (
 				5EB7AD3222AB0F9392D84B23 /* KIBAApp.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* NativeSTT.swift in Sources */,
+				B7C1D2E3F4A5061728394A5B /* KibaWake.swift in Sources */,
 				B1B2C3D4E5F60718293A4B5C /* NativeTTS.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -40,6 +40,7 @@ def _redact_factory(*a, **kw):
 
 _logging.setLogRecordFactory(_redact_factory)
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 from . import storage
 from .briefing import KST, build_alerts, build_briefing
@@ -129,6 +130,7 @@ async def health():
     return {
         "status": "ok",
         "ui": ui_version(),
+        "wake_model": (WAKE_DIR / "KibaWake.mlmodel").is_file(),
         "time": datetime.now(KST).isoformat(timespec="seconds"),
         "sources": {
             "kiwoom": "real" if settings.kiwoom_enabled else "off",
@@ -294,6 +296,44 @@ async def stt_ask(request: Request):
     if not text:
         raise HTTPException(status_code=503, detail="받아쓰기 결과가 없어요")
     return {"text": text, "ms": int((_time.monotonic() - t0) * 1000)}
+
+
+WAKE_DIR = Path(__file__).resolve().parent.parent / "data" / "wake"
+WAKE_LABELS = ("kibaya", "other", "background")
+
+
+@app.get("/v1/wake/model", dependencies=[Depends(auth)])
+async def wake_model():
+    """'키바야' 전용 호출어 모델(Create ML 소리 분류, tools/wake/train.swift로 맥에서 학습). 앱이 켜질 때 받아 기기 안에서 돌린다.
+    아직 학습 전이면 404 → 앱은 지금의 받아쓰기 방식으로만 '키바야'를 찾는다."""
+    f = WAKE_DIR / "KibaWake.mlmodel"
+    if not f.is_file():
+        raise HTTPException(status_code=404, detail="호출어 모델이 아직 없어요")
+    return FileResponse(f, media_type="application/octet-stream",
+                        headers={"X-Wake-Ver": str(int(f.stat().st_mtime)), "Cache-Control": "no-cache"})
+
+
+@app.post("/v1/wake/sample", dependencies=[Depends(auth)])
+async def wake_sample(request: Request, label: str = "kibaya"):
+    """설정 › 호출어 녹음: 사용자가 직접 누르고 녹음한 짧은 소리(16kHz WAV)를 학습용으로 맥의 data/wake/rec/<label>에 저장한다.
+    이 화면에서 녹음할 때만 저장되고, 평소 대화 소리는 저장하지 않는다. WAKE_REC=false면 꺼짐."""
+    if not settings.wake_rec:
+        raise HTTPException(status_code=403, detail="호출어 녹음이 꺼져 있어요")
+    if label not in WAKE_LABELS:
+        raise HTTPException(status_code=400, detail="label은 kibaya·other·background")
+    body = await request.body()
+    if not body or len(body) > 520_000 or body[:4] != b"RIFF":
+        raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
+    d = WAKE_DIR / "rec" / label
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{int(time.time() * 1000)}.wav").write_bytes(body)
+    return {"ok": True, "label": label, "count": sum(1 for _ in d.glob("*.wav"))}
+
+
+@app.get("/v1/wake/sample", dependencies=[Depends(auth)])
+async def wake_counts():
+    """녹음한 개수 (설정 화면 표시용)."""
+    return {lb: sum(1 for _ in (WAKE_DIR / "rec" / lb).glob("*.wav")) for lb in WAKE_LABELS} | {"model": (WAKE_DIR / "KibaWake.mlmodel").is_file()}
 
 
 def _diag_wav(body: bytes) -> None:

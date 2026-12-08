@@ -32,6 +32,9 @@ final class NativeSTT {
     private var conv: AVAudioConverter?
     private var pcm = Data()
     private let lock = NSLock()
+    // '키바야' 전용 모델 (서버에서 받음, 없으면 꺼진 채로) + 설정 › 호출어 녹음 중이면 모든 문장의 소리를 웹에 넘김
+    let wake = KibaWake()
+    private var rec = false
 
     static var state: String {
         switch SFSpeechRecognizer.authorizationStatus() {
@@ -42,6 +45,8 @@ final class NativeSTT {
     }
 
     init() {
+        wake.onScore = { [weak self] c in guard let self, self.on else { return }; self.send(["type": "wake", "conf": c]) }
+        wake.onLog = { [weak self] t in self?.send(["type": "log", "text": t]) }
         // 키바 목소리 재생 등으로 오디오 장치 설정이 바뀌면 엔진이 멈추므로 다시 켬
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             guard let self, self.on else { return }
@@ -100,6 +105,8 @@ final class NativeSTT {
     }
 
     // '말하기 끝'으로 웹이 지금 문장을 가져갔으면, 같은 문장이 final로 또 오지 않게 새로 시작
+    func record(_ want: Bool) { rec = want; send(["type": "log", "text": "rec \(want)"]) }
+
     func reset() { guard on else { return }; silence?.invalidate(); silence = nil; newTask() }
 
     func stop() {
@@ -111,6 +118,7 @@ final class NativeSTT {
         req?.endAudio(); req = nil
         engine.stop()
         if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
+        wake.stop()
         send(["type": "state", "state": "idle", "reason": "viewer_stopped"])
     }
 
@@ -125,7 +133,8 @@ final class NativeSTT {
         let fmt = input.outputFormat(forBus: 0)
         guard fmt.sampleRate > 0, fmt.channelCount > 0 else { return false }
         conv = AVAudioConverter(from: fmt, to: outFmt)
-        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] b, _ in self?.req?.append(b); self?.frames &+= 1; self?.capture(b) }
+        wake.setup(format: fmt)
+        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] b, _ in self?.req?.append(b); self?.frames &+= 1; self?.capture(b); self?.wake.feed(b) }
         tapped = true
         engine.prepare()
         lastFrames = -1
@@ -196,7 +205,8 @@ final class NativeSTT {
             lock.lock(); let audio = pcm; pcm = Data(); lock.unlock()
             var o: [String: Any] = ["type": "final", "text": text, "alts": alts, "srv": srv && srvErrs < 2, "conf": conf, "ms": ms]
             // 질문을 듣는 중이거나 '키바야'로 시작한 문장만, 0.4초 이상일 때 소리를 같이 넘김 (주변 대화는 넘기지 않음)
-            if audio.count >= 12_800 && (srv || text.range(of: "[키기치]\\s?바", options: .regularExpression) != nil) {
+            if rec && audio.count >= 9_600 { o["wav"] = NativeSTT.wav(audio).base64EncodedString(); o["rec"] = true }
+            else if audio.count >= 12_800 && (srv || text.range(of: "[키기치]\\s?바", options: .regularExpression) != nil) {
                 o["wav"] = NativeSTT.wav(audio).base64EncodedString()
             }
             send(o)

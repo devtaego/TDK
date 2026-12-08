@@ -2265,11 +2265,62 @@ function contHear(text, fin) {
 }
 // 브리핑·답변 중 "키바야" → 바로 멈추고 듣기. "키바야, 삼성전자는?"처럼 이어 말하면 그 질문을 바로 받음
 function kibaBarge(rest, fin) {
-  const T = S.talk; bargeIn(); chime(); S.listening = true; S.barged = Date.now(); if (DICT && DICT.kick) setTimeout(() => DICT.kick(), 250); rest = dropWake(rest || ''); buf = fin && rest ? rest : ''; S.interim = rest;
+  const T = S.talk; bargeIn(); chime(); S.listening = true; S.barged = Date.now(); if (DICT && DICT.kick && !S.mwKeep) setTimeout(() => DICT.kick(), 250); rest = dropWake(rest || ''); buf = fin && rest ? rest : ''; S.interim = rest;
   T.cap = '네, 말씀하세요.'; render();
   clearTimeout(bufT); clearTimeout(S.contT);
   if (fin && rest) bufT = setTimeout(contFlush, DICT && DICT.native ? 150 : 700);
   else S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; T.cap = '필요하면 다시 “키바야”라고 불러 주세요.'; render(); } }, 8000);
+}
+// ---------- '키바야' 전용 모델 (앱 4판부터): 앱이 소리 분류 모델의 '키바야' 확률을 보냄. 받아쓰기 글자보다 먼저·정확하게 잡음.
+// 키바가 말하는 중엔 키바 목소리로 스스로 깨지 않게 기준을 높임. 모델로 깨면 지금 문장을 끊지 않음(이어 말한 질문이 그대로 들어옴)
+const WAKE_THR = { idle: 0.8, talk: 0.92 };
+let mwLog = 0;
+function modelWake(c) {
+  const talking = whTalking(), thr = talking ? WAKE_THR.talk : WAKE_THR.idle;
+  if (c < thr || S.listening || S.awake || S.screen === 'order' || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) {
+    if (c >= 0.7 && Date.now() - mwLog > 1000) { mwLog = Date.now(); diag('ns wake model skip c=' + c.toFixed(2) + (talking ? ' talk' : '')); }
+    return;
+  }
+  diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
+  if (talking) { S.wakeAt = Date.now(); kibaBarge('', false); if (!S.contOn) standbyOn(); else contEnsure(); return; }
+  S.mwKeep = true;
+  try { if (S.wakeOn) wakeHear('키바야', false); else contHear('키바야', false); } finally { S.mwKeep = false; }
+}
+// ---------- 설정 › 호출어 녹음: 내 목소리 "키바야"를 맥 서버(data/wake/rec)에 모아 전용 모델 학습에 씀. 이 화면에서만 저장
+const WREC_OTHER = ['키보드', '기분이야', '기다려', '키위야', '피바다', '이봐요', '키바가 뭐야', '삼성전자 얼마야', '비바', '기억나', '잘 봐야 해', '가방 어디 있어', '키움증권', '오늘 날씨 어때', '키바예요'];
+function wrecStart(label) {
+  if (!NSTT || !(window.KIBA_APPV >= 4)) { S.note = '앱을 새로 설치하면 녹음할 수 있어요.'; render(); return; }
+  hush(); S.wrec = { label, n: 0, goal: label === 'kibaya' ? 30 : 15, heard: '', fail: 0 };
+  try { NSTT.postMessage({ cmd: 'rec', on: true }); } catch (e) { }
+  if (!S.contOn && !S.wakeOn) contStart(); else if (DICT && DICT.kick) DICT.kick();
+  render();
+}
+function wrecStop() { S.wrec = null; try { NSTT && NSTT.postMessage({ cmd: 'rec', on: false }); } catch (e) { } wrecCount(); render(); }
+function wrecCount() { if (!API.on) return; fetch('/v1/wake/sample', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j) { S.wrecN = j; if (S.ssub === 'wake') render(); } }).catch(() => { }); }
+function wrecTake(o) {
+  const W = S.wrec; if (!W || !o.wav) return;
+  let bin; try { bin = Uint8Array.from(atob(o.wav), c => c.charCodeAt(0)); } catch (e) { return; }
+  W.heard = o.text || '';
+  fetch('/v1/wake/sample?label=' + W.label, { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'audio/wav' }), body: bin })
+    .then(r => r.ok ? r.json() : Promise.reject(r.status)).then(() => {
+      if (S.wrec !== W) return; W.n++; try { window.webkit.messageHandlers.haptic.postMessage('light'); } catch (e) { }
+      if (W.n >= W.goal) { S.note = W.label === 'kibaya' ? '“키바야” 녹음을 마쳤어요. 이어서 다른 말도 녹음해 주세요.' : '녹음을 마쳤어요. 고마워요!'; wrecStop(); return; }
+      renderPhone();
+    }).catch(() => { if (S.wrec === W) { W.fail++; renderPhone(); } });
+}
+function scrWakeRec() {
+  const W = S.wrec, N = S.wrecN || {}, k = N.kibaya || 0, o = N.other || 0;
+  const tip = W ? (W.label === 'kibaya' ? '“키바야”라고 한 번 말하고 1초 쉬어 주세요. 거리와 목소리 크기를 조금씩 바꾸면 더 좋아요.' : `아래 말을 한 번 읽고 1초 쉬어 주세요.`) : '';
+  const say = W ? (W.label === 'kibaya' ? '키바야' : WREC_OTHER[W.n % WREC_OTHER.length]) : '';
+  return sb() + `<div class="body set kpad">${kbHead('setup', 'air')}
+  <div class="ksec">“키바야” 목소리 녹음</div>
+  <div class="card"><b style="font-size:18px;font-weight:800">내 목소리로 더 잘 알아듣게</b><div class="k" style="margin-top:6px">“키바야” 30번, 비슷한 다른 말 15번을 녹음하면 키바가 부르는 소리를 더 정확하게 알아들어요. 녹음한 소리는 키바 서버(맥)에만 저장하고, 호출어 학습에만 써요.</div>
+  <div class="row" style="margin-top:10px"><span>지금까지<br><span class="k">“키바야” ${k}번 · 다른 말 ${o}번${N.model ? ' · 전용 모델 있음' : ''}</span></span></div></div>
+  ${W ? `<div class="card" aria-live="polite" style="text-align:center"><div class="k">${esc(tip)}</div><div style="font-size:34px;font-weight:800;margin:14px 0 6px">${esc(say)}</div><div style="font-size:18px;font-weight:700;font-variant-numeric:tabular-nums">${W.n} / ${W.goal}</div><div class="k" style="margin-top:6px;min-height:20px">${W.heard ? '들은 말: ' + esc(W.heard) : '듣고 있어요…'}${W.fail ? ' · 저장 실패 ' + W.fail + '번' : ''}</div></div>
+  <button class="kbtn w" data-act="wrecstop" style="width:100%">녹음 멈추기</button>`
+    : `<button class="kbtn" data-act="wrec" data-lb="kibaya" style="width:100%">“키바야” 녹음 시작</button><button class="kbtn w" data-act="wrec" data-lb="other" style="width:100%;margin-top:10px">다른 말 녹음 시작</button>`}
+  ${S.note ? `<div class="kinfo" role="status">${ki('info', 15)}${esc(S.note)}</div>` : ''}
+  </div>`;
 }
 // ---------- 키바가 말하는 동안 '키바야' 확인 (맥 Whisper): 아이폰은 키바 목소리가 나오는 동안 받아쓰기가 꺼져서,
 // 그동안만 마이크 소리(울림 제거)를 2초씩 잘라 서버 /v1/stt(맥 Whisper)로 보내 '키바야'가 있는지 봄. 소리는 저장하지 않음
@@ -2433,6 +2484,8 @@ function nativeDict() {
     }
     if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
     if (!on) return;
+    if (S.wrec) { if (o.type === 'final') wrecTake(o); else if (o.type === 'partial') { S.wrec.heard = o.text; renderPhone(); } return; }  // 설정 › 호출어 녹음 중: 명령으로 처리하지 않음
+    if (o.type === 'wake') { modelWake(+o.conf || 0); return; }
     if (whTalking()) {  // 키바가 말하는 중: 키바 목소리가 들어오므로 "키바야"일 때만 끼어들기
       // 주문 화면: 안내 중에도 주문 말("5주 더", "한 호가 올려", "주문해 줘", "뒤로")은 바로 받음. 안내 문장을 다시 들은 것은 버림
       if (o.type === 'final' && S.screen === 'order' && S.order && !orderEcho(o.text) && ORDW.test(o.text)) {
@@ -2484,8 +2537,11 @@ function nativeDict() {
 }
 // 질문을 듣는 동안은 애플 서버 인식(종목명이 더 정확), '키바야' 대기는 기기 안. 앱 3판부터 (옛 앱은 모르는 명령이면 듣기를 멈춤)
 let nsMode = null;
+let wakeAsked = false;
 setInterval(() => {
   if (!NSTT || !(window.KIBA_APPV >= 3)) return;
+  if (!wakeAsked && window.KIBA_APPV >= 4 && API.on) { wakeAsked = true; try { NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }
+  if (S.wrec && !(S.screen === 'setup' && S.ssub === 'wake')) wrecStop();
   const want = !!(S.listening || S.awake || (S.screen === 'order' && S.order));
   if (want === nsMode) return; nsMode = want;
   try { NSTT.postMessage({ cmd: 'mode', srv: want }); } catch (e) { }
@@ -3401,6 +3457,7 @@ function tg(on, attr, val) { return `<button class="tg ${on ? 'on' : ''}" data-$
 function scrSetup() {
   if (isEasy() && !S.ssub) return scrSetupEz();
   const vs = kvoices(), real = API.on && API.src.kiwoom === 'real';
+  if (S.ssub === 'wake') return scrWakeRec();
   if (S.ssub === 'device') return sb() + `<div class="body set kpad">${kbHead('setup', 'air')}
   <div class="ksec">워치·기기 설정</div>
   <div class="card"><b style="font-size:18px;font-weight:800">KIBA는 이런 기기에서 들을 수 있어요</b><div class="kdev" style="grid-template-columns:repeat(3,1fr);min-height:0;padding:12px 0 0!important;font-size:15px">${[['phone', 'iPhone'], ['watch', '워치'], ['ear', '이어폰']].map(([i, n]) => `<span><span class="kchip s">${ki(i)}</span>${n}</span>`).join('')}</div></div>
@@ -3417,7 +3474,7 @@ function scrSetup() {
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리">${API.evs && API.evs.length ? `<option value="b:" ${/^(b:|e:)$/.test(S.set.voice) || S.set.voice === 'e:' + API.evDef ? 'selected' : ''}>기본 · ${esc((API.evs.find(v => v.id === API.evDef) || {}).name || 'AI 목소리')}</option>${API.evs.filter(v => v.id !== API.evDef).map(v => `<option value="e:${esc(v.id)}" ${S.set.voice === 'e:' + v.id ? 'selected' : ''}>${esc(v.name)}${v.desc ? ' · ' + esc(v.desc) : ''}</option>`).join('')}<option value="device" ${S.set.voice === 'device' ? 'selected' : ''}>휴대폰 기본 음성</option>` : `<option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>`}${API.evs && API.evs.length ? '' : vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   ${IOS || NATIVE || /[?&]micguide=1/.test(location.search) ? (() => { const ok = micOk(), den = NATIVE ? micDen() : MICPERM === 'denied';
     return `<div class="card"><div class="row"><span>${nsrNeed() ? '마이크·음성 인식' : '마이크'} <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b><br><span class="k">${ok ? '“키바야”를 바로 들을 수 있어요' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span>${ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`}</div></div>`; })() : ''}
-  <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중에도 잘 알아듣기<br><span class="k">키바가 말하는 동안에도 “키바야”를 한 번 더 확인해요 · 소리는 저장 안 해요</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
+  <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${NATIVE ? `<div class="row"><span>“키바야” 목소리 녹음<br><span class="k">내 목소리로 녹음하면 더 잘 알아들어요</span></span><button class="btn g" data-act="ssub" data-sub="wake" style="height:44px;font-size:14px">녹음하기</button></div>` : ''}${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중에도 잘 알아듣기<br><span class="k">키바가 말하는 동안에도 “키바야”를 한 번 더 확인해요 · 소리는 저장 안 해요</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
   <details class="kmore"><summary><span class="kmorep">더 보기 ${ki('cd', 16)}</span><span class="kmorec">접기 ${ki('cd', 16)}</span></summary>
   <div class="ksec">브리핑 내용</div>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
@@ -4053,7 +4110,9 @@ document.addEventListener('click', e => {
   else if (a === 'chart') chartToggle(b.dataset.code);
   else if (a === 'tonew') { S.newMsg = false; const ob = $('scr').querySelector('.kthread'); if (ob) ob.scrollTo({ top: ob.scrollHeight, behavior: 'smooth' }); renderPhone(); }
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
-  else if (a === 'ssub') { S.ssub = b.dataset.sub; S.note = ''; render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = 0; }
+  else if (a === 'wrec') { S.note = ''; wrecStart(b.dataset.lb); }
+  else if (a === 'wrecstop') wrecStop();
+  else if (a === 'ssub') { S.ssub = b.dataset.sub; S.note = ''; if (S.ssub === 'wake') wrecCount(); render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = 0; }
   else if (a === 'ssubx') { S.ssub = null; S.note = ''; render(); }
   else if (a === 'watchset') { S.note = '워치 설정은 애플워치의 KIBA 앱에서 바꿀 수 있어요.'; render(); }
   else if (a === 'threadx') { S.thread = null; S.delAsk = null; render(); }
