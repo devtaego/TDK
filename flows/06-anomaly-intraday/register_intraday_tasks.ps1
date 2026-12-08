@@ -1,13 +1,14 @@
 ﻿# 흐름 6 작업 등록. 작업을 소유할 Windows 계정에서 대화형으로 한 번 실행한다.
 #   AIR-Intraday-Baseline : 매일 05:30  새벽 기준 계산 → Supabase
 #   AIR-Intraday-Realtime : 평일 08:45  장중 판정 (15:35 이후 스스로 끝난다)
+#   AIR-Close-Judge       : 평일 -CloseAt (기본 21:30)  종가 판정 791종목 → Supabase (일봉·5분봉 갱신이 끝난 뒤여야 한다)
 # 전제
 #   - Supabase 에 db/migrations/18_anomaly_beta.sql, 21_intraday_anomaly.sql 적용
 #   - shared/.env 에 KIWOOM_APPKEY / KIWOOM_SECRETKEY (키움 REST, 이 PC IP 등록)
 #   - 로컬 5분봉 갱신(shared/market-data/11_kiwoom_daily_update.py)이 매일 20:10 이후 돌고 있다
 # 사용
 #   powershell -ExecutionPolicy Bypass -File register_intraday_tasks.ps1 [-DataRoot <analysis-data\parquet\prices>] [-ClipboardHost]
-param([string]$DataRoot, [switch]$ClipboardHost, [string]$BaselineAt = '05:30', [string]$RealtimeAt = '08:45')
+param([string]$DataRoot, [switch]$ClipboardHost, [string]$BaselineAt = '05:30', [string]$RealtimeAt = '08:45', [string]$CloseAt = '21:30')
 
 $ErrorActionPreference = 'Stop'
 if ((Get-TimeZone).Id -ne 'Korea Standard Time') {
@@ -73,7 +74,8 @@ $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive 
 
 $tasks = @(
     @{ Name = 'AIR-Intraday-Baseline'; Mode = 'baseline'; Trigger = (New-ScheduledTaskTrigger -Daily -At $BaselineAt); Limit = (New-TimeSpan -Hours 2) },
-    @{ Name = 'AIR-Intraday-Realtime'; Mode = 'realtime'; Trigger = (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $RealtimeAt); Limit = (New-TimeSpan -Hours 8) }
+    @{ Name = 'AIR-Intraday-Realtime'; Mode = 'realtime'; Trigger = (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $RealtimeAt); Limit = (New-TimeSpan -Hours 8) },
+    @{ Name = 'AIR-Close-Judge'; Mode = 'close'; Trigger = (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $CloseAt); Limit = (New-TimeSpan -Hours 2) }
 )
 foreach ($t in $tasks) {
     $action = New-ScheduledTaskAction -Execute $ps -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $runner + '" -Mode ' + $t.Mode) -WorkingDirectory $PSScriptRoot

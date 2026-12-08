@@ -2,6 +2,9 @@
 
 일봉 종가로 종목별 초과수익률 이상치를 판정한다. 판정 규칙은 [docs/06-anomaly-rules.md](../../docs/06-anomaly-rules.md)에 있다.
 
+**2026-12-08: 대상을 파일럿 10종목 → 코스피 보통주 791종목으로 넓혔다** (흐름 6 장중 판정과 같은 유니버스, `air_anomaly/universe.py`).
+791종목으로 기준값을 다시 골라 **N 120, k_on 3.5, k_off 2.0** (파일럿: N 60, 3.5, 1.0). 알림은 `--publish` 로 Supabase `anomaly_signals` (signal_scope='close') 에 넣는다.
+
 ## 두 가지 역할이 한 폴더에 있다
 | 파일 | 역할 | 주기 |
 |---|---|---|
@@ -13,17 +16,22 @@
 ## 실행
 ```powershell
 pip install -r requirements.txt
-python test_detect.py                                    # 단위 테스트 7개
+python test_detect.py                                    # 단위 테스트 12개
 
 # 운영
 python daily_check.py --config config.json               # 최신 거래일, 장부 미기록
 python daily_check.py --config config.json --date 2026-12-04
 python daily_check.py --config config.json --date 2026-12-04 --commit   # 장부 기록
 python daily_check.py --config config.json --verify-eval --sample 40    # run_validation 산출물과 대조 (먼저 돌려야 한다)
+python daily_check.py --config config.json --publish     # 최신 거래일 → Supabase (지난번 올린 날 다음부터 밀린 날도 같이)
 
 # 파라미터 재선택
-python run_validation.py --config config.json            # 약 3초 (파일럿 10종목)
+python run_validation.py --config config.json            # 약 50초 (791종목). config 의 universe 를 "stocks" 로 바꾸면 파일럿 10종목
 ```
+
+**작업 스케줄러 (아직 등록 안 함, 2026-12-08):** PC 에서 `flows/06-anomaly-intraday/register_intraday_tasks.ps1` 을 실행해야 자동으로 돈다. `AIR-Close-Judge`(평일 21:30, `-CloseAt` 로 바꿈)를 같이 등록한다.
+`run_intraday.ps1 -Mode close` = 10 클린 → 13 β → `daily_check.py --publish`. **일봉·5분봉 갱신(11)이 끝난 뒤여야 한다.**
+하루를 빠뜨려도 다음 실행이 `out/publish_state.json` 다음 날부터 밀린 날을 모두 판정해 올린다.
 
 ## 입력 계약
 | 경로 | 컬럼 |
@@ -68,7 +76,7 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 사용자 구상은 "장마감 후 기준선 산출 → **다음 날** 전날 기준으로 판정"이었다.
 현재 코드는 판정 시점에 기준선을 그 자리에서 계산하되, **기준선에 쓰는 데이터는 판정일 이전 것만**이다. 그래서 **결과가 동일하다.**
 
-기준선을 미리 저장하는 방식의 이득은 성능뿐이다. 전 종목(4,326개)으로 확장하면 매일 전 종목의 60일 창을 다시 계산하는 비용이 커지므로, 그때 기준선 테이블을 분리한다. 파일럿 10종목에서는 약 3초라 나눌 이유가 없다.
+기준선을 미리 저장하는 방식의 이득은 성능뿐이다. 791종목에서 하루 판정이 약 15초라 아직 나눌 이유가 없다.
 
 ## 출력
 | 파일 | 내용 |
@@ -82,9 +90,13 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 
 `results/report.json`이 현재 기준이다. 이전 기준(클린 적용 전, 20:00 종가, β=1)의 보고서는 git 이력에 있다.
 
-`out/`과 `results/`는 역할이 다르다. `out/`은 실행할 때마다 덮어쓰는 작업 폴더로 **커밋하지 않고**, `results/`는 2026-12-06 전달 시점 고정본으로 깃에 들어간다. 전달 시점에는 내용이 같지만 한 번 실행하면 `out/`만 갱신된다. 자세한 설명은 [`results/README.md`](results/README.md)에 있다.
+`out/`과 `results/`는 역할이 다르다. `out/`은 실행할 때마다 덮어쓰는 작업 폴더로 **커밋하지 않고**, `results/`는 고정본으로 깃에 들어간다 (2026-12-08 791종목 결과로 갱신). 전달 시점에는 내용이 같지만 한 번 실행하면 `out/`만 갱신된다. 자세한 설명은 [`results/README.md`](results/README.md)에 있다.
 
-## 파일럿 설정
+## 대상 종목 (config `universe`)
+- `"kospi_common"` (기본, 2026-12-08~): 코스피 보통주 791개. `stock_universe_flags.csv` 에서 시장 0, ETF·ETN·스팩·리츠·인프라펀드·기본 제외 종목 빼고, 코드 끝자리 0, 5분봉 파일 있음
+- `"stocks"`: config 의 `stocks` 목록 (아래 파일럿 10종목)
+
+### 파일럿 설정 (`"stocks"`)
 코스피 6: 삼성전자 005930, 현대차 005380, 신한지주 055550, KT&G 033780, 한화에어로스페이스 012450, 이마트 139480
 코스닥 4: 에코프로비엠 247540, 알테오젠 196170, HLB 028300, 펄어비스 263750
 
@@ -108,7 +120,7 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 | `param_version` | 설정값을 굳힌 문자열. 신호 테이블의 같은 이름 컬럼과 대응 |
 
 이 컬럼들이 운영 DB의 `air.anomaly_signals` 근거 16컬럼과 1:1로 맞는다 (마이그레이션 13, `beta`는 18).
-β 적용 후 `param_version`에 `-beta250d-`가 붙는다 (예: `price-exret-beta250d-N60-kon3.5-koff1-cd0-...`). β=1 시절 행과 섞이지 않는다.
+β 적용 후 `param_version`에 `-beta250d-`가 붙는다. 지금 값은 `price-exret-beta250d-N120-kon3.5-koff2-cd0-vol10-jump0.305-hist0.8` (2026-12-08). β=1·파일럿 시절 행과 섞이지 않는다.
 
 ## 원본과의 차이
 
@@ -126,11 +138,13 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 - `--verify-eval --sample 30`: 일별 판정 10건 = 검증 결과 10건, **일치**
 - `run_validation.py` 재실행: 선택 파라미터와 평가 결과가 수정 전과 같다 (164건, 상승비 1.3252)
 - **2026-12-07 정규장 종가 적용 후**: 선택 파라미터 같음 (N=60, k_on=3.0, k_off=1.5). 평가 159건, 상승비 1.3208, 한투식 629건. 2026-12-04 판정 10종목 `normal`, `--verify-eval --sample 40` 일치
+- **2026-12-08 코스피 보통주 791종목**: 재선택 N=120, k_on=3.5, k_off=2.0 (월 알림 분모 = 판정 가능 거래일/21). 평가 11,829건, 상승비 1.954, 무작위 p95 1.06, 한투식 35,170건·1.878. 2026-12-04 판정 알림 8 · 보류 19 · 정상 764 (약 15초), `--verify-eval --sample 15` 일치 (368건). 격자 행렬판 = 종목별 루프판 (파일럿 216조합 전부 같음)
 - **2026-12-07 시장모형 β 적용 후**: 재선택 N=60, k_on=3.5, k_off=1.0. 평가 109건, 상승비 1.5823 (β 잣대), 무작위 p95 1.21. 2026-12-04 판정 10종목 `normal` (삼성전자 −6.07%, 코스피 −5.14%, β 1.18 → 초과 −0.18%), `--verify-eval --sample 40` 일치
 
 ## 미완료
 - 파라미터 최종 확정 전 → [docs/07-open-items.md](../../docs/07-open-items.md) B절
-- 발송 장부를 로컬 CSV에서 DB로 옮겨야 한다
+- 발송은 흐름 4. 알림 후보는 Supabase 에 올라가지만 로컬 발송 장부(`--commit`)는 남아 있다
 - 보유·관심종목 필터 미연결 (흐름 4)
-- 전 종목 확장 시 종목군별 재검증. 파이썬 루프가 느려지면 벡터화 또는 numba 검토
+- 코스닥. 규모군별 재검증 (지금은 코스피 전체 한 기준)
+- `alert_states` 테이블은 쓰지 않는다. 히스테리시스 상태는 매번 이력에서 다시 계산한다
 - 상장폐지 종목 미포함 (생존 편향)

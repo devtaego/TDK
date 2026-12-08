@@ -74,5 +74,120 @@ class TestDetect(unittest.TestCase):
         self.assertTrue(np.isnan(out["eps_j"].iloc[2]))         # β 없는 날은 보류
 
 
+
+class TestPanelAndUniverse(unittest.TestCase):
+    """2026-12-08: 791종목 격자 탐색용 행렬판, 유니버스 규칙, Supabase 기록 인자."""
+
+    def test_hysteresis_matrix_matches_detect_alerts(self):
+        from air_anomaly.panel import hysteresis_matrix
+        rng = np.random.default_rng(3)
+        T, S = 300, 6
+        Z = rng.normal(0, 2, (T, S))
+        Z[rng.random((T, S)) < 0.15] = np.nan               # 보류일
+        pos = np.cumsum(np.ones((T, S), dtype=np.int64), axis=0) - 1
+        for k_on, k_off, cd in [(2.5, 1.0, 0), (3.0, 2.0, 5), (2.0, 0.5, 3)]:
+            up, dn = hysteresis_matrix(Z, pos, k_on, k_off, cd)
+            for s in range(S):
+                u, d = detect_alerts(Z[:, s], k_on, k_off, cd)
+                np.testing.assert_array_equal(up[:, s], u)
+                np.testing.assert_array_equal(dn[:, s], d)
+
+    def test_grid_matrix_equals_reference(self):
+        import run_validation as rv
+        rng = np.random.default_rng(5)
+        cfg = {"min_history_ratio": 0.8, "selection": ["2020-01-01", "2020-12-31"],
+               "evaluation": ["2021-01-01", "2021-06-30"],
+               "grid": {"N": [20, 40], "k_on": [2.5, 3.0], "k_off": [1.0, 2.0], "cooldown": [0, 3]}}
+        prep = {}
+        all_days = pd.bdate_range("2019-06-03", "2021-06-30")
+        for j in range(5):
+            days = all_days[j * 7:]                             # 종목마다 시작일이 다르다
+            n = len(days)
+            eps = rng.standard_t(3, n) * 0.01
+            eps[rng.random(n) < 0.05] = np.nan
+            nxt = np.full(n, np.nan)
+            nxt[:-1] = np.abs(eps[1:])
+            prep[f"S{j}"] = {"name": f"S{j}", "dates": days, "eps_j": eps, "eps_b": eps.copy(), "nxt": nxt,
+                             "sel": rv.period_mask(days, cfg["selection"]), "ev": rv.period_mask(days, cfg["evaluation"])}
+        a = rv.run_grid(prep, cfg)
+        b = rv.run_grid_reference(prep, cfg)
+        m = a.merge(b, on=["N", "k_on", "k_off", "cooldown"], suffixes=("_m", "_r"))
+        self.assertEqual(len(m), len(a))
+        for c in ["median_monthly", "max_monthly", "pooled_lift"]:
+            np.testing.assert_allclose(m[c + "_m"], m[c + "_r"], rtol=1e-12)
+        np.testing.assert_array_equal(m["total_alerts_m"], m["total_alerts_r"])
+
+    def test_active_months_counts_judgeable_days(self):
+        import run_validation as rv
+        z = np.array([np.nan] * 21 + [0.1] * 42)
+        mask = np.ones(63, dtype=bool)
+        self.assertEqual(rv.active_months(z, mask), 2.0)    # 판정 못 한 21일은 분모에서 빠진다
+
+    def test_universe_rule(self):
+        import tempfile
+        from pathlib import Path
+        from air_anomaly.universe import kospi_common, stock_list
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            (root / "hist_min5" / "NONE").mkdir(parents=True)
+            rows = [("000020", "0", "False", "False", "False", "False"),   # 보통주
+                    ("000025", "0", "False", "False", "False", "False"),   # 우선주
+                    ("088980", "0", "False", "False", "True", "False"),    # 인프라펀드
+                    ("007610", "0", "False", "False", "False", "True"),    # 기본 제외
+                    ("069500", "0", "True", "False", "False", "False"),    # ETF
+                    ("247540", "10", "False", "False", "False", "False"),  # 코스닥
+                    ("000040", "0", "False", "False", "False", "False")]   # 5분봉 없음
+            pd.DataFrame(rows, columns=["code", "market_code", "etf_etn", "spac", "fund_other", "excluded_default"]) \
+                .assign(name="x").to_csv(root / "stock_universe_flags.csv", index=False, encoding="utf-8-sig")
+            for c, *_ in rows:
+                if c != "000040":
+                    (root / "hist_min5" / "NONE" / f"{c}.parquet").write_bytes(b"")
+            self.assertEqual(kospi_common(root), [{"code": "000020", "name": "x", "index": "001"}])
+            self.assertEqual(stock_list({"universe": "stocks", "stocks": [{"code": "1"}]}, root), [{"code": "1"}])
+            with self.assertRaises(SystemExit):
+                stock_list({"universe": "all"}, root)
+
+    def test_publish_params(self):
+        from contextlib import contextmanager
+        import publish
+        cands = pd.DataFrame([{"date": "2026-12-04", "code": "002240", "direction": "up", "stock_return": 0.12,
+                               "raw_return": 0.13, "index_code": "001", "index_return": -0.05, "excess_return": 0.139,
+                               "beta": np.float32(0.317), "z_score": 8.18, "baseline_window": 120,
+                               "baseline_median": -0.0025, "baseline_scale": 0.0173, "baseline_count": 120,
+                               "baseline_min_valid": 96, "threshold_on": 3.5, "threshold_off": 2.0, "cooldown": 0,
+                               "param_version": "pv"},
+                              {"date": "2026-12-04", "code": "999990", "direction": "down", "stock_return": np.nan,
+                               "raw_return": 0, "index_code": "001", "index_return": 0, "excess_return": 0, "beta": 1,
+                               "z_score": -4, "baseline_window": 120, "baseline_median": 0, "baseline_scale": 1,
+                               "baseline_count": 120, "baseline_min_valid": 96, "threshold_on": 3.5,
+                               "threshold_off": 2.0, "cooldown": 0, "param_version": "pv"}])
+        sent = []
+
+        class Conn:
+            @contextmanager
+            def transaction(self):
+                yield
+
+            @contextmanager
+            def cursor(self):
+                class C:
+                    def execute(self, q, p=None):
+                        self.q = q
+                        if "anomaly_signals" in q:
+                            sent.append(p)
+
+                    def fetchall(self):
+                        return [("002240", "uuid-1")]
+
+                    def fetchone(self):
+                        return ("sig",)
+                yield C()
+        res = publish.publish_candidates(Conn(), cands)
+        self.assertEqual(res, {"inserted": 1, "duplicate": 0, "missing_instruments": ["999990"]})
+        self.assertEqual(len(sent[0]), publish.SQL_SIGNAL.count("%s"))
+        self.assertIsInstance(sent[0][7], float)               # numpy float32 → float
+        self.assertEqual(sent[0][0], "uuid-1")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@
 | A9 | ~~`horizon_days=2` 를 서비스 테이블이 못 받는다~~ **해결** | — | 마이그레이션 14 로 `'2d'` 를 추가했다 (2026-12-06). `event_sector_impact_profiles` 와 `event_instrument_impacts` 양쪽 — 복합 외래키로 묶여 있어 한쪽만 늘리면 2일 프로필을 참조할 수 없다 |
 | A3 | ~~알림 테이블 4개 미생성~~ **해결** | — | 마이그레이션 13으로 5개 적용 (2026-12-06). D1·D2는 아직 미정이나 `param_version` 이 키에 있어 기준 변경이 기존 행을 오염시키지 않는다 |
 | ~~A4~~ | 관심종목 테이블 | 흐름 5의 대상 절반 | **운영 DB에 적용 완료** (2026-12-06, `db/migrations/12_watchlists.sql`). 우선순위 규칙은 여전히 미정 (D10) |
+| A13 | **이상치 작업 스케줄러 미등록 (사용자 PC, 2026-12-08)** | 종가 판정(흐름 5)·장중 판정(흐름 6)이 자동으로 안 돈다 | PC 에서 `flows/06-anomaly-intraday/register_intraday_tasks.ps1` 실행 → `AIR-Intraday-Baseline`(05:30), `AIR-Intraday-Realtime`(평일 08:45), `AIR-Close-Judge`(평일 21:30). **종가 판정은 일봉·5분봉 갱신(`shared/market-data/11_kiwoom_daily_update.py`, 20:10 이후) 다음에 돌아야 한다.** 11 이 끝나는 시각을 확인해 `-CloseAt` 을 그 뒤로 둔다. 11 은 이 스크립트가 등록하지 않는다 (지금 사용자 PC 에서 따로 돈다) |
 | A5 | **포트폴리오·계좌 미연동** (0건) | 흐름 4·5 전체 | 계좌 연동 경로 결정 |
 | A6 | ~~KIND `결산실적공시예고` 를 일정으로 변환~~ **수집기 완료** | — | `shared/disclosure/collect_disclosure_schedule.py`. 실측 30건 전부 성공(커버리지 100%). LLM 불필요. 남은 것은 `events` 적재 — `source_documents`·`event_evidence` 와 함께 넣어야 한다 |
 | A7 | **예정 시각 트리거 없음** | 흐름 3 | 스케줄러 + 발표 직전 폴링 |

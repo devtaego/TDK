@@ -12,6 +12,7 @@
            10_build_clean_daily.py → 13_build_beta.py (beta_next.parquet = 다음 거래일 β)
            → nightly_baseline.py --publish   종목별 β·σ·슬롯 77개 center/scale → air.intraday_baselines
                                              기준값 k (6구간 × 규모군) → air.intraday_thresholds
+[21:30]  run_intraday.ps1 -Mode close    (흐름 5 종가 판정 791종목 → anomaly_signals, signal_scope='close')
 [08:45]  run_intraday.ps1 -Mode realtime
            realtime_judge.py   오늘 이전 가장 최근 기준을 읽고, 봉이 끝날 때마다(+20초) 키움 ka10080 으로 오늘 5분봉을 받아
                                z = (ε − center) / scale, |z| ≥ k 면 알림 → air.anomaly_signals (signal_scope='intraday')

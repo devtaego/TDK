@@ -1,4 +1,4 @@
-"""파일럿 검증 실행 (분석용 클린 데이터 기준).
+"""검증 실행 (분석용 클린 데이터 기준). 대상 종목은 config 의 universe (기본 코스피 보통주, air_anomaly/universe.py).
 
 1) 선택 구간에서 (N, k_on, k_off, cooldown) 격자를 돌려 조건에 맞는 조합을 고른다.
 2) 고른 조합 하나만 평가 구간에 적용한다.
@@ -17,7 +17,9 @@ import numpy as np
 import pandas as pd
 
 from air_anomaly.detect import detect_alerts, load_close, min_valid, robust_z_masked
+from air_anomaly.panel import Panel, hysteresis_matrix
 from air_anomaly.series import build_series
+from air_anomaly.universe import stock_list
 
 FLAG_COLS = ["etf_etn", "spac", "fund", "low_vol_stock"]
 CLOSE_COL, VOLUME_COL = "close_regular", "volume_regular"  # 정규장 기준 (10_build_clean_daily.py)
@@ -42,6 +44,19 @@ def period_mask(dates, period) -> np.ndarray:
 def months_between(period) -> float:
     start, end = pd.Timestamp(period[0]), pd.Timestamp(period[1])
     return (end - start).days / 30.44
+
+
+TRADING_DAYS_PER_MONTH = 21
+
+
+def active_months(z: np.ndarray, mask: np.ndarray) -> float:
+    """구간 안에서 판정할 수 있었던(z 가 있는) 거래일 수 / 21. 종목별 '월 알림 수'의 분모.
+
+    2026-12-08 전에는 구간 달력 길이(선택 36개월)를 모든 종목에 썼다. 파일럿 10종목은 이력이 길어 차이가 작았지만,
+    코스피 보통주 대부분은 β 가 2022-06 부터라 선택 구간 앞 9개월을 판정할 수 없다. 달력 길이로 나누면 월 알림 수가
+    약 25% 작게 잡힌다 (k_on 3.5 중앙값 0.44 → 판정 가능 기간 기준 0.56).
+    """
+    return float((~np.isnan(z) & mask).sum()) / TRADING_DAYS_PER_MONTH
 
 
 def zscores(p: dict, N: int, cfg: dict) -> np.ndarray:
@@ -80,12 +95,17 @@ def load_universe(cfg: dict, base: Path):
             f"shared/market-data/10_build_clean_daily.py 를 다시 돌려 정규장 종가를 넣으세요. ({e})")
     clean = clean.rename(columns={CLOSE_COL: "close", VOLUME_COL: "volume"})
     clean["date"] = pd.to_datetime(clean["date"])
+    stocks = stock_list(cfg, data)
+    codes = [st["code"] for st in stocks]
+    clean = clean[clean["code"].isin(codes)]
+    by_code = dict(tuple(clean.groupby("code", sort=False)))
     index_cache: dict[str, pd.Series] = {}
-    betas = load_betas(cfg, base, [st["code"] for st in cfg["stocks"]])
+    betas = load_betas(cfg, base, codes)
     universe, skipped = {}, []
-    for st in cfg["stocks"]:
+    for st in stocks:
         code = st["code"]
-        c = clean[clean["code"] == code].sort_values("date").drop_duplicates("date", keep="last").set_index("date")
+        c = by_code.get(code, clean.iloc[:0])
+        c = c.sort_values("date").drop_duplicates("date", keep="last").set_index("date")
         if c.empty:
             skipped.append({"code": code, "name": st["name"], "reason": "데이터 없음"})
             continue
@@ -143,7 +163,7 @@ def period_stats(up, dn, p, mask, months) -> dict:
     n_alerts = int((up & mask).sum() + (dn & mask).sum())
     return {
         "alerts": n_alerts,
-        "per_month": n_alerts / months if months > 0 else np.nan,
+        "per_month": n_alerts / months if months > 0 else np.nan,   # months = active_months (판정 가능 기간)
         "lift_sum": float(nxt[alert_days].sum()),
         "lift_n": int(alert_days.sum()),
         "base_sum": float(nxt[ok].sum()),
@@ -161,9 +181,31 @@ def pooled_lift(stats: list[dict]) -> float:
     return (ls / ln) / (bs / bn)
 
 
+def grid_combos(g: dict) -> list[tuple]:
+    return [(N, a, b, cd) for N in g["N"] for a in g["k_on"] for b in g["k_off"] if b < a for cd in g["cooldown"]]
+
+
 def run_grid(prep: dict, cfg: dict) -> pd.DataFrame:
+    """선택 구간 격자 탐색. 날짜 × 종목 행렬로 한꺼번에 계산한다 (air_anomaly/panel.py).
+    결과는 종목별 루프판(run_grid_reference)과 같다."""
     g = cfg["grid"]
-    months = months_between(cfg["selection"])
+    panel = Panel(prep, "sel")
+    rows = []
+    for N in g["N"]:
+        zs = {code: zscores(p, N, cfg) for code, p in prep.items()}
+        months = np.array([active_months(zs[c], prep[c]["sel"]) for c in panel.codes])
+        Z = panel.place(zs)
+        for N_, k_on, k_off, cd in grid_combos(g):
+            if N_ != N:
+                continue
+            up, dn = hysteresis_matrix(Z, panel.pos, k_on, k_off, cd)
+            rows.append({"N": N, "k_on": k_on, "k_off": k_off, "cooldown": cd, **panel.stats(up, dn, months)})
+    return pd.DataFrame(rows)
+
+
+def run_grid_reference(prep: dict, cfg: dict) -> pd.DataFrame:
+    """종목별 루프판 (파일럿 시절 원래 코드). 행렬판 대조용으로만 남긴다."""
+    g = cfg["grid"]
     combos = [
         (N, a, b, cd)
         for N in g["N"]
@@ -178,12 +220,12 @@ def run_grid(prep: dict, cfg: dict) -> pd.DataFrame:
         stats = []
         for code, p in prep.items():
             up, dn = detect_alerts(z_by_n[N][code], k_on, k_off, cd)
-            stats.append(period_stats(up, dn, p, p["sel"], months))
+            stats.append(period_stats(up, dn, p, p["sel"], active_months(z_by_n[N][code], p["sel"])))
         counts = [s["per_month"] for s in stats]
         rows.append({
             "N": N, "k_on": k_on, "k_off": k_off, "cooldown": cd,
-            "median_monthly": float(np.median(counts)),
-            "max_monthly": float(np.max(counts)),
+            "median_monthly": float(np.nanmedian(counts)),
+            "max_monthly": float(np.nanmax(counts)),
             "pooled_lift": pooled_lift(stats),
             "total_alerts": sum(s["alerts"] for s in stats),
         })
@@ -204,12 +246,12 @@ def choose_params(grid: pd.DataFrame, rule: dict) -> pd.Series:
 def evaluate(prep: dict, params: pd.Series, cfg: dict):
     N = int(params["N"])
     k_on, k_off, cd = float(params["k_on"]), float(params["k_off"]), int(params["cooldown"])
-    months = months_between(cfg["evaluation"])
     thr = cfg["hantu_threshold"]
     per_stock, alert_rows = [], []
     our_stats, hantu_stats, observed = [], [], {}
     for code, p in prep.items():
         z = zscores(p, N, cfg)
+        months = active_months(z, p["ev"])
         up, dn = detect_alerts(z, k_on, k_off, cd)
         s = period_stats(up, dn, p, p["ev"], months)
         h = period_stats(p["raw_simple"] >= thr, p["raw_simple"] <= -thr, p, p["ev"], months)
@@ -229,8 +271,8 @@ def evaluate(prep: dict, params: pd.Series, cfg: dict):
                     "raw_simple": float(p["raw_simple"][i]),
                 })
     summary = {
-        "ours_median_monthly": float(np.median([s["per_month"] for s in our_stats])),
-        "hantu_median_monthly": float(np.median([s["per_month"] for s in hantu_stats])),
+        "ours_median_monthly": float(np.nanmedian([s["per_month"] for s in our_stats])),
+        "hantu_median_monthly": float(np.nanmedian([s["per_month"] for s in hantu_stats])),
         "ours_pooled_lift": pooled_lift(our_stats),
         "hantu_pooled_lift": pooled_lift(hantu_stats),
         "ours_alerts": sum(s["alerts"] for s in our_stats),

@@ -3,11 +3,16 @@
 - 기준선은 기준일 이전 데이터만 쓴다. 기준일까지 잘라서 판정하므로 과거 날짜를 다시 돌려도 당시 결과와 같다.
 - 최소 이력: 기준선 유효 값이 ceil(0.8×N)개 미만이면 판정 보류(hold).
 - 발송 장부(out/alert_ledger.csv)로 같은 날 같은 알림의 재발송을 막는다. --commit을 줄 때만 기록한다.
+- --publish: 알림 후보를 Supabase air.anomaly_signals (signal_scope='close') 에 넣는다 (publish.py, AIR_ANOMALY_DATABASE_URL).
+  같은 종목·날짜·방향·param_version 은 DB unique 키가 막는다. 전 종목 상태는 로컬에만 둔다.
+- 대상 종목: config 의 universe (기본 코스피 보통주 791개, air_anomaly/universe.py). 약 15초.
 
 사용:
   python daily_check.py --config config.json                       # 최신 거래일 판정 (장부 미기록)
   python daily_check.py --config config.json --date 2026-12-04
   python daily_check.py --config config.json --date 2026-12-04 --commit
+  python daily_check.py --config config.json --publish                     # 최신 거래일 판정 → Supabase
+                                         # 지난번 올린 날(out/publish_state.json) 다음 거래일부터 최신까지 모두 판정해 올린다
   python daily_check.py --config config.json --verify-eval --sample 40   # 검증 결과와 일치하는지 확인
 """
 from __future__ import annotations
@@ -135,6 +140,7 @@ def main():
     ap.add_argument("--config", default="config.json")
     ap.add_argument("--date", default=None)
     ap.add_argument("--commit", action="store_true")
+    ap.add_argument("--publish", action="store_true", help="알림 후보를 Supabase anomaly_signals 에 넣는다")
     ap.add_argument("--verify-eval", action="store_true")
     ap.add_argument("--sample", type=int, default=0)
     args = ap.parse_args()
@@ -154,7 +160,35 @@ def main():
         verify_eval(prep, cfg, params, out, args.sample)
         return
 
-    day = pd.Timestamp(args.date) if args.date else max(p["dates"].max() for p in prep.values())
+    latest = max(p["dates"].max() for p in prep.values())
+    state_path = out / "publish_state.json"
+    pv = param_version(cfg, params)
+    if args.date:
+        days = [pd.Timestamp(args.date)]
+    elif args.publish and state_path.exists() and json.loads(state_path.read_text(encoding="utf-8")).get("param_version") == pv:
+        # 지난번 올린 날 다음부터 최신 거래일까지 (하루 빠뜨려도 다음 실행이 메운다)
+        last = pd.Timestamp(json.loads(state_path.read_text(encoding="utf-8"))["last_day"])
+        all_days = sorted({d for p in prep.values() for d in p["dates"] if last < d <= latest})
+        days = all_days or [latest]
+    else:
+        days = [latest]
+
+    conn = None
+    if args.publish:
+        import publish
+        conn = publish.connect()
+    try:
+        for day in days:
+            run_day(day, prep, cfg, params, out, args, skipped, conn)
+            if conn is not None and not args.date:
+                state_path.write_text(json.dumps({"param_version": pv, "last_day": str(pd.Timestamp(day).date())}),
+                                      encoding="utf-8")
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def run_day(day, prep, cfg, params, out, args, skipped, conn):
     cands, status = judge_day(prep, cfg, params, day)
 
     ledger_path = out / "alert_ledger.csv"
@@ -167,14 +201,20 @@ def main():
 
     daily_dir = out / "daily"
     daily_dir.mkdir(exist_ok=True)
-    tag = str(day.date())
+    tag = str(pd.Timestamp(day).date())
     cands.to_csv(daily_dir / f"{tag}_candidates.csv", index=False, encoding="utf-8-sig")
     status.to_csv(daily_dir / f"{tag}_status.csv", index=False, encoding="utf-8-sig")
 
     new = cands[~cands["already_sent"]] if len(cands) else cands
     if args.commit and len(new):
-        pd.concat([ledger, new[["date", "code", "direction", "z"]]], ignore_index=True).to_csv(
+        add = new[["date", "code", "direction", "z_score"]].rename(columns={"z_score": "z"})
+        (pd.concat([ledger, add], ignore_index=True) if len(ledger) else add).to_csv(
             ledger_path, index=False, encoding="utf-8-sig")
+
+    published = None
+    if conn is not None:
+        import publish
+        published = publish.publish_candidates(conn, cands)
 
     counts = status["status"].value_counts().to_dict() if len(status) else {}
     print(f"기준일 {tag}: 종목 상태 {counts}")
@@ -182,9 +222,10 @@ def main():
         print("제외된 종목:", [s["code"] for s in skipped])
     print(f"알림 후보 {len(cands)}건 (신규 {len(new)}건, 이미 발송 {len(cands) - len(new)}건)"
           + (" -> 장부 기록" if args.commit else " -> 장부 미기록 (--commit 필요)"))
+    if published is not None:
+        print("Supabase:", published)
     if len(cands):
-        print(cands.to_string(index=False))
-
+        print(cands[["date", "code", "name", "direction", "z_score", "excess_return", "beta"]].to_string(index=False))
 
 if __name__ == "__main__":
     main()

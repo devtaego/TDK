@@ -41,7 +41,7 @@ flowchart TD
 | 2 | 일정 수집 (하루 2회) → 사용자 일정 안내           | [`flows/02-calendar-sync`](flows/02-calendar-sync)       | ECOS·거시 일정만 적재. 공시 예정일 수집기는 있으나(`shared/disclosure`) **일정(`events`) 적재 미구현** |
 | 3 | 예정 시각 도달 → 공식 자료 수집 → 알림           | [`flows/03-release-capture`](flows/03-release-capture)   | 과거 백필만. **예정 시각 트리거 미구현** |
 | 4 | 알림 결정 (중요도 × 보유비중) → 발송             | [`flows/04-alert-dispatch`](flows/04-alert-dispatch)     | **미구현.** 명세만                       |
-| 5 | 장마감 후 기준선 → 다음 거래일 판정 → 알림       | [`flows/05-anomaly-daily`](flows/05-anomaly-daily)       | 판정 로직 동작. 파라미터 조정 중. 발송 미연결  |
+| 5 | 장마감 후 기준선 → 다음 거래일 판정 → 알림       | [`flows/05-anomaly-daily`](flows/05-anomaly-daily)       | **코스피 보통주 791종목** (2026-12-08, 파일럿 10 → 확대, N 120·k_on 3.5·k_off 2.0). 알림 → Supabase `anomaly_signals`. 발송 미연결 |
 | 6 | 장중 이상치 (기준선 + 시간대별 분산)               | [`flows/06-anomaly-intraday`](flows/06-anomaly-intraday) | **운영 코드 완성** (2026-12-07): 새벽 기준 계산 → Supabase, 장중 키움 5분봉 판정 → `anomaly_signals`. 마이그레이션 18·21 적용 완료, 작업 등록 전 |
 | 7 | 정기 브리핑 4회 (아침·점심·장마감·취침 전) — Supabase 사실 → LLM → 검증 | [`flows/07-briefing`](flows/07-briefing) | 코드·테스트 완료. **시세 테이블(마이그레이션 20) 미적용, 시세 수집기 없음** — 그 전엔 사건·일정만 실제 DB 로 돈다 |
 
@@ -267,8 +267,10 @@ python 11_kiwoom_daily_update.py      # 일봉·지수·5분봉 증분 갱신 (�
 python 10_build_clean_daily.py        # 클린 플래그 재생성 -> daily_clean.parquet
 python 13_build_beta.py               # 시장모형 β 재계산 -> beta_daily.parquet
 cd ..\..\flows\05-anomaly-daily
-python daily_check.py --config config.json --commit   # 판정 + 발송 장부 기록
+python daily_check.py --config config.json --publish  # 791종목 판정 → Supabase anomaly_signals (밀린 날도 같이)
 ```
+
+작업 스케줄러로 돌리려면 `flows/06-anomaly-intraday/register_intraday_tasks.ps1` (`AIR-Close-Judge`, 평일 21:30 = 10 → 13 → 판정). 11(키움 갱신)은 그 전에 끝나 있어야 한다.
 
 세 스크립트 모두 `AIR_DATA_ROOT` 아래를 읽고 쓴다.
 수정주가가 바뀐 종목(권리락·액면분할)은 `daily_update_restated.csv`에 쌓이고 **전체 재수집이 필요하다.**

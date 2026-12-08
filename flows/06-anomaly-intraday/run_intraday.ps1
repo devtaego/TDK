@@ -1,7 +1,8 @@
 ﻿# 작업 스케줄러가 부르는 실행 스크립트. register_intraday_tasks.ps1 이 설정을 만든 뒤에 쓴다.
 #   -Mode baseline : 10 클린 → 13 β(다음 거래일 β 포함) → nightly_baseline.py --publish   (매일 05:30)
 #   -Mode realtime : realtime_judge.py (장 시작 전에 띄우면 15:35 이후 끝난다)            (평일 08:45)
-param([Parameter(Mandatory)][ValidateSet('baseline', 'realtime')][string]$Mode)
+#   -Mode close    : 10 클린 → 13 β → flows/05 daily_check.py --publish (종가 판정, 791종목)  (평일 저녁, 일봉·5분봉 갱신 뒤)
+param([Parameter(Mandatory)][ValidateSet('baseline', 'realtime', 'close')][string]$Mode)
 
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -36,6 +37,11 @@ try {
         Invoke-Step 'clean daily' @((Join-Path $marketData '10_build_clean_daily.py'))
         Invoke-Step 'beta' @((Join-Path $marketData '13_build_beta.py'))
         Invoke-Step 'intraday baseline' @((Join-Path $PSScriptRoot 'nightly_baseline.py'), '--publish')
+    } elseif ($Mode -eq 'close') {
+        $flow5 = Join-Path $PSScriptRoot '..\05-anomaly-daily'
+        Invoke-Step 'clean daily' @((Join-Path $marketData '10_build_clean_daily.py'))
+        Invoke-Step 'beta' @((Join-Path $marketData '13_build_beta.py'))
+        Invoke-Step 'close judge' @((Join-Path $flow5 'daily_check.py'), '--config', (Join-Path $flow5 'config.json'), '--publish')
     } else {
         Invoke-Step 'intraday judge' @((Join-Path $PSScriptRoot 'realtime_judge.py'))
     }
