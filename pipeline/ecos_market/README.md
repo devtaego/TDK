@@ -43,11 +43,14 @@
 
 | 곳 | 기간 | 갱신 |
 |---|---|---|
-| analysis-data `parquet/ecos/market-rates/runs/62cf506b-…` | 5년 (2021-12-06 ~ 2026-12-07) | 처음 한 번. 분석·과거 확인용 |
-| PC `Documents\TDK-work\duckdb\ecos_market.duckdb` | 5년 + 매일 쌓임 | 매일 (판 관리 indicator_*) |
+| analysis-data `parquet/ecos/market-rates/runs/62cf506b-…` | 5년 (2021-12-06 ~ 2026-12-07) | 처음 한 번 (PC). 분석·과거 확인용 |
 | 운영 Supabase `air.economic_observations` | **최근 1년만** (계열당 약 245행) | 매일. 새 날이 들어가고 1년보다 오래된 날은 지워진다 |
 
-5년 기준본을 다시 만들 때 (운영에는 올리지 않는다):
+지우는 것은 `air.sync_ecos_observations` 가 한다 — 배치의 서비스 창(어제 기준 1년) 밖에 있는 **그 계열의** 관측만 지운다.
+그래서 매일 돌리면 새 날 하나가 들어가고 가장 오래된 날 하나가 빠진다. 같은 날을 다시 받으면 duplicate 로 넘어가고,
+ECOS 가 과거 값을 고치면 새 판(content_hash)이 쌓인다.
+
+5년 기준본을 다시 만들 때 (PC, 운영에는 올리지 않는다):
 
 ```powershell
 cd "$HOME\Documents\TDK-briefing-holiday"
@@ -55,28 +58,38 @@ $env:AIR_DUCKDB_ROOT = "$HOME\Documents\TDK-work\duckdb"
 python pipeline\ecos_market\collect_market_rates.py --output "C:\Users\KDA\Documents\ChatGPT\2차 프로젝트(air)\analysis-data\parquet\ecos\market-rates"
 ```
 
-지우는 것은 `air.sync_ecos_observations` 가 한다 — 배치의 서비스 창(어제 기준 1년) 밖에 있는 **그 계열의** 관측만 지운다.
-그래서 매일 돌리면 새 날 하나가 들어가고 가장 오래된 날 하나가 빠진다. 같은 날을 다시 받으면 duplicate 로 넘어가고,
-ECOS 가 과거 값을 고치면 새 판(content_hash)이 쌓인다.
+## 운영 안내 — 매일 갱신 (아직 안 함)
 
-## 매일 갱신 (Windows 예약 작업 `AIR-ECOS-Market`, 09:40·17:40 KST)
+**개인 PC 에서 돌리지 않는다.** PC 가 꺼지면 멈추고, 운영 Supabase 의 1년 창이 그만큼 늦어진다.
+상시 켜진 실행 환경(서버·클라우드 런너)에서 돌려야 한다. 어디서 돌릴지는 다른 배치(일정 수집·흐름 3·보존 정책)와 같이 정한다
+(프로젝트 문서 `공백_해결방법` 3번 '런너 결정').
 
-data_analysis 의 `AIR-BOK-Schedule`(flows/02-calendar-sync) 과 같은 방식이다.
+런너가 할 일은 명령 하나다.
 
-- `register_daily.ps1`: Supabase 연결(Session pooler 호스트 + DB 비밀번호)을 받아 **한 번 실제로 받아 올려 보고**,
-  성공하면 연결 문자열을 DPAPI(이 Windows 계정만 풀 수 있음)로 `%LOCALAPPDATA%\AIR\EcosMarket` 에 저장하고 작업을 등록한다
-- `run_daily.ps1`: 작업이 부른다. `collect_market_rates.py --daily --publish`. 로그는 `Documents\TDK-work\ecos_market\daily-run.log`
-- `--daily`: 최근 1년만 받는다 (계열마다 요청 1번). `--publish`: 운영에 올린다.
-  올리기 전에 마이그레이션 24(`MARKET_DATA` 사건 유형 2개)를 넣는다 — 이미 있으면 아무것도 하지 않는다
-- 09:40 에 어제 종가가 아직 ECOS 에 없으면 마지막 날 누락으로 허용하고, 17:40 이나 다음 날 실행이 채운다
-
-```powershell
-cd "$HOME\Documents\TDK-briefing-holiday"
-git pull
-powershell -ExecutionPolicy Bypass -File pipeline\ecos_market\register_daily.ps1
+```bash
+python pipeline/ecos_market/collect_market_rates.py --daily --publish --output <작업 폴더>/ecos_market
 ```
 
-DB 비밀번호는 12-08 대화에 노출돼 교체가 필요하다. **교체한 뒤 등록**하고, 나중에 다시 바꾸면 `register_daily.ps1` 을 다시 돌린다.
+| 항목 | 값 |
+|---|---|
+| 시각 | 매일 09:40·17:40 KST (두 번). 09:40 에 어제 종가가 아직 ECOS 에 없으면 마지막 날 누락으로 허용하고 17:40·다음 날이 채운다 |
+| `ECOS_API_KEY` | 환경변수 (또는 `AIR_ECOS_ENV` 로 .env 경로). 키는 화면·파일에 남지 않는다 |
+| `AIR_ECOS_DATABASE_URL` | 운영 Supabase(AIR) 연결 문자열 (Session pooler). 서비스 비밀값으로 보관. 출력하지 않는다 |
+| `AIR_DUCKDB_ROOT` | 판 관리 DuckDB(`ecos_market.duckdb`) 폴더. 런너의 쓰기 가능한 디스크 |
+| 패키지 | `pip install -r pipeline/ecos_market/requirements.txt` (requests, duckdb, tzdata, psycopg) |
+| 네트워크 | `ecos.bok.or.kr`, Supabase pooler (5432) |
+
+- `--daily`: 최근 1년만 받는다 (계열마다 요청 1번). `--publish`: 운영에 올린다
+- **첫 실행이 첫 적재다.** 올리기 전에 마이그레이션 24(`24_market_data_types.sql`, `MARKET_DATA` 사건 유형 2개)를 넣는다 — 이미 있으면 아무것도 안 한다
+- 실패하면 0 이 아닌 코드로 끝나고 `runs/<run_id>/manifest.json` 에 남는다. 성공하면 manifest 에 `service_receipt`(넣은 판·지운 판 수)
+- **휴장일 달력이 덮는 기간 안에서만 돈다** (`app/data/krx_holidays.json`, 지금 2027-12-31 까지). 매년 12월 `pipeline/krx_holidays` 를 다시 돌린다
+- 운영 DB 비밀번호는 12-08 대화에 노출돼 교체가 필요하다. 교체한 값으로 넣는다
+- 같은 방식의 예: data_analysis `flows/02-calendar-sync`(AIR-BOK-Schedule) — 지금은 PC Windows 작업이라 같은 문제가 있다
+
+## 앱 쪽에 필요한 것 (앱 담당, 이 브랜치에서 하지 않음)
+
+- **1년보다 오래된 환율·국고채 질문** ("작년 3월 환율 얼마였어"): Supabase 에는 최근 1년만 있으므로 그때 ECOS 를 직접 불러 답해야 한다.
+  같은 통계표·항목(위 표)을 쓰고, 앱 서버 `.env` 에 `ECOS_API_KEY` 가 필요하다. 지금 앱은 최근 값만 읽는다
 
 ## 앱에서
 
