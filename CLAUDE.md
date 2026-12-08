@@ -21,7 +21,7 @@ pytest -q
 - app/insight.py: 대화·브리핑이 같이 쓰는 '왜 움직였나 + 과거 반응' (LLM 도구 get_move_reason)
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
 - app/structured/: 구조화 브리핑(/v1/briefing/structured). 숫자는 facts.py 가 고정, LLM 출력은 verify.py 가 대조, 실패 시 규칙 기반
-- app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본. analysis/anomaly.py 는 팀 판정이 없는 종목의 종가 대체용(장 마감 뒤만, '자체 판정' 표시). 장중(5분봉) 판정은 브리핑에 넣지 않고 실시간 알림으로만
+- app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본. analysis/anomaly.py 는 팀 판정이 없는 종목의 종가 대체용(장 마감 뒤만, '자체 판정' 은 화면에만 표시, 음성으로는 말하지 않음). 장중(5분봉) 판정은 브리핑에 넣지 않고 실시간 알림으로만
 - app/clients/dart_web.py: DART 웹 공시 게시 시각 (데이터팀 정본과 같은 원천)
 - app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
 - app/speech.py: TTS용 숫자 표현

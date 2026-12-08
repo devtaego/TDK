@@ -288,8 +288,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                     continue
                 key = f"anomaly:{h.code}:{move_day}"
                 z, src, score = a.z, "local", 50 + abs(a.z) * 5
-                sp_core = _end(anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted, day)) \
-                    + " " + anomaly.local_note(mode, a.adjusted)
+                sp_core = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted, day)
             anomaly_codes.add(h.code)
             # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
             c = cause.explain(h.change_rate, z, [d for d in discs if d.code == h.code],
@@ -489,8 +488,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
             alerts.append(BriefingItem(
                 key=f"anomaly:{h.code}:{move_day}", kind="anomaly",
                 title=f"{h.name} {h.change_rate:+.1f}% 평소보다 큰 움직임 · 자체 판정", score=50 + abs(a.z) * 5,
-                speech=_end(anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False, day))
-                + " " + anomaly.local_note(mode, a.adjusted),
+                speech=anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False, day),
                 data={"code": h.code, "name": h.name, "change_rate": h.change_rate, "z": round(a.z, 2),
                       "source": "local", "market_adjusted": a.adjusted},
             ))

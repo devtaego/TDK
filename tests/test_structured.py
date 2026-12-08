@@ -133,7 +133,7 @@ def test_flow_and_local_anomaly_fallback_are_labelled():
     ctx = run(build_context("demo", "close", CLOSE))
     a = ctx["facts"][fid(ctx, "자체 판정")]
     assert a["subject"] == "000660" and "데이터팀 판정 없음" in a["display"] and not a["provisional"]
-    assert "자체 기준" in a["speech"]  # 귀로 듣는 문장에도 자체 판정이라고 밝힌다
+    assert "자체" not in a["speech"]  # 자체 판정은 화면에만, 음성으로는 말하지 않는다 (12-08)
 
 
 def test_morning_quote_speech_says_previous_trading_day():

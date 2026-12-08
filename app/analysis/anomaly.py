@@ -1,7 +1,8 @@
 """이상 변동 감지 (키바 자체 판정).
 
 정본은 데이터팀 판정(흐름 5 종가·흐름 6 장중, air.anomaly_signals)이다. 이 규칙은 팀 판정이 없는 종목에만,
-**장이 끝난 뒤 종가로만** 쓰고, 쓸 때는 "자체 판정" 이라고 밝힌다 (local_note, data.source='local').
+**장이 끝난 뒤 종가로만** 쓴다. "자체 판정" 은 화면(제목·표시 문구, data.source='local')에만 밝히고
+음성으로는 말하지 않는다 (12-08 사용자 결정).
 
 규칙 (detect_adjusted, 2026-12-08 사용자 결정): 시장 지수 등락을 뺀 초과 등락으로 본다 (β=1)
   e = 종목 등락률 − 그 종목 시장 지수(코스피/코스닥) 등락률
@@ -17,14 +18,6 @@ from dataclasses import dataclass
 
 Z_THRESHOLD = 2.5  # 평소의 2.5배 이상이면 '이상 변동'
 MIN_MOVE = 3.0  # 변동성이 아주 낮은 종목이 1%만 움직여도 울리는 걸 막는 최소 등락률(%)
-
-
-def local_note(mode: str, adjusted: bool = True) -> str:
-    """자체 판정이라는 표시 (말하는 문장 끝에 붙인다). 귀로 듣는 문장이라 괄호를 쓰지 않는다."""
-    if mode == "investor":
-        return "자체 판정, 20일 변동폭·지수 차감 기준." if adjusted else "자체 판정, 20일 변동폭 기준."
-    basis = "시장 지수를 뺀 최근 20일 변동폭과" if adjusted else "최근 20일 변동폭과"
-    return f"데이터팀 판정이 없는 종목이라 키바 자체 기준으로, {basis} 비교해 본 거예요."
 
 
 @dataclass

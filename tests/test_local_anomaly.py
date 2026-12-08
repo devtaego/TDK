@@ -77,7 +77,7 @@ def test_briefing_says_market_removed_and_skips_intraday(monkeypatch):
     monkeypatch.setattr(market, "index_for", index_for)
     b = asyncio.run(briefing.build_briefing("local-adj", "close", mark=False))
     a = next(i for i in b.items if i.kind == "anomaly")
-    assert "시장 움직임을 빼고 봐도" in a.speech and "시장 지수를 뺀" in a.speech and "(" not in a.speech
+    assert "시장 움직임을 빼고 봐도" in a.speech and "자체" not in a.speech
     assert a.data["cause"] != "market"
     # 장중(10:30)에는 자체 판정을 하지 않는다
     monkeypatch.setattr(clock, "now_kst", lambda: datetime.combine(date.today(), datetime.min.time(), clock.KST)
