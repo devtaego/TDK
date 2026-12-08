@@ -35,6 +35,61 @@ def _speed(rate: float) -> int:
     return max(-5, min(5, round((1.0 - rate) * 10)))
 
 
+ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}"
+_eleven_off_day = ""  # 키가 거절(401·403)된 날: 그날은 다시 부르지 않음 (키 만료 뒤 자동으로 기기 음성)
+_DISK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "tts_cache")
+
+
+def eleven_down() -> bool:
+    import datetime
+    return _eleven_off_day == datetime.date.today().isoformat()
+
+
+def _disk_get(key: str) -> bytes | None:
+    try:
+        with open(os.path.join(_DISK, key + ".mp3"), "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _disk_put(key: str, audio: bytes) -> None:
+    try:
+        os.makedirs(_DISK, exist_ok=True)
+        with open(os.path.join(_DISK, key + ".mp3"), "wb") as f:
+            f.write(audio)
+    except OSError:
+        pass
+
+
+async def _eleven(text: str, rate: float) -> bytes:
+    global _eleven_off_day
+    import datetime
+    spd = max(0.7, min(1.2, rate))
+    key = hashlib.sha1(f"eleven|{(settings.eleven_voice_id or '21m00Tcm4TlvDq8ikWAM')}|{settings.eleven_model}|{spd:.2f}|{text}".encode()).hexdigest()
+    if key in _cache:
+        _cache.move_to_end(key)
+        return _cache[key]
+    audio = _disk_get(key)  # 같은 문장(고정 안내·브리핑 문구)은 디스크에 남겨 다시 쓰기: 비용·지연 없음
+    if audio is None:
+        if not budget.take_tts(len(text)):
+            raise RuntimeError("하루 음성 글자 상한을 넘었어요")
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8, connect=3)) as c:
+            r = await c.post(ELEVEN_URL.format(voice=settings.eleven_voice_id or "21m00Tcm4TlvDq8ikWAM"), params={"output_format": settings.eleven_format},
+                             headers={"xi-api-key": settings.elevenlabs_api_key},
+                             json={"text": text, "model_id": settings.eleven_model,
+                                   "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "speed": spd}})
+        if r.status_code in (401, 403):
+            _eleven_off_day = datetime.date.today().isoformat()
+        r.raise_for_status()
+        audio = r.content
+        _disk_put(key, audio)
+    _cache[key] = audio
+    if len(_cache) > _CACHE_MAX:
+        _cache.popitem(last=False)
+    return audio
+
+
 def media_type() -> str:
     return "audio/mp4" if settings.tts_kind == "macos" else "audio/mpeg"
 
@@ -53,6 +108,8 @@ def _macos(text: str, rate: float) -> bytes:
 
 
 async def synthesize(text: str, rate: float = 1.0, speaker: str | None = None) -> bytes:
+    if settings.tts_kind == "eleven":
+        return await _eleven(_spoken(text), rate)
     if settings.tts_kind == "clova" and not budget.take_tts(len(_spoken(text))):
         raise RuntimeError("하루 클로바 음성 글자 상한을 넘었어요")  # /v1/tts가 503 → 앱은 기기 음성으로
     if settings.tts_kind == "macos":

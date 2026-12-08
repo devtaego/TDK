@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     tts_engine: str = "auto"  # auto: 클로바 키가 있으면 클로바, 없고 맥이면 맥 내장 목소리 / clova / macos / off
     macos_voice: str = "Yuna"  # 맥 say 목소리 (한국어: Yuna)
     clova_speaker: str = "vyuna"  # vyuna 유나, vara 아라, vgoeun 고은, vdaeseong 대성 등
+    # ElevenLabs 음성 합성 (키가 있으면 클로바·맥보다 먼저). 실패·상한 초과·키 만료면 기기 음성으로
+    elevenlabs_api_key: str = ""
+    eleven_voice_id: str = "21m00Tcm4TlvDq8ikWAM"  # 한국어 목소리 ID로 바꿔 쓰기 (GET /v1/voices)
+    eleven_model: str = "eleven_flash_v2_5"  # 한국어 지원, 가장 빠른 모델
+    eleven_format: str = "mp3_22050_32"
     daily_tts_chars: int = 20000  # 하루 클로바 합성 글자 상한 (비용 관리). 넘으면 맥 목소리·기기 음성. 0이면 무제한
 
     # 맥에서 돌리는 Whisper(whisper.cpp server) 받아쓰기 주소. 예: http://127.0.0.1:8178/inference
@@ -87,6 +92,10 @@ class Settings(BaseSettings):
         import shutil
         import sys
         eng = (self.tts_engine or "auto").lower()
+        if eng in ("auto", "eleven", "elevenlabs") and self.elevenlabs_api_key:
+            from . import tts as _t
+            if not _t.eleven_down():
+                return "eleven"
         if eng in ("auto", "clova") and self.ncp_clova_id and self.ncp_clova_secret:
             return "clova"
         if eng in ("auto", "macos") and sys.platform == "darwin" and shutil.which("say") and shutil.which("afconvert"):

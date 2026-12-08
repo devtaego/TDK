@@ -107,7 +107,7 @@ async def health():
             "dart": "real" if settings.dart_enabled else "off",
             "naver_news": "real" if settings.naver_enabled else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
-            "tts": {"clova": f"clova:{settings.clova_speaker}", "macos": f"macos:{settings.macos_voice}"}.get(settings.tts_kind, "device"),
+            "tts": {"eleven": "eleven", "clova": f"clova:{settings.clova_speaker}", "macos": f"macos:{settings.macos_voice}"}.get(settings.tts_kind, "device"),
             "air_db": "real" if settings.air_db_enabled else "off",
             "realtime": realtime.status if settings.kiwoom_enabled else "off",
             "order": "mock" if settings.order_ready else "off",
@@ -175,7 +175,8 @@ async def speak(body: TTSRequest):
     try:
         audio = await tts.synthesize(body.text, body.rate, body.speaker)
     except Exception:
-        raise HTTPException(status_code=503, detail="음성 합성에 실패했어요")
+        # 503은 '서버 음성 없음'(앱이 이번 실행 동안 기기 음성으로 고정), 일시 실패는 502로 이번 문장만 기기 음성
+        raise HTTPException(status_code=503 if not settings.tts_enabled else 502, detail="음성 합성에 실패했어요")
     return Response(content=audio, media_type=tts.media_type(), headers={"Cache-Control": "private, max-age=86400"})
 
 

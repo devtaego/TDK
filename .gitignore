@@ -6,3 +6,4 @@ __pycache__/
 .coverage
 listed_names.json
 budget_usage.json*
+data/tts_cache/

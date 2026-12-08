@@ -185,7 +185,7 @@ const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
-    API.on = true; API.src = h.sources || {}; API.tts = /^(clova|macos)/.test(API.src.tts || '');
+    API.on = true; API.src = h.sources || {}; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
     else if (NATIVE && !DICT && API.src.stt === 'whisper' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { DICT = whisperDict(); wireDict(); setTimeout(standbyOn, 300); }  // 예전 앱(음성 인식 없음)·권한 거절: Whisper로 받아쓰기
@@ -362,7 +362,9 @@ function sayServer(text, done) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   const fall = () => { if (my !== tok) return; S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
-  fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify({ text: clean(text), rate: S.set.rate }) }).then(r => {
+  const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 2500 : 10000);  // 늦으면 기기 음성으로
+  fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify({ text: clean(text), rate: S.set.rate }), signal: ac ? ac.signal : undefined }).then(r => {
+    clearTimeout(tmo);
     if (r.status === 503) API.tts = false;
     if (!r.ok) throw new Error('tts'); return r.blob();
   }).then(b => {
@@ -408,6 +410,7 @@ function say(text, done) {
   if (S.typedQuiet && S.set.quietType !== false) { setTimeout(() => done && done(), 0); return; }  // 글자로 물었을 때: 화면으로만 답함 (카드의 '듣기'로 읽기)
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
+  if (API.on && API.tts && S.sound && !say._noSrv && /^eleven/.test(API.src.tts || '')) return sayServer(text, done);  // ElevenLabs 목소리가 있으면 앱에서도 서버 음성 (늦거나 실패하면 기기 음성)
   if (NTTS && window.KIBA_APPV >= 2 && S.sound && !say._noSrv) return sayNative(text, done);  // 앱: 아이폰 한국어 음성으로 바로 읽음 (서버 합성 1.2초 없음)
   if (API.on && API.tts && S.sound && !say._noSrv) return sayServer(text, done);
   if (useC()) return sayC(text, done);
