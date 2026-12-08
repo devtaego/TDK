@@ -20,6 +20,7 @@ app/clients/supabase.py 와 같은 방식(settings.supabase_http)으로 맞췄�
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, timedelta
 
 import httpx
@@ -48,15 +49,24 @@ def _f(v):
     return None if v is None else float(v)
 
 
+def is_issuer_event(case_key: str | None) -> bool:
+    """KIND 공시 본문 속 예정일(disclosure-dates-v1). 한 회사의 일정이라 보유 종목에만 말한다."""
+    return (case_key or "").startswith("KR:KIND:")
+
+
 def group_events(rows: list[dict]) -> list[dict]:
     """조회 행(일정 × 종목)을 일정 단위로 묶는다."""
     out: dict[str, dict] = {}
     for r in rows:
         ind = (r["case_key"].split(":") + ["", "", ""])[2]
+        # 제목 끝의 날짜("… (2027-01-14)")는 음성이 앞에서 날짜를 읽으므로 뺀다
+        title = INDICATOR_NAME.get(ind) or re.sub(r"\s*\(\d{4}-\d{2}-\d{2}\)$", "", r["title"])
         ev = out.setdefault(r["case_key"], {
             "date": r["d"], "case_key": r["case_key"], "indicator": ind,
-            "title": INDICATOR_NAME.get(ind, r["title"]), "official_title": r["title"],
+            "title": title, "official_title": r["title"],
             "type_code": r["type_code"], "impacts": [],
+            # 종목 공시 일정(KR:KIND:…)이 걸린 내 종목 코드. 거시 일정은 빈 목록
+            "targets": list(r.get("targets") or []),
         })
         if r.get("symbol"):
             ev["impacts"].append({
@@ -173,10 +183,23 @@ async def _rest_upcoming_rows(codes: list[str], start: date, end: date) -> list[
         if not vers:
             return []
 
-        impacts, sym, sector, prof = {}, {}, {}, {}
+        impacts, sym, sector, prof, targets = {}, {}, {}, {}, {}
         if codes:
             sym = {i["instrument_id"]: i["symbol"] for i in await db.get("instruments", [
                 ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
+        # 종목 공시 일정(유상증자·주총·IR)은 전 종목 것이 들어 있으므로 event_targets 로 내 종목에 걸린 것만 남긴다
+        kind_ids = [v["event_version_id"] for v in vers if is_issuer_event(events[v["event_id"]]["case_key"])]
+        if kind_ids and sym:
+            for t in await db.get("event_targets", [
+                    ("select", "event_version_id,instrument_id"), ("event_version_id", _in(kind_ids)),
+                    ("instrument_id", _in(sym)), ("review_status", "neq.rejected")]):
+                got = targets.setdefault(t["event_version_id"], [])
+                if sym[t["instrument_id"]] not in got:
+                    got.append(sym[t["instrument_id"]])
+        vers = [v for v in vers if not is_issuer_event(events[v["event_id"]]["case_key"])
+                or v["event_version_id"] in targets]
+        if not vers:
+            return []
         if sym:
             for x in await db.get("event_instrument_impacts", [
                     ("select", "event_version_id,instrument_id,impact_score,impact_basis,profile_id"),
@@ -199,7 +222,7 @@ async def _rest_upcoming_rows(codes: list[str], start: date, end: date) -> list[
     rows = []
     for v in vers:
         base = {"d": _d(v["scheduled_date"]) or _d(v["announced_date"]), "case_key": events[v["event_id"]]["case_key"],
-                "title": v["title"], "type_code": v["type_code"]}
+                "title": v["title"], "type_code": v["type_code"], "targets": targets.get(v["event_version_id"], [])}
         xs = impacts.get(v["event_version_id"]) or [None]
         for x in xs:
             p = prof.get(x["profile_id"], {}) if x else {}

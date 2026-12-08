@@ -13,24 +13,16 @@ pytest -q
 ```
 
 ## 구조
-- app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio)
-- app/services/realtime.py: 키움 웹소켓 0B 실시간 체결 → /v1/stream(SSE) + 데이터팀 장중 이상 변동(흐름 6) 알림 전달. 자체 장중 판정은 하지 않는다
+이 브랜치는 브리핑과 데이터만 남긴다 (12-08·12-09 정리). 대화·실시간·주문·화면은 air-voice-integration, 서버 음성 합성은 backend 가 들고 있다. 수집기(ecos_market·kiwoom_flows·krx_holidays·disclosure_schedule·dart_web)는 저장소 밖 로컬 폴더 air-local 에서 돈다.
+- app/main.py: API 라우트 (/health, /v1/briefing, /v1/alerts, /v1/portfolio, /v1/schedule, /v1/users/{id}/settings, reset-delivered)
 - app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
-- app/clients/: kiwoom.py(키움 REST, 국내 지수 ka20001·지수 일봉 ka20006·거래대금 ka10081 포함), dart.py(OpenDART), news.py(네이버 뉴스), air_db.py(팀 Supabase air 스키마 읽기 전용: 예정 일정·업종 반응·달력 중요도·공시 반응·기준금리·이상치·환율·국고채 일별)
-- app/analysis/: impact(자산 영향도), anomaly(자체 이상 변동, 종가·지수 차감), importance(중요도: 거시 일정은 달력 중요도, 공시는 측정 반응), disclosure_reaction(데이터팀 공시 반응 측정 v1 읽기), cause(왜 움직였나), precedent(같은 회사 같은 유형 공시의 과거 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응), flow(수급 문장, 기준은 종목 하루 평균 거래대금의 3%), alert_budget(하루 알림 2개·마지막 칸 아끼기·14:30)
-- app/insight.py: 대화·브리핑이 같이 쓰는 '왜 움직였나 + 과거 반응' (LLM 도구 get_move_reason)
+- app/clients/: kiwoom.py(키움 REST, 국내 지수 ka20001·지수 일봉 ka20006·거래대금 ka10081 포함. 주문·호가 함수는 공유 파일이라 남김), dart.py(OpenDART), dart_web.py(DART 웹 공시 게시 시각), news.py(네이버 뉴스), index_fred.py·calendar.py(미국 지수·일정), supabase.py(팀 Supabase air 스키마 PostgREST GET 전용, backend 와 같은 settings.supabase_http: 예정 일정·업종 반응·달력 중요도·공시 반응·기준금리·이상치·환율·국고채 일별)
+- 예정 일정: 거시 일정(KR:BOK·KR:MODS…)은 모두에게, 종목 공시 일정(KR:KIND:… 유상증자·주총·IR)은 air.event_targets 로 내 보유 종목에 걸린 것만 (supabase.is_issuer_event). 브리핑에서 공시 일정은 ★1 자리
+- app/analysis/: impact(자산 영향도), anomaly(자체 이상 변동, 종가·지수 차감), importance(중요도: 거시 일정은 달력 중요도, 공시는 측정 반응), disclosure_reaction(데이터팀 공시 반응 측정 v1 읽기), cause(왜 움직였나), precedent(같은 회사 같은 유형 공시의 과거 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응), flow(수급 문장, 기준은 종목 하루 평균 거래대금의 3%)
+- app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본. analysis/anomaly.py 는 팀 판정이 없는 종목의 종가 대체용(장 마감 뒤만, '자체 판정' 은 화면에만 표시, 음성으로는 말하지 않음)
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
-- app/structured/: 구조화 브리핑(/v1/briefing/structured). 숫자는 facts.py 가 고정, LLM 출력은 verify.py 가 대조, 실패 시 규칙 기반
-- app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본. analysis/anomaly.py 는 팀 판정이 없는 종목의 종가 대체용(장 마감 뒤만, '자체 판정' 은 화면에만 표시, 음성으로는 말하지 않음). 장중(5분봉) 판정은 브리핑에 넣지 않고 실시간 알림으로만
-- app/clients/dart_web.py: DART 웹 공시 게시 시각 (데이터팀 정본과 같은 원천)
-- app/market_calendar.py: 국내 휴장일·거래일 판단 (app/data/krx_holidays.json). 만드는 코드는 pipeline/krx_holidays (지수 일봉 실측 + 법정 공휴일·연말 휴장 규칙, analysis-data 에 적재)
-- pipeline/ecos_market: ECOS 원·달러 15:30 종가·국고채 3년·10년 일별 수집 (data_analysis ECOS 수집기 복사 + 거래일 검증) → economic_observations. 앱은 market.kr_market_rates / fx 로 읽는다 (없으면 FRED)
-- pipeline/disclosure_schedule: KIND 공시 본문 속 예정일 (유상증자 납입일·신주 상장일, IR 행사일, 주총일). 정정 공시는 뷰어 selected 문서를 받고 정정사항 표는 뺀다. 결과는 analysis-data 에만 (Supabase·앱 연결 전)
-- app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
+- app/market_calendar.py · app/clock.py: 국내 휴장일·거래일 판단 (app/data/krx_holidays.json, 만드는 코드는 air-local/krx_holidays), 장 시간 기준 시각
 - app/speech.py: TTS용 숫자 표현
-- app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)
-- app/tts.py: 서버 음성 합성 (/v1/tts). 클로바 키가 있으면 클로바 mp3, 없고 맥이면 say(Yuna) m4a, 둘 다 없으면 503
-- web/voice/: 음성 화면(키바). 서버에서 열면 /v1 API 사용, 파일로 열면 내장 가상 엔진. 소스는 web/voice/src (head.html·engine.js·ui.js), 수정 후 build.sh로 index.html 생성. 휴대폰에선 html.app 전체 화면 모드 + PWA(manifest.webmanifest, sw.js)
 
 ## 규칙
 - 답변 문장은 귀로 듣는 용도: 짧게, 마크다운 없이, 숫자는 speech.py 함수로.

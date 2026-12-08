@@ -64,6 +64,42 @@ def test_rest_upcoming_keeps_latest_kr_version_with_sector(monkeypatch):
     assert set(methods) == {"GET"}
 
 
+def _with_kind_events(monkeypatch):
+    """KIND 공시 일정 2건: 내 종목(039490) 주총 1건, 남의 종목 유상증자 1건."""
+    t = {k: list(v) for k, v in TABLES.items()}
+    t["event_versions"] += [
+        {"event_version_id": "k1", "event_id": "ek1", "revision_no": 1, "title": "키움증권 정기주주총회 (2027-01-20)",
+         "type_code": "GOVERNANCE.MEETING_VOTE", "scheduled_date": "2027-01-20", "announced_date": None},
+        {"event_version_id": "k2", "event_id": "ek2", "revision_no": 1, "title": "남의회사 유상증자 납입일 (2027-01-12)",
+         "type_code": "CAPITAL.EQUITY_ISSUE", "scheduled_date": "2027-01-12", "announced_date": None},
+    ]
+    t["events"] += [{"event_id": "ek1", "case_key": "KR:KIND:20261201000123:MEETING", "merged_into_event_id": None},
+                    {"event_id": "ek2", "case_key": "KR:KIND:20261202000456:PAYMENT", "merged_into_event_id": None}]
+    # 남의 종목(i9)은 instrument_id 조건으로 걸러져 응답에 없다 (PostgREST 가 거른 결과를 흉내)
+    t["event_targets"] = [{"event_version_id": "k1", "instrument_id": "i1"}]
+    monkeypatch.setitem(globals(), "TABLES", t)
+
+
+def test_rest_upcoming_keeps_only_my_issuer_events(monkeypatch):
+    methods = []
+    _with_kind_events(monkeypatch)
+    _install(monkeypatch, methods)
+    evs = asyncio.run(supabase.upcoming_events(["039490"], date(2027, 1, 1), date(2027, 1, 31)))
+    by = {e["case_key"]: e for e in evs}
+    assert "KR:KIND:20261202000456:PAYMENT" not in by  # 남의 종목 일정은 말하지 않는다
+    mine = by["KR:KIND:20261201000123:MEETING"]
+    assert mine["title"] == "키움증권 정기주주총회" and mine["targets"] == ["039490"] and mine["impacts"] == []
+    assert by["KR:BOK:RATE_DECISION:2027-01-14"]["targets"] == []
+    assert set(methods) == {"GET"}
+
+
+def test_rest_upcoming_without_holdings_drops_issuer_events(monkeypatch):
+    _with_kind_events(monkeypatch)
+    _install(monkeypatch, [])
+    evs = asyncio.run(supabase.upcoming_events([], date(2027, 1, 1), date(2027, 1, 31)))
+    assert [e["title"] for e in evs] == ["한국은행 기준금리 결정"]
+
+
 def test_rest_base_rate_matches_sql_shape(monkeypatch):
     _install(monkeypatch, [])
     b = asyncio.run(supabase.base_rate())

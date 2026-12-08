@@ -420,11 +420,14 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     if "schedule" in kinds:
         from .analysis.event_impact import event_speech
         week = [e for e in kr_sched if (e["date"] - date.today()).days <= 7]
-        # 중요한 발표부터: 달력 중요도(★3 > ★2 > ★1), 같으면 날짜 순. 반응 근거는 말하는 내용에만 쓴다
-        week = sorted(week, key=lambda e: (-(e.get("calendar_stars") or 0), e["date"]))
+        # 중요한 발표부터: 달력 중요도(★3 > ★2 > ★1), 같으면 날짜 순. 반응 근거는 말하는 내용에만 쓴다.
+        # 내 종목의 공시 일정(유상증자·주총·IR)은 달력 중요도가 없어 ★1 과 같은 자리에 둔다
+        def stars(e: dict) -> int:
+            return e.get("calendar_stars") or (1 if e.get("targets") else 0)
+        week = sorted(week, key=lambda e: (-stars(e), e["date"]))
         for i, ev in enumerate(week[:2]):
             items.append(BriefingItem(key=f"krsched:{ev['case_key']}", kind="schedule", title=ev["title"],
-                                      score=importance.schedule_score(ev.get("calendar_stars")) - i,
+                                      score=importance.schedule_score(stars(ev)) - i,
                                       speech=event_speech(ev, names, mode, codes=codes),
                                       data={**ev, "date": ev["date"].isoformat()}))
         for i, ev in enumerate(sched[:2]):
