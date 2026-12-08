@@ -27,7 +27,7 @@ NAME_TO_CODE = {
     "카카오": "035720",
     "하닉": "000660", "에스케이하이닉스": "000660",
     "한미사이언스": "008930", "한미약품": "128940",
-    "삼성바이오로직스": "207940", "삼바": "207940",
+    "삼성바이오로직스": "207940", "삼바": "207940", "삼성바이오": "207940",
     "셀트리온": "068270", "셀트": "068270",
     # 아이폰 받아쓰기가 영문 약자를 한글 발음으로 적는 경우 (에스케이·케이티·앤지)와 줄임말
     "sk바이오팜": "326030", "에스케이바이오팜": "326030", "바이오팜": "326030", "바팜": "326030", "sk바팜": "326030", "에스케이바팜": "326030",
@@ -253,7 +253,7 @@ def _lev(a: str, b: str, cap: int) -> int:
     return prev[-1]
 
 
-def _fuzzy(t: str, names: dict[str, str]) -> str | None:
+def _fuzzy(t: str, names: dict[str, str], starts: set[int] | None = None) -> str | None:
     """받아쓰기가 이름을 조금 틀리게 적은 경우 (제이컨텐츠리 → 제이콘텐트리): 네 글자 이상 한글 이름만, 자모로 비교해 거의 같을 때만.
     첫 글자 초성이 같고 길이가 ±1인 구간만 비교한다."""
     best: tuple[float, int, str] | None = None
@@ -265,7 +265,7 @@ def _fuzzy(t: str, names: dict[str, str]) -> str | None:
         cap = max(1, round(len(kj) * 0.17))
         c0, c1 = kj[0], _jamo(k[1])[0]  # 앞 두 글자 초성은 같아야 함 (엉뚱한 말이 이름으로 잡히지 않게)
         for i in range(len(t)):
-            if not ("가" <= t[i] <= "힣") or _jamo(t[i])[0] != c0 or i + 1 >= len(t) or _jamo(t[i + 1])[0] != c1:
+            if (starts is not None and i not in starts) or not ("가" <= t[i] <= "힣") or _jamo(t[i])[0] != c0 or i + 1 >= len(t) or _jamo(t[i + 1])[0] != c1:
                 continue
             for L in (len(k), len(k) + 1, len(k) - 1):
                 w = t[i:i + L]
@@ -332,9 +332,20 @@ class MarketService:
 
     def _resolve_fuzzy(self, text: str) -> str | None:
         """마지막 수단: 받아쓰기가 이름을 조금 틀리게 적은 경우 (제이컨텐츠리 → 제이콘텐트리). 종목 목록이 이미 있을 때만."""
-        t = re.sub(r"[^가-힣a-z0-9&]", "", (text or "").lower())
+        words = re.findall(r"[가-힣a-z0-9&]+", (text or "").lower())
         names = {**(_listed or {}), **_held_names, **NAME_TO_CODE}
-        return _fuzzy(t, names)
+        # 이름 앞부분만 말한 경우 ("삼성바이오" → 삼성바이오로직스): 상장사 이름이 그 말로 시작하면 가장 짧은 이름 (별칭·보유 종목 우선)
+        for w in sorted(words, key=len, reverse=True):
+            if len(w) < 4 or not re.fullmatch(r"[가-힣]+", w):
+                continue
+            pre = sorted((n for n in names if n.replace(" ", "").lower().startswith(w)), key=lambda n: (n not in NAME_TO_CODE and n not in _held_names, len(n)))
+            if pre:
+                return names[pre[0]]
+        # 비슷한 이름은 낱말 시작에서만 비교 ("삼성바이오"의 '성바이오'가 '선바이오'로 잡히지 않게)
+        t, starts = "", set()
+        for w in words:
+            starts.add(len(t)); t += w
+        return _fuzzy(t, names, starts)
 
     def _held_prefix(self, text: str) -> str | None:
         """'삼성 얼마야'처럼 이름 앞부분만 말했을 때, 보유 종목 중 그 말로 시작하는 게 하나뿐이면 그 종목."""

@@ -30,3 +30,14 @@ def test_old_names_and_fuzzy_resolve():
     assert m.resolve_code("제이컨텐츠리 가격 알려 줘") == "036420"
     assert m.resolve_code("포스코 얼마야") == "005490"
     assert m.resolve_code("오늘 날씨 어때") is None
+
+
+def test_prefix_before_fuzzy():
+    from app.services import market as mk
+    m = mk.MarketService()
+    mk._listed, old = {"선바이오": "067370", "삼성바이오로직스": "207940", "콘텐트리중앙": "036420"}, mk._listed
+    try:
+        assert m.resolve_code("삼성바이오 얼마야") == "207940"
+        assert m.resolve_code("콘텐트리 얼마야") == "036420"
+    finally:
+        mk._listed = old
