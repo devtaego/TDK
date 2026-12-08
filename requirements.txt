@@ -7,3 +7,4 @@ pydantic-settings>=2.3
 anthropic>=0.40
 pytest>=8.0
 websockets>=12
+tzdata>=2024.1  # 윈도우에는 시간대 DB 가 없어 zoneinfo("Asia/Seoul") 이 실패한다

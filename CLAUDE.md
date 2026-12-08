@@ -13,7 +13,7 @@ pytest -q
 ```
 
 ## 구조
-이 브랜치는 브리핑과 데이터만 남긴다 (12-08·12-09 정리). 대화·실시간·주문·화면은 air-voice-integration, 서버 음성 합성은 backend 가 들고 있다. 수집기(ecos_market·kiwoom_flows·krx_holidays·disclosure_schedule·dart_web)는 저장소 밖 로컬 폴더 air-local 에서 돈다.
+이 브랜치는 브리핑과 데이터만 남긴다 (12-08·12-09 정리). 대화·실시간·주문·화면은 air-voice-integration, 서버 음성 합성은 backend 가 들고 있다. 수집기(ecos_market·krx_holidays·disclosure_schedule·dart_web)는 저장소 밖 로컬 폴더 air-local 에서 돈다.
 - app/main.py: API 라우트 (/health, /v1/briefing, /v1/alerts, /v1/portfolio, /v1/schedule, /v1/users/{id}/settings, reset-delivered)
 - app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
 - app/clients/: kiwoom.py(키움 REST, 국내 지수 ka20001·지수 일봉 ka20006·거래대금 ka10081 포함. 주문·호가 함수는 공유 파일이라 남김), dart.py(OpenDART), dart_web.py(DART 웹 공시 게시 시각), news.py(네이버 뉴스), index_fred.py·calendar.py(미국 지수·일정), supabase.py(팀 Supabase air 스키마 PostgREST GET 전용, backend 와 같은 settings.supabase_http: 예정 일정·업종 반응·달력 중요도·공시 반응·기준금리·이상치·환율·국고채 일별)
@@ -39,7 +39,5 @@ pytest -q
 - backend 의 scheduled_events 를 이 브랜치 판(supabase.scheduled_events, codes 인자)으로 바꾸기: backend 판은 전 종목 공시 일정을 모두에게 돌려준다
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체
 - 알림 푸시(APNs) 및 사용자별 인증
-- 구조화 브리핑 '시장 전체 외국인·기관 순매수': 오늘 값은 키움 ka10051 을 직접 부른다 (amt_qty_tp=0 이 금액·억원, base_dt 필수, 종합 행 inds_cd 001/101 — stex_tp=1(KRX)이면 접미사 없음, 3(통합)이면 _AL). 1년 분포 기준은 analysis-data evidence/flows/market_investor_check.json. 상세 pipeline/kiwoom_flows/README.md
-- 공시 본문 속 예정일을 브리핑 '다가오는 일정'에 붙이기: 기존 air.events/event_versions(stage='scheduled', scope_kind='issuer') + event_targets 에 넣는 동기화 함수(IR 유형 추가) + UPCOMING_SQL 에서 내 종목만 거르기. 상세 pipeline/disclosure_schedule/README.md
 - 서버 일정(상시 런너)에 넣을 것: calendar_sync --publish(마이그레이션 25 운영 적용됨 12-08), ecos_market --daily --publish(평일 09:40·17:40), disclosure_schedule --list-start <어제>(하루 1번 이상). 사용자 PC 는 실행기로 쓰지 않는다
 - 1년보다 오래된 환율·국고채 질문: Supabase 에는 최근 1년만 있으므로 ECOS 를 그때 불러 답한다 (앱 서버 .env 에 ECOS_API_KEY 필요). 통계표·항목은 pipeline/ecos_market/README.md

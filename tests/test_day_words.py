@@ -63,3 +63,21 @@ def test_overseas_now_only_during_us_regular_session():
     assert overseas_speech("normal", idx, "morning", datetime(2026, 12, 8, 7, 30, tzinfo=clock.KST)).startswith("밤사이")
 
 
+def test_premarket_drops_dow_and_dollar_etf():
+    """프리마켓(겨울 22:30 KST = 08:30 ET)엔 다우·달러 ETF 시세를 말하지 않는다 (12-09 결정). 지난 종가는 그대로."""
+    from datetime import datetime
+    from app import clock
+    from app.briefing import overseas_speech
+    from app.schemas import IndexQuote
+    pre = datetime(2026, 12, 8, 22, 30, tzinfo=clock.KST)
+    idx = [IndexQuote(name="나스닥100", value=1, change_rate=0.3), IndexQuote(name="다우", value=1, change_rate=-0.1),
+           IndexQuote(name="달러", value=1, change_rate=0.2)]
+    s = overseas_speech("normal", idx, "night", pre)
+    assert "나스닥100" in s and "다우" not in s and "달러" not in s
+    assert overseas_speech("normal", [IndexQuote(name="다우", value=1, change_rate=-0.1)], "night", pre) == ""
+    closed = [IndexQuote(name="다우", value=1, change_rate=-0.1, as_of="2026-12-07")]
+    assert "다우" in overseas_speech("normal", closed, "night", pre)
+    # 정규장(23:40)엔 다우도 말한다
+    assert "다우" in overseas_speech("normal", idx, "night", datetime(2026, 12, 8, 23, 40, tzinfo=clock.KST))
+
+
