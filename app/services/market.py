@@ -213,6 +213,20 @@ class MarketService:
         return value
 
     # ----- 종목 -----
+    def name_of(self, code: str) -> str:
+        """종목코드 → 읽을 이름 (시세를 못 받아도 '000660' 대신 이름을 말하려고)."""
+        for src in (_held_names, NAME_TO_CODE, US_STOCKS):
+            for n, c in src.items():
+                if c == code and not n.isascii():
+                    return n
+        try:
+            for n, c in (_listed or {}).items():
+                if c == code:
+                    return n
+        except Exception:
+            pass
+        return code
+
     def resolve_code(self, text: str) -> str | None:
         # 'A 말고 B', 'A 아니고 B'는 고쳐 말한 B를 먼저 찾는다
         m = re.search(r"(?:말고|아니고|아니라)\s*(.+)$", text or "")

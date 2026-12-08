@@ -5,6 +5,7 @@ iOS 앱이 음성 인식(STT)으로 받은 문장을 보내면, 필요한 데이
 - 없으면: 키워드 규칙으로 동작 (시연·오프라인용)
 음성 주문·자동매매는 기획상 제외 범위라 요청이 와도 실행하지 않는다.
 """
+import asyncio
 import json
 import re
 import uuid
@@ -14,7 +15,7 @@ from .plain import easy_move
 from .view import build_view
 from . import storage
 from .analysis import flow
-from .briefing import _when, build_briefing, josa, josa_ro, macro_speech
+from .briefing import _when, build_briefing, ieyo, josa, josa_ro, macro_speech
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import is_us as market_is_us, market
@@ -27,7 +28,7 @@ from .analysis.event_impact import base_rate_speech
 END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고맙", "수고", "잘자", "바이바이"]  # "바이"는 "바이오"와 겹쳐서 제외
 QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가지|들고|샀)|주\s?(갖고|가지고|들고)\s?있|(갖고|가지고|들고)\s?있는|[가-힣](?<!거래)(?<!물)(?<!판매)(?<!생산)량(\s|$|[?.!])|(^|\s)양(\s|$|[?.!])")
 # 수익률 '분석' 질문: 종목별 수익률, 비중, 제일 손해·이익 본 종목 (띄어쓰기 뺀 문장에서 찾음)
-PF_RE = re.compile(r"종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
+PF_RE = re.compile(r"종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|내린|빠진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
 
 
 def _pnl(h) -> float:
@@ -52,19 +53,29 @@ def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
         if by_w[0].value / total >= 0.5:
             msg += f" {josa(by_w[0].name, '이가')} 전체의 절반이 넘어요."
         return msg
+    daily = re.search(r"오늘|어제보다|지금", t) or (re.search(r"오른|내린|떨어진", t) and not re.search(r"수익|손해|손실|이익|벌|잃|산가격|처음", t))
+    if daily and re.search(r"제일|가장|젤|많이|어떤|어느|뭐가", t) and re.search(r"오른|내린|떨어진|올랐|내렸|빠진", t):
+        down = bool(re.search(r"내린|떨어진|내렸|빠진", t))
+        h = sorted(hs, key=lambda x: x.change_rate)[0 if down else -1]
+        if (h.change_rate >= 0) == down and h.change_rate != 0:
+            return f"오늘 {'내린' if down else '오른'} 종목은 없어요. " + (f"{josa(h.name, '이가')} {easy_move(h.change_rate) if mode == 'easy' else move(h.change_rate)}.")
+        word = "가장 많이 내린" if down else "가장 많이 오른"
+        if mode == "easy":
+            return f"오늘 {word} 건 {ieyo(h.name)}. {easy_move(h.change_rate)}."
+        return f"오늘 {word} 종목은 {josa_ro(h.name)}, {move(h.change_rate)}."
     if re.search(r"손해|손실|잃|나쁜|못된|떨어진|최악", t) and not re.search(r"종목별|각각|하나씩|분석", t):
         w = by_pr[0]
         if w.profit_rate >= 0:
             return "지금 손실인 종목은 없어요. " + f"수익률이 제일 낮은 건 {one(w)}이에요."
         if mode == "easy":
-            return f"처음 샀을 때보다 가장 많이 줄어든 건 {w.name}예요. {gain(_pnl(w))}."
+            return f"처음 샀을 때보다 가장 많이 줄어든 건 {ieyo(w.name)}. {gain(_pnl(w))}."
         return f"산 가격 대비 가장 손해인 종목은 {josa_ro(w.name)}, {pct(w.profit_rate)} 손실이에요. 금액으로는 {krw_approx(abs(_pnl(w)))} 줄었어요."
     if re.search(r"이익|수익|벌|좋은|잘된|오른|최고", t) and re.search(r"제일|가장|젤|어떤|어느|뭐가|최고|많이", t) and not re.search(r"종목별|각각|하나씩|분석", t):
         b = by_pr[-1]
         if b.profit_rate <= 0:
             return "지금 수익인 종목은 없어요. " + f"손실이 제일 적은 건 {one(b)}이에요."
         if mode == "easy":
-            return f"처음 샀을 때보다 가장 많이 늘어난 건 {b.name}예요. {gain(_pnl(b))}."
+            return f"처음 샀을 때보다 가장 많이 늘어난 건 {ieyo(b.name)}. {gain(_pnl(b))}."
         return f"산 가격 대비 가장 수익이 큰 종목은 {josa_ro(b.name)}, {pct(b.profit_rate)} 수익이에요. 금액으로는 {krw_approx(_pnl(b))} 늘었어요."
     rows = sorted(hs, key=lambda h: abs(_pnl(h)), reverse=True)[:5]
     cost = sum(h.value - _pnl(h) for h in hs)
@@ -148,10 +159,10 @@ async def run_tool(name: str, args: dict) -> dict:
         if name == "get_quote":
             return q.model_dump() if q else {"error": "시세를 가져오지 못했어요."}
         if name == "get_news":
-            items = await market.news(code, q.name if q else code)
-            return {"stock": q.name if q else code, "news": [i.title for i in items[:3]]}
+            items = await market.news(code, q.name if q else market.name_of(code))
+            return {"stock": q.name if q else market.name_of(code), "news": [i.title for i in items[:3]]}
         items = await market.disclosures([code])
-        return {"stock": q.name if q else code, "disclosures": [i.title for i in items[:3]]}
+        return {"stock": q.name if q else market.name_of(code), "disclosures": [i.title for i in items[:3]]}
     if name == "get_move_reason":
         code = market.resolve_code(args.get("stock", ""))
         if not code:
@@ -198,7 +209,7 @@ def _wants_order(text: str) -> bool:
     return any(w in text for w in ORDER_WORDS)
 
 
-ORDER_REPLY = "음성 주문은 아직 지원하지 않아요. 주문은 영웅문 앱에서 직접 해 주세요. 시세나 뉴스는 바로 알려드릴 수 있어요."
+ORDER_REPLY = "주문은 키바가 대신 넣지 않아요. 키바 화면에서 '삼성전자 10주 사줘'처럼 말하면 주문 화면을 채워 드리고, 마지막 확인은 직접 눌러 주세요."
 END_REPLY = "네, 대화를 마칠게요. 언제든 다시 불러 주세요."
 
 
@@ -208,7 +219,61 @@ _ADVICE = re.compile(r"(사도\s?(돼|되|될까)|살까|사야\s?(돼|할까|�
 ADVICE_LINE = "사고팔지는 직접 판단하셔야 해요. 대신 지금 정보를 알려 드릴게요."
 
 
+# 자주 묻는 투자 용어: (보통, 쉽게)
+TERMS = {
+    "per": ("PER은 주가가 회사 1년 이익의 몇 배인지 나타내는 숫자예요.", "PER은 회사가 1년에 버는 돈에 비해 주식 값이 몇 배인지 보는 숫자예요."),
+    "pbr": ("PBR은 주가가 회사 순자산의 몇 배인지 나타내는 숫자예요.", "PBR은 회사가 가진 재산에 비해 주식 값이 몇 배인지 보는 숫자예요."),
+    "eps": ("EPS는 주식 한 주가 1년에 번 순이익이에요.", "EPS는 주식 한 주가 1년 동안 번 돈이에요."),
+    "roe": ("ROE는 회사가 자기 돈으로 1년에 얼마나 이익을 냈는지 비율로 본 거예요.", "ROE는 회사가 가진 돈으로 얼마나 잘 벌었는지 보는 숫자예요."),
+    "공매도": ("공매도는 주식을 빌려서 먼저 팔고, 나중에 다시 사서 갚는 거래예요.", "공매도는 주식을 빌려서 먼저 팔고, 나중에 사서 돌려주는 거래예요."),
+    "hbm": ("HBM은 인공지능 서버에 쓰이는 고성능 메모리 반도체예요.", "HBM은 인공지능 컴퓨터에 들어가는 아주 빠른 메모리 칩이에요."),
+    "공시": ("공시는 회사가 투자자에게 중요한 일을 공식적으로 알리는 거예요.", "공시는 회사가 중요한 일을 모두에게 공식적으로 알리는 거예요."),
+    "순매수": ("순매수는 산 금액이 판 금액보다 많다는 뜻이에요.", "순매수는 판 것보다 산 게 더 많다는 뜻이에요."),
+    "순매도": ("순매도는 판 금액이 산 금액보다 많다는 뜻이에요.", "순매도는 산 것보다 판 게 더 많다는 뜻이에요."),
+    "시가총액": ("시가총액은 주가에 전체 주식 수를 곱한 회사의 시장 가치예요.", "시가총액은 회사 주식을 전부 합친 값이에요."),
+    "배당": ("배당은 회사가 번 돈의 일부를 주주에게 나눠 주는 거예요.", "배당은 회사가 번 돈을 주식 가진 사람에게 나눠 주는 거예요."),
+    "유상증자": ("유상증자는 회사가 새 주식을 팔아 돈을 모으는 거예요.", "유상증자는 회사가 주식을 새로 만들어 팔아서 돈을 모으는 거예요."),
+    "무상증자": ("무상증자는 주주에게 새 주식을 공짜로 나눠 주는 거예요.", "무상증자는 주식 가진 사람에게 주식을 공짜로 더 주는 거예요."),
+    "액면분할": ("액면분할은 주식 한 주를 여러 주로 쪼개는 거예요. 회사 가치는 그대로예요.", "액면분할은 주식 한 주를 여러 개로 쪼개는 거예요. 전체 값은 그대로예요."),
+    "기준금리": ("기준금리는 한국은행이 정하는 금리로, 다른 금리의 기준이 돼요.", "기준금리는 한국은행이 정하는 돈 빌리는 값의 기준이에요."),
+    "환율": ("환율은 다른 나라 돈과 바꾸는 비율이에요.", "환율은 우리 돈을 다른 나라 돈으로 바꿀 때의 값이에요."),
+    "코스피": ("코스피는 유가증권시장 전체 종목의 주가 흐름을 나타내는 지수예요.", "코스피는 우리나라 큰 회사들 주식 값이 전체로 오르는지 내리는지 보여 주는 숫자예요."),
+    "코스닥": ("코스닥은 중소·기술 기업이 많은 시장의 지수예요.", "코스닥은 작은 회사와 기술 회사 주식이 모인 시장이에요."),
+    "나스닥": ("나스닥은 기술주가 많은 미국 주식시장과 그 지수예요.", "나스닥은 미국 기술 회사들이 많이 모인 주식시장이에요."),
+    "fomc": ("FOMC는 미국 기준금리를 정하는 연준 회의예요.", "FOMC는 미국이 금리를 정하는 회의예요."),
+    "cpi": ("CPI는 소비자물가지수로, 생활 물가가 얼마나 올랐는지 보여 줘요.", "CPI는 물건 값이 얼마나 올랐는지 보여 주는 숫자예요."),
+    "etf": ("ETF는 지수나 여러 종목을 묶어 주식처럼 사고파는 상품이에요.", "ETF는 여러 주식을 한 바구니에 담아 한 번에 사고팔 수 있게 만든 거예요."),
+    "호가": ("호가는 사려는 사람과 팔려는 사람이 부른 가격이에요.", "호가는 사고 싶은 값과 팔고 싶은 값이에요."),
+    "시장가": ("시장가 주문은 가격을 정하지 않고 지금 거래되는 가격으로 바로 사고파는 주문이에요.", "시장가는 값을 안 정하고 지금 값으로 바로 사고파는 거예요."),
+    "지정가": ("지정가 주문은 내가 정한 가격에만 사고파는 주문이에요.", "지정가는 내가 정한 값에서만 사고파는 거예요."),
+    "평가손익": ("평가손익은 지금 팔면 얼마를 벌거나 잃는지 계산한 금액이에요.", "평가손익은 지금 팔면 얼마를 벌었는지, 잃었는지예요."),
+    "수익률": ("수익률은 처음 넣은 돈에 비해 몇 퍼센트 벌었는지예요.", "수익률은 처음 넣은 돈보다 얼마나 늘었는지 보는 숫자예요."),
+    "변동성": ("변동성은 주가가 평소에 얼마나 크게 오르내리는지예요.", "변동성은 주식 값이 평소에 얼마나 크게 오르내리는지예요."),
+    "예수금": ("예수금은 계좌에 들어 있는, 주식을 사지 않은 현금이에요.", "예수금은 계좌에 남아 있는 현금이에요."),
+    "반도체": ("반도체는 전자기기의 두뇌와 기억 장치에 쓰이는 부품이에요.", "반도체는 휴대폰과 컴퓨터 안에 들어가는 작은 칩이에요."),
+}
+_TERM_Q = re.compile(r"(뭐야|뭔가요|뭐예요|뭐에요|무슨\s?뜻|뜻이\s?뭐|뜻\s?알려|란\s?뭐|이란|설명해)")
+
+
+def _term_answer(message: str, mode: Mode) -> str | None:
+    if not _TERM_Q.search(message):
+        return None
+    t = message.replace(" ", "").lower()
+    hit = next((k for k in sorted(TERMS, key=len, reverse=True) if k in t), None)
+    if hit:
+        return TERMS[hit][1 if mode == "easy" else 0]
+    return None
+
+
 async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
+    t0 = message.replace(" ", "")
+    if re.search(r"목표가|목표주가|적정주가|적정가|얼마까지\s?(오를|갈|떨어)", t0):
+        return "목표가나 앞으로의 주가 예측은 말씀드리지 않아요. 지금 시세와 오늘 소식은 바로 알려 드릴 수 있어요.", []
+    if "자동매매" in t0:
+        return "자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 확인해 주세요.", []
+    term = _term_answer(message, mode)
+    if term and not market.resolve_code(message):
+        return term, []
     if _ADVICE.search(message):
         rest = _ADVICE.sub("어때", message)
         r, tools = await rule_based(rest, mode) if rest != message else ("", [])
@@ -218,6 +283,58 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     t = message.replace(" ", "")
     code = market.resolve_code(message)
 
+    if not code and re.search(r"(오늘|어제보다|하루).{0,6}(얼마|벌|잃|손익|수익|늘|줄)|얼마나\s?(벌|잃)|오늘\s?(손익|수익)", message):
+        hs = await market.holdings()
+        if not hs:
+            return "보유 종목을 아직 불러오지 못했어요.", ["get_portfolio"]
+        day = sum(h.value * h.change_rate / (100 + h.change_rate) for h in hs if h.change_rate > -100)
+        total = sum(h.value for h in hs) or 1
+        rate = day / max(total - day, 1) * 100
+        if mode == "easy":
+            return f"오늘 갖고 계신 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}.", ["get_portfolio"]
+        return f"오늘 내 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}. {pct(rate)} {'올랐어요' if day >= 0 else '내렸어요'}.", ["get_portfolio"]
+    if not code and re.search(r"(외국인|기관).{0,6}(뭐|어떤|무슨|어느).{0,6}(샀|사|팔|팔았)|(외국인|기관).{0,4}(많이)?\s?(산|판)\s?(거|종목)", message):
+        hs = await market.holdings()
+        if not hs:
+            return "보유 종목을 아직 불러오지 못했어요.", ["get_investor_flow"]
+        who = "orgn" if "기관" in t else "frgn"
+        whon = "기관" if who == "orgn" else "외국인"
+        rows = await asyncio.gather(*(market.investor_flow(h.code) for h in hs[:6]))
+        vals = [(h.name, (r[0].get(who, 0) if r else 0) * 1_000_000) for h, r in zip(hs[:6], rows)]
+        vals = [v for v in vals if abs(v[1]) >= 100_000_000]
+        if not vals:
+            return f"갖고 계신 종목에서 오늘 {whon}의 큰 매매는 아직 없어요.", ["get_investor_flow"]
+        buy = max(vals, key=lambda v: v[1]); sell = min(vals, key=lambda v: v[1])
+        parts = []
+        if buy[1] > 0:
+            parts.append(f"{josa(buy[0], '은는')} {krw_approx(buy[1])}어치 {'더 샀어요' if mode == 'easy' else '순매수예요'}")
+        if sell[1] < 0:
+            parts.append(f"{josa(sell[0], '은는')} {krw_approx(-sell[1])}어치 {'더 팔았어요' if mode == 'easy' else '순매도예요'}")
+        return f"내 종목 중 오늘 {whon}이 " + ", ".join(parts) + ".", ["get_investor_flow"]
+    if not code and re.search(r"시장\s?(요약|어때|어땠|상황|분위기)|시황|증시\s?(요약|어때|상황)|장\s?(어때|어땠|분위기)", message) and not re.search(r"미국|해외|나스닥|뉴욕", message):
+        idx = await market.kr_indices()
+        if not idx:
+            return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]
+        if mode == "easy":
+            return " ".join(f"{josa(i.name, '은는')} {easy_move(i.change_rate)}." for i in idx), ["get_kr_market"]
+        return "오늘 시장은 " + ", ".join(f"{i.name} {i.value:,.2f}, {move(i.change_rate, False)}" for i in idx) + "이에요.", ["get_kr_market"]
+    if not code and re.search(r"관심\s?종목", message):
+        wl = storage.get_settings("demo").watchlist
+        qs = [q for q in await asyncio.gather(*(market.quote(c) for c in wl)) if q]
+        if not qs:
+            return "관심 종목 시세를 아직 가져오지 못했어요.", ["get_quote"]
+        if mode == "easy":
+            return "관심 종목이에요. " + " ".join(f"{josa(q.name, '은는')} {easy_move(q.change_rate)}." for q in qs[:4]), ["get_quote"]
+        return "관심 종목이에요. " + " ".join(f"{josa(q.name, '은는')} {krw(q.price)}, {move(q.change_rate)}." for q in qs[:4]), ["get_quote"]
+    if re.search(r"(실적|배당|주총|주주총회|어닝).{0,8}(언제|일정|며칠|날짜)", message):
+        return "회사별 실적·배당 날짜는 아직 키바가 불러오지 않아요. 영웅문 종목 화면에서 확인해 주세요. 경제 발표 일정은 '이번 주 일정 알려줘'라고 물어보시면 돼요.", ["get_schedule"]
+    if re.search(r"예수금|주문\s?가능\s?금액|현금\s?(얼마|잔고)", message):
+        return "예수금과 주문 가능 금액은 아직 키바가 불러오지 않아요. 영웅문 계좌 화면에서 확인해 주세요.", []
+    if code and re.search(r"시가총액|시총|per|pbr|52주|거래량|배당률", message.lower()) and not _TERM_Q.search(message):
+        q = await market.quote(code)
+        name = q.name if q else market.name_of(code)
+        tail = (f" 지금 가격은 {krw(q.price)}, {easy_move(q.change_rate) if mode == 'easy' else move(q.change_rate)}." if q else "")
+        return f"{name}의 그 값은 아직 키바가 불러오지 않아요.{tail}", ["get_quote"]
     if "브리핑" in t and not code and not any(k in t for k in ["언제", "몇시", "설정", "바꿔", "그만", "멈춰", "끝"]):
         b = await build_briefing("demo", mark=False)
         return (b.script or "지금은 전해 드릴 새 소식이 없어요."), ["get_briefing"]
@@ -226,7 +343,14 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         q = await market.quote(code)
         if not q:
             return "미국 종목 시세를 가져오지 못했어요.", ["get_quote"]
-        return f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {move(q.change_rate)}.", ["get_quote"]
+        fix = ""
+        if re.search(r"왜\s?(떨어|내려|빠|하락)", message) and q.change_rate > 0:
+            fix = "사실 오늘은 올랐어요. "
+        elif re.search(r"왜\s?(올라|오른|상승|뛰)", message) and q.change_rate < 0:
+            fix = "사실 오늘은 내렸어요. "
+        why = " 미국 종목의 움직임 이유는 아직 분석하지 않아요." if "왜" in t else ""
+        mv = easy_move(q.change_rate) if mode == "easy" else move(q.change_rate)
+        return f"{fix}{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {mv}.{why}", ["get_quote"]
     if any(k in t for k in ["환율", "달러", "원달러", "원화"]) and not code:
         fx = await market.fx()
         if not fx:
@@ -238,7 +362,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not want:
             return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]
         return " ".join(f"{josa(i.name, '은는')} {i.value:,.2f}, 오늘 {move(i.change_rate)}." for i in want), ["get_kr_market"]
-    if not (code and not market_is_us(code)) and (any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "s&p"]) or re.search(r"다우(?!기술|데이타|데이터)", t)):  # '다우기술'은 국내 종목
+    if not (code and not market_is_us(code)) and (any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "s&p"]) or re.search(r"다우(?!기술|데이타|데이터)", t)) and not re.search(r"언제|일정|발표|결정|회의", t):  # '다우기술'은 국내 종목, 일정 질문은 아래 일정으로
         idx = await market.overseas()
         if not idx:
             return "미국 증시 데이터는 아직 연결되어 있지 않아요.", ["get_overseas_market"]
@@ -255,6 +379,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return "경제 지표 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
         return macro_speech(mode, want), ["get_schedule"]
     if any(k in t for k in ["일정", "발표", "언제", "금통위", "금리결정", "이벤트"]):
+        if re.search(r"미국|연준|fomc|파월", t.lower()):
+            allev = await market.schedule()
+            ev = ([e for e in allev if re.search(r"금리|FOMC|연준", e.title)] if "금리" in t else []) or [e for e in allev if re.search(r"미국|연준|FOMC|CPI|고용", e.title)] or allev
+            if ev:
+                return " ".join(f"{_when(e.date)} {e.title} 일정이 있어요." for e in ev[:2]), ["get_schedule"]
         kr = await upcoming(message, code, mode)
         if kr["text"]:
             return kr["text"], ["get_schedule"]
@@ -264,7 +393,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         return " ".join(f"{_when(e.date)} {e.title} 일정이 있어요." for e in ev[:2]), ["get_schedule"]
     if code and any(k in t for k in ["수급", "외국인", "기관", "개인", "누가사", "누가팔"]):
         q = await market.quote(code)
-        name = q.name if q else code
+        name = q.name if q else market.name_of(code)
         fl = flow.flow_speech(await market.investor_flow(code), easy=mode == "easy")
         if not fl:
             return f"{name} 투자자별 매매 정보는 아직 가져오지 못했어요.", ["get_investor_flow"]
@@ -277,14 +406,14 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     if code and "공시" in t:
         q = await market.quote(code)
         d = await market.disclosures([code])
-        name = q.name if q else code
+        name = q.name if q else market.name_of(code)
         if not d:
             return f"{name}의 최근 공시는 없어요.", ["get_disclosures"]
         return f"{name} 최근 공시는 {d[0].title.replace('ㆍ', ' ')}이에요.", ["get_disclosures"]
     if code and any(k in t for k in ["뉴스", "소식", "이슈"]):
         q = await market.quote(code)
-        n = await market.news(code, q.name if q else code)
-        name = q.name if q else code
+        n = await market.news(code, q.name if q else market.name_of(code))
+        name = q.name if q else market.name_of(code)
         if not n:
             return f"{name} 관련 새 소식은 아직 없어요.", ["get_news"]
         return f"{name} 최신 소식이에요. {headline(n[0].title)}.", ["get_news"]
@@ -295,8 +424,15 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         items = await market.news_for([(h.code, h.name) for h in hs[:5]])
         if not items:
             return "갖고 계신 종목의 새 소식은 아직 없어요.", ["get_news"]
-        names = {h.code: h.name for h in hs}
-        return "내 종목 소식이에요. " + " ".join(f"{names.get(i.code, '')}, {headline(i.title)}." for i in items[:3]), ["get_news"]
+        names, seen, picked = {h.code: h.name for h in hs}, set(), []
+        for i in items:  # 종목마다 1건씩, 최대 3종목
+            if i.code not in seen:
+                seen.add(i.code); picked.append(i)
+        def line(i):
+            n, h = names.get(i.code, ""), headline(i.title)
+            h = h[len(n):].lstrip(" ,.:·-") if n and h.replace(" ", "").startswith(n.replace(" ", "")) else h
+            return f"{n}, {h}."
+        return "내 종목 소식이에요. " + " ".join(line(i) for i in picked[:3]), ["get_news"]
     if not code and PF_RE.search(t):
         hs = await market.holdings()
         if not hs:
@@ -311,7 +447,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         h = next((x for x in hs if x.code == code), None)
         if not h:
             q = await market.quote(code)
-            return f"{josa(q.name if q else code, '은는')} 갖고 계신 주식이 없어요.", ["get_portfolio"]
+            return f"{josa(q.name if q else market.name_of(code), '은는')} 갖고 계신 주식이 없어요.", ["get_portfolio"]
         if mode == "investor":
             return f"{h.name} {h.qty}주, 평균 {krw(h.avg_price)}, 평가금액 {krw_approx(h.value)}.", ["get_portfolio"]
         tail = f"지금 가격으로 {krw_approx(h.value)}어치예요." if mode == "easy" else f"평균 {krw(h.avg_price)}에 사셨고, 평가금액은 {krw_approx(h.value)}이에요."
@@ -410,7 +546,19 @@ def _simple_market(text: str) -> bool:
     return bool(_MKT_Q.match(text.strip()))
 
 
+_last: dict[str, str] = {}  # 사용자별 마지막 답 ("다시 말해 줘")
+
+
 async def handle_chat(req: ChatRequest) -> ChatResponse:
+    r = await _handle_chat(req)
+    if r.reply and not r.end_conversation:
+        _last[req.user_id] = r.reply
+        if len(_last) > 500:
+            _last.pop(next(iter(_last)))
+    return r
+
+
+async def _handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
     _prune_sessions()
     mode = storage.get_settings(req.user_id).mode
@@ -423,6 +571,8 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
     heard = text if text != raw else None
 
     # 빠른 처리: 종료·주문은 LLM을 거치지 않아 즉시 응답 (음성은 지연이 체감되기 쉬움)
+    if re.search(r"다시\s?(말해|한\s?번|얘기|들려)|뭐라고(\s?했|요)?\??$|못\s?들었", text) and _last.get(req.user_id):
+        return ChatResponse(session_id=session_id, reply=_last[req.user_id], end_conversation=False, tools_used=[], heard=heard)
     if _wants_end(text):
         _sessions.pop(session_id, None)
         return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)

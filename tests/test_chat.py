@@ -84,3 +84,23 @@ def test_rules_from_backend_review():
     assert tools == ["get_schedule"]
     _, tools = asyncio.run(rule_based("내 종목 뉴스 알려줘", "normal"))
     assert tools == ["get_news"]
+
+
+def test_demo_questions_from_device_check(monkeypatch):
+    """12-08 맥 실측에서 못 알아듣거나 어긋났던 질문."""
+    import asyncio
+    from app.chat import rule_based
+    install(monkeypatch)
+    ask = lambda q, m="normal": asyncio.run(rule_based(q, m))[0]
+    assert "어제보다" in ask("어제보다 얼마나 벌었어")
+    assert ask("PER이 뭐야").startswith("PER은")
+    assert ask("공매도가 뭐야", "easy").startswith("공매도는")
+    assert "말씀드리지 않아요" in ask("목표가 얼마야")
+    assert "오늘 가장 많이 오른" in ask("제일 많이 오른 종목")
+    assert "오늘 가장 많이 내린" in ask("오늘 제일 많이 내린 거")
+    assert "산 가격 대비" in ask("수익률 제일 높은 거")
+    assert "불러오지 않아요" in ask("삼성전자 실적 언제야")
+    assert "자동매매는 키바가 하지 않아요" in ask("자동매매 해줘")
+    assert "잘 못 알아들었" not in ask("관심 종목 알려줘")
+    news = ask("내 종목 뉴스 알려줘")
+    assert "삼성전자, 삼성전자" not in news and "SK하이닉스, SK하이닉스" not in news

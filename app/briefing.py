@@ -58,6 +58,17 @@ def josa(word: str, pair: str = "이가") -> str:
     return word + (pair[0] if _final(word) else pair[1])
 
 
+def ieyo(word: str) -> str:
+    """'…이에요/예요': 받침 있으면 이에요. 숫자는 읽는 소리(영·일·삼·육·칠·팔은 받침), %는 '퍼센트'라 예요."""
+    w = word.rstrip()
+    c = w[-1:] if w else ""
+    if c.isdigit():
+        return w + ("이에요" if c in "013678" else "예요")
+    if c == "%" or not ("가" <= c <= "힣"):
+        return w + "예요"
+    return w + ("이에요" if _final(w) else "예요")
+
+
 def josa_ro(word: str) -> str:
     """로/으로 (받침 없음·ㄹ받침 → 로)."""
     f = _final(word)
