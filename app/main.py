@@ -134,12 +134,22 @@ async def _no_cache_ui(request: Request, call_next):
     return resp
 
 
+def _wake_thr() -> dict | None:
+    """모델마다 확률 눈금이 달라서, 모델 옆 KibaWake.json {"idle": 0.5, "talk": 0.7}의 기준값을 웹에 알려 줌 (없으면 웹 기본값)."""
+    try:
+        j = json.loads((WAKE_DIR / "KibaWake.json").read_text(encoding="utf-8"))
+        return {k: float(j[k]) for k in ("idle", "talk") if k in j and 0.05 <= float(j[k]) <= 0.99} or None
+    except Exception:
+        return None
+
+
 @app.get("/health")
 async def health():
     return {
         "status": "ok",
         "ui": ui_version(),
         "wake_model": (WAKE_DIR / "KibaWake.mlmodel").is_file(),
+        "wake_thr": _wake_thr(),
         "time": datetime.now(KST).isoformat(timespec="seconds"),
         "sources": {
             "kiwoom": "real" if settings.kiwoom_enabled else "off",

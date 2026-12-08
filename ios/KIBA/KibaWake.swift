@@ -49,7 +49,8 @@ final class KibaWake: NSObject, SNResultsObserving {
                 try? FileManager.default.removeItem(at: tmp)
                 try FileManager.default.moveItem(at: file, to: tmp)
                 let compiled = try MLModel.compileModel(at: tmp)
-                let model = try MLModel(contentsOf: compiled)
+                let cfg = MLModelConfiguration(); cfg.computeUnits = .cpuAndGPU  // 뉴럴엔진(fp16)에선 직접 만든 모델 점수가 0이 되는 경우가 있었음 (맥 시험). 1초 창 0.25초마다라 CPU·GPU로 충분
+                let model = try MLModel(contentsOf: compiled, configuration: cfg)
                 let ver = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Wake-Ver") ?? "-"
                 if let (name, shape) = Self.rawInput(model) {  // 직접 만든 호출어 모델
                     let ud = model.modelDescription.metadata[.creatorDefinedKey] as? [String: String]

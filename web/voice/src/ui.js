@@ -204,7 +204,7 @@ const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
-    API.on = true; API.src = h.sources || {}; API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
+    API.on = true; API.src = h.sources || {}; if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
     if (/^eleven/.test(API.src.tts || '')) { try { const v = localStorage.getItem('kiba-ev'); if (v) S.set.voice = v; } catch (e) { } fetch('/v1/tts/voices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.voices) { API.evs = j.voices; API.evDef = j.default; if (S.screen === 'setup') render(); } }).catch(() => { }); }
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
@@ -657,7 +657,7 @@ function contStop() {
 function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기. 아이폰에서 키바 목소리 재생 중에 받아쓰기가 꺼졌으면 바로 다시 켬
   bargeIn(); S.listening = true; buf = ''; S.interim = ''; S.note = ''; render();
   if (S.contOn === 'sr' && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { contRestart(); } }
-  // 대화는 '끝내기'나 "그만"까지 이어짐: 30초 조용하면 한 번 "더 궁금한 거 있으세요?" 묻고 다시 듣고, 그래도 조용하면 쉼 ("키바야"로 다시 부를 수 있음)
+  // 10초 동안 아무 말이 없으면 듣기를 멈추고 "키바야" 대기로 (대화 화면은 그대로)
   clearTimeout(S.contT); S.contT = setTimeout(() => {
     if (!(S.listening && !buf.trim() && !S.interim) || !S.talk) return;
     S.listening = false;
@@ -697,7 +697,7 @@ function kibaBarge(rest, fin) {
 }
 // ---------- '키바야' 전용 모델 (앱 4판부터): 앱이 소리 분류 모델의 '키바야' 확률을 보냄. 받아쓰기 글자보다 먼저·정확하게 잡음.
 // 키바가 말하는 중엔 키바 목소리로 스스로 깨지 않게 기준을 높임. 모델로 깨면 지금 문장을 끊지 않음(이어 말한 질문이 그대로 들어옴)
-const WAKE_THR = { idle: 0.8, talk: 0.92 };
+const WAKE_THR = { idle: 0.8, talk: 0.92 };  // 모델마다 다를 수 있어 서버 /health의 wake_thr(모델 옆 KibaWake.json)가 있으면 그 값으로 바꿈
 let mwLog = 0;
 function modelWake(c) {
   // 키바 목소리로 스스로 깨지 않게: 말하는 중과 말이 끝난 뒤 1초(스피커 울림·모델 지연)는 '말하는 중' 기준, 키바가 방금 "키바야"가 든 문장을 읽었으면 무시
