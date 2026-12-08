@@ -18,6 +18,9 @@ final class NativeSTT {
     private var silence: Timer?
     private var on = false
     private var tapped = false
+    private var frames = 0       // 마이크 버퍼가 들어오는지 (멈추면 0에서 안 늘어남)
+    private var lastFrames = -1
+    private var watch: Timer?
     private var errs = 0  // 기기 안 인식이 연달아 실패하면(한국어 모델 없음 등) 애플 서버 인식으로 바꿈
 
     static var state: String {
@@ -35,16 +38,34 @@ final class NativeSTT {
             self.send(["type": "log", "text": "engine config change"])
             self.restartEngine()
         }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+            guard let self, self.on else { return }
+            let r = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
+            self.send(["type": "log", "text": "route change \(r) running=\(self.engine.isRunning)"])
+            if !self.engine.isRunning { self.restartEngine() }
+        }
+        // 안전장치: 키바 목소리를 끊거나 틀 때 웹이 오디오 세션을 바꾸면 엔진이 소리 없이 멈출 수 있음 → 1.5초마다 확인해 다시 켬
+        watch = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            guard let self, self.on else { return }
+            if !self.engine.isRunning || self.frames == self.lastFrames {
+                self.send(["type": "log", "text": "watchdog restart running=\(self.engine.isRunning) frames=\(self.frames)"])
+                self.restartEngine()
+            }
+            self.lastFrames = self.frames
+        }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
-            guard let self, self.on,
-                  let t = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, t == AVAudioSession.InterruptionType.ended.rawValue else { return }
-            self.restartEngine()
+            guard let self, self.on, let t = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
+            self.send(["type": "log", "text": "interruption \(t)"])
+            if t == AVAudioSession.InterruptionType.ended.rawValue { self.restartEngine() }
         }
     }
 
     func start(words: [String]) {
         self.words = words
-        if on { send(["type": "state", "state": "listening"]); return }
+        if on {  // 이미 듣는 중이면(끼어들기 직후 등) 새 문장으로 다시 시작, 엔진이 멈춰 있으면 다시 켬
+            if !engine.isRunning { restartEngine() } else { silence?.invalidate(); newTask() }
+            send(["type": "state", "state": "listening"]); return
+        }
         switch SFSpeechRecognizer.authorizationStatus() {
         case .notDetermined:
             SFSpeechRecognizer.requestAuthorization { _ in DispatchQueue.main.async { self.start(words: words) } }
@@ -85,9 +106,10 @@ final class NativeSTT {
         let input = engine.inputNode
         let fmt = input.outputFormat(forBus: 0)
         guard fmt.sampleRate > 0, fmt.channelCount > 0 else { return false }
-        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] b, _ in self?.req?.append(b) }
+        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] b, _ in self?.req?.append(b); self?.frames &+= 1 }
         tapped = true
         engine.prepare()
+        lastFrames = -1
         do { try engine.start() } catch { send(["type": "log", "text": "engine start fail \(error.localizedDescription)"]); return false }
         newTask()
         return true

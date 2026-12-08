@@ -560,7 +560,7 @@ function contHear(text, fin) {
 }
 // 브리핑·답변 중 "키바야" → 바로 멈추고 듣기. "키바야, 삼성전자는?"처럼 이어 말하면 그 질문을 바로 받음
 function kibaBarge(rest, fin) {
-  const T = S.talk; bargeIn(); chime(); S.listening = true; S.barged = Date.now(); rest = dropWake(rest || ''); buf = fin && rest ? rest : ''; S.interim = rest;
+  const T = S.talk; bargeIn(); chime(); S.listening = true; S.barged = Date.now(); if (DICT && DICT.kick) setTimeout(() => DICT.kick(), 250); rest = dropWake(rest || ''); buf = fin && rest ? rest : ''; S.interim = rest;
   T.cap = '네, 말씀하세요.'; render();
   clearTimeout(bufT); clearTimeout(S.contT);
   if (fin && rest) bufT = setTimeout(contFlush, 700);
@@ -702,7 +702,7 @@ function nativeDict() {
       if (o.error === 'sr_denied') { window.KIBA_SR = 'denied'; window.kibaMic(window.KIBA_MIC); if (/^(air|talk|call|setup)$/.test(S.screen)) { S.micGuide = 'deny'; render(); } }  // 음성 인식 거절: 키바를 못 쓰고 설정으로 안내
       return;
     }
-    if (o.type === 'state') { on = o.state === 'listening'; if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
+    if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
     if (!on) return;
     if (whTalking()) {  // 키바가 말하는 중: 키바 목소리가 들어오므로 "키바야"일 때만 끼어들기
       if (o.type !== 'final') return; const rest = speechWake(o.text);
@@ -722,6 +722,7 @@ function nativeDict() {
       setTimeout(() => { if (pend && pend.p === p) { pend = null; rej(Object.assign(new Error('mic'), { code: 'mic' })); } }, 10000);  // 처음엔 음성 인식 허용 창이 떠서 넉넉히
       return p;
     },
+    kick() { try { NSTT.postMessage({ cmd: 'start', words: words() }); } catch (e) { } },  // 끼어들기 직후: 새 문장으로 다시 듣기 (엔진이 멈췄으면 앱이 다시 켬)
     stop() { if (!on) return Promise.resolve(); on = false; try { NSTT.postMessage({ cmd: 'stop' }); } catch (e) { } return Promise.resolve(); },
     // '말하기 끝': 지금까지 들린 문장(중간 결과)을 바로 가져가고, 같은 문장이 final로 또 오지 않게 새로 시작
     flush() { const t = lastP; lastP = ''; diag('tap-end ns ' + t.slice(0, 30)); try { NSTT.postMessage({ cmd: 'reset' }); } catch (e) { } return Promise.resolve(t); },
