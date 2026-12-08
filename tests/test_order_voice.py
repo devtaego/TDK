@@ -43,7 +43,7 @@ def test_explicit_order_opens_confirm_only():
 
 
 def test_easy_wording():
-    assert "파는 걸로" in oc("매도로", easy=True)["say"]
+    assert "파는 주문으로" in oc("매도로", easy=True)["say"]
 
 
 def test_unknown_buy_cash_not_read_as_9999():
