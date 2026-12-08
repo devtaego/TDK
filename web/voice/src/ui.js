@@ -625,7 +625,10 @@ function whWav(chunks, n, sr) {
 /* 아이폰 앱(WKWebView)에는 Safari 받아쓰기가 없어서, 마이크 하나 + 맥 Whisper(/v1/stt)로 받아쓰는 DICT를 만들어 씀.
    말소리 구간(VAD)을 잡아 끝나면 보내고, 결과를 onFinal로 넘김 → 기존 '키바야' 대기·듣기·이어 듣기 코드가 그대로 동작 */
 // 앱 진단: 서버 로그에 한 줄 남김 (소리·내용은 안 보냄)
-function diag(m) { if (!NATIVE || !API.on) return; try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200) }) }).catch(() => { }); } catch (e) { } }
+// 진단 기록: 기본은 들은 말 내용을 보내지 않음(한글은 '[n자]'로 가림). ?debug=1 또는 localStorage kiba-debug=1일 때만 앞 12자까지
+const DIAG_TXT = /[?&]debug=1/.test(location.search) || (() => { try { return localStorage.getItem('kiba-debug') === '1'; } catch (e) { return false; } })();
+const diagMask = m => DIAG_TXT ? String(m).replace(/[가-힣][가-힣0-9\s]{12,}/g, x => x.slice(0, 12) + '…') : String(m).replace(/[가-힣0-9][가-힣0-9\s,.?!]*/g, x => '[' + x.replace(/\s/g, '').length + '자]');
+function diag(m) { if (!NATIVE || !API.on) return; m = diagMask(m); try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200) }) }).catch(() => { }); } catch (e) { } }
 function whisperDict() {
   const cb = { p: [], f: [], s: [] }, X = { on: false, starting: null, ctx: null, node: null, src: null, seg: [], n: 0, pre: [], floor: -60, vo: 0, sil: 0, hot: 0, peak: -90, busy: 0 };
   const emit = (k, v) => cb[k].forEach(f => { try { f(v); } catch (e) { } });
@@ -1812,6 +1815,7 @@ function oFill(o, patch, s) {
 // 주문 화면 음성 명령: "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로", "주문 넣어"(확인 창만 열기)
 function orderVoice(text) {
   const o = S.order, s = A.find(o.code); if (!s) return;
+  text = String(text).replace(/제주/g, '세 주');  // 받아쓰기가 '세 주'를 '제주'로 적는 경우 (주문 화면에서만)
   S.interim = ''; o.heard = text;
   const r = A.orderCmd(text, { easy: isEasy(), side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: API.on ? null : oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()) });
   if (r.act === 'back') { o.say = ''; document.querySelector('[data-act=oback]') && document.querySelector('[data-act=oback]').click(); return; }

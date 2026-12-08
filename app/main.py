@@ -4,6 +4,7 @@
 문서:  http://localhost:8000/docs  (Swagger에서 바로 호출해볼 수 있음)
 """
 import asyncio
+import os
 import time
 import json
 import secrets
@@ -163,7 +164,11 @@ class DiagReq(BaseModel):
 async def diag(req: DiagReq):
     """아이폰 앱 진단 한 줄 (마이크·받아쓰기 상태). 소리나 대화 내용은 받지 않는다."""
     import logging
-    logging.getLogger("kiba.diag").warning("app: %s", req.m)
+    m = req.m
+    if os.getenv("KIBA_DIAG_TEXT") != "1":  # 들은 말은 기본으로 남기지 않음: 한글·숫자 덩어리는 글자 수로만
+        import re
+        m = re.sub(r"[가-힣0-9][가-힣0-9\s,.?!]*", lambda x: f"[{len(re.sub(r'\\s', '', x.group()))}자]", m)
+    logging.getLogger("kiba.diag").warning("app: %s", m)
     return {"ok": True}
 
 

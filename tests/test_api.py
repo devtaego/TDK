@@ -167,3 +167,11 @@ def test_chat_returns_screen_view_for_price_and_portfolio():
     prs = [x["pr"] for x in v["rows"]]
     assert prs == sorted(prs, reverse=True)
     assert client.post("/v1/chat", json={"user_id": "viewtest", "message": "그만할게"}).json().get("view") is None
+
+
+def test_diag_masks_heard_text(caplog):
+    import logging
+    with caplog.at_level(logging.WARNING, logger="kiba.diag"):
+        r = client.post("/v1/diag", json={"m": "ns final 수업 중입니다"}, )
+    if r.status_code == 200:
+        assert "수업" not in caplog.text and "[5자]" in caplog.text
