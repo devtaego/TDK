@@ -172,7 +172,8 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
     if t.replace(" ", "").startswith(name.replace(" ", "")):  # "KT&G 뉴스, KT&G, 무역의 날…" 처럼 이름을 두 번 읽지 않게
         t = t[len(name):].lstrip(" ,.:·-") or t
     if mode == "easy":
-        return f"{name} 관련 뉴스가 있었어요. {plain_news(t)}."
+        short = plain_news(title, name)
+        return f"{name} 관련 뉴스가 있었어요. {short}." if short else f"{name} 관련 뉴스가 있었어요."
     return f"{name} 소식이에요. {t}." if mode != "investor" else f"{name} 뉴스, {t}."
 
 
@@ -244,7 +245,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                                   [x.change_rate for x in holdings if x.code != h.code])
                 sp = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted)
                 if mode != "investor" or c.kind in ("disclosure", "news"):
-                    sp = _end(sp) + " " + (easy_cause(c.kind, c.item.title if c.item else None, c.text) if mode == "easy" else c.text)
+                    sp = _end(sp) + " " + (easy_cause(c.kind, c.item.title if c.item else None, c.text, h.name) if mode == "easy" else c.text)
                 item = BriefingItem(
                     key=key, kind="anomaly", title=f"{h.name} {'급등' if h.change_rate > 0 else '급락'}",
                     score=50 + abs(a.z) * 5, speech=sp,

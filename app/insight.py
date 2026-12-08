@@ -25,7 +25,7 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
     c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, peers)
     text = c.text + "."
     if mode == "easy":  # 쉽게: '공시'·공시 제목 대신 무슨 소식인지 풀어서
-        text = easy_cause(c.kind, c.item.title if c.item else None, c.text) + "."
+        text = easy_cause(c.kind, c.item.title if c.item else None, c.text, q.name) + "."
     prec = None
     if c.kind == "disclosure" and c.item:
         prec = await market.precedent(code, c.item.title, today)

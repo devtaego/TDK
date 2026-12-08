@@ -33,18 +33,26 @@ def easy_move(rate: float) -> str:
     return f"{size} {'올랐어요' if rate > 0 else '내렸어요'}"
 
 
-def plain_news(title: str) -> str:
-    """뉴스 제목은 길고 어려우니 첫 마디만 짧게."""
-    t = headline(title)
-    return t.split(",")[0].strip()[:30]
+def plain_news(title: str, name: str = "") -> str:
+    """뉴스 제목은 길고 어려우니 짧은 한 조각만. 종목 이름뿐인 조각은 건너뛰고, 어절 단위로 6어절까지."""
+    key = name.replace(" ", "")
+    for part in headline(title).split(","):
+        p = part.strip()
+        rest = p.replace(" ", "")
+        if key and rest.startswith(key):
+            p = p[len(name):].strip() if p.startswith(name) else p
+        if len(p.split()) < 2:
+            continue
+        return " ".join(p.split()[:6])
+    return ""
 
-
-def easy_cause(kind: str, item_title: str | None, default: str) -> str:
+def easy_cause(kind: str, item_title: str | None, default: str, name: str = "") -> str:
     """'왜 움직였나'를 쉽게: 공시 이름 대신 무슨 발표인지, 용어 없이."""
     if kind == "disclosure" and item_title:
         return f"오늘 회사가 {plain_disclosure(item_title)} 발표를 했는데, 그 영향으로 보여요"
     if kind == "news" and item_title:
-        return f"관련해서 이런 뉴스가 있었어요. {plain_news(item_title)}"
+        short = plain_news(item_title, name)
+        return f"관련해서 이런 뉴스가 있었어요. {short}" if short else "관련 뉴스가 나왔어요"
     if kind == "market":
         return "이 회사만의 일이라기보다, 오늘 주식시장 전체가 같이 움직였어요"
     if kind == "normal":

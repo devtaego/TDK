@@ -163,3 +163,12 @@ def test_iphone_hanik_variants():
     from app.services.market import market
     for t in ["하이가 얼마니", "하니가 얼마야"]:
         assert market.resolve_code(fix_transcript(t)) == "000660", t
+
+
+def test_news_titles_read_cleanly():
+    from app.plain import plain_news
+    from app.speech import headline
+    assert plain_news("SK하이닉스, 협력사 금융 지원 확대", "SK하이닉스") == "협력사 금융 지원 확대"
+    assert plain_news("SK하이닉스", "SK하이닉스") == ""
+    h = headline("[단독] 한미사이언스 11%↓ ③ 액상형 문 다시 두드릴까")
+    assert "↓" not in h and "③" not in h and "하락" in h

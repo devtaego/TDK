@@ -3,6 +3,7 @@
 등락 원인을 확정할 수는 없어서, 확인된 근거 중 가장 가까운 것 하나를 골라 "~로 보여요"로 말한다.
 우선순위: 오늘 공시 > 관련 뉴스 > 시장 전체 흐름 > 평소 범위 안 > 확인된 이유 없음
 """
+import re
 from dataclasses import dataclass
 
 from ..schemas import NewsItem
@@ -30,7 +31,8 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
             return Cause("disclosure", f"오늘 나온 {_clean(d.title)} 공시 영향으로 보여요", d)
     if news:
         n = max(news, key=importance.base_score)
-        return Cause("news", f"관련해서 {headline(n.title)}, 이런 보도가 있었어요", n)
+        h = re.sub(r"[\s,]*(이런|이렇게|이같은)$", "", headline(n.title))  # 제목이 '이런'으로 끝나면 '이런, 이런 보도가'가 되지 않게
+        return Cause("news", f"관련해서 {h}, 이런 보도가 있었어요", n)
     same = [r for r in peer_rates if (r > 0) == (rate > 0) and abs(r) >= abs(rate) * 0.5]
     if peer_rates and len(same) >= max(2, len(peer_rates) * 0.6):
         return Cause("market", "개별 이슈보다는 시장 전체 흐름을 따라 움직인 것으로 보여요")

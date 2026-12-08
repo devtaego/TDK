@@ -76,6 +76,8 @@ def headline(title: str) -> str:
     import re
     t = re.sub(r"[\ufeff\u200b-\u200d\u2060]", "", title or "").strip()  # BOM·폭 없는 문자
     t = re.sub(r"^\s*(\[[^\]]{1,12}\]|【[^】]{1,12}】|<[^>]{1,12}>)\s*", "", t)  # [단독] [속보] 같은 머리말
+    t = re.sub(r"[\u2460-\u2473\u24b6-\u24e9\u2776-\u277f]", "", t)  # ①②③ 같은 연재 번호
+    t = t.replace("↓", " 하락").replace("↑", " 상승").replace("▼", " 하락").replace("▲", " 상승")
     t = re.sub(r"\s*(…|\.{2,}|·{2,})\s*$", "", t)  # 잘린 끝의 말줄임표
     t = re.sub(r"[,·]\s*$", "", t)
     t = re.sub(r"\s*(…|\.{2,})\s*", ", ", t)
