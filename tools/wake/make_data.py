@@ -34,7 +34,8 @@ SR = 16000
 POS = ["키바야", "키바야.", "키바야!", "키바야?", "키바야~", "키바 야", "키이바야"]
 NEG = ["키보드", "기분이야", "기다려", "키위야", "피바다", "이봐요", "키바가 뭐야", "키바예요", "키바의 브리핑이에요", "키바는",
        "비바", "시바", "기억나", "잘 봐야 해", "가방아", "키다리", "키워야", "가봐야", "치워야", "카바야", "기바", "키바",
-       "키움증권", "이바지", "기바위", "키마야", "티바야", "피바야", "디바야"]
+       "키움증권", "이바지", "기바위", "키마야", "티바야", "피바야", "디바야",
+       "키바가", "기바가", "키보야", "이바야", "키바도", "키바랑", "기바요", "키다야", "치바야", "키박스", "기봐"]
 SENT = ["삼성전자 얼마야", "오늘 코스피 어때", "SK하이닉스 왜 올랐어", "내 수익률 알려 줘", "브리핑 해 줘", "그만", "다음",
         "오늘 날씨 어때", "점심 뭐 먹을까", "회의는 세 시에 시작해요", "엔비디아는 어제 2퍼센트 올랐어요",
         "지금 보유 중인 종목은 다섯 개예요", "네, 말씀하세요", "필요하면 언제든 불러 주세요", "오늘 미국 증시는 혼조로 마감했어요",
@@ -106,6 +107,35 @@ def noise(n: int, level: float, pink: bool) -> list[float]:
 def norm(x: list[float], peak: float) -> list[float]:
     m = max((abs(v) for v in x), default=0)
     return [v * peak / m for v in x] if m > 0 else x
+
+
+def babble(beds: list[list[float]], n: int) -> list[float]:
+    """발표장 웅성거림: 말소리 3~5개를 겹쳐 작게."""
+    out = [0.0] * n
+    for b in random.sample(beds, min(len(beds), random.randint(3, 5))):
+        s0 = random.randint(0, max(0, len(b) - n))
+        for i, v in enumerate(b[s0:s0 + n]):
+            out[i] += v
+    return norm(out, random.uniform(0.02, 0.12))
+
+
+def claps(n: int) -> list[float]:
+    """박수: 짧은 잡음 덩어리를 여기저기."""
+    out = [0.0] * n
+    for _ in range(random.randint(4, 14)):
+        at, amp = random.randint(0, n - 1), random.uniform(0.05, 0.3)
+        for i in range(at, min(n, at + 600)):
+            out[i] += random.uniform(-1, 1) * amp * math.exp(-(i - at) / 120)
+    return out
+
+
+def room(x: list[float]) -> list[float]:
+    """간단한 울림(강당): 늦게 오는 메아리 몇 개."""
+    out = x[:] + [0.0] * 4000
+    for d, g in ((random.randint(400, 900), 0.35), (random.randint(1200, 2000), 0.22), (random.randint(2500, 3800), 0.12)):
+        for i, v in enumerate(x):
+            out[i + d] += v * g
+    return out[:len(x) + 2000]
 
 
 def place(word: list[float], length: int, bed: list[float] | None = None) -> list[float]:
@@ -273,6 +303,10 @@ def main() -> None:
             if k % 3 == 1 and beds:
                 bed = norm(random.choice(beds), random.uniform(0.03, 0.15))
             y = place(y, SR, bed)
+            if k % 4 == 2 and len(beds) >= 3:  # 발표장 웅성거림 위에서 부르기
+                y = [v + e for v, e in zip(y, babble(beds, len(y)))]
+            if k % 5 == 3:  # 강당 울림
+                y = room(y)[:len(y)]
             if k % 2 == 0:
                 y = [v + e for v, e in zip(y, noise(len(y), random.uniform(0.001, 0.02), k % 4 == 0))]
             save("kibaya", y)
@@ -288,6 +322,11 @@ def main() -> None:
             save("other", y)
     for i in range(max(150, n["kibaya"] // 4)):
         save("background", noise(SR, random.choice([0.0005, 0.002, 0.008, 0.03]), i % 2 == 0))
+    for i in range(max(100, n["kibaya"] // 6)):  # 웅성거림·박수만 있는 소리 (부르지 않았는데 깨지 않게)
+        y = babble(beds, SR) if beds and i % 3 else claps(SR)
+        if i % 4 == 0:
+            y = room(y)[:SR]
+        save("other" if i % 3 else "background", y)
     for _, x in src.get("bg_rec", []):
         for i in range(0, max(1, len(x) - SR), SR // 2):
             save("background", x[i:i + SR])
