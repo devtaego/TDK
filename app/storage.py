@@ -1,23 +1,25 @@
-"""SQLite 저장소: 사용자 설정, 이미 전달한 정보 기록(중복 제거용)."""
+"""저장소: 사용자 설정, 이미 전달한 정보 기록(중복 제거용).
+
+.env에 Supabase URL·키·데모 사용자 UUID가 모두 있으면 Supabase(air 스키마)에 저장하고,
+없으면 로컬 SQLite(air.db)에 저장한다.
+"""
+import logging
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
 
-_KST = ZoneInfo("Asia/Seoul")
-
-
-def _now_kst() -> datetime:
-    """하루 알림 예산의 '오늘'과 장 마감 시각은 서버가 어느 나라에 있든 한국 시간 기준."""
-    return datetime.now(_KST).replace(tzinfo=None)
+import httpx
 
 from .config import settings
 from .schemas import UserSettings
 
+DEMO_ID = "demo"  # 앱·테스트가 쓰는 사용자 이름. Supabase에서는 데모 사용자 UUID로 바꿔 쓴다
 _lock = threading.Lock()
+log = logging.getLogger("air.storage")
 
 
+# ---------- SQLite (기본) ----------
 def _conn() -> sqlite3.Connection:
     conn = sqlite3.connect(settings.db_path, check_same_thread=False)
     conn.execute(
@@ -28,18 +30,10 @@ def _conn() -> sqlite3.Connection:
         " user_id TEXT NOT NULL, item_key TEXT NOT NULL, delivered_at TEXT NOT NULL,"
         " PRIMARY KEY (user_id, item_key))"
     )
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS push_log ("
-        " user_id TEXT NOT NULL, day TEXT NOT NULL, item_key TEXT NOT NULL, sent_at TEXT NOT NULL,"
-        " PRIMARY KEY (user_id, day, item_key))"
-    )
-    try:  # 점수 칸이 생기기 전에 만든 DB 파일에도 칸을 더한다
-        conn.execute("ALTER TABLE push_log ADD COLUMN score REAL NOT NULL DEFAULT 0")
-    except sqlite3.OperationalError:
-        pass
     return conn
 
 
+# SQLite 연결을 열고 자동으로 닫음
 @contextmanager
 def _db():
     """커밋 후 반드시 닫는다 (sqlite3의 'with conn'은 닫지 않음 → ResourceWarning 원인)."""
@@ -51,13 +45,39 @@ def _db():
         conn.close()
 
 
+# ---------- Supabase (.env에 키가 있을 때) ----------
+def _uid(user_id: str) -> str:
+    return settings.supabase_demo_user_id if user_id == DEMO_ID else user_id
+
+
+# Supabase 요청 한 번
+def _sb(method: str, table: str, **kwargs) -> httpx.Response:
+    with httpx.Client(**settings.supabase_http) as c:
+        r = c.request(method, "/" + table, **kwargs)
+    r.raise_for_status()
+    return r
+
+
+# 있으면 고치고 없으면 추가
+def _sb_upsert(table: str, conflict: str, rows) -> None:
+    _sb("POST", table, params={"on_conflict": conflict}, headers={"Prefer": "resolution=merge-duplicates"}, json=rows)
+
+
+# ---------- 다른 파일이 쓰는 함수 ----------
 def get_settings(user_id: str) -> UserSettings:
+    if settings.supabase_enabled:
+        rows = _sb("GET", "user_settings", params={"user_id": f"eq.{_uid(user_id)}", "select": "data"}).json()
+        return UserSettings.model_validate(rows[0]["data"]) if rows else UserSettings()
     with _lock, _db() as conn:
         row = conn.execute("SELECT data FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
     return UserSettings.model_validate_json(row[0]) if row else UserSettings()
 
 
+# 설정 저장
 def save_settings(user_id: str, s: UserSettings) -> UserSettings:
+    if settings.supabase_enabled:
+        _sb_upsert("user_settings", "user_id", {"user_id": _uid(user_id), "data": s.model_dump(mode="json")})
+        return s
     with _lock, _db() as conn:
         conn.execute(
             "INSERT INTO user_settings (user_id, data) VALUES (?, ?)"
@@ -67,30 +87,29 @@ def save_settings(user_id: str, s: UserSettings) -> UserSettings:
     return s
 
 
-# 키 안에 날짜가 든 항목(이상 변동 'anomaly:{code}:{거래일}')은 같은 키가 다른 날 다시 나올 일이 없어 오래 기억한다.
-# 24시간만 보면 금요일 장 마감 뒤 알린 움직임을 토·일·월요일 아침에 키움 '직전 등락률' 그대로 다시 알린다.
-DATED_KEY_HOURS = 24 * 7
-
-
-def already_delivered(user_id: str, keys: list[str], within_hours: int = 24) -> set[str]:
-    """최근 within_hours 안에 전달한 키 집합 (날짜가 든 이상 변동 키는 7일)."""
-    if not keys:
-        return set()
-    now = datetime.now()
-    marks = ",".join("?" * len(keys))
+# 최근에 이미 전달한 항목 키
+def delivered_keys(user_id: str) -> set[str]:
+    """4일: 금요일 공시를 월요일에도 찾으므로(dart.py) 금요일에 알린 것을 월요일 밤까지 기억한다."""
+    since = (datetime.now(timezone.utc) - timedelta(days=4)).isoformat()
+    if settings.supabase_enabled:
+        rows = _sb("GET", "delivered_items", params={
+            "user_id": f"eq.{_uid(user_id)}", "delivered_at": f"gte.{since}", "select": "item_key"}).json()
+        return {r["item_key"] for r in rows}
     with _lock, _db() as conn:
-        rows = conn.execute(
-            f"SELECT item_key, delivered_at FROM delivered WHERE user_id = ? AND delivered_at >= ? AND item_key IN ({marks})",
-            (user_id, (now - timedelta(hours=max(within_hours, DATED_KEY_HOURS))).isoformat(), *keys),
-        ).fetchall()
-    def since(k: str) -> str:
-        hours = max(within_hours, DATED_KEY_HOURS) if k.startswith("anomaly:") else within_hours
-        return (now - timedelta(hours=hours)).isoformat()
-    return {k for k, at in rows if at >= since(k)}
+        rows = conn.execute("SELECT item_key FROM delivered WHERE user_id = ? AND delivered_at >= ?",
+                            (user_id, since)).fetchall()
+    return {r[0] for r in rows}
 
 
+# 전달한 항목 기록
 def mark_delivered(user_id: str, keys: list[str]) -> None:
-    now = datetime.now().isoformat()
+    if not keys:
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    if settings.supabase_enabled:
+        _sb_upsert("delivered_items", "user_id,item_key",
+                   [{"user_id": _uid(user_id), "item_key": k, "delivered_at": now} for k in dict.fromkeys(keys)])
+        return
     with _lock, _db() as conn:
         conn.executemany(
             "INSERT INTO delivered (user_id, item_key, delivered_at) VALUES (?, ?, ?)"
@@ -99,33 +118,20 @@ def mark_delivered(user_id: str, keys: list[str]) -> None:
         )
 
 
+# 전달 기록 초기화
 def reset_delivered(user_id: str) -> None:
+    if settings.supabase_enabled:
+        _sb("DELETE", "delivered_items", params={"user_id": f"eq.{_uid(user_id)}"})
+        return
     with _lock, _db() as conn:
         conn.execute("DELETE FROM delivered WHERE user_id = ?", (user_id,))
-        conn.execute("DELETE FROM push_log WHERE user_id = ?", (user_id,))
 
 
-def pushes_today(user_id: str) -> int:
-    day = _now_kst().date().isoformat()
-    with _lock, _db() as conn:
-        return conn.execute("SELECT COUNT(*) FROM push_log WHERE user_id = ? AND day = ?", (user_id, day)).fetchone()[0]
-
-
-def claim_push(user_id: str, key: str, cap: int, score: float = 0.0, now=None) -> bool:
-    """하루 알림 상한에서 한 칸을 쓴다. 이미 오늘 보낸 키면 True(다시 보여줘도 됨), 다 썼으면 False.
-
-    2026-12-08 에 analysis/alert_budget.py 를 지우면서 단순 상한만 남겼다. 그 파일에 있던
-    '마지막 칸은 더 큰 변동을 위해 아껴 둔다' · '14:30 이후엔 아끼지 않는다' 규칙은 빠졌다.
-    score 는 호출부 호환을 위해 받아 두고 기록만 한다."""
-    now = now or _now_kst()
-    day = now.date().isoformat()
-    with _lock, _db() as conn:
-        if conn.execute("SELECT 1 FROM push_log WHERE user_id = ? AND day = ? AND item_key = ?", (user_id, day, key)).fetchone():
-            return True
-        sent = conn.execute("SELECT COUNT(*) FROM push_log WHERE user_id = ? AND day = ?",
-                            (user_id, day)).fetchone()[0]
-        if cap and sent >= cap:
-            return False
-        conn.execute("INSERT INTO push_log (user_id, day, item_key, sent_at, score) VALUES (?, ?, ?, ?, ?)",
-                     (user_id, day, key, now.isoformat(), score))
-        return True
+# 저장소가 안 될 때 기본값으로 계속
+def or_default(default, fn, *args):
+    """대화·브리핑처럼 저장소 없이도 답할 수 있는 곳에서만 쓴다. 설정 화면에 쓰면 기본값이 저장값을 덮을 수 있다."""
+    try:
+        return fn(*args)
+    except httpx.HTTPError as e:  # 문구에 사용자 ID가 든 주소가 있어서 종류만 남긴다
+        log.warning("저장소 %s 실패: %s", fn.__name__, type(e).__name__)
+        return default

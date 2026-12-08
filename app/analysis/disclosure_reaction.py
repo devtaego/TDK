@@ -1,4 +1,7 @@
-"""공시 반응 측정 (데이터팀 disclosure-reaction-v1 / disclosure-sector-v1 / disclosure-precedent-v1).
+"""공시 반응 측정 — briefing 브랜치 app/analysis/disclosure_reaction.py 에서 가져옴 (2026-12-09, 인수인계).
+backend 에서는 공시 일정 점수·일정 카드 반응도에만 쓴다 (공시 알림 중요도는 기존 키워드 표 그대로).
+
+(데이터팀 disclosure-reaction-v1 / disclosure-sector-v1 / disclosure-precedent-v1).
 
 데이터팀이 5년치 공시 29,081건마다 그 종목의 시장조정 초과수익률(AR)을 재고, (공시 유형 × 섹터 × 규모) 칸으로
 모아 '평소 대비 몇 배 움직이나'(relative)와 95% 구간(ci_low·ci_high)을 냈다. 별점은 매기지 않는다
@@ -134,17 +137,12 @@ def build_table(cell_rows: list[dict], profile_rows: list[dict]) -> Table:
     return Table(cells, profiles)
 
 
-def enrich(item, table: Table):
-    """공시 NewsItem 에 유형·별점·전형값을 붙인 사본. 측정 안 된 공시는 유형만 비운다."""
-    if item.source != "disclosure":
-        return item
-    typ = event_type(item.title)
-    c = table.cell(typ, item.code) if (typ and table) else None
-    return item.model_copy(update={
-        "reaction_type": typ or "", "reaction_level": c.level if c else "",
-        "typical": round(c.relative, 3) if c and c.relative is not None else None,
-        "reaction_basis": c.basis if c else ("unmeasured" if not typ else "table_missing"),
-    })
+def level_score(cell: Cell) -> float:
+    """칸의 반응 크기 → 공시 중요도 0~1 (briefing importance.base_score 와 같은 값).
+    strong = 0.7 + 0.1 × (배수 − 1), 최대 1.0 · weak 0.5 · none 0.3"""
+    if cell.level == "strong":
+        return round(min(1.0, 0.7 + 0.1 * ((cell.relative or STRONG_RELATIVE) - 1)), 3)
+    return {"weak": 0.5, "none": 0.3}[cell.level]
 
 
 def times_text(x: float) -> str:

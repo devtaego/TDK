@@ -78,6 +78,7 @@ def test_naver_news_uses_api_hub_headers_and_cleans_title(monkeypatch):
         assert request.headers["X-NCP-APIGW-API-KEY-ID"] == "myid"
         assert request.headers["X-NCP-APIGW-API-KEY"] == "mysecret"
         assert request.url.params["sort"] == "date"
+        assert request.url.params["display"] == "100"
         return httpx.Response(200, json={"items": [
             {"title": "<b>삼성</b>전자 &amp; 테스트", "originallink": "https://origin", "link": "https://naver", "pubDate": "d"},
         ]})
@@ -95,21 +96,11 @@ def test_naver_news_http_error_raises(monkeypatch):
         asyncio.run(news.search_news("bad", "bad", "005930", "삼성전자"))
 
 
-def test_dart_queries_each_company_by_corp_code(monkeypatch):
-    """전 종목 목록은 쪽 상한에서 잘린다 → 고유번호가 있으면 종목별로 조회한다."""
-    seen = []
+def test_disclosures_read_every_page(monkeypatch):
+    def handler(req):
+        page = req.url.params["page_no"]
+        return httpx.Response(200, json={"status": "000", "total_page": 7, "list": [{"stock_code": "005930", "report_nm": page}]})
 
-    def handler(request):
-        corp = request.url.params.get("corp_code")
-        seen.append(corp)
-        rows = {"00126380": [{"stock_code": "005930", "report_nm": "공급계약", "rcept_no": "20261208000001",
-                              "rcept_dt": "20261208"}],
-                "00164779": [{"stock_code": "000660", "report_nm": "배당", "rcept_no": "20261208000002",
-                              "rcept_dt": "20261208"}]}.get(corp, [])
-        return httpx.Response(200, json={"status": "000" if rows else "013", "total_page": 1, "list": rows})
-
-    _mock_http(monkeypatch, handler)
-    items = asyncio.run(dart.recent_disclosures("k", ["005930", "000660"], 3,
-                                                {"005930": "00126380", "000660": "00164779"}))
-    assert sorted(seen) == ["00126380", "00164779"]  # 전체 목록(코드 없음)은 부르지 않는다
-    assert [i.code for i in items] == ["000660", "005930"]  # 최근 접수번호부터
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    assert [i.title for i in asyncio.run(dart.recent_disclosures("k", ["005930"]))] == list("1234567")

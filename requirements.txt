@@ -1,10 +1,10 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 httpx>=0.27
-certifi>=2023.7
+anthropic>=2.10
 pydantic>=2.7
 pydantic-settings>=2.3
-anthropic>=0.40
+numpy>=2.0
+supertonic>=1.3,<2
+tzdata; sys_platform == "win32"
 pytest>=8.0
-websockets>=12
-tzdata>=2024.1  # 윈도우에는 시간대 DB 가 없어 zoneinfo("Asia/Seoul") 이 실패한다

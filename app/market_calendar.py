@@ -1,6 +1,6 @@
 """국내 증시 거래일 판단. app/data/krx_holidays.json 을 읽는다.
 
-파일은 pipeline/krx_holidays/build_krx_holidays.py 가 만든다 (지수 일봉 실측 + 법정 공휴일·거래소 규정).
+파일은 로컬 수집기 air-local/krx_holidays/build_krx_holidays.py 가 만든다 (briefing 브랜치에서 가져옴, 2026-12-09) (지수 일봉 실측 + 법정 공휴일·거래소 규정).
 형식은 data_analysis 의 shared/universe/holidays.json 과 같다 (holidays·covered_through) — 두 쪽이 같은 파일을 쓸 수 있다.
 
   holidays_from ~ covered_through : 확정 (과거는 실측, 올해 남은 날은 법정 공휴일·연말 휴장)
@@ -48,7 +48,7 @@ class _Calendar:
         if cov == "unknown":
             if d.year not in self._warned:
                 self._warned.add(d.year)
-                log.warning("휴장일 달력이 %s 를 덮지 못합니다. 평일=거래일로 근사합니다 (pipeline/krx_holidays 다시 실행)", d)
+                log.warning("휴장일 달력이 %s 를 덮지 못합니다. 평일=거래일로 근사합니다 (air-local/krx_holidays 다시 실행)", d)
             return False
         return d in (self.holidays if cov == "confirmed" else self.provisional)
 

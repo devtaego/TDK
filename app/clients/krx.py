@@ -4,6 +4,7 @@ import httpx
 URL = "https://apis.data.go.kr/1160100/GetKrxListedInfoService_V2/getItemInfo_V2"
 
 
+# KRX 종목 목록(종목명→코드)을 받음
 def latest_listed_names(api_key: str) -> dict[str, str]:
     """기준일이 가장 최근인 종목 목록 (응답이 최신 날짜부터 오므로 날짜가 바뀌면 멈춘다)."""
     out: dict[str, str] = {}

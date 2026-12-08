@@ -5,6 +5,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# 환경변수(.env)를 읽는 설정 모음
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -23,31 +24,27 @@ class Settings(BaseSettings):
     naver_client_id: str = ""
     naver_client_secret: str = ""
 
-    # FRED (fred.stlouisfed.org) - 미국 경제지표 발표 일정
+    # FRED (fred.stlouisfed.org) - 미국 지수 종가, 경제지표 발표 일정
     fred_api_key: str = ""
 
-    # LLM (없으면 규칙 기반 응답으로 동작)
+    # Claude API (platform.claude.com) - 규칙이 모르는 질문의 종류만 고른다. 없으면 규칙만으로 동작
     anthropic_api_key: str = ""
-    llm_model: str = "claude-haiku-5-5"  # 음성은 응답 속도가 중요해서 가벼운 모델 기본
-    briefing_llm_model: str = ""
-    chat_per_min: int = 10  # 사용자별 1분 대화 요청 상한. 넘으면 429 + "잠깐 쉬었다가" 안내. 0이면 무제한
-    chat_per_day: int = 200  # 사용자별 하루 대화 요청 상한
+    llm_model: str = "claude-haiku-5-5"  # 종류만 고르므로 가장 가벼운 모델
 
-
-    # 공시 게시 시각을 DART 웹 목록에서 받을지 (OpenDART 는 날짜만 준다). 데이터팀 정본과 같은 원천
-    dart_web_time: bool = True
-    # 팀 AIR 데이터베이스(Supabase, 스키마 air). PostgREST 로 GET 만 한다. 서버용 secret 키 필요
-    supabase_url: str = ""
-    supabase_key: str = ""
-
-    # 모의계좌 주문 (기본 꺼짐). 모의투자 서버(KIWOOM_USE_MOCK_SERVER=true)이고 API_TOKEN이 있을 때만 열린다.
-    # 주문 화면에서 손으로 누르고 확인 창에서 한 번 더 눌러야 나간다. 음성으로는 주문하지 않는다
-    order_enabled: bool = False
+    # ElevenLabs (elevenlabs.io) - 모의투자면 모두, 실서버면 잔고 없는 공개 문장만 읽는다. 키가 없으면 모두 서버 안에서 읽는다
+    elevenlabs_api_key: str = ""
+    elevenlabs_voice_female: str = "uyVNoMrnUku1dZyVEXwD"  # Anna Kim
+    elevenlabs_voice_male: str = "0mlAtfsvMzFpppUuNWkV"  # Seunghyeon
 
     # 앱 → 서버 인증 토큰. 비워두면 인증 없이 열림(로컬 개발용)
     api_token: str = ""
 
     db_path: str = "air.db"
+
+    # Supabase (supabase.com) - SQL로 만든 테이블을 올릴 프로젝트. 키는 .env에만 넣는다
+    supabase_url: str = ""
+    supabase_key: str = ""
+    supabase_demo_user_id: str = ""  # 데모 사용자의 UUID (Authentication → Users에서 확인)
 
     @property
     def kiwoom_enabled(self) -> bool:
@@ -69,26 +66,20 @@ class Settings(BaseSettings):
     def fred_enabled(self) -> bool:
         return bool(self.fred_api_key)
 
-
-    @property
-    def supabase_read_enabled(self) -> bool:
-        return bool(self.supabase_url and self.supabase_key)
-
-    @property
-    def supabase_http(self) -> dict:
-        """Supabase REST(air 스키마)용 httpx 클라이언트 옵션. backend 브랜치와 같은 모양으로 맞춘다."""
-        return {"base_url": self.supabase_url.rstrip("/") + "/rest/v1", "timeout": 10, "headers": {
-            "apikey": self.supabase_key, "Authorization": "Bearer " + self.supabase_key,
-            "Accept-Profile": "air", "Content-Profile": "air"}}
-
-    @property
-    def order_ready(self) -> bool:
-        """실전 서버에서는 어떤 설정이어도 주문하지 않는다."""
-        return bool(self.order_enabled and self.kiwoom_enabled and self.kiwoom_use_mock_server and self.api_token)
-
     @property
     def llm_enabled(self) -> bool:
         return bool(self.anthropic_api_key)
+
+    @property
+    def supabase_enabled(self) -> bool:
+        return bool(self.supabase_url and self.supabase_key and self.supabase_demo_user_id)
+
+    @property
+    def supabase_http(self) -> dict:
+        """Supabase REST(air 스키마)용 httpx 클라이언트 옵션."""
+        return {"base_url": self.supabase_url.rstrip("/") + "/rest/v1", "timeout": 10, "headers": {
+            "apikey": self.supabase_key, "Authorization": "Bearer " + self.supabase_key,
+            "Accept-Profile": "air", "Content-Profile": "air"}}
 
 
 settings = Settings()

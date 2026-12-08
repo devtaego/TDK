@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from ..schemas import Holding
 
 
+# 종목 하나의 보유 비중과 손익 기여
 @dataclass
 class Impact:
     holding: Holding
@@ -12,6 +13,7 @@ class Impact:
     share_of_move: float  # 전체 자산 변동 중 이 종목이 차지하는 몫 (0~1)
 
 
+# 보유 종목별 영향과 전체 평가금액·당일 손익 계산
 def portfolio_impacts(holdings: list[Holding]) -> tuple[list[Impact], float, float]:
     """(영향도 큰 순 정렬 목록, 총 평가금액, 오늘 총 변동액)"""
     total = sum(h.value for h in holdings) or 1.0
@@ -26,3 +28,9 @@ def portfolio_impacts(holdings: list[Holding]) -> tuple[list[Impact], float, flo
     ]
     impacts.sort(key=lambda i: abs(i.delta), reverse=True)
     return impacts, total, sum(deltas)
+
+
+# 산 금액 대비 전체 수익률(%)
+def total_profit_rate(holdings: list[Holding]) -> float:
+    cost = sum(h.qty * h.avg_price for h in holdings)
+    return (sum(h.value for h in holdings) / cost - 1) * 100 if cost else 0.0
