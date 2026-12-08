@@ -62,6 +62,8 @@ class ScheduleEvent(BaseModel):
     # 종목 공시 일정(유상증자·주총·IR)일 때만: 공시 유형과 이 일정에 걸린 내 보유 종목 (2026-12-09)
     type_code: str = ""
     codes: list[str] = []
+    # 국내 거시 일정의 달력 중요도 별 1~3 (팀 DB calendar_stars). 모르면 None (미국 일정·공시 일정)
+    stars: int | None = None
 
 
 # ---------- 사용자 설정 ----------

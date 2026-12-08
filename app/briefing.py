@@ -247,7 +247,7 @@ def issuer_reaction(ev: ScheduleEvent, table) -> dict:
     return {"level": best.level, "times": best.relative, "text": text}
 
 
-# 가까운 경제 일정 2건. 내 종목 공시 일정은 그 공시의 별점 × (1 + 보유 비중) 으로 앞에 설 수 있다
+# 가까운 경제 일정 2건. 거시 일정은 달력 별 × 10, 내 종목 공시 일정은 그 공시의 별점 × (1 + 보유 비중) × 10
 async def schedule_items(c: Context) -> list[BriefingItem]:
     evs = await market.schedule(codes=[i.holding.code for i in c.impacts])
     mine = sorted({code for ev in evs for code in ev.codes})
@@ -256,7 +256,7 @@ async def schedule_items(c: Context) -> list[BriefingItem]:
 
     def score(ev: ScheduleEvent) -> float:
         if not ev.codes:
-            return 5  # 거시·미국 일정 (backend 는 달력 중요도를 읽지 않는다)
+            return importance.schedule_score(ev.stars)  # 거시 일정: 달력 별 × 10, 별을 모르는 미국 일정 5
         return max(importance.issuer_schedule_score(issuer_base(ev, code, table), weights.get(code, 0.0))
                    for code in ev.codes)
 

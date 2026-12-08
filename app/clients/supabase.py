@@ -26,6 +26,16 @@ def is_issuer_event(case_key: str | None) -> bool:
     return (case_key or "").startswith("KR:KIND:")
 
 
+# 일정 키(KR:<기관>:<지표>:...)의 지표 → 발표 family. 정본은 data_analysis flows/02-calendar-sync/schedule_family.py
+# INDICATOR_TO_FAMILY. None = 대응 family 없음 (추측하지 않는다)
+INDICATOR_TO_FAMILY = {"RATE_MEETING": "RATE", "RATE_DECISION": "RATE", "PPI": "PPI", "CPI": "CPI",
+                       "GDP": "GDP", "GNI": "GNI", "BOP": "BOP", "M2": None}
+
+
+def family_of(case_key: str | None) -> str | None:
+    return INDICATOR_TO_FAMILY.get(((case_key or "").split(":") + ["", "", ""])[2])
+
+
 def _in(values) -> str:
     return "in.(" + ",".join(f'"{v}"' for v in values) + ")"
 
@@ -75,8 +85,24 @@ async def scheduled_rows(start: date, end: date, codes: list[str] | None = None)
     # 제목 끝의 날짜("기준금리 결정 (2027-01-14)")는 앞에서 이미 읽으므로 뺀다
     rows = [{"date": date.fromisoformat(v["scheduled_date"]),
              "title": re.sub(r"\s*\(\d{4}-\d{2}-\d{2}\)$", "", v["title"]),
-             "type_code": v.get("type_code") or "", "codes": mine.get(v["event_version_id"], [])} for v in vers]
+             "type_code": v.get("type_code") or "", "codes": mine.get(v["event_version_id"], []),
+             "family": family_of(events[v["event_id"]]["case_key"])} for v in vers]
     return sorted(rows, key=lambda r: (r["date"], r["title"]))
+
+
+# 거시 일정의 달력 중요도 (briefing 브랜치에서 가져옴, 2026-12-09)
+async def calendar_stars() -> dict[str, int]:
+    """{발표 family: 별 1~3}. calendar-importance-v1 (마이그레이션 23·25, air.event_sector_impact_profiles.calendar_stars).
+    반응 측정이 아니라 발표 자체의 정적 우선순위라 업종마다 같으므로 family 마다 한 행만 읽는다."""
+    out: dict[str, int] = {}
+    async with httpx.AsyncClient(**settings.supabase_http) as c:
+        for fam in sorted({f for f in INDICATOR_TO_FAMILY.values() if f}):
+            got = await _get(c, "event_sector_impact_profiles", [
+                ("select", "calendar_stars"), ("variant_key", f"like.{fam}|*"),
+                ("calendar_stars", "not.is.null"), ("limit", "1")])
+            if got and got[0].get("calendar_stars"):
+                out[fam] = int(got[0]["calendar_stars"])
+    return out
 
 
 async def scheduled_events(start: date, end: date, codes: list[str] | None = None) -> list[tuple[date, str]]:

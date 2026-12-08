@@ -54,6 +54,7 @@ def test_scheduled_events_latest_revision_kr_only_and_my_issuer_events(monkeypat
         (date(2027, 1, 12), "키움증권 유상증자 납입일"), (date(2027, 1, 14), "금통위")]
     rows = asyncio.run(supabase.scheduled_rows(start, end, ["039490"]))
     assert rows[0]["codes"] == ["039490"] and rows[1]["codes"] == []  # 공시 일정에 걸린 내 종목
+    assert supabase.family_of("KR:BOK:RATE_DECISION:2027-01-14") == "RATE" and supabase.family_of("KR:KIND:x") is None
 
 
 def test_nothing_is_read_without_supabase_key():

@@ -50,7 +50,8 @@ def test_schedule_card_shows_reaction_instead_of_stars(monkeypatch):
     fixtures.install(monkeypatch)
 
     async def schedule(days=7, codes=None):
-        return [ScheduleEvent(date="오늘", title="미국 연준 기준금리 결정"), EQUITY, MEETING]
+        return [ScheduleEvent(date="오늘", title="미국 연준 기준금리 결정"), EQUITY, MEETING,
+                ScheduleEvent(date="모레", title="생산자물가 발표", stars=1)]
 
     async def disclosure_table(codes):
         assert codes == ["039490"]
@@ -62,3 +63,31 @@ def test_schedule_card_shows_reaction_instead_of_stars(monkeypatch):
     assert ev[0] == {"n": "미국 연준 기준금리 결정", "t": "오늘", "imp": 3, "kind": "macro"}
     assert ev[1]["imp"] is None and ev[1]["kind"] == "disclosure" and ev[1]["react"]["text"] == "평소의 1.6배"
     assert ev[2]["react"] == {"level": "unmeasured", "times": None, "text": "반응 측정 전"}
+    assert ev[3]["imp"] == 1  # 국내 거시 일정은 팀 DB 달력 별
+
+
+def test_calendar_stars_attach_to_macro_schedule(monkeypatch):
+    """국내 거시 일정에 달력 별을 붙이고, 브리핑 점수는 별 × 10."""
+    from datetime import date, timedelta
+    from app.clients import fred, supabase
+    from app.config import settings
+    today = date.today()
+
+    async def scheduled_rows(start, end, codes=None):
+        return [{"date": today + timedelta(days=1), "title": "금통위", "type_code": "", "codes": [], "family": "RATE"},
+                {"date": today + timedelta(days=2), "title": "통화량 발표", "type_code": "", "codes": [], "family": None}]
+
+    async def calendar_stars():
+        return {"RATE": 3}
+
+    monkeypatch.setattr(settings, "fred_api_key", "")
+    monkeypatch.setattr(settings, "supabase_url", "https://x.test")
+    monkeypatch.setattr(settings, "supabase_key", "k")
+    monkeypatch.setattr(settings, "supabase_demo_user_id", "demo")
+    monkeypatch.setattr(supabase, "scheduled_rows", scheduled_rows)
+    monkeypatch.setattr(supabase, "calendar_stars", calendar_stars)
+    monkeypatch.setattr(fred, "FOMC_DECISIONS", [])
+    market.cache.clear()
+    evs = asyncio.run(market._upcoming_events(7))
+    assert [(e.title, e.stars) for e in evs] == [("금통위", 3), ("통화량 발표", None)]
+    assert importance.schedule_score(3) == 30 and importance.schedule_score(None) == 5

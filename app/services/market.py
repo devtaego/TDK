@@ -328,7 +328,8 @@ class MarketService:
             sources.append(fred.release_dates(settings.fred_api_key))
         if settings.supabase_enabled:
             sources.append(supabase.scheduled_rows(today, end, codes))
-        extra: dict[tuple, dict] = {}  # (날짜, 제목) → 공시 일정의 유형·내 종목
+        stars = await self.calendar_stars()
+        extra: dict[tuple, dict] = {}  # (날짜, 제목) → 공시 일정의 유형·내 종목, 거시 일정의 달력 별
         for r in await asyncio.gather(*sources, return_exceptions=True):
             if isinstance(r, BaseException):  # 한쪽이 실패해도 나머지 일정은 보여준다
                 log.warning("발표 일정 조회 실패: %s", _reason(r))
@@ -338,10 +339,17 @@ class MarketService:
                     found.append((x["date"], x["title"]))
                     if x["codes"]:
                         extra[(x["date"], x["title"])] = {"type_code": x["type_code"], "codes": x["codes"]}
+                    elif stars.get(x.get("family")):
+                        extra[(x["date"], x["title"])] = {"stars": stars[x["family"]]}
                 else:
                     found.append(x)
         found = sorted((f for f in found if today <= f[0] <= end), key=lambda f: f[0])  # 같은 날이면 연준이 먼저
         return [ScheduleEvent(date=spoken_date(d), title=t, **extra.get((d, t), {})) for d, t in found]
+
+    async def calendar_stars(self) -> dict[str, int]:
+        """발표 family → 달력 별 1~3. 거의 바뀌지 않아 6시간 재사용. 못 읽으면 빈 값 (일정은 그대로 말한다)."""
+        return await self._cached("calendar_stars", 6 * 3600,
+                                  supabase.calendar_stars if settings.supabase_enabled else None, {})
 
     async def disclosure_table(self, codes: list[str]):
         """공시 반응 칸 표 + 종목 최근 섹터·규모 (6시간 재사용). 연결이 없으면 빈 표."""
