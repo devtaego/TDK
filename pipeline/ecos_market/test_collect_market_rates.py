@@ -64,3 +64,44 @@ def test_registry_definitions_keep_data_analysis_shape():
             "release_stage", "publication_time", "missing_policy", "official_release_source"}
     for d in REG["definitions"]:
         assert set(d) == keys and d["cycle"] == "D" and d["type_code"].startswith("MARKET_DATA.")
+
+
+def test_publish_checks_receipt(monkeypatch):
+    import sys
+    import types
+    batch = {"run_id": "r1", "start": "2025-12-08", "end": "2026-12-07", "observations": [{}, {}]}
+    seen = {}
+
+    class Cur:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql, params=None):
+            if params is None:
+                seen["mig"] = sql
+                return
+            seen["sql"], seen["arg"] = sql, params[0]
+
+        def fetchone(self):
+            return [{"run_id": "r1", "observations": 2, "service_start": "2025-12-08", "service_end": "2026-12-07",
+                     "pruned_versions": 1, "already_applied": False}]
+
+    class Conn(Cur):
+        def cursor(self):
+            return Cur()
+
+    fake = types.SimpleNamespace(connect=lambda url, connect_timeout: Conn(), Error=Exception)
+    monkeypatch.setitem(sys.modules, "psycopg", fake)
+    monkeypatch.setenv("AIR_ECOS_DATABASE_URL", "postgresql://x")
+    r = c.publish(batch)
+    assert r["pruned_versions"] == 1 and "sync_ecos_observations" in seen["sql"] and '"run_id":"r1"' in seen["arg"]
+    assert "MARKET_DATA.FX_RATE" in seen["mig"] and "on conflict" in seen["mig"] and "begin" not in seen["mig"].lower()
+    batch["end"] = "2026-12-08"
+    with pytest.raises(RuntimeError, match="영수증"):
+        c.publish(batch)
+    monkeypatch.delenv("AIR_ECOS_DATABASE_URL")
+    with pytest.raises(ValueError, match="AIR_ECOS_DATABASE_URL"):
+        c.publish(batch)

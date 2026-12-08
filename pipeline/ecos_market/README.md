@@ -39,33 +39,44 @@
 - 국고채는 연말 휴장일(증시만 쉬는 날)에도 최종호가수익률이 있다
 - 하루 변화 한도(환율 5%, 금리 0.5%p)는 실제 최대치보다 넉넉하다
 
-## 운영 적재 순서
+## 어디에 무엇을 두나
 
-1. **마이그레이션 24** (`24_market_data_types.sql`): `air.event_types` 에 `MARKET_DATA.FX_RATE`·`MARKET_DATA.INTEREST_RATE` 추가.
-   `economic_series.type_code` 가 이 표를 참조해서 없으면 적재가 실패한다
-2. **PC 에서 수집** (아래). `runs\<run_id>\service.sql` 이 생긴다 (최근 1년, `air.sync_ecos_observations` 호출)
-3. **service.sql 적용** → `air.economic_observations` 에 3계열 1년치. 같은 run 을 다시 적용하면 `already_applied`
+| 곳 | 기간 | 갱신 |
+|---|---|---|
+| analysis-data `parquet/ecos/market-rates/runs/62cf506b-…` | 5년 (2021-12-06 ~ 2026-12-07) | 처음 한 번. 분석·과거 확인용 |
+| PC `Documents\TDK-work\duckdb\ecos_market.duckdb` | 5년 + 매일 쌓임 | 매일 (판 관리 indicator_*) |
+| 운영 Supabase `air.economic_observations` | **최근 1년만** (계열당 약 245행) | 매일. 새 날이 들어가고 1년보다 오래된 날은 지워진다 |
 
-## PC 에서 실행 (PowerShell)
-
-저장소는 다른 작업 폴더와 섞이지 않게 따로 받는다.
+5년 기준본을 다시 만들 때 (운영에는 올리지 않는다):
 
 ```powershell
-$repo = "$HOME\Documents\TDK-briefing-holiday"
-if (Test-Path $repo) { git -C $repo pull } else { git clone -b briefing-holiday https://github.com/devtaego/TDK.git $repo }
-cd $repo
-python -m pip install -r pipeline\ecos_market\requirements.txt
-
-$air = "C:\Users\KDA\Documents\ChatGPT\2차 프로젝트(air)"
-$env:AIR_DUCKDB_ROOT = "$HOME\Documents\TDK-work\duckdb"   # 판 관리 DuckDB. 공유 폴더 밖에 둔다 (.wal 문제)
-python pipeline\ecos_market\collect_market_rates.py --output "$air\analysis-data\parquet\ecos\market-rates"
+cd "$HOME\Documents\TDK-briefing-holiday"
+$env:AIR_DUCKDB_ROOT = "$HOME\Documents\TDK-work\duckdb"
+python pipeline\ecos_market\collect_market_rates.py --output "C:\Users\KDA\Documents\ChatGPT\2차 프로젝트(air)\analysis-data\parquet\ecos\market-rates"
 ```
 
-- 키는 기본으로 `C:\Users\<사용자>\Documents\ChatGPT\2차 프로젝트(air)\dev-handoff\shared\ecos\.env` 의 `ECOS_API_KEY` 를 읽는다
-  (data_analysis ECOS 수집기와 같은 파일). 다른 곳이면 `$env:AIR_ECOS_ENV = "<.env 경로>"` 또는 `--env`.
-  파일에 키가 없으면 환경변수 `ECOS_API_KEY` 를 보고, 그것도 없으면 바로 멈춘다. 수집기는 키를 화면·파일에 남기지 않는다.
-- 기본 범위: 2021-12-06 ~ 어제 (다른 ECOS 계열·DART 목록과 같은 5년). 3계열 × 약 1,230행
-- 끝나면 마지막 줄에 run 폴더 경로가 나온다. `manifest.json` 의 `status` 가 `succeeded` 여야 한다
+지우는 것은 `air.sync_ecos_observations` 가 한다 — 배치의 서비스 창(어제 기준 1년) 밖에 있는 **그 계열의** 관측만 지운다.
+그래서 매일 돌리면 새 날 하나가 들어가고 가장 오래된 날 하나가 빠진다. 같은 날을 다시 받으면 duplicate 로 넘어가고,
+ECOS 가 과거 값을 고치면 새 판(content_hash)이 쌓인다.
+
+## 매일 갱신 (Windows 예약 작업 `AIR-ECOS-Market`, 09:40·17:40 KST)
+
+data_analysis 의 `AIR-BOK-Schedule`(flows/02-calendar-sync) 과 같은 방식이다.
+
+- `register_daily.ps1`: Supabase 연결(Session pooler 호스트 + DB 비밀번호)을 받아 **한 번 실제로 받아 올려 보고**,
+  성공하면 연결 문자열을 DPAPI(이 Windows 계정만 풀 수 있음)로 `%LOCALAPPDATA%\AIR\EcosMarket` 에 저장하고 작업을 등록한다
+- `run_daily.ps1`: 작업이 부른다. `collect_market_rates.py --daily --publish`. 로그는 `Documents\TDK-work\ecos_market\daily-run.log`
+- `--daily`: 최근 1년만 받는다 (계열마다 요청 1번). `--publish`: 운영에 올린다.
+  올리기 전에 마이그레이션 24(`MARKET_DATA` 사건 유형 2개)를 넣는다 — 이미 있으면 아무것도 하지 않는다
+- 09:40 에 어제 종가가 아직 ECOS 에 없으면 마지막 날 누락으로 허용하고, 17:40 이나 다음 날 실행이 채운다
+
+```powershell
+cd "$HOME\Documents\TDK-briefing-holiday"
+git pull
+powershell -ExecutionPolicy Bypass -File pipeline\ecos_market\register_daily.ps1
+```
+
+DB 비밀번호는 12-08 대화에 노출돼 교체가 필요하다. **교체한 뒤 등록**하고, 나중에 다시 바꾸면 `register_daily.ps1` 을 다시 돌린다.
 
 ## 앱에서
 

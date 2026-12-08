@@ -242,7 +242,46 @@ def collect(args) -> int:
         con.execute("UPDATE indicator_runs SET status=?, finished_at=? WHERE run_id=?", [status, finished, run_id])
         (run_path / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(run_path)
+    if args.publish:
+        if not (make_service and exported):
+            raise ValueError("올릴 서비스 배치가 없습니다 (최근 1년 창 전체를 받아야 한다)")
+        receipt = publish(batch)
+        manifest.update(supabase_applied=True, service_receipt=receipt)
+        (run_path / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                                               encoding="utf-8")
+        print("supabase:", json.dumps(receipt, ensure_ascii=False))
     return 0 if not manifest["errors"] else 1
+
+
+# ---------- 운영 적재 ----------
+MIGRATION_24 = "\n".join(line for line in (HERE / "24_market_data_types.sql").read_text(encoding="utf-8").splitlines()
+                         if line.strip().lower() not in ("begin;", "commit;") and not line.startswith("--"))
+
+
+def publish(batch: dict) -> dict:
+    """마이그레이션 24 를 확인(없으면 넣음)하고 air.sync_ecos_observations 로 최근 1년을 올린다. 그 함수가 창 밖(1년보다 오래된) 이 계열 관측을 지운다
+    → 매일 돌리면 새 날 하나가 들어가고 가장 오래된 날 하나가 빠진다. 같은 run 을 다시 올리면 already_applied.
+    연결 문자열은 환경변수 AIR_ECOS_DATABASE_URL 로만 받고 출력하지 않는다."""
+    url = os.environ.get("AIR_ECOS_DATABASE_URL", "").strip()
+    if not url:
+        raise ValueError("AIR_ECOS_DATABASE_URL 을 설정하세요 (값은 출력하지 않는다)")
+    try:
+        import psycopg
+    except ImportError:
+        raise ValueError('pip install "psycopg[binary]" 가 필요합니다') from None
+    try:
+        with psycopg.connect(url, connect_timeout=15) as conn, conn.cursor() as cur:
+            # 마이그레이션 24 (사건 유형 2개, on conflict do nothing — 이미 있으면 아무것도 안 한다)
+            cur.execute(MIGRATION_24)
+            cur.execute("select air.sync_ecos_observations(%s::jsonb)", [canonical(batch)])
+            receipt = cur.fetchone()[0]
+    except psycopg.Error as e:
+        # 서버 오류 문구(예: event_types 없음)는 남기되 연결 정보는 담지 않는다
+        raise RuntimeError(f"운영 적재 실패: {type(e).__name__}: {getattr(e.diag, 'message_primary', None) or '연결 실패'}") from None
+    if receipt["run_id"] != batch["run_id"] or receipt["observations"] != len(batch["observations"]) \
+            or str(receipt["service_start"]) != batch["start"] or str(receipt["service_end"]) != batch["end"]:
+        raise RuntimeError("운영 적재 영수증이 이번 실행과 맞지 않습니다")
+    return receipt
 
 
 def main(argv=None) -> int:
@@ -250,8 +289,12 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--registry", type=Path, default=HERE / "market-rates-registry.json")
     p.add_argument("--holidays", type=Path, default=DEFAULT_HOLIDAYS)
-    p.add_argument("--start", type=date.fromisoformat, default=date(2021, 12, 6),
-                   help="기본 2021-12-06 (다른 ECOS 계열·DART 목록과 같은 5년)")
+    p.add_argument("--start", type=date.fromisoformat, default=None,
+                   help="기본 2021-12-06 (다른 ECOS 계열·DART 목록과 같은 5년). --daily 면 최근 1년 창 시작일")
+    p.add_argument("--daily", action="store_true",
+                   help="매일 갱신: 최근 1년(서비스 창)만 받는다. 계열마다 요청 1~2번")
+    p.add_argument("--publish", action="store_true",
+                   help="받은 뒤 운영 Supabase 에 최근 1년을 올린다 (AIR_ECOS_DATABASE_URL). 1년보다 오래된 날은 지워진다")
     p.add_argument("--end", type=date.fromisoformat, default=today - timedelta(days=1),
                    help="기본 어제 (오늘 종가는 아직 없다)")
     p.add_argument("--series", nargs="+")
@@ -261,7 +304,11 @@ def main(argv=None) -> int:
     p.add_argument("--env", type=Path, default=DEFAULT_ENV,
                    help="ECOS_API_KEY 가 있는 .env. 기본 dev-handoff\\shared\\ecos\\.env (AIR_ECOS_ENV 로 바꿀 수 있다)")
     p.add_argument("--sample", action="store_true", help="ECOS 견본 키(한 번에 10행). 짧은 기간 시험용")
-    return collect(p.parse_args(argv))
+    args = p.parse_args(argv)
+    if args.daily and args.start:
+        p.error("--daily 와 --start 는 같이 쓰지 않는다")
+    args.start = one_year_window(args.end) if args.daily else (args.start or date(2021, 12, 6))
+    return collect(args)
 
 
 if __name__ == "__main__":
