@@ -20,19 +20,19 @@
 })();
 </script>
 <title>키바 · 키움 음성 투자 비서 프로토타입</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="preload" href="fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+/* 글꼴: Pretendard (피그마와 같음). 서버에 같이 올린 파일을 먼저 쓰고, 파일로 열었을 때만 CDN으로 받음. SIL OFL 1.1 */
+@font-face{font-family:'Pretendard Variable';font-weight:45 920;font-style:normal;font-display:swap;src:url(fonts/PretendardVariable.woff2) format('woff2-variations'),url(fonts/PretendardVariable.woff2) format('woff2'),url(https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/woff2/PretendardVariable.woff2) format('woff2')}
 /* VOICE: 실제 앱처럼 보이는 기획 시연물. 담백하고 정확하게.
    IDEA: 손에 든 휴대폰과 손목의 워치, 그리고 하루 시간표가 나란히 놓인 시연 테이블.
    PICTURE: 휴대폰 목업(영웅문 → AIR → 전화형 알람 → 음성 대화)과 애플워치 목업이 첫 화면 대부분.
-   COLOUR+TYPE: 흰 바탕, 먹색, 마젠타 한 가지 강조. 통화 화면만 깊은 먹색. Noto Sans KR.
+   COLOUR+TYPE: 흰 바탕, 먹색, 마젠타 한 가지 강조. 통화 화면만 깊은 먹색. Pretendard.
    LAYOUT: 왼쪽 휴대폰, 오른쪽 하루 시뮬레이션·워치·개인화 선별 표. 600px 아래에선 세로로 쌓기. */
 :root{color-scheme:light dark;--bg:light-dark(#f3f2f5,#121115);--card:light-dark(#fff,#1d1c21);--ink:light-dark(#17151a,#eeedf1);--mut:light-dark(#6d6a74,#a19ea8);--line:light-dark(#e6e4ea,#2e2c33);--acc:#d4006e;--acc2:light-dark(#fbe6f1,#3a1428);--up:#e0262f;--dn:#1f63d6}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Noto Sans KR',system-ui,sans-serif;overflow-x:clip;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif;overflow-x:clip;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
