@@ -6,7 +6,7 @@
 필드 (키움 공식 명세 kiwoom_api_spec.json 기준 정리, 실계좌 응답으로 첫 실행에서 확인한다)
   요청  mrkt_tp 0 코스피 / 1 코스닥, amt_qty_tp **0 금액** / 1 수량 (다른 투자자 TR 과 반대), base_dt YYYYMMDD,
         stex_tp 1 KRX (지수 일봉과 같은 KRX 기준)
-  응답  inds_netprps[]: inds_cd('001_AL' 처럼 접미사), inds_nm, cur_prc(지수 ×100), flu_rt(등락률 ×100),
+  응답  inds_netprps[]: inds_cd(stex_tp=1 이면 '001', 3 이면 '001_AL' — 밑줄 앞을 코드로), inds_nm, cur_prc(지수 ×100), flu_rt(등락률 ×100),
         순매수 13칸(억원, 부호 포함): ind 개인 · frgnr 외국인 · orgn 기관계 · etc_corp 기타법인 · native_trmt_frgnr 내국인대우외국인 ·
         sc 증권 · insrnc 보험 · invtrt 투신 · bank 은행 · jnsinkm 종신금 · endw 기금 · natn 국가 · samo_fund 사모
 
