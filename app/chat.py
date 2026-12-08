@@ -135,6 +135,8 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string"}}, "required": ["stock"]}},
     {"name": "get_overseas_market", "description": "미국 주요 지수 현황을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
+    {"name": "get_market_glance", "description": "오늘 국내 시장 한눈에: 코스피·코스닥 오른/내린 종목 수, 오늘 강한 테마, 시장 전체 외국인·기관 순매수/순매도 1위 종목. '오늘 시장 어때', '뭐가 올랐어', '외국인 시장에서 뭐 샀어'에 쓴다.",
+     "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러 환율(전 영업일 기준)을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
@@ -178,6 +180,10 @@ async def run_tool(name: str, args: dict) -> dict:
                 "streak": {"외국인": flow.streak(rows, "frgn"), "기관": flow.streak(rows, "orgn")}}
     if name == "get_overseas_market":
         return {"indices": [i.model_dump() for i in await market.overseas()]}
+    if name == "get_market_glance":
+        from .analysis.glance import glance_speech
+        g = await market.market_glance()
+        return {**g, "suggested_speech": glance_speech(g, "normal") if g else ""} if g else {"error": "시장 데이터를 가져오지 못했어요"}
     if name == "get_kr_market":
         fx = await market.fx()
         return {"indices": [i.model_dump() for i in await market.kr_indices()],
@@ -313,6 +319,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             parts.append(f"{josa(sell[0], '은는' if parts else '을를')} {krw_approx(-sell[1])}어치 {'산 것보다 더 많이 팔았어요' if mode == 'easy' else '순매도했어요'}.")
         return f"오늘 {whon}{'은' if whon == '외국인' else '은'} 내 종목 중 " + " ".join(parts), ["get_investor_flow"]
     if not code and re.search(r"시장\s?(요약|어때|어땠|상황|분위기)|시황|증시\s?(요약|어때|상황)|장\s?(어때|어땠|분위기)", message) and not re.search(r"미국|해외|나스닥|뉴욕", message):
+        g = await market.market_glance()
+        if g and g.get("kospi"):  # 키움 시장 데이터가 있으면 '오늘의 시장 한눈에'로 (오른·내린 종목 수, 강한 테마, 외국인 매매)
+            from .analysis.glance import glance_speech
+            hs = await market.holdings()
+            return glance_speech(g, mode, {h.name for h in hs}), ["get_market_glance"]
         idx = await market.kr_indices()
         if not idx:
             return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]

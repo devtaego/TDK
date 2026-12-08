@@ -20,8 +20,8 @@ KST = ZoneInfo("Asia/Seoul")
 # 시간대별로 어떤 정보를 넣을지 (기획서 5. 이용 상황 표 기준)
 SLOT_KINDS: dict[str, set[str]] = {
     "morning": {"overseas", "macro", "summary", "anomaly", "disclosure", "news", "schedule"},
-    "lunch": {"summary", "impact", "anomaly", "disclosure", "news"},
-    "close": {"summary", "impact", "anomaly", "disclosure", "news"},
+    "lunch": {"market", "summary", "impact", "anomaly", "disclosure", "news"},
+    "close": {"market", "summary", "impact", "anomaly", "disclosure", "news"},
     "night": {"overseas", "watch", "disclosure", "news"},
     "weekend": {"weekly", "disclosure", "schedule"},
 }
@@ -242,6 +242,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         market.kr_schedule(codes),
         market.macro() if "macro" in kinds else asyncio.sleep(0, []),
     )
+    glance_g = await market.market_glance() if "market" in kinds else {}
     for q in watch_quotes:
         if q:
             names.setdefault(q.code, q.name)
@@ -343,6 +344,14 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             items.append(BriefingItem(key=key, kind=kind, title=f"[뉴스] {name}", score=10 + sc * 20,
                                       speech=news_speech(mode, name, it.title),
                                       data={"code": it.code, "title": it.title, "url": it.url, "importance": sc}))
+
+    # 오늘의 시장 한눈에 (키움 전업종지수·테마·외국인 매매 상위). 내 자산 요약 바로 다음에
+    if "market" in kinds and glance_g:
+        from .analysis.glance import glance_speech
+        sp = glance_speech(glance_g, mode, set(names.values()))
+        if sp:
+            items.append(BriefingItem(key=f"market:{today}:{slot}", kind="market", title="오늘의 시장 한눈에", score=95,
+                                      speech=sp, data=glance_g))
 
     # 해외 증시
     if "overseas" in kinds and indices:  # 해외 지수 데이터가 없으면 항목을 만들지 않는다

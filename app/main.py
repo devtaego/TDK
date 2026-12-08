@@ -274,6 +274,17 @@ async def indices():
     return {"indices": [{"name": q.name, "value": round(q.value, 2), "change_rate": round(q.change_rate, 2)} for q in qs]}
 
 
+@app.get("/v1/market/glance", dependencies=[Depends(auth)])
+async def market_glance(user_id: str = "demo"):
+    """키바 홈 '오늘 한눈에' 카드용 오늘의 시장 (키움 ka20003·ka90001·ka90009, 3분 캐시). 키가 없거나 실패하면 빈 값."""
+    from .analysis.glance import glance_line, glance_speech
+    g = await market.market_glance()
+    if not g:
+        return {"line": "", "speech": ""}
+    hs = await market.holdings()
+    return {"line": glance_line(g), "speech": glance_speech(g, storage.get_settings(user_id).mode, {h.name for h in hs}), "data": g}
+
+
 @app.get("/v1/schedule", dependencies=[Depends(auth)])
 async def schedule():
     """키바 화면 '이번 주 중요 일정' 카드용. 국내(팀 DB, 내 종목 업종 반응 별점) + 미국 일정, 7일 안."""

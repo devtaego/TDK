@@ -443,6 +443,25 @@ class MarketService:
             return out or None
         return await self._cached("kr_indices", 60, real, [])
 
+    async def market_glance(self) -> dict:
+        """오늘의 시장 한눈에 재료 (키움 ka20003·ka90001·ka90009). 3분 동안 재사용. 키가 없거나 실패하면 {}."""
+        if not self.kiwoom:
+            return {}
+        from ..analysis import glance
+
+        async def real():
+            kp, kq, th, fl = await asyncio.gather(self.kiwoom.all_sector_index("001"), self.kiwoom.all_sector_index("101"),
+                                                  self.kiwoom.theme_groups(), self.kiwoom.foreign_inst_top("001"),
+                                                  return_exceptions=True)
+            ok = lambda x: x if isinstance(x, list) else []
+            for x in (kp, kq, th, fl):
+                if isinstance(x, Exception):
+                    log.warning("시장 한눈에 조회 실패: %s", x)
+            g = {"kospi": glance.breadth(ok(kp), "코스피"), "kosdaq": glance.breadth(ok(kq), "코스닥"),
+                 "themes": glance.top_themes(ok(th)), "flow": glance.flow_top(ok(fl))}
+            return g if (g["kospi"] or g["themes"] or g["flow"]) else None
+        return await self._cached("market_glance", 180, real, {})
+
     async def fx(self) -> IndexQuote | None:
         """원·달러 환율 (FRED DEXKOUS, 전 영업일 기준). 1시간 동안 재사용."""
         if not settings.fred_enabled:

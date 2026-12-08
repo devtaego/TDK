@@ -239,6 +239,7 @@ function homeToday() {
   const d = Math.round(P.d), dl = wt ? '불러오는 중…' : hide ? '••••' : (d >= 0 ? '+' : '−') + A.won(Math.abs(d)) + ' (' + sign(P.dp, v => v.toFixed(2) + '%') + ')';
   return `<div class="card khome"><div class="ksec" style="margin:0 0 6px">오늘 한눈에</div>
     <button class="kli" data-say="오늘 얼마나 벌었어?"><span class="kchip s">${ki('pie', 20)}</span><span class="tx"><b>내 계좌 오늘 <span class="${cls(P.dp)}">${esc(dl)}</span></b><small>눌러서 키바에게 듣기</small></span>${ki('cr')}</button>
+    ${API.glance && API.glance.line ? `<button class="kli" data-say="오늘 시장 어때?"><span class="kchip s">${ki('trendup', 20)}</span><span class="tx"><b>오늘 시장</b><small>${esc(API.glance.line)}</small></span>${ki('cr')}</button>` : ''}
     <button class="kli" data-go="air" data-ktab="brief"><span class="kchip s">${ki('cal', 20)}</span><span class="tx"><b>다음 ${esc(nextBrief())}</b><small>${esc(BRIEF_WHAT[nextBrief.key] || '브리핑 미리 보기')}</small></span>${ki('cr')}</button>
     <button class="kli" data-go="air" data-ktab="alert"><span class="kchip s">${ki('bell', 20)}</span><span class="tx"><b>${al ? esc(al.title) : '지금은 큰 변화가 없어요'}</b><small>${al ? '최근 알림' : '큰 움직임·중요 공시가 생기면 먼저 알려 드려요'}</small></span>${ki('cr')}</button>
   </div>`;
@@ -260,6 +261,7 @@ function livePoll(force) {
   if (API.pfBusy || (!force && API.pfAt && Date.now() - API.pfAt < 10000) || (force && API.pfAt && Date.now() - API.pfAt < 10000 && !API.pfErr)) { if (force) { API.pfBusy = true; renderPhone(); setTimeout(() => { API.pfBusy = false; renderPhone(); }, 400); } return; }
   API.pfBusy = true; if (S.screen !== 'talk') renderPhone();
   if (!API.idxAt || Date.now() - API.idxAt > 60000) { API.idxAt = Date.now(); fetch('/v1/indices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.indices && j.indices.length) { API.idx = j.indices; if (S.screen === 'home') renderPhone(); } }).catch(() => { }); }
+  if (!API.glAt || Date.now() - API.glAt > 180000) { API.glAt = Date.now(); fetch('/v1/market/glance?user_id=' + API.user, { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j) { API.glance = j; if (S.screen === 'air') renderPhone(); } }).catch(() => { }); }
   if (!API.schedAt || Date.now() - API.schedAt > 600000) { API.schedAt = Date.now(); fetch('/v1/schedule', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.events) { API.sched = j.events; if (S.screen !== 'talk') renderPhone(); } }).catch(() => { }); }
   fetch('/v1/portfolio', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => {
     API.pfErr = !(j && Array.isArray(j.holdings) && j.holdings.length);
@@ -1467,7 +1469,7 @@ function when(t0) {
 }
 const pastIcon = t => /공시|보고서/.test(t) ? 'doc' : /미국|나스닥|해외|S&P|다우|엔비디아|테슬라|애플/.test(t) ? 'globe' : 'msg';
 // 브리핑 미리보기·알림 목록: 서버면 mark=false로 읽기만 하고(전달 완료로 치지 않음) 5분 동안 재사용
-const KTAG = { summary: '자산', impact: '자산 영향', anomaly: '이상 변동', disclosure: '공시', news: '뉴스', overseas: '해외', macro: '지표', schedule: '일정', weekly: '이번 주', watch: '관심' };
+const KTAG = { market: '시장', summary: '자산', impact: '자산 영향', anomaly: '이상 변동', disclosure: '공시', news: '뉴스', overseas: '해외', macro: '지표', schedule: '일정', weekly: '이번 주', watch: '관심' };
 const PV = {};
 // 서버 연결(실제 시세)일 때는 실제 시각 기준 브리핑. 가상 시연(하루 고르기)일 때만 고른 시간대
 function nowHM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
@@ -1520,7 +1522,7 @@ function scrAir() {
       + (past.length ? (S.delAsk === 'all' ? `<div class="card kdelc"><b>지난 대화를 모두 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">모두 삭제</button></div></div>` : `<button class="kdelall" data-act="delall">지난 대화 모두 삭제</button>`) : '')
       : `<div class="card kemptyc"><img src="kiba-talk.png" alt="" width="72" height="72"><b>아직 대화가 없어요</b><p>“삼성전자 왜 내렸어?”처럼 말로 물어보세요.</p><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button></div>`}`;
   } else if (tab === 'brief') {
-    const raw = pvItems('brief'), ORD = ['impact', 'summary', 'anomaly', 'disclosure', 'overseas'];  // 피그마 브리핑 탭: 자산 영향·공시·해외 먼저
+    const raw = pvItems('brief'), ORD = ['impact', 'market', 'summary', 'anomaly', 'disclosure', 'overseas'];  // 피그마 브리핑 탭: 자산 영향·공시·해외 먼저
     const it = PV._brief = raw == null ? null : raw.slice().sort((a, b) => (ORD.indexOf(a.kind) + 1 || 9) - (ORD.indexOf(b.kind) + 1 || 9));
     main = `<div class="ksec">${esc(SL[pvSlot()].label)}</div>
     <div class="card kpv">${it == null ? '<p class="kempty">브리핑 내용을 불러오는 중이에요…</p>' : it.length ? it.slice(0, 3).map((x, i) => kpv(x, i, 'brief')).join('') : '<p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p>'}</div>

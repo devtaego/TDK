@@ -139,6 +139,22 @@ class KiwoomClient:
         d = await self._post("/api/dostk/sect", "ka20001", {"mrkt_tp": mrkt_tp, "inds_cd": inds_cd})
         return IndexQuote(name=name, value=abs(_num(d.get("cur_prc"))), change_rate=_num(d.get("flu_rt")))
 
+    # ----- 시장 한눈에 재료 (응답 모양은 실제 호출로 확인: 2026-12-08) -----
+    async def all_sector_index(self, inds_cd: str) -> list[dict]:
+        """전업종지수 ka20003. inds_cd 001=코스피, 101=코스닥. 첫 줄이 종합지수 (rising/stdns/fall = 오른·보합·내린 종목 수)."""
+        d = await self._post("/api/dostk/sect", "ka20003", {"inds_cd": inds_cd})
+        return d.get("all_inds_idex") or []
+
+    async def theme_groups(self) -> list[dict]:
+        """테마그룹별 ka90001. 오늘 등락률 기준 (thema_nm, flu_rt, stk_num, main_stk)."""
+        d = await self._post("/api/dostk/thme", "ka90001", {"qry_tp": "0", "date_tp": "1", "flu_pl_amt_tp": "3", "stex_tp": "1"})
+        return d.get("thema_grp") or []
+
+    async def foreign_inst_top(self, mrkt_tp: str = "001") -> list[dict]:
+        """외국인·기관 매매 상위 ka90009 (한 줄에 외국인 순매도/순매수, 기관 순매도/순매수 종목)."""
+        d = await self._post("/api/dostk/rkinfo", "ka90009", {"mrkt_tp": mrkt_tp, "amt_qty_tp": "1", "qry_dt_tp": "0", "stex_tp": "1"})
+        return d.get("frgnr_orgn_trde_upper") or []
+
     async def _us_post(self, path: str, api_id: str, code: str, exchange: str | None, **body) -> dict:
         """미국 종목 조회에는 거래소가 필요하다. 모르면 나스닥·뉴욕·아멕스 차례로 찾아보고 찾은 거래소를 기억한다 (팀 backend 브랜치 방식)."""
         known = exchange or self._us_ex.get(code)
