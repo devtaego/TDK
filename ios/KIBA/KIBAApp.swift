@@ -86,7 +86,8 @@ struct KibaWebView: UIViewRepresentable {
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.userContentController.add(context.coordinator, name: "haptic")
         cfg.userContentController.add(context.coordinator, name: "mic")
-        cfg.userContentController.add(context.coordinator, name: "stt")  // 아이폰 자체 음성 인식 (NativeSTT)
+        cfg.userContentController.add(context.coordinator, name: "stt")
+        cfg.userContentController.add(context.coordinator, name: "tts")  // 키바 목소리 앱에서 재생 (NativeTTS)  // 아이폰 자체 음성 인식 (NativeSTT)
         // 페이지가 시작될 때 마이크 권한 상태를 알려 줌 (웹의 micOk가 이 값을 봄)
         cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';",
                                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -102,6 +103,7 @@ struct KibaWebView: UIViewRepresentable {
         if #available(iOS 16.4, *) { wv.isInspectable = true }  // 맥 Safari 개발자 메뉴로 확인 가능
         context.coordinator.web = wv
         context.coordinator.stt.web = wv
+        context.coordinator.tts.web = wv
         // 설정에서 마이크를 바꾸고 돌아오면 바로 반영
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak coord = context.coordinator] _ in
             coord?.pushMic()
@@ -116,6 +118,7 @@ struct KibaWebView: UIViewRepresentable {
         let parent: KibaWebView
         weak var web: WKWebView?
         let stt = NativeSTT()
+        let tts = NativeTTS()
         private var retry: Timer?
         init(_ p: KibaWebView) { parent = p }
 
@@ -132,6 +135,13 @@ struct KibaWebView: UIViewRepresentable {
         }
 
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+            if m.name == "tts" {
+                let o = m.body as? [String: Any] ?? [:]
+                if (o["cmd"] as? String) == "play", let b = o["b64"] as? String {
+                    tts.play(id: (o["id"] as? NSNumber)?.intValue ?? 0, b64: b, rate: (o["rate"] as? NSNumber)?.floatValue ?? 1)
+                } else { tts.stop() }
+                return
+            }
             if m.name == "stt" {
                 let o = m.body as? [String: Any] ?? [:]
                 switch o["cmd"] as? String {

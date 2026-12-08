@@ -146,3 +146,13 @@ def test_iphone_shortname_mishearing_fixed():
     assert fix_transcript("삼 사 얼마야").startswith("삼전")
     assert fix_transcript("한닉 왜 떨어졌어").startswith("하닉")
     assert "삼전" not in fix_transcript("삼사월 일정 알려줘")
+
+
+def test_spoken_abbreviations_resolve_to_right_stock():
+    from app.services.market import market
+    assert market.resolve_code("에스케이 바팜 어때") == "326030"
+    assert market.resolve_code("SK 바팜 어때") == "326030"
+    assert market.resolve_code("케이티앤지 얼마") == "033780"
+    assert market.resolve_code("키티앤지 얼마") == "033780"
+    assert market.resolve_code("엔비 얼마야") == "NVDA"
+    assert market.resolve_code("하닉 얼마야") == "000660"

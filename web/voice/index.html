@@ -699,6 +699,7 @@ html.easy .scr .body.kyw.kpad{padding-bottom:calc(170px + env(safe-area-inset-bo
 .kvb{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:16px;line-height:1.5}
 .kfull{font-size:14px;color:var(--k-mut)}.kfull summary{cursor:pointer;font-weight:700;padding:4px 0}.kfull div{margin-top:6px;line-height:1.55;color:var(--k-ink);font-size:15px}
 .kma .kv{margin:4px 0 2px}.kma .kvp span{font-size:24px}
+.kv em.kn,.kfull em.kn,.kma em.kn{font-style:normal;font-weight:700;color:var(--k-hi)}.kv em.kn.up,.kfull em.kn.up,.kma em.kn.up{color:var(--k-up)}.kv em.kn.dn,.kfull em.kn.dn,.kma em.kn.dn{color:var(--k-dn)}
 </style>
 </head>
 <body>
@@ -1625,6 +1626,8 @@ function audioUnlock() {
 // 아이폰은 마이크를 열 때 시스템 허용 창이 뜨므로: 사용자가 직접 허용(설정 › 마이크 허용 또는 '말하기')한 뒤에만, 그리고 키바 화면에서만 대기를 자동으로 켬
 function standbyOn() { if ((IOS || NATIVE) && (!micOk() || !/^(air|talk|call|setup)$/.test(S.screen))) return; if (!S.contOn && !S.wakeOn && S.set.voiceBarge && S.sound && (SR || DICT) && S.screen !== 'order' && document.visibilityState !== 'hidden') contStart(); }
 document.addEventListener('pointerdown', () => { if (NATIVE) { try { ac(); } catch (e) { } } setTimeout(standbyOn, 0); if (S.contOn === 'sr' && brec && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { } } }, { capture: true, passive: true });
+const NTTS = NATIVE && window.webkit.messageHandlers.tts ? { id: 0, cb: {} } : null;
+window.kibaTtsDone = (id, ok) => { const f = NTTS && NTTS.cb[id]; if (f) f(ok); };
 function sayServer(text, done) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
@@ -1635,6 +1638,10 @@ function sayServer(text, done) {
   }).then(b => {
     if (my !== tok) return;
     if (TTSA.url) URL.revokeObjectURL(TTSA.url);
+    if (NTTS) {  // 앱: 목소리를 앱이 직접 재생 (받아쓰기가 끊기지 않게)
+      const id = ++NTTS.id; NTTS.cb[id] = ok => { delete NTTS.cb[id]; if (ok) fin(); else fall(); };
+      const fr = new FileReader(); fr.onload = () => { if (my !== tok) return; try { window.webkit.messageHandlers.tts.postMessage({ cmd: 'play', id, b64: String(fr.result).split(',')[1] || '', rate: 1 }); } catch (e) { fall(); } }; fr.onerror = fall; fr.readAsDataURL(b); return;
+    }
     TTSA.url = URL.createObjectURL(b); const au = AU; au.onended = null; au.onerror = null; au.src = TTSA.url; au.playbackRate = 1; TTSA.au = au;
     au.onended = fin; au.onerror = fall; au.play().catch(fall);
   }).catch(fall);
@@ -1651,7 +1658,7 @@ function sayRec(id, done) {
   au.onended = fin; au.onerror = () => { if (my !== tok) return; REC.ids.delete(id); S.speaking = false; say._noRec = true; say(REC.lastText || '', done); say._noRec = false; };
   au.play().catch(() => { if (my === tok) au.onerror(); });
 }
-function hush() { tok++; if (S.ducked) { clearTimeout(S.duckT); S.ducked = false; try { speechSynthesis.resume(); } catch (e) { } } if (typeof TTSA !== 'undefined' && TTSA.au) { try { TTSA.au.pause(); } catch (e) { } TTSA.au = null; } if (REC.au) { try { REC.au.pause(); } catch (e) { } REC.au = null; } if (S.speaking) S.spokeAt = Date.now(); S.speaking = false; try { speechSynthesis.cancel(); } catch (e) { } try { if (TTSC && TTSC.active()) TTSC.stop().catch(() => { }); } catch (e) { } }
+function hush() { tok++; if (NTTS) { NTTS.cb = {}; try { window.webkit.messageHandlers.tts.postMessage({ cmd: 'stop' }); } catch (e) { } } if (S.ducked) { clearTimeout(S.duckT); S.ducked = false; try { speechSynthesis.resume(); } catch (e) { } } if (typeof TTSA !== 'undefined' && TTSA.au) { try { TTSA.au.pause(); } catch (e) { } TTSA.au = null; } if (REC.au) { try { REC.au.pause(); } catch (e) { } REC.au = null; } if (S.speaking) S.spokeAt = Date.now(); S.speaking = false; try { speechSynthesis.cancel(); } catch (e) { } try { if (TTSC && TTSC.active()) TTSC.stop().catch(() => { }); } catch (e) { } }
 function cfail(e, my, retry, done) {
   if (my !== tok) return;
   const c = e && e.code;
@@ -1989,7 +1996,7 @@ const NSTT = NATIVE && window.webkit.messageHandlers.stt;
 function nativeDict() {
   const cb = { p: [], f: [], s: [] }; let on = false, pend = null, lastP = '';
   const emit = (k, v) => cb[k].forEach(f => { try { f(v); } catch (e) { } });
-  const words = () => ['키바야', '키바', '삼전', '하닉', '삼성전자', 'SK하이닉스', '엔비디아', '테슬라', '현차', '엔솔', '삼바', '셀트'].concat(...((typeof A !== 'undefined' && A.HOLD) || []).map(x => [x.name].concat(x.al || []))).filter(Boolean).slice(0, 60);
+  const words = () => ['키바야', '키바', '삼전', '하닉', '삼성전자', 'SK하이닉스', '엔비디아', '엔비', '테슬라', '테슬', '현차', '엔솔', '삼바', '셀트', 'SK바이오팜', '바팜', 'KT&G', '케이티앤지', '한미사이언스', '한미사'].concat(...((typeof A !== 'undefined' && A.HOLD) || []).map(x => [x.name].concat(x.al || []))).filter(Boolean).slice(0, 60);
   window.kibaStt = o => {
     if (!o) return;
     if (o.type === 'log') { diag('ns ' + o.text); return; }
@@ -2923,7 +2930,8 @@ function quickBase() {
   return [tn + (tc >= 0 ? ' 왜 올랐어?' : ' 왜 내렸어?'), cn + ' 내 수익률은?', cn + ' 몇 주 갖고 있어?', '오늘 내 수익률 어때?', '제일 많이 오른 종목은?', '손해 보는 종목 있어?', '중요한 일정 뭐야?', cn + ' 주문 화면 열어줘', '그만'];
 }
 function stockCard() {
-  if (S.talk && !S.talk.playing && S.talk.view && !S.speaking) return '';  // 답변 카드(시세·계좌)에 같은 숫자가 이미 있으면 종목 카드를 또 보여 주지 않음
+  const dup = S.talk && !S.talk.playing && !S.speaking && S.talk.me && S.talk.cap === S.talk.lastSay && !!(S.talk.view || sentList(S.talk.cap));  // 답변 카드에 같은 값이 있으면 종목 줄은 빼고 버튼만
+  if (S.talk && S.talk.view && S.talk.view.kind === 'pf' && dup) return '';
   const apiH = API.on && S.talk && !S.talk.playing && S.talk.me ? A.findStock(S.talk.me) : null;
   if (API.on && (!apiH || apiH.us)) return '';
   const T = S.talk, g = T.playing ? T.segs[T.i] : null;
@@ -2932,7 +2940,7 @@ function stockCard() {
   if (!st && apiH) st = apiH.s;
   if (!st) return '';
   const sn = snap(), px = A.priceAt(st, sn), c = A.chgAt(st, sn), n = API.on ? null : A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];  // 서버 연결 시 가상 뉴스·수급 문구는 숨김
-  return `<div><div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? ` · 보유 ${st.qty}주` : ' · 관심 종목'}</span></span><span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(1) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${st.code}" aria-expanded="${S.chart && S.chart.code === st.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === st.code ? '차트 닫기' : '차트 보기'}</button><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div>${S.chart && S.chart.code === st.code ? kchart(S.chart, px) : ''}</div>`;
+  return `<div>${dup ? '' : `<div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? ` · 보유 ${st.qty}주` : ' · 관심 종목'}</span></span><span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${st.code}" aria-expanded="${S.chart && S.chart.code === st.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === st.code ? '차트 닫기' : '차트 보기'}</button><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div>${S.chart && S.chart.code === st.code ? kchart(S.chart, px) : ''}</div>`;
 }
 /* [차트 보기]: 최근 20거래일 종가 선 그래프. 누를 때만 받아 오고 서버가 10분 캐시 (실시간 갱신 없음) */
 function kchart(C, now) {
