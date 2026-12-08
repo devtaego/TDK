@@ -90,6 +90,50 @@ async def scheduled_rows(start: date, end: date, codes: list[str] | None = None)
     return sorted(rows, key=lambda r: (r["date"], r["title"]))
 
 
+# 데이터팀 이상치 판정 (briefing 브랜치에서 가져옴, 2026-12-09)
+_NUM_COLS = ("z_score", "raw_return", "stock_return", "excess_return", "index_return", "beta",
+             "threshold_on", "baseline_scale")
+_anomaly_denied = False  # 표 권한이 없으면 한 번만 남기고 다시 묻지 않는다
+
+
+async def anomalies(codes: list[str], since: date) -> list[dict]:
+    """air.anomaly_signals: 흐름 5(signal_scope='close', 종가·시장모형 β)·흐름 6('intraday', 5분봉 v4b) 판정.
+    판정은 데이터팀 것이 정본이고, 서버 자체 판정(analysis/anomaly.py)은 팀 판정이 없을 때만 쓴다.
+    수익률은 비율(0.0607 = 6.07%). 원인은 판정에 들어 있지 않다."""
+    global _anomaly_denied
+    if _anomaly_denied or not codes:
+        return []
+    async with httpx.AsyncClient(**settings.supabase_http) as c:
+        sym = {i["instrument_id"]: i["symbol"] for i in await _get(c, "instruments", [
+            ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
+        if not sym:
+            return []
+        try:
+            rows = await _get(c, "anomaly_signals", [
+                ("select", "signal_id,instrument_id,trade_date,direction,signal_scope,bar_time,time_bucket,z_score,"
+                           "raw_return,stock_return,excess_return,index_code,index_return,beta,threshold_on,"
+                           "baseline_scale,param_version,judged_at"),
+                ("instrument_id", _in(sym)), ("trade_date", f"gte.{since}"), ("signal_kind", "eq.price"),
+                ("order", "trade_date.desc")])
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403):  # 표 권한이 아직 없음 (GRANT 전)
+                _anomaly_denied = True
+                log.info("air.anomaly_signals 읽기 권한 없음 (%s). 이상치 판정은 빈 값으로 둔다", e.response.status_code)
+                return []
+            raise
+    out = []
+    for r in rows:
+        x = {k: v for k, v in r.items() if k != "instrument_id"}
+        x |= {k: None if r.get(k) is None else float(r[k]) for k in _NUM_COLS}
+        x["symbol"] = sym[r["instrument_id"]]
+        x["trade_date"] = date.fromisoformat(str(r["trade_date"])[:10])
+        x["signal_scope"] = r.get("signal_scope") or "close"
+        x["bar_time"] = str(r["bar_time"])[:5] if r.get("bar_time") else None
+        out.append(x)
+    out.sort(key=lambda r: (r["trade_date"], abs(r["z_score"] or 0)), reverse=True)
+    return out
+
+
 # 거시 일정의 달력 중요도 (briefing 브랜치에서 가져옴, 2026-12-09)
 async def calendar_stars() -> dict[str, int]:
     """{발표 family: 별 1~3}. calendar-importance-v1 (마이그레이션 23·25, air.event_sector_impact_profiles.calendar_stars).

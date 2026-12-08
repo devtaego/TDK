@@ -107,6 +107,10 @@ def install(monkeypatch) -> None:
     """외부 API 호출을 고정 데이터로 바꾸고, 키를 비워 실제 네트워크 호출이 나가지 않게 한다."""
     for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "domestic", "schedule"):
         monkeypatch.setattr(market, attr, globals()[attr])
+    # 시각을 오늘 18시(장 마감 뒤)로 고정: 자체 이상 변동 판정은 장이 끝난 뒤에만 한다
+    from datetime import datetime, time
+    from app import clock
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime.combine(date.today(), time(18), clock.KST))
     for key in ("kiwoom_appkey", "kiwoom_secretkey", "dart_api_key", "krx_api_key",
                 "naver_client_id", "naver_client_secret", "anthropic_api_key", "supabase_key"):
         monkeypatch.setattr(settings, key, "")

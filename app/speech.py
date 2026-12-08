@@ -155,38 +155,57 @@ EASY_EXPLAIN = {
 }
 
 
+# '오늘' 은 말하지 않던 문장은 그대로 두고, 다른 거래일이면 앞에 붙인다
+def _on(day: str, text: str) -> str:
+    return text if day == "오늘" else f"{day} {text}"
+
+
 # ---------- 항목별 문장 (설명 방식: 쉬움 / 일반 / 투자자) ----------
-def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str) -> str:
-    when, day = ("어제 마감 기준", "어제") if slot == "morning" else ("지금", "오늘")
+def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str, day: str | None = None) -> str:
+    """day: 등락이 가리키는 거래일 말 (clock.move_word: '오늘' / '어제' / '지난 금요일').
+    비우면 예전처럼 슬롯으로 정한다 (아침 '어제'). 월요일 아침엔 '지난 금요일', 휴장일 다음 날도 맞게 읽는다."""
+    day = day or ("어제" if slot == "morning" else "오늘")
+    when = "지금" if day == "오늘" else f"{day} 마감 기준"
     if mode == "easy":
         pr = f"산 가격보다 {pct(profit_rate)} {'올라 있어요' if profit_rate >= 0 else '내려 있어요'}"
         return f"{when} 보유하신 주식은 모두 {krw_approx(total)}이에요. {day} 하루 {gain(day_delta)}. 전체로 보면 {pr}."
     if mode == "investor":
-        return (f"총 평가 {krw_approx(total)}, {'전일' if slot == 'morning' else '당일'} "
+        return (f"총 평가 {krw_approx(total)}, {'당일' if day == '오늘' else '전 거래일'} "
                 f"{'수익' if day_delta >= 0 else '손실'} {krw_approx(day_delta)}, 누적 수익률 {_signed(profit_rate)}.")
     rate = pct(profit_rate) if profit_rate >= 0 else f"마이너스 {pct(profit_rate)}"
     return f"{when} 총 평가금액은 {krw_approx(total)}이고, {day} {gain(day_delta)}. 전체 수익률은 {rate}예요."
 
 
 # 보유 종목 하나의 영향 문장
-def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: float) -> str:
+def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: float, day: str = "오늘") -> str:
     w = round(weight * 100)
     if mode == "easy":
-        return f"{josa(name)} {move(rate)}. 이 종목 때문에 자산이 {gain(delta)}."
+        return f"{josa(name)} {_on(day, move(rate))}. 이 종목 때문에 자산이 {gain(delta)}."
     if mode == "investor":
-        return f"{name} {_signed(rate)}, 비중 {w}%, 손익 기여 {krw_approx(delta)}."
-    return f"{josa(name)} {move(rate)}. 비중이 {w}%라 자산이 {gain(delta)}."
+        return f"{_on(day, name)} {_signed(rate)}, 비중 {w}%, 손익 기여 {krw_approx(delta)}."
+    return f"{josa(name)} {_on(day, move(rate))}. 비중이 {w}%라 자산이 {gain(delta)}."
 
 
 # 이상 변동 알림 문장
-def anomaly_speech(mode: Mode, name: str, rate: float, a: Anomaly, delta: float, repeated: bool) -> str:
+def anomaly_speech(mode: Mode, name: str, rate: float, a: Anomaly, delta: float, repeated: bool,
+                   day: str = "오늘") -> str:
+    """키바 자체 판정 문장. '자체 판정' 이라는 말은 음성에 넣지 않는다 (화면 제목에만)."""
     pre = "앞서 알려드린 대로 " if repeated else ""
+    if a.adjusted:  # 시장 지수 등락을 뺀 판정
+        if mode == "easy":
+            return (f"{pre}{josa(name)} {day} 시장 전체 흐름을 빼고 봐도 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
+                    f"자산은 {gain(delta)}.")
+        if mode == "investor":
+            return (f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 지수 대비 초과 {_signed(a.excess)}, "
+                    f"20일 초과 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}.")
+        return (f"{pre}{josa(name)} {_on(day, move(rate))}. 시장 움직임을 빼고 봐도 평소 하루 변동폭의 약 "
+                f"{abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}.")
     if mode == "easy":
-        return (f"{pre}{josa(name)} 오늘 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
+        return (f"{pre}{josa(name)} {day} 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
                 f"보통 하루에 {a.daily_vol:.1f}% 정도 움직이는 종목이에요. 자산은 {gain(delta)}.")
     if mode == "investor":
-        return f"{pre}{name} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}."
-    return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
+        return f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}."
+    return f"{pre}{josa(name)} {_on(day, move(rate))}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
 
 
 # 거시 지표(금리, 실업률, 성장률) 문장
