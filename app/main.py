@@ -61,13 +61,18 @@ async def lifespan(_app: FastAPI):
     warm = asyncio.create_task(asyncio.to_thread(warm_up))  # 종목 목록 미리 받기 (첫 질문 20초 → 바로)
 
     async def _warm_quotes():  # 잔고를 한 번 받아 두면 보유 종목 이름·시세가 바로 잡힘 (첫 시세 질문 4~6초 → 즉시)
-        while market.kiwoom:  # 이후 5분마다 다시 받아 둬서, 앱을 처음 열 때 평가금액이 기다림 없이 뜸
+        n = 0
+        while market.kiwoom:  # 이후 2분마다 다시 받아 둬서, 앱을 처음 열 때 평가금액·오늘 한눈에가 기다림 없이 뜸
             try:
                 await market.holdings()
-                await _preview("demo", None)  # 브리핑 탭 미리 보기도 만들어 둠
+                await market.market_glance()
+                if n % 2 == 0:  # 브리핑 탭 미리 보기: 네 시간대 모두 (탭을 바꿔도 바로 뜸)
+                    for sl in ("morning", "lunch", "close", "night"):
+                        await _preview("demo", sl)
             except Exception:
                 pass
-            await asyncio.sleep(300)
+            n += 1
+            await asyncio.sleep(120)
     async def _warm_prices():  # 보유 종목 시세를 25초마다 미리 받아 둠 (시세 질문이 바로 답하게)
         while market.kiwoom:
             try:
@@ -173,7 +178,7 @@ async def _preview(user_id: str, slot):
         r = await build_briefing(user_id, sl, False)
         _PV[key] = (time.monotonic(), r, None)
         return r
-    if res is not None and age < 600:
+    if res is not None and age < 1800:  # 30분 안에 만든 게 있으면 바로 (뒤에서 새로 만듦)
         if age > 60 and not (task and not task.done()):
             _PV[key] = (at, res, asyncio.create_task(make()))
         return res
@@ -415,7 +420,7 @@ async def market_glance(user_id: str = "demo"):
     g = await market.market_glance()
     if not g:
         return {"line": "", "speech": ""}
-    hs = await market.holdings()
+    hs = await market.holdings(stale_ok=600)
     md = storage.get_settings(user_id).mode
     return {"line": glance_line(g), "speech": tone(glance_speech(g, md, {h.name for h in hs}), md), "data": g}
 

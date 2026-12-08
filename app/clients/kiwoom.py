@@ -217,7 +217,7 @@ class KiwoomClient:
             if isinstance(q, IndexQuote):
                 h.change_rate = q.change_rate
             else:
-                log.warning("%s 미국 등락률 조회 실패: %s", h.code, q)
+                log.warning("%s 미국 등락률 조회 실패: %r", h.code, q)
         return holdings
 
     async def balance(self) -> list[Holding]:
@@ -242,7 +242,7 @@ class KiwoomClient:
             if isinstance(q, Quote):
                 h.change_rate = q.change_rate
             else:  # 실패를 조용히 0.0으로 두지 않고 로그로 남김
-                log.warning("%s 등락률 조회 실패: %s", h.code, q)
+                log.warning("%s 등락률 조회 실패: %r", h.code, q)
         return holdings
 
     async def daily_closes(self, code: str, days: int = 20) -> list[float]:

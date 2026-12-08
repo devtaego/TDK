@@ -224,7 +224,7 @@ def _wants_order(text: str) -> bool:
     return any(w in text for w in ORDER_WORDS)
 
 
-ORDER_REPLY = "주문은 키바가 대신 넣지 않아요. 키바 화면에서 '삼성전자 10주 사줘'처럼 말하면 주문 화면을 채워 드리고, 마지막 확인은 직접 눌러 주세요."
+ORDER_REPLY = "주문은 키바가 대신 넣지 않아요. 키바 화면에서 '삼성전자 3주 18만 원에 사 줘'처럼 말하면 주문 화면을 채워 드리고, 마지막 확인은 직접 눌러 주세요."
 END_REPLY = "네, 대화를 마칠게요. 언제든 다시 불러 주세요."
 
 

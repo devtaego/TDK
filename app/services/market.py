@@ -112,7 +112,7 @@ def _corp_codes_locked() -> dict[str, str]:
         try:
             _corp = dart.corp_codes(settings.dart_api_key)
         except Exception as e:
-            log.warning("DART 고유번호 목록 로드 실패: %s", e)
+            log.warning("DART 고유번호 목록 로드 실패: %r", e)
             return {}
     return _corp
 
@@ -141,19 +141,19 @@ def _listed_names() -> dict[str, str]:
                 try:
                     names.update(dart.listed_names(settings.dart_api_key))
                 except Exception as e:
-                    log.warning("DART 상장사 목록 로드 실패: %s", e)
+                    log.warning("DART 상장사 목록 로드 실패: %r", e)
             if settings.krx_enabled:
                 try:
                     for name, code in krx.latest_listed_names(settings.krx_api_key).items():
                         names.setdefault(name, code)  # DART에 있으면 DART 값을 유지
                 except Exception as e:
-                    log.warning("KRX 종목 목록 로드 실패: %s", e)
+                    log.warning("KRX 종목 목록 로드 실패: %r", e)
             if names:
                 try:
                     with open(LISTED_CACHE, "w", encoding="utf-8") as f:
                         json.dump({"day": date.today().isoformat(), "names": names}, f, ensure_ascii=False)
                 except OSError as e:
-                    log.warning("종목 목록 캐시 저장 실패: %s", e)
+                    log.warning("종목 목록 캐시 저장 실패: %r", e)
         _listed = names
         return _listed
 
@@ -288,11 +288,26 @@ class MarketService:
         )
         self.cache = _TTLCache()
 
-    async def _cached(self, key: str, ttl: float, real, empty):
-        """실데이터만 쓴다. 키가 없거나 호출이 실패하면 empty(빈 값)를 돌려준다."""
+    async def _cached(self, key: str, ttl: float, real, empty, stale: float = 0):
+        """실데이터만 쓴다. 키가 없거나 호출이 실패하면 empty(빈 값)를 돌려준다.
+        stale초: 유효 시간이 지났어도 그 안에 받은 좋은 값이 있으면 바로 돌려주고 뒤에서 새로 받는다 (화면이 기다리지 않게)."""
         hit = self.cache.get(key)
         if hit is not None:
             return hit
+        if stale and real is not None:
+            good = getattr(self, "_good", {}).get(key)
+            if good and time.monotonic() - good[0] < stale:
+                bg = getattr(self, "_bg", None)
+                if bg is None:
+                    bg = self._bg = {}
+                if not bg.get(key) or bg[key].done():
+                    async def refresh():
+                        try:
+                            await self._cached(key, ttl, real, empty)
+                        except Exception:
+                            pass
+                    bg[key] = asyncio.create_task(refresh())
+                return good[1]
         value, failed = None, False
         if real is not None:
             try:
@@ -304,6 +319,10 @@ class MarketService:
             value = empty
         # 실패 결과는 최대 30초만 캐시해서, API가 복구되면 곧 다시 받도록 한다
         self.cache.set(key, value, min(ttl, 30) if failed else ttl)
+        if not failed and value not in (None, {}, []):
+            if not hasattr(self, "_good"):
+                self._good = {}
+            self._good[key] = (time.monotonic(), value)
         return value
 
     # ----- 종목 -----
@@ -406,7 +425,7 @@ class MarketService:
         try:
             out += await self.kiwoom.us_balance()
         except Exception as e:
-            log.warning("미국 잔고 조회 실패: %s", e)
+            log.warning("미국 잔고 조회 실패: %r", e)
         return out
 
     async def holdings(self, stale_ok: float = 0) -> list[Holding]:
@@ -532,7 +551,7 @@ class MarketService:
         return await self._cached("overseas", 300, real, [])
 
     async def _us_indices(self) -> list[IndexQuote]:
-        """나스닥은 FRED 실지수 종가(키가 있을 때), S&P500·다우는 추종 ETF 시세."""
+        """미국 지수: 추종 ETF 시세(나스닥100·S&P500·다우, 같은 시각 기준). ETF를 못 받으면 FRED 실지수 종가."""
         out: list[IndexQuote] = []
         if settings.fred_enabled:
             res = await asyncio.gather(*(index_fred.fetch_index(n, s, settings.fred_api_key) for n, s in index_fred.SERIES),
@@ -544,7 +563,10 @@ class MarketService:
                     log.warning("%s(FRED) 조회 실패: %s", s, r)
         if self.kiwoom:
             etfs = await self._us_etfs()
-            out += [e for e in etfs if not (out and e.name.startswith("나스닥"))]
+            # 같은 시각 기준으로 맞춤: ETF 시세가 있으면 ETF로 (FRED 종가는 하루 늦을 수 있어 S&P·다우와 날짜가 어긋남)
+            if any(e.name.startswith("나스닥") for e in etfs):
+                out = [o for o in out if not o.name.startswith("나스닥")]
+            out += etfs
         return out
 
     async def _us_etfs(self) -> list[IndexQuote]:
@@ -585,11 +607,11 @@ class MarketService:
             ok = lambda x: x if isinstance(x, list) else []
             for x in (kp, kq, th, fl):
                 if isinstance(x, Exception):
-                    log.warning("시장 한눈에 조회 실패: %s", x)
+                    log.warning("시장 한눈에 조회 실패: %r", x)
             g = {"kospi": glance.breadth(ok(kp), "코스피"), "kosdaq": glance.breadth(ok(kq), "코스닥"),
                  "themes": glance.top_themes(ok(th)), "flow": glance.flow_top(ok(fl))}
             return g if (g["kospi"] or g["themes"] or g["flow"]) else None
-        return await self._cached("market_glance", 180, real, {})
+        return await self._cached("market_glance", 180, real, {}, stale=1800)
 
     async def fx(self) -> IndexQuote | None:
         """원·달러 환율 (FRED DEXKOUS, 전 영업일 기준). 1시간 동안 재사용."""

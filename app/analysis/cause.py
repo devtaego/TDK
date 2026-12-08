@@ -32,7 +32,10 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
     if news:
         n = max(news, key=importance.base_score)
         h = re.sub(r"[\s,]*(이런|이렇게|이같은)$", "", headline(n.title))  # 제목이 '이런'으로 끝나면 '이런, 이런 보도가'가 되지 않게
-        return Cause("news", f"관련해서 {h}, 이런 보도가 있었어요", n)
+        # 제목을 한 덩어리로 ("삼성전자, 하이닉스 반등, 코스피…"처럼 쉼표가 많은 제목이 문장과 섞이지 않게)
+        last = h.rstrip()[-1:] if h else ""
+        ra = "이라는" if last and "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 else "라는"
+        return Cause("news", f"관련해서 ‘{h}’{ra} 보도가 있었어요", n)
     same = [r for r in peer_rates if (r > 0) == (rate > 0) and abs(r) >= abs(rate) * 0.5]
     if peer_rates and len(same) >= max(2, len(peer_rates) * 0.6):
         return Cause("market", "개별 이슈보다는 시장 전체 흐름을 따라 움직인 것으로 보여요")

@@ -970,6 +970,7 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .seg.osm button{min-height:40px}.ostep button{min-width:44px;min-height:40px}
 .khbtns .kkbd2,.seg.osm button,.ostep button{position:relative}.khbtns .kkbd2::before,.seg.osm button::before{content:"";position:absolute;inset:-4px 0}
 .tg{position:relative}.tg::before{content:"";position:absolute;inset:-8px -4px}
+.ywqs i{display:flex!important;align-items:center;justify-content:center;color:#cfd3da}
 </style>
 </head>
 <body>
@@ -3090,11 +3091,11 @@ function ywTop(menu) {
 }
 /* 영웅문 전체 메뉴: AIR를 '인증/서비스' 옆 알림서비스 바로 아래와 바로가기 줄에 둔다 (기획: 메뉴 깊이 2단계 안에서 찾을 수 있게) */
 function scrMenu() {
-  const qs = [['HOME', '#8b6cff', 'home'], ['키바', '', 'air'], ['이벤트', '#ffb23f', ''], ['계좌개설', '#4f7bff', ''], ['커뮤니티', '#ff5ea8', ''], ['인증/보안', '#19b787', '']];
+  const qs = [['HOME', '#8b6cff', 'home', 'home'], ['키바', '', 'air'], ['이벤트', '#ffb23f', '', 'bell'], ['계좌개설', '#4f7bff', '', 'user'], ['커뮤니티', '#ff5ea8', '', 'msg'], ['인증/보안', '#19b787', '', 'link']];
   const left = ['포인트', '쇼핑혜택', '리포툰', '쿠폰', '주주혜택', '고객정보', '인증/서비스', '고객센터'];
   return sb() + `<div class="body ywmenu">${ywTop(true)}
   <button class="ywsearch" data-go="air"><span>키바에게 음성으로 물어보기</span>${IC.search}</button>
-  <div class="ywqs">${qs.map(q => `<button ${q[2] ? `data-go="${q[2]}"` : ''}>${q[1] ? `<i style="background:${q[1]}"></i>` : '<img src="kiba-face.png" alt="" width="38" height="38" class="av">'}<span>${q[0]}</span></button>`).join('')}</div>
+  <div class="ywqs">${qs.map(q => `<button ${q[2] ? `data-go="${q[2]}"` : ''}>${q[1] ? `<i style="background:${q[1]}">${q[3] ? ki(q[3], 20) : ''}</i>` : '<img src="kiba-face.png" alt="" width="38" height="38" class="av">'}<span>${q[0]}</span></button>`).join('')}</div>
   <div class="ywtabs"><span>한눈에</span><span>주식/파생</span><span>상품</span><span>연금</span><span>뱅킹/환전</span><span class="on">혜택/지원</span></div>
   <div class="ywcols"><div class="ywl">${left.map(x => `<span class="${x === '인증/서비스' ? 'on' : ''}">${x}</span>`).join('')}</div>
   <div class="ywr"><h4>인증/서비스</h4><span>인증/보안</span><span>알림서비스</span><button data-go="air" class="ywair">키바 · 음성 투자 비서 <em>NEW</em><small>브리핑 · 음성 대화 · 이상 변동 알림</small></button><span>아카데미</span><span>1:1원격신청</span><span>이용가이드</span><h4>고객센터</h4><span>고객센터</span><span>공지/게시판</span></div></div>
