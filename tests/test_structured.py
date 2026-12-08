@@ -122,7 +122,7 @@ def test_disclosure_has_posting_time_and_precedent():
     h = next(e for e in ctx["holdings"] if e["code"] == "000660")
     assert h["fact_ids"]["precedent"], "고정 데이터의 과거 잠정실적 19건(최근 3건)으로 과거 반응이 나와야 한다"
     disp = ctx["facts"][h["fact_ids"]["precedent"][0]]["display"]
-    assert "과거 '잠정실적' 공시 19건" in disp and "시장조정 초과수익률" in disp and "★3" in disp
+    assert "과거 '잠정실적' 공시 19건" in disp and "시장조정 초과수익률" in disp and "평소 대비 1.82배" in disp
 
 
 def test_flow_and_local_anomaly_fallback_are_labelled():

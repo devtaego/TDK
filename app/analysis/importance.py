@@ -1,9 +1,10 @@
 """뉴스·공시 중요도 점수 (0~1+). 기본 점수 × 내 보유 비중.
 
 공시 기본 점수
-  1. 데이터팀이 반응을 잰 12개 유형 (잠정실적·공급계약·배당·자사주·증자·감자 등) → 칸 별점
-       ★3 = 1.0 / ★2 = 0.75 / ★1 = 0.4.  푸시·원인 설명 기준(0.7)은 ★2 이상만 넘는다
-       (예전 키워드 표는 공급계약·배당(측정 1.2배 안팎, ★1)도 '중' 0.7 이라 알림 기준을 넘었다)
+  1. 데이터팀이 반응을 잰 12개 유형 (잠정실적·공급계약·배당·자사주·증자·감자 등) → 칸의 반응 크기
+       strong(확실히 크고 1.3배 이상) = 0.7 + 0.1 × (배수 − 1), 최대 1.0  → 푸시·원인 설명 기준(0.7)을 넘는다
+       weak(확실히 크지만 1.3배 미만) = 0.5,  none(평소와 구분 안 됨) = 0.3
+       (예전 키워드 표는 공급계약·배당(측정 1.2배 안팎)도 '중' 0.7 이라 알림 기준을 넘었다)
   2. 반응을 재지 않은 공시
        - 합병·분할·최대주주변경·거래정지·상장폐지·관리종목·횡령·배임·회생·부도·영업정지·소송 → 1.0
          (주가 반응 측정 대상이 아니라 회사 상태가 바뀌는 사건이라 그대로 알린다)
@@ -14,7 +15,7 @@
 from ..schemas import NewsItem
 from . import disclosure_reaction as dr
 
-STAR_SCORE = {3: 1.0, 2: 0.75, 1: 0.4}
+LEVEL_SCORE = {"weak": 0.5, "none": 0.3}
 CRITICAL = ["합병", "분할", "최대주주변경", "거래정지", "상장폐지", "관리종목", "횡령", "배임", "회생", "부도",
             "영업정지", "소송"]
 
@@ -37,8 +38,10 @@ NEWS_KEYWORDS = {
 def base_score(item: NewsItem) -> float:
     t = item.title.replace(" ", "")
     if item.source == "disclosure":
-        if item.stars:
-            return STAR_SCORE[item.stars]
+        if item.reaction_level == "strong":
+            return round(min(1.0, 0.7 + 0.1 * ((item.typical or dr.STRONG_RELATIVE) - 1)), 3)
+        if item.reaction_level:
+            return LEVEL_SCORE[item.reaction_level]
         typ = item.reaction_type or dr.event_type(item.title)
         if typ and item.reaction_basis in ("table_missing", ""):  # 측정 표를 못 읽었다: 예전 키워드 표
             return keyword_score(t)

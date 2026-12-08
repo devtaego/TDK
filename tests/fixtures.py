@@ -150,16 +150,14 @@ async def series(code: str) -> list[tuple[str, float]]:
 
 
 # 데이터팀 공시 반응 측정 표를 본뜬 값 (air.disclosure_reaction_cells·stocks·recent, 2026-12-08 값과 비슷하게)
-DR_CELLS = [
-    {"type": "잠정실적", "sector": "013", "size": "전체", "relative": 1.82, "stars": 3},
-    {"type": "잠정실적", "sector": "", "size": "전체", "relative": 1.64, "stars": 2},
-    {"type": "공급계약체결", "sector": "", "size": "전체", "relative": 1.18, "stars": 1},
-    {"type": "공급계약체결", "sector": "013", "size": "전체", "relative": 1.18, "stars": 1},
-    {"type": "유상증자", "sector": "", "size": "전체", "relative": 2.46, "stars": 3},
-    {"type": "자사주취득", "sector": "", "size": "대형", "relative": 1.19, "stars": 1},
-    {"type": "자사주취득", "sector": "", "size": "중형", "relative": 1.63, "stars": 2},
-    {"type": "자사주취득", "sector": "", "size": "소형", "relative": 3.46, "stars": 3},
-]
+DR_CELLS = [  # (유형, 섹터, 규모, 배수, 구간 하단) — 2026-12-08 sector_shrunk.csv 값
+    {"type": t, "sector": sec, "size": z, "relative": r, "ci_low": lo, "ci_high": r * 1.2, "n": 100}
+    for t, sec, z, r, lo in [
+        ("잠정실적", "013", "전체", 1.82, 1.40), ("잠정실적", "", "전체", 1.64, 1.25),
+        ("공급계약체결", "", "전체", 1.177, 1.12), ("유상증자", "", "전체", 2.464, 2.191),
+        ("실적예고", "", "전체", 1.024, 0.941),
+        ("자사주취득", "", "대형", 1.188, 0.589), ("자사주취득", "", "중형", 1.633, 0.843),
+        ("자사주취득", "", "소형", 3.463, 2.836)]]
 DR_PROFILES = [{"stock_code": "000660", "sector": "013", "size": "대형", "as_of": "2026-10-28"},
                {"stock_code": "005930", "sector": "013", "size": "대형", "as_of": "2026-10-30"}]
 # SK하이닉스는 예전에도 잠정실적을 냈다 (최근 3건만 돌려주고 전체 건수는 19건)

@@ -385,7 +385,7 @@ async def macro(dsn: str) -> list[dict]:
 
 
 # ---------- 공시 반응 측정 (마이그레이션 22: 앱이 쓰는 값만, analysis/disclosure_reaction.py) ----------
-DR_CELLS_SQL = "select type, sector, size, relative, stars from air.disclosure_reaction_cells"
+DR_CELLS_SQL = "select type, sector, size, relative, ci_low, ci_high, n from air.disclosure_reaction_cells"
 DR_PROFILES_SQL = """
 select stock_code, sector, size, as_of from air.disclosure_reaction_stocks where stock_code = any($1::text[])
 """
@@ -413,8 +413,8 @@ async def _dr_rest(table: str, params: list[tuple[str, str]]) -> list[dict]:
 
 async def disclosure_cells(dsn: str) -> list[dict]:
     rows = await _fetch(dsn, DR_CELLS_SQL) if dsn else await _dr_rest(
-        "disclosure_reaction_cells", [("select", "type,sector,size,relative,stars")])
-    return [{**r, "relative": _f(r["relative"])} for r in rows]
+        "disclosure_reaction_cells", [("select", "type,sector,size,relative,ci_low,ci_high,n")])
+    return [{**r, **{k: _f(r.get(k)) for k in ("relative", "ci_low", "ci_high")}} for r in rows]
 
 
 async def disclosure_profiles(dsn: str, codes: list[str]) -> list[dict]:

@@ -33,7 +33,7 @@ class Precedent:
     total: int  # 같은 종목·유형 과거 측정 사건 수
     cases: list[Case] = field(default_factory=list)  # 최근 것부터 최대 3건
     typical: float | None = None  # 칸 전형값 (평소 대비 배수)
-    stars: int | None = None
+    level: str = ""  # strong / weak / none
 
     @property
     def n(self) -> int:
@@ -45,9 +45,9 @@ def build(cat: str, rows: list[dict], total: int, cell: dr.Cell | None) -> Prece
     cases = [Case(r["effective_date"], r["ar1"], bool(r.get("overlapped")))
              for r in rows if r.get("ar1") is not None and r.get("effective_date")]
     typical = cell.relative if cell else None
-    if not cases and typical is None:
+    if not cases and not cell:
         return None
-    return Precedent(cat, total, cases, typical, cell.stars if cell else None)
+    return Precedent(cat, total, cases, typical, cell.level if cell else "")
 
 
 def _pct(ar: float) -> str:
@@ -64,7 +64,7 @@ def _cases_text(p: Precedent) -> str:
 
 
 def speech(p: Precedent, mode: str = "normal") -> str:
-    typ = dr.typical_speech(p.stars, p.typical, mode)
+    typ = dr.typical_speech(p.level, p.typical, mode)
     if mode == "investor":
         head = (f"동일 유형 과거 {p.total}건, 최근 반영일 시장조정 AR {_cases_text(p)}." if p.cases else "")
         return " ".join(x for x in (head, typ) if x)
@@ -87,5 +87,5 @@ def display(p: Precedent, name: str) -> str:
     if p.cases:
         parts.append("최근 반영일 시장조정 초과수익률 " + _cases_text(p))
     if p.typical is not None:
-        parts.append(f"유형 전형값 평소 대비 {p.typical:.2f}배 (★{p.stars})")
+        parts.append(f"유형 전형값 평소 대비 {p.typical:.2f}배")
     return " · ".join(parts) + " (데이터팀 공시 반응 측정, 지난 기록)"

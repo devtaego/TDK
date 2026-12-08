@@ -28,19 +28,28 @@ def test_cell_uses_sector_only_for_earnings_and_size_only_for_buybacks():
     t = dr_table()
     assert t.cell("잠정실적", "000660").relative == 1.82          # 섹터(013) 값
     c = t.cell("잠정실적", "999999")                               # 섹터 모름 → 유형 평균
-    assert (c.relative, c.stars, c.basis) == (1.64, 2, "no_sector")
-    assert t.cell("자사주취득", "000660").stars == 1               # 대형
-    c = t.cell("자사주취득", "999999")                             # 규모 모름 → 규모별 중 가장 낮은 별점, 배수는 말하지 않음
-    assert (c.stars, c.relative, c.basis) == (1, None, "no_size")
+    assert (c.relative, c.level, c.basis) == (1.64, "strong", "no_sector")
+    assert t.cell("자사주취득", "000660").level == "none"          # 대형: 평소와 구분 안 됨 (구간 하단 0.59)
+    c = t.cell("자사주취득", "999999")                             # 규모 모름 → 가장 약한 칸의 판단, 배수는 말하지 않음
+    assert (c.level, c.relative, c.basis) == ("none", None, "no_size")
     assert dr.Table().cell("잠정실적", "000660") is None
 
 
-def test_importance_follows_stars():
+def test_level_rule_sits_in_the_empty_gap():
+    assert dr.level_of(1.46, 1.25) == "strong"    # 잠정실적 중 가장 약한 섹터(제약)
+    assert dr.level_of(1.192, 1.07) == "weak"     # 자사주처분: 확실히 크지만 1.3배 미만
+    assert dr.level_of(1.177, 1.12) == "weak"     # 공급계약
+    assert dr.level_of(1.633, 0.843) == "none"    # 자사주취득 중형: 배수는 커도 구간이 1을 넘지 못함
+
+
+def test_importance_follows_measured_reaction():
     t = dr_table()
     item = lambda title, code="000660": dr.enrich(NewsItem(code=code, title=title, source="disclosure"), t)  # noqa: E731
-    assert importance.base_score(item("연결재무제표기준영업(잠정)실적(공정공시)")) == 1.0      # ★3
-    assert importance.base_score(item("단일판매ㆍ공급계약체결")) == 0.4                       # ★1: 알림 기준(0.7) 아래
-    assert importance.base_score(item("주요사항보고서(자기주식취득결정)", "999999")) == 0.4  # 규모 모름 → 보수적으로
+    assert importance.base_score(item("연결재무제표기준영업(잠정)실적(공정공시)")) == 0.782  # 1.82배 → 0.7+0.082
+    assert importance.base_score(item("주요사항보고서(유상증자결정)")) == 0.846
+    assert importance.base_score(item("단일판매ㆍ공급계약체결")) == 0.5                       # weak: 알림 기준(0.7) 아래
+    assert importance.base_score(item("결산실적공시예고")) == 0.3                             # none
+    assert importance.base_score(item("주요사항보고서(자기주식취득결정)", "999999")) == 0.3  # 규모 모름 → 보수적으로
     assert importance.base_score(item("최대주주변경")) == 1.0                                  # 측정 대상 아님, 회사 상태 변화
     assert importance.base_score(item("주권매매거래정지")) == 1.0
     assert importance.base_score(item("타법인주식및출자증권취득결정")) == 0.5                 # 근거 없음 → 기준 아래
@@ -62,7 +71,9 @@ def test_precedent_speech_uses_market_adjusted_cases_and_never_predicts():
     for m in ("easy", "normal", "investor"):
         assert "오를 거" not in precedent.speech(p, m) and "사세요" not in precedent.speech(p, m)
     weak = precedent.build("공급계약체결", [], 0, dr_table().cell("공급계약체결", "000660"))
-    assert precedent.speech(weak).startswith("이런 공시는 보통 주가를 평소보다 크게 움직이지 않았어요")
+    assert precedent.speech(weak).startswith("이런 공시가 나오면 보통 평소보다 조금 더 움직였지만, 차이는 크지 않았어요")
+    none = precedent.build("실적예고", [], 0, dr_table().cell("실적예고", "000660"))
+    assert precedent.speech(none).startswith("이런 공시는 보통 주가를 평소보다 크게 움직이지 않았어요")
     assert precedent.build("공급계약체결", [], 0, None) is None
 
 
@@ -111,7 +122,7 @@ def test_cause_text_is_hedged():
 
 
 def test_weak_disclosure_is_mentioned_but_not_called_the_cause():
-    contract = _n("단일판매ㆍ공급계약체결", "disclosure", "202612081012")  # ★1
+    contract = _n("단일판매ㆍ공급계약체결", "disclosure", "202612081012")  # weak (1.18배)
     c = _why(6.0, 3.0, [contract])
     assert c.kind == "disclosure_weak" and "보여요" not in c.text and "크게 움직이지 않아서" in c.text
     assert _why(6.0, 3.0, [contract], [_n("HBM 수주")]).kind == "news"        # 다른 근거가 있으면 그쪽

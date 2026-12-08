@@ -3,9 +3,9 @@
 등락 원인을 확정할 수는 없어서, 확인된 근거 중 가장 가까운 것 하나를 골라 "~로 보여요"로 말한다.
 우선순위: 그 움직임 전에 나온 공시 > 관련 뉴스 > 시장 전체 흐름 > (보통 크게 안 움직이는 공시) > 평소 범위 안 > 확인된 이유 없음
 
-어떤 공시를 원인 후보로 보나: 중요도(importance.base_score) 0.7 이상 = 데이터팀 공시 반응 측정 ★2 이상 유형
-  (잠정실적·증자·감자·자사주취득 소형 등) 또는 합병·거래정지 같은 회사 상태 변화.
-  공급계약·배당처럼 측정상 보통 평소 대비 1.2배 안팎(★1)인 공시는 원인으로 말하지 않고,
+어떤 공시를 원인 후보로 보나: 중요도(importance.base_score) 0.7 이상 = 데이터팀 공시 반응 측정에서 평소보다
+  확실히 크게(1.3배 이상) 움직이는 유형 (잠정실적·증자·감자·자사주취득 소형 등) 또는 합병·거래정지 같은 회사 상태 변화.
+  공급계약·배당처럼 측정상 보통 평소 대비 1.2배 안팎이거나 평소와 구분되지 않는 공시는 원인으로 말하지 않고,
   다른 근거가 없을 때 "공시가 있었지만 보통 크게 움직이는 종류는 아니다" 라고 사실만 말한다 (disclosure_weak).
 
 '시장 전체 흐름' 은 그 종목이 속한 시장 지수(코스피/코스닥, 키움 ka20001)로 본다.
@@ -114,7 +114,7 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
                                "시장 전체 흐름을 따라 움직인 것으로 보여요")
     if abs(z) < 1.5:
         return Cause("normal", "평소 움직이는 범위 안이라 특별한 이유를 찾기는 어려워요")
-    weak = [d for d in discs if before_move(d, move_day, now) and d.stars == 1]
+    weak = [d for d in discs if before_move(d, move_day, now) and d.reaction_level in ("weak", "none")]
     if weak:
         d = weak[0]
         return Cause("disclosure_weak", f"{when_text(posted(d), now.date())} {_label(d)} 공시가 있었지만, "
