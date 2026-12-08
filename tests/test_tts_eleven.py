@@ -85,3 +85,28 @@ def test_voices_endpoint_and_speaker(monkeypatch, tmp_path):
     assert j["engine"] == "eleven" and j["voices"][0]["name"] == "Mina"
     r = c.post("/v1/tts", json={"text": "목소리 비교 문장", "speaker": "AbCdEfGhIjKlMnOpQrSt"}, headers=h)
     assert r.status_code == 200 and "AbCdEfGhIjKlMnOpQrSt" in calls[-1][0]
+
+
+def test_voice_list_korean_labels(monkeypatch):
+    import asyncio
+    raw = {"voices": [
+        {"voice_id": "a1", "name": "Mirae - Korean Explainer", "labels": {"language": "ko", "gender": "female", "age": "young", "descriptive": "professional"}},
+        {"voice_id": "a2", "name": "Mina - Clear, Calm & Warm", "labels": {"language": "ko", "gender": "female", "age": "young", "descriptive": "calm"}},
+        {"voice_id": "a3", "name": "Seolyeon - Character Acting", "labels": {"language": "ko", "gender": "female", "use_case": "characters_animation"}},
+    ]}
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return raw
+
+    class C:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+        async def get(self, *a, **k): return R()
+    monkeypatch.setattr(tts.httpx, "AsyncClient", C)
+    monkeypatch.setattr(tts, "_voices_cache", (0, None))
+    v = asyncio.run(tts.eleven_voices())
+    assert [x["name"] for x in v] == ["미나", "미래"]  # 차분한 목소리 먼저, 연기용은 뺌
+    assert v[0]["desc"] == "차분한 젊은 여성" and not any(c.isascii() and c.isalpha() for c in v[0]["desc"])

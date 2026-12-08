@@ -80,6 +80,25 @@ def mood_settings(text: str) -> dict:
     return {"down": {"stability": 0.85, "style": 0.0}, "up": {"stability": 0.65, "style": 0.0}}.get(mood(text), {"stability": 0.7, "style": 0.0})
 
 
+# 목소리 목록은 한글로 짧게: 이름 + 특징 (영어 설명은 보여 주지 않음)
+_KO_NAME = {"Anna Kim": "안나", "Baek San": "백산", "Chris": "크리스", "Eden": "에덴", "Grandfather Namchun": "남춘",
+            "Gyeol": "결", "Haemi": "해미", "Hyunbin": "현빈", "Jennie": "제니", "Jini": "지니", "Jiyoung": "지영",
+            "Joy": "조이", "Mina": "미나", "Mirae": "미래", "Rei": "레이", "Rosa Oh": "로사", "Rowan": "로완",
+            "Salang": "사랑", "Sara Kim": "사라", "Seolyeon": "설연", "Seulki": "슬기", "Seunghyeon": "승현",
+            "Sola": "솔라", "Sung-ho": "성호", "Yohan Koo": "요한"}
+_CALM = {"calm", "soft", "gentle", "formal"}
+_KO_LAB = {"female": "여성", "male": "남성", "young": "젊은", "middle_aged": "중년", "old": "어르신",
+           "calm": "차분한", "soft": "부드러운", "gentle": "다정한", "formal": "단정한", "professional": "또렷한",
+           "confident": "자신 있는", "casual": "편안한", "wise": "지긋한", "classy": "품위 있는", "mature": "성숙한",
+           "deep": "낮은", "warm": "따뜻한"}
+
+
+def _ko_desc(lab: dict) -> str:
+    """예: '차분한 젊은 여성'"""
+    parts = [_KO_LAB.get(lab.get(k) or "", "") for k in ("descriptive", "age", "gender")]
+    return " ".join(x for x in parts if x)
+
+
 async def eleven_voices() -> list[dict]:
     """계정에서 쓸 수 있는 목소리 (한국어 먼저, 1시간 캐시). [{id, name, desc, ko}]"""
     global _voices_cache
@@ -95,8 +114,13 @@ async def eleven_voices() -> list[dict]:
         blob = " ".join([v.get("name", ""), v.get("description") or ""] + [str(x) for x in lab.values()]).lower()
         ko = lab.get("language") in ("ko", "korean") or "korean" in blob or "한국" in blob
         desc = " · ".join(x for x in (lab.get("gender"), lab.get("age"), lab.get("descriptive") or lab.get("description"), lab.get("use_case") or lab.get("use case")) if x)
-        out.append({"id": v.get("voice_id"), "name": v.get("name", ""), "desc": desc, "ko": ko})
-    out.sort(key=lambda x: (not x["ko"], x["name"]))
+        if re.search(r"acting|character|drama", blob) or (lab.get("use_case") or lab.get("use case")) == "characters_animation":
+            continue  # 연기·캐릭터용 목소리는 시세 안내에 맞지 않아 뺌
+        base = v.get("name", "").split(" - ")[0].strip()
+        calm = (lab.get("descriptive") or "") in _CALM
+        out.append({"id": v.get("voice_id"), "name": _KO_NAME.get(base, base), "desc": _ko_desc(lab), "ko": ko,
+                    "calm": calm, "female": lab.get("gender") == "female"})
+    out.sort(key=lambda x: (not x["ko"], not x["calm"], not x["female"], x["name"]))
     out = [x for x in out if x["ko"]] or out[:12]
     _voices_cache = (time.time(), out[:30])
     return _voices_cache[1]
