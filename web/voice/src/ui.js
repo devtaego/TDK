@@ -1796,7 +1796,7 @@ function stockCard() {
   if (!st && !T.playing && T.last && T.last.ref) { const h = A.findStock(T.last.ref); st = h && !h.us ? h.s : null; }
   if (!st && apiH) st = apiH.s;
   if (!st) return '';
-  const sn = snap(), px = A.priceAt(st, sn), c = A.chgAt(st, sn), n = API.on ? null : A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];  // 서버 연결 시 가상 뉴스·수급 문구는 숨김
+  const sn = snap(), qv = T.view && T.view.kind === 'quote' && !T.playing && T.view.name === st.name && T.view.price > 0 ? T.view : null, px = qv ? +qv.price : A.priceAt(st, sn), c = qv ? +qv.chg : A.chgAt(st, sn),  /* 답 문장과 같은 시세를 쓴다 */ n = API.on ? null : A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];  // 서버 연결 시 가상 뉴스·수급 문구는 숨김
   return `<div>${dup ? '' : `<div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? ` · 보유 ${st.qty}주` : ' · 관심 종목'}</span></span>${spark(st.code, px)}<span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${st.code}" aria-expanded="${S.chart && S.chart.code === st.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === st.code ? '차트 닫기' : '차트 보기'}</button><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div>${S.chart && S.chart.code === st.code ? kchart(S.chart, px) : ''}</div>`;
 }
 /* [차트 보기]: 최근 20거래일 종가 선 그래프. 누를 때만 받아 오고 서버가 10분 캐시 (실시간 갱신 없음) */
@@ -1812,7 +1812,7 @@ function spark(code, now) {
   const v = (c && c.closes || []).filter(x => x > 0).slice(-20);
   if (now > 0 && v.length) v.push(now);
   if (v.length < 3) return '';
-  const W = 64, H = 26, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1, up = v[v.length - 1] >= v[0];
+  const W = 44, H = 22, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1, up = v[v.length - 1] >= v[0];
   const pts = v.map((x, i) => `${(i * W / (v.length - 1)).toFixed(1)},${(H - 3 - (x - lo) / r * (H - 6)).toFixed(1)}`).join(' ');
   return `<svg class="kspk" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? '#e5342d' : '#2f6fe4'}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
