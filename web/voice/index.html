@@ -541,7 +541,7 @@ html.easy .ktabs button.on::before{height:44px}
 .ezbar{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:62px;border:0;border-radius:18px;background:linear-gradient(180deg,var(--k-a1),var(--k-a2));color:#fff;font-size:20px;font-weight:800;box-shadow:0 8px 16px -8px rgba(204,0,98,.5)}
 .ezbar.in{min-height:56px;font-size:19px}
 .ezdock{position:absolute;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:4;display:flex;flex-direction:column;gap:10px}
-html.easy .scr .body.kpad,html.easy .scr .body.ezb.kpad{padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
+html.easy .scr .body.kpad,html.easy .scr .body.ezb.kpad{padding-bottom:calc(130px + env(safe-area-inset-bottom))!important}
 html.easy .scr .body.kthread.ezb{padding-bottom:calc(180px + env(safe-area-inset-bottom))!important}
 .ezli{display:flex;align-items:center;gap:12px;width:100%;min-height:76px;margin:0!important;padding:12px 14px!important;text-align:left;font:inherit;color:inherit;border-radius:18px!important}
 .ezli .tx{flex:1;min-width:0}.ezli b{display:block;font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ezli small{display:block;font-size:16px;color:var(--k-mut);margin-top:2px}
@@ -2123,7 +2123,7 @@ try { S.set.easy = /[?&]easy=1/.test(location.search) || localStorage.getItem('k
 function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy', on ? '1' : '0'); } catch (e) { } }
 /* 일반↔간편 전환: 새로 불러오지 않고 그 자리에서. 되는 브라우저(사파리 18+, 크롬)는 View Transition으로 부드럽게, '동작 줄이기'면 바로 */
 function easySwitch(on) {
-  const go = () => { setEasy(on); render(); easyToast(on ? '큰 글자 화면으로 바꿨어요' : '일반 화면으로 바꿨어요'); };
+  const go = () => { setEasy(on); try { if (on && S.mode !== 'easy') { localStorage.setItem('kiba-premode', S.mode); setMode('easy', true); } else if (!on) { const m = localStorage.getItem('kiba-premode'); if (m && m !== S.mode && ML[m]) setMode(m, true); } } catch (e) { } render(); easyToast(on ? '큰 글자 화면으로 바꿨어요' : '일반 화면으로 바꿨어요'); };
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (document.startViewTransition && !calm) { try { document.startViewTransition(go); return; } catch (e) { } }
   go();

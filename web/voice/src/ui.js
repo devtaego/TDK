@@ -940,7 +940,7 @@ try { S.set.easy = /[?&]easy=1/.test(location.search) || localStorage.getItem('k
 function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy', on ? '1' : '0'); } catch (e) { } }
 /* 일반↔간편 전환: 새로 불러오지 않고 그 자리에서. 되는 브라우저(사파리 18+, 크롬)는 View Transition으로 부드럽게, '동작 줄이기'면 바로 */
 function easySwitch(on) {
-  const go = () => { setEasy(on); render(); easyToast(on ? '큰 글자 화면으로 바꿨어요' : '일반 화면으로 바꿨어요'); };
+  const go = () => { setEasy(on); try { if (on && S.mode !== 'easy') { localStorage.setItem('kiba-premode', S.mode); setMode('easy', true); } else if (!on) { const m = localStorage.getItem('kiba-premode'); if (m && m !== S.mode && ML[m]) setMode(m, true); } } catch (e) { } render(); easyToast(on ? '큰 글자 화면으로 바꿨어요' : '일반 화면으로 바꿨어요'); };
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (document.startViewTransition && !calm) { try { document.startViewTransition(go); return; } catch (e) { } }
   go();
