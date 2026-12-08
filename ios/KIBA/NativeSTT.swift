@@ -27,6 +27,11 @@ final class NativeSTT {
     private var srv = false
     private var srvErrs = 0  // 서버 인식이 연달아 실패하면(네트워크 등) 이번 질문은 기기 안으로
     private var t0 = Date()  // 문장 시작 시각 (기록용)
+    // 질문 소리: 16kHz 모노로 바꿔 문장 하나만 메모리에 모았다가, 질문이면 웹에 넘김(웹이 맥 서버 → 일레븐랩스로 받아 적음). 저장하지 않음
+    private let outFmt = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
+    private var conv: AVAudioConverter?
+    private var pcm = Data()
+    private let lock = NSLock()
 
     static var state: String {
         switch SFSpeechRecognizer.authorizationStatus() {
@@ -119,7 +124,8 @@ final class NativeSTT {
         let input = engine.inputNode
         let fmt = input.outputFormat(forBus: 0)
         guard fmt.sampleRate > 0, fmt.channelCount > 0 else { return false }
-        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] b, _ in self?.req?.append(b); self?.frames &+= 1 }
+        conv = AVAudioConverter(from: fmt, to: outFmt)
+        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] b, _ in self?.req?.append(b); self?.frames &+= 1; self?.capture(b) }
         tapped = true
         engine.prepare()
         lastFrames = -1
@@ -135,6 +141,7 @@ final class NativeSTT {
         let g = gen
         task?.cancel(); req?.endAudio()
         last = ""
+        lock.lock(); pcm.removeAll(keepingCapacity: true); lock.unlock()
         let r = SFSpeechAudioBufferRecognitionRequest()
         r.shouldReportPartialResults = true
         r.contextualStrings = words
@@ -186,10 +193,42 @@ final class NativeSTT {
         let text = t.trimmingCharacters(in: .whitespaces)
         if !text.isEmpty {
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
-            send(["type": "final", "text": text, "alts": alts, "srv": srv && srvErrs < 2, "conf": conf, "ms": ms])
+            lock.lock(); let audio = pcm; pcm = Data(); lock.unlock()
+            var o: [String: Any] = ["type": "final", "text": text, "alts": alts, "srv": srv && srvErrs < 2, "conf": conf, "ms": ms]
+            // 질문을 듣는 중이거나 '키바야'로 시작한 문장만, 0.4초 이상일 때 소리를 같이 넘김 (주변 대화는 넘기지 않음)
+            if audio.count >= 12_800 && (srv || text.range(of: "[키기치]\\s?바", options: .regularExpression) != nil) {
+                o["wav"] = NativeSTT.wav(audio).base64EncodedString()
+            }
+            send(o)
         }
         alts = []; conf = -1
         newTask()
+    }
+
+    // 마이크 버퍼 → 16kHz 모노 16비트, 최대 15초
+    private func capture(_ b: AVAudioPCMBuffer) {
+        guard let conv else { return }
+        let cap = AVAudioFrameCount(Double(b.frameLength) * 16000 / b.format.sampleRate) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: outFmt, frameCapacity: cap) else { return }
+        var fed = false
+        var err: NSError?
+        conv.convert(to: out, error: &err) { _, st in
+            if fed { st.pointee = .noDataNow; return nil }
+            fed = true; st.pointee = .haveData; return b
+        }
+        guard err == nil, out.frameLength > 0, let p = out.int16ChannelData else { return }
+        let d = Data(bytes: p[0], count: Int(out.frameLength) * 2)
+        lock.lock(); if pcm.count < 480_000 { pcm.append(d) }; lock.unlock()
+    }
+
+    static func wav(_ d: Data) -> Data {
+        var h = Data()
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { h.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { h.append(contentsOf: $0) } }
+        h.append(contentsOf: Array("RIFF".utf8)); u32(UInt32(36 + d.count)); h.append(contentsOf: Array("WAVE".utf8))
+        h.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(1); u32(16000); u32(32000); u16(2); u16(16)
+        h.append(contentsOf: Array("data".utf8)); u32(UInt32(d.count))
+        return h + d
     }
 
     private func send(_ o: [String: Any]) {
