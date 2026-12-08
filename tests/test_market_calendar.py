@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from app import clock, market_calendar as mc
 from app.analysis import cause, team_anomaly
-from app.structured import slots
+from app import clock as slots
 
 K = clock.KST
 

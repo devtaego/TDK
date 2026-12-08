@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from app import clock
 from app.chat import rule_based
-from app.clients import air_db
+from app.clients import supabase
 from app.services.market import market
 
 
@@ -19,7 +19,7 @@ def test_market_rate_quotes_latest_two_days_and_latest_version():
         _row("KR_USDKRW_CLOSE", "2026-12-04", "1322.7"),
         _row("KR_KTB_3Y", "2026-12-07", "3.704"),  # 하루뿐 → 뺀다
     ]
-    out = air_db.market_rate_quotes(rows)
+    out = supabase.market_rate_quotes(rows)
     assert [n for n, _, _ in out] == ["원·달러 환율"]
     name, unit, q = out[0]
     assert unit == "KRW" and q.value == 1314.4 and q.prev == 1322.7 and q.as_of == "2026-12-07"

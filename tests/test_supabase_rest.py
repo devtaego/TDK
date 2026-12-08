@@ -7,7 +7,7 @@ import httpx
 
 os.environ.setdefault("DB_PATH", "test_air.db")
 
-from app.clients import air_db  # noqa: E402
+from app.clients import supabase  # noqa: E402
 
 V1, V1_OLD, V2 = "v1", "v1-old", "v2"
 TABLES = {
@@ -48,15 +48,15 @@ def _install(monkeypatch, methods, denied=()):
             rows = [r for r in rows if r["event_version_id"] != V1_OLD] + [r for r in rows if r["event_version_id"] == V1_OLD]
         return httpx.Response(200, json=rows)
 
-    monkeypatch.setattr(air_db, "_rest_client", lambda: httpx.AsyncClient(
+    monkeypatch.setattr(supabase, "_rest_client", lambda: httpx.AsyncClient(
         base_url="https://x.supabase.co/rest/v1", transport=httpx.MockTransport(handler)))
-    monkeypatch.setattr(air_db, "_anomaly_denied", False)
+    monkeypatch.setattr(supabase, "_anomaly_denied", False)
 
 
 def test_rest_upcoming_keeps_latest_kr_version_with_sector(monkeypatch):
     methods = []
     _install(monkeypatch, methods)
-    evs = asyncio.run(air_db.upcoming_events("", ["039490"], date(2027, 1, 1), date(2027, 1, 31)))
+    evs = asyncio.run(supabase.upcoming_events(["039490"], date(2027, 1, 1), date(2027, 1, 31)))
     assert [e["title"] for e in evs] == ["한국은행 기준금리 결정"]  # 옛 버전, 미국 일정 제외
     imp = evs[0]["impacts"][0]
     assert imp["code"] == "039490" and imp["sector"] == "증권" and imp["reaction"] == 2.83
@@ -66,13 +66,13 @@ def test_rest_upcoming_keeps_latest_kr_version_with_sector(monkeypatch):
 
 def test_rest_base_rate_matches_sql_shape(monkeypatch):
     _install(monkeypatch, [])
-    b = asyncio.run(air_db.base_rate(""))
+    b = asyncio.run(supabase.base_rate())
     assert b == {"rate": 2.5, "asof": date(2026, 12, 5), "before": 2.75, "since": date(2026, 11, 28)}
 
 
 def test_rest_anomalies_without_grant_is_empty_not_error(monkeypatch):
     methods = []
     _install(monkeypatch, methods, denied={"anomaly_signals"})
-    assert asyncio.run(air_db.anomalies("", ["039490"], date(2026, 12, 1))) == []
-    assert asyncio.run(air_db.anomalies("", ["039490"], date(2026, 12, 1))) == []  # 두 번째는 묻지도 않는다
+    assert asyncio.run(supabase.anomalies(["039490"], date(2026, 12, 1))) == []
+    assert asyncio.run(supabase.anomalies(["039490"], date(2026, 12, 1))) == []  # 두 번째는 묻지도 않는다
     assert methods.count("GET") == 2 and set(methods) == {"GET"}

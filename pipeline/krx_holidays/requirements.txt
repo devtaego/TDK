@@ -1,4 +1,0 @@
-pandas>=2.0
-pyarrow>=14
-holidays>=0.110  # 2026 제헌절·노동절, 2027 대체휴일을 아는 판
-exchange_calendars>=4.13  # 선택: 참고 대조용. 없으면 대조만 건너뛴다

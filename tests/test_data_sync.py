@@ -7,7 +7,7 @@ os.environ.setdefault("DB_PATH", "test_air.db")
 
 from app import briefing  # noqa: E402
 from app.analysis import event_impact, team_anomaly  # noqa: E402
-from app.clients import air_db, dart_web  # noqa: E402
+from app.clients import dart_web, supabase  # noqa: E402
 from app.services.market import market  # noqa: E402
 from app.services.realtime import Realtime  # noqa: E402
 from tests.fixtures import install  # noqa: E402
@@ -31,7 +31,7 @@ def intraday_signal(code="000660", **kw):
 # ---------- 이상치: 데이터팀 판정이 정본 ----------
 def test_anomaly_row_normalises_types():
     import datetime as dt
-    r = air_db._anomaly_row({"symbol": "005930", "trade_date": TODAY, "signal_scope": None, "bar_time": dt.time(10, 35),
+    r = supabase._anomaly_row({"symbol": "005930", "trade_date": TODAY, "signal_scope": None, "bar_time": dt.time(10, 35),
                              "z_score": "4.2", "raw_return": "0.01", "beta": None})
     assert r["signal_scope"] == "close" and r["bar_time"] == "10:35" and r["z_score"] == 4.2 and r["beta"] is None
 
@@ -214,7 +214,7 @@ def test_kiwoom_market_codes_reads_first_list(monkeypatch):
 
 def test_disclosure_reaction_rest_and_today_exclusion(monkeypatch):
     import httpx
-    from app.clients import air_db
+    from app.clients import supabase
 
     def handler(req):
         if req.url.path.endswith("/disclosure_reaction_recent"):
@@ -228,13 +228,13 @@ def test_disclosure_reaction_rest_and_today_exclusion(monkeypatch):
     def client():
         return httpx.AsyncClient(base_url="https://x.supabase.co/rest/v1", transport=httpx.MockTransport(handler),
                                  headers={"Accept-Profile": "air"})
-    monkeypatch.setattr(air_db, "_rest_client", client)
-    monkeypatch.setattr(air_db, "_dr_denied", False)
-    rows, total = asyncio.run(air_db.disclosure_history("", "000660", "잠정실적", date(2026, 12, 8)))
+    monkeypatch.setattr(supabase, "_rest_client", client)
+    monkeypatch.setattr(supabase, "_dr_denied", False)
+    rows, total = asyncio.run(supabase.disclosure_history("000660", "잠정실적", date(2026, 12, 8)))
     assert total == 18 and [r["effective_date"] for r in rows] == [date(2026, 10, 28), date(2026, 7, 24)]
     assert rows[1]["overlapped"] is True
-    assert asyncio.run(air_db.disclosure_cells("")) == []          # 표 없음(마이그레이션 전) → 빈 값
-    assert air_db._dr_denied                                       # 한 번 알리고 다시 부르지 않는다
+    assert asyncio.run(supabase.disclosure_cells()) == []          # 표 없음(마이그레이션 전) → 빈 값
+    assert supabase._dr_denied                                       # 한 번 알리고 다시 부르지 않는다
 
 
 def test_kiwoom_index_daily_parses_ka20006(monkeypatch):

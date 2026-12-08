@@ -7,7 +7,7 @@ os.environ.setdefault("DB_PATH", "test_air.db")
 
 from app import briefing, chat  # noqa: E402
 from app.analysis import event_impact  # noqa: E402
-from app.clients import air_db  # noqa: E402
+from app.clients import supabase  # noqa: E402
 from tests.fixtures import install  # noqa: E402
 
 
@@ -19,7 +19,7 @@ def test_group_events_maps_indicator_to_spoken_title():
     rows = [{"d": date(2027, 1, 14), "case_key": "KR:BOK:RATE_DECISION:2027-01-14", "title": "한국은행 기준금리 결정 (2027-01-14)",
              "type_code": "MONETARY_POLICY.RATE_DECISION", "symbol": "039490", "sector": "증권 (거래소)", "impact_score": 3,
              "estimate_status": "ready", "sample_count": 12, "relative_reaction": 2.83, "mean_signed_car_bps": 99.8}]
-    ev = air_db.group_events(rows)[0]
+    ev = supabase.group_events(rows)[0]
     assert ev["title"] == "한국은행 기준금리 결정" and ev["indicator"] == "RATE_DECISION"
     assert ev["impacts"][0]["sector"] == "증권" and ev["impacts"][0]["reaction"] == 2.83
 

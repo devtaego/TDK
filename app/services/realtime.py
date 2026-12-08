@@ -125,7 +125,7 @@ class Realtime:
         self.names.update(codes)
         new = set(codes) - self.codes
         self.codes |= new
-        if new and settings.air_db_enabled:
+        if new and settings.supabase_read_enabled:
             if self._team_task is None or self._team_task.done():
                 self._team_task = asyncio.create_task(self._poll_team())
         if self._task is None or self._task.done():

@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import date, timedelta
 
-from ..clients import air_db, calendar, dart, dart_web, index_fred, krx, news
+from ..clients import calendar, dart, dart_web, index_fred, krx, news, supabase
 from .. import clock
 from ..analysis import anomaly, disclosure_reaction as dr, precedent
 from ..clients.kiwoom import KiwoomClient
@@ -300,13 +300,13 @@ class MarketService:
         """오늘 공시(title)와 같은 유형의 과거 측정 사건(최근 3건)과 칸 전형값. 측정 안 된 유형·표 없음이면 None.
         today 'YYYYMMDD': 반영일이 이 날보다 앞선 사건만 (오늘 공시 자신은 빠진다)."""
         cat = precedent.category(title)
-        if not cat or is_us(code) or not settings.air_db_enabled:
+        if not cat or is_us(code) or not settings.supabase_read_enabled:
             return None
         before = date(int(today[:4]), int(today[4:6]), int(today[6:8])) if today and len(today) >= 8 else date.today()
 
         async def real():
             (rows, total), table = await asyncio.gather(
-                air_db.disclosure_history(settings.air_database_url, code, cat, before),
+                supabase.disclosure_history(code, cat, before),
                 self.disclosure_table([code]))
             return precedent.build(cat, rows, total, table.cell(cat, code))
         return await self._cached(f"prec:{code}:{cat}:{before}", 6 * 3600, real, None)
@@ -314,10 +314,10 @@ class MarketService:
     async def disclosure_table(self, codes: list[str]) -> dr.Table:
         """공시 반응 칸 표 + 종목 최근 섹터·규모. 칸 표는 6시간, 종목 정보는 종목마다 6시간 재사용.
         DB 연결이 없거나 표가 비었으면 빈 Table (중요도는 키워드 표로 대신한다)."""
-        if not settings.air_db_enabled:
+        if not settings.supabase_read_enabled:
             return dr.Table()
         cells = await self._cached("dr:cells", 6 * 3600,
-                                   lambda: air_db.disclosure_cells(settings.air_database_url), [])
+                                   lambda: supabase.disclosure_cells(), [])
         if not cells:  # 표가 아직 비었다(적재 전): 10분 뒤 다시 본다
             self.cache.set("dr:cells", [], 600)
             return dr.Table()
@@ -325,7 +325,7 @@ class MarketService:
         miss = [c for c in codes if self.cache.get(f"dr:prof:{c}") is None]
         if miss:
             try:
-                rows = await air_db.disclosure_profiles(settings.air_database_url, miss)
+                rows = await supabase.disclosure_profiles(miss)
             except Exception as e:
                 log.warning("공시 반응 종목 정보 조회 실패: %s", e)
                 rows = []
@@ -493,7 +493,7 @@ class MarketService:
 
     async def kr_market_rates(self) -> list[tuple[str, str, IndexQuote]]:
         """(이름, 단위, 값): 원·달러 15:30 종가·국고채 3년·10년 (ECOS 일별 → 팀 DB). as_of = 그 거래일. 30분 재사용."""
-        real = (lambda: air_db.market_rates(settings.air_database_url)) if settings.air_db_enabled else None
+        real = (lambda: supabase.market_rates()) if settings.supabase_read_enabled else None
         return await self._cached("kr_market_rates", 1800, real, [])
 
     async def fx(self) -> IndexQuote | None:
@@ -551,17 +551,17 @@ class MarketService:
         """앞으로 days일 안의 국내 경제 발표 일정과, 내 종목(codes)이 속한 업종의 과거 반응."""
         today = date.today()
         key = f"krsched:{today}:{days}:" + ",".join(sorted(codes))
-        real = (lambda: air_db.upcoming_events(settings.air_database_url, codes, today, today + timedelta(days=days))) \
-            if settings.air_db_enabled else None
+        real = (lambda: supabase.upcoming_events(codes, today, today + timedelta(days=days))) \
+            if settings.supabase_read_enabled else None
         return await self._cached(key, 1800, real, [])
 
     async def base_rate(self) -> dict | None:
-        real = (lambda: air_db.base_rate(settings.air_database_url)) if settings.air_db_enabled else None
+        real = (lambda: supabase.base_rate()) if settings.supabase_read_enabled else None
         return await self._cached("baserate", 3600, real, None)
 
     async def macro(self) -> list[dict]:
         """국내 주요 지표(기준금리, 실업률, 경제성장률) 최신값."""
-        real = (lambda: air_db.macro(settings.air_database_url)) if settings.air_db_enabled else None
+        real = (lambda: supabase.macro()) if settings.supabase_read_enabled else None
         return await self._cached("macro", 3 * 3600, real, [])
 
     async def anomaly_signals(self, codes: list[str], days: int = 3) -> list[dict]:
@@ -571,7 +571,7 @@ class MarketService:
         if not codes:
             return []
         since = date.today() - timedelta(days=days)
-        real = (lambda: air_db.anomalies(settings.air_database_url, codes, since)) if settings.air_db_enabled else None
+        real = (lambda: supabase.anomalies(codes, since)) if settings.supabase_read_enabled else None
         return await self._cached(f"anom:{days}:" + ",".join(sorted(codes)), 60, real, [])
 
 

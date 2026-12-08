@@ -131,11 +131,6 @@ def test_auth_when_token_set(monkeypatch):
     assert client.get("/v1/portfolio", headers={"Authorization": "Bearer secret"}).status_code == 200
 
 
-def test_app_served():
-    assert client.get("/", follow_redirects=False).headers["location"] == "/app/voice/"
-    assert client.get("/?token=abc", follow_redirects=False).headers["location"] == "/app/voice/?token=abc"
-    assert client.get("/app/", follow_redirects=False).headers["location"] == "/app/voice/"
-    assert "KIBA" in client.get("/app/voice/").text
-    assert "키움 AIR" in client.get("/app/index.html").text
-    assert client.get("/apple-touch-icon.png").headers["content-type"] == "image/png"
+def test_mascot_served():
+    # 화면(web/)은 이 저장소에서 빼서 air-voice-integration 이 들고 있다. 마스코트만 서빙한다
     assert client.get("/mascot/rig.json").json()["poses"]["thumbs"]["eyes"]

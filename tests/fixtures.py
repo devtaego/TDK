@@ -189,7 +189,7 @@ async def precedent(code: str, title: str, today: str | None = None):
 # 팀 AIR DB(2026-12-07 조회값)를 본뜬 국내 일정. 날짜만 오늘 기준으로 옮긴다
 def _kr_events() -> list[dict]:
     from datetime import timedelta
-    from app.clients.air_db import attach_calendar, group_events
+    from app.clients.supabase import attach_calendar, group_events
     t = date.today()
     rows = [
         (t + timedelta(days=1), "KR:BOK:BOP:2026-10:preliminary", "2026년 10월 국제수지(잠정)", None, None, None, None, 0, None),

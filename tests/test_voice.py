@@ -3,7 +3,7 @@ import asyncio
 
 import pytest
 
-from app import chat, tts
+from app import chat
 from app.config import settings
 from app.schemas import ChatRequest
 from app.stt_fix import fix_transcript
@@ -75,67 +75,3 @@ def test_profit_question_still_goes_to_quote(monkeypatch):
     assert "수익률" in _ask("삼전 수익 얼마야", monkeypatch).reply
 
 
-def test_tts_off_returns_503(monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.main import app
-    monkeypatch.setattr(settings, "ncp_clova_id", "")
-    monkeypatch.setattr(settings, "tts_engine", "off")  # 맥에서는 auto가 say로 잡혀 200이 됨
-    r = TestClient(app).post("/v1/tts", json={"text": "안녕하세요"})
-    assert r.status_code == 503
-
-
-def test_tts_returns_mp3_and_caches(monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.main import app
-    calls = []
-
-    class FakeResp:
-        content = b"ID3fake"
-        def raise_for_status(self): pass
-
-    class FakeClient:
-        def __init__(self, *a, **k): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *a): pass
-        async def post(self, url, data, headers):
-            calls.append(data)
-            return FakeResp()
-
-    monkeypatch.setattr(settings, "ncp_clova_id", "id")
-    monkeypatch.setattr(settings, "ncp_clova_secret", "secret")
-    monkeypatch.setattr(tts.httpx, "AsyncClient", FakeClient)
-    tts._cache.clear()
-    c = TestClient(app)
-    for _ in range(2):
-        r = c.post("/v1/tts", json={"text": "삼성전자는 50주(보유) 갖고 계세요.", "rate": 1.2})
-        assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3fake"
-    assert len(calls) == 1  # 같은 문장은 캐시
-    assert calls[0]["text"] == "삼성전자는 50주, 보유, 갖고 계세요." and calls[0]["speed"] == "-2"
-
-
-def test_tts_macos_engine(monkeypatch):
-    """클로바 키가 없고 맥이면 say로 만든 m4a(audio/mp4)를 보낸다."""
-    import sys
-    import shutil
-    from fastapi.testclient import TestClient
-    from app.main import app
-    monkeypatch.setattr(settings, "ncp_clova_id", "")
-    monkeypatch.setattr(settings, "tts_engine", "auto")
-    monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/" + n)
-    runs = []
-
-    def fake_run(cmd, **kw):
-        runs.append(cmd)
-        if cmd[0] == "afconvert":
-            open(cmd[-1], "wb").write(b"m4a-bytes")
-
-    monkeypatch.setattr(tts.subprocess, "run", fake_run)
-    tts._cache.clear()
-    c = TestClient(app)
-    assert c.get("/health").json()["sources"]["tts"].startswith("macos:")
-    r = c.post("/v1/tts", json={"text": "-삼성전자는 7만 원이에요.", "rate": 1.0})
-    assert r.status_code == 200 and r.headers["content-type"] == "audio/mp4" and r.content == b"m4a-bytes"
-    assert runs[0][:3] == ["say", "-v", settings.macos_voice] and "-f" in runs[0]  # 문장은 파일로 넘김
-    monkeypatch.setattr(settings, "tts_engine", "off")
-    assert c.post("/v1/tts", json={"text": "안녕"}).status_code == 503

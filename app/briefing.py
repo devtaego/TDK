@@ -210,8 +210,7 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
 def overseas_speech(mode: Mode, indices, slot: str, now: datetime | None = None) -> str:
     """미국 정규장이 열려 있을 때만 '지금'. 그 밖에는 마지막으로 끝난 장의 값이다
     (밤 브리핑 20~23시는 겨울엔 정규장 전이라, 아침에 들은 '밤사이' 값과 같다)."""
-    from .structured.slots import us_session_at
-    live = us_session_at(now or clock.now_kst()) == "regular"
+    live = clock.us_session_at(now or clock.now_kst()) == "regular"
     if live and any(i.as_of is None for i in indices):  # FRED 처럼 날짜가 붙은 값은 지난 종가라 '지금' 에 섞지 않는다
         indices = [i for i in indices if i.as_of is None]
     head = "미국 증시는 지금" if live else "밤사이 미국 증시는" if slot == "morning" else "최근 마감한 미국 증시는"

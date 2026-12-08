@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
@@ -21,12 +21,10 @@ from .briefing import KST, build_alerts, build_briefing
 from .chat import handle_chat
 from .config import settings
 from .schemas import (AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot,
-                      StructuredBriefingResponse, UserSettings)
-from .structured import build_structured_briefing
+                      UserSettings)
 from .services.market import market
 from .services.realtime import realtime
 from .analysis import alert_budget
-from . import tts
 from . import budget
 
 @asynccontextmanager
@@ -70,8 +68,7 @@ async def health():
             "dart": "real" if settings.dart_enabled else "off",
             "naver_news": "real" if settings.naver_enabled else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
-            "tts": {"clova": f"clova:{settings.clova_speaker}", "macos": f"macos:{settings.macos_voice}"}.get(settings.tts_kind, "device"),
-            "air_db": "real" if settings.air_db_enabled else "off",
+            "supabase": "real" if settings.supabase_read_enabled else "off",
             "realtime": realtime.status if settings.kiwoom_enabled else "off",
             "order": "mock" if settings.order_ready else "off",
         },
@@ -88,16 +85,6 @@ async def briefing(
     return await build_briefing(user_id, slot, mark)
 
 
-@app.get("/v1/briefing/structured", response_model=StructuredBriefingResponse, dependencies=[Depends(auth)])
-async def briefing_structured(
-    user_id: str = "demo",
-    slot: Slot | None = Query(default=None, description="morning 07:30 / lunch 12:30 / close 16:10 / night 22:30 / weekend. 비우면 현재 시각으로"),
-    mark: bool = Query(default=True, description="읽어 준 공시·뉴스를 '전달 완료'로 기록할지"),
-    llm: bool = Query(default=True, description="false면 LLM 없이 규칙 기반 문장"),
-):
-    """구조화 브리핑: ① 시장 전체 ② 내 종목 ③ 확인할 것 + 근거 사실(facts) + 못 가져온 것(missing).
-    화면은 market/holdings/watch 의 text, 음성은 script. 문장마다 cite 로 근거 사실 id 가 붙는다."""
-    return await build_structured_briefing(user_id, slot, mark, use_llm=llm)
 
 
 @app.post("/v1/chat", response_model=ChatResponse, dependencies=[Depends(auth)])
@@ -110,22 +97,6 @@ async def chat(req: ChatRequest):
     return await handle_chat(req)
 
 
-class TTSRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=2000)
-    rate: float = Field(default=1.0, ge=0.5, le=2.0)
-    speaker: str | None = Field(default=None, pattern=r"^[a-z_]{2,20}$")
-
-
-@app.post("/v1/tts", dependencies=[Depends(auth)], responses={200: {"content": {"audio/mpeg": {}, "audio/mp4": {}}}})
-async def speak(body: TTSRequest):
-    """문장을 클로바 mp3(또는 맥 내장 목소리 m4a)로. 엔진이 없거나 실패하면 503 → 앱은 기기 TTS로 읽는다."""
-    if not settings.tts_enabled:
-        raise HTTPException(status_code=503, detail="서버 음성 합성이 꺼져 있어요 (클로바 키 없음, 맥 아님)")
-    try:
-        audio = await tts.synthesize(body.text, body.rate, body.speaker)
-    except Exception:
-        raise HTTPException(status_code=503, detail="음성 합성에 실패했어요")
-    return Response(content=audio, media_type=tts.media_type(), headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/v1/alerts", response_model=AlertsResponse, dependencies=[Depends(auth)])
@@ -290,33 +261,9 @@ async def reset_delivered(user_id: str):
     return {"ok": True}
 
 
-# 앱 프로토타입(web/)과 마스코트(mascot/)를 같은 서버에서 서빙.
-# 기본 화면은 키바 음성 앱(/app/voice/). 홈 화면 아이콘이 주소 맨 앞(/)으로 저장돼도 키바로 가도록
-# /, /app, /app/ 는 쿼리(token 등)를 그대로 붙여 /app/voice/ 로 보낸다. 예전 앱은 /app/index.html.
+# 마스코트(mascot/)만 같은 서버에서 서빙한다. 화면(web/)은 이 저장소에서 빼서
+# air-voice-integration 브랜치가 들고 있다 (2026-12-08 결정).
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _to_voice(request: Request) -> RedirectResponse:
-    q = request.url.query
-    return RedirectResponse("/app/voice/" + ("?" + q if q else ""))
-
-
-@app.get("/", include_in_schema=False)
-async def index(request: Request):
-    return _to_voice(request)
-
-
-@app.get("/app", include_in_schema=False)
-@app.get("/app/", include_in_schema=False)
-async def app_index(request: Request):
-    return _to_voice(request)
-
-
-@app.get("/apple-touch-icon.png", include_in_schema=False)
-@app.get("/apple-touch-icon-precomposed.png", include_in_schema=False)
-async def touch_icon():
-    return Response((ROOT / "web" / "voice" / "apple-touch-icon.png").read_bytes(), media_type="image/png")
-
-
-app.mount("/app", StaticFiles(directory=ROOT / "web", html=True), name="web")
 app.mount("/mascot", StaticFiles(directory=ROOT / "mascot"), name="mascot")
