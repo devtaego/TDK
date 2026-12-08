@@ -240,7 +240,7 @@ async def diag(req: DiagReq):
     m = req.m
     if os.getenv("KIBA_DIAG_TEXT") != "1":  # 들은 말은 기본으로 남기지 않음: 한글·숫자 덩어리는 글자 수로만
         import re
-        k = re.match(r"(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log ))", m)
+        k = re.match(r"(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log |wake ))", m)
         if re.search(r"\[\d+자\]", m):  # 앱이 이미 글자 수로 가린 줄은 그대로 (뒤의 [srv c=.. ms] 수치 유지)
             m = re.sub(r"\((후보|알아들은)[^)]*\)", "", m)
         else:

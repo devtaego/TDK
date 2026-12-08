@@ -2206,23 +2206,23 @@ function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기. 
   clearTimeout(S.contT); S.contT = setTimeout(() => {
     if (!(S.listening && !buf.trim() && !S.interim) || !S.talk) return;
     S.listening = false;
-    if (!S.talk.askedMore) { S.talk.askedMore = true; S.autoMiss = 0; answer('더 궁금한 거 있으세요?'); return; }
-    S.autoMiss = 3; S.talk.cap = '조용해서 잠깐 쉴게요. 다시 물어보려면 “키바야”라고 부르거나 말하기를 눌러 주세요.'; render();
-  }, 30000);
+    S.autoMiss = 3; S.talk.cap = '필요하면 “키바야”라고 불러 주세요.'; render();
+  }, 10000);
 }
 function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t && tooShort(t) && S.screen !== 'order') { diag('drop short'); render(); return; } if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function contHear(text, fin) {
   if (S.listening) { text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = dropWake(buf + ' ' + text); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, endWait(dropWake(buf), DICT && DICT.native)); } renderPhone(); return; }
   const T = S.talk;
-  if (!T) {  // 대화 밖 대기: "키바야"(또는 "키바야 삼성전자 얼마야")만 받음
-    const q = strongWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
+  if (!T) {  // 대화 밖 대기: "키바야"(또는 "키바야 삼성전자 얼마야")만 받음. 받아쓰기가 '기바야·키봐야·피바야'로 적어도 받음
+    const q = speechWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
     if (!voiceOk()) { if (fin) vpReject(); return; }
+    diag('ns wake ' + (strongWake(text) != null ? 'exact' : 'jamo') + (fin ? ' final' : ' partial') + (q ? ' +q' : ''));
     S.wakeAt = Date.now(); contShow(text);
     if (S.ring) { accept(); if (S.talk) kibaBarge(q, fin); return; }
     openTalk(null); S.screen = 'talk'; S.noti = null; kibaBarge(q, fin); return;
   }
   if (!(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) {  // 답이 끝난 뒤 조용할 때·끊고 8초 지난 뒤에도 '키바야'는 받음
-    const q = strongWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
+    const q = speechWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
     contShow(text); if (!voiceOk()) { if (fin) vpReject(); return; }
     S.wakeAt = Date.now(); kibaBarge(q, fin); return;
   }
@@ -2287,7 +2287,7 @@ function whWav(chunks, n, sr) {
 // 앱 진단: 서버 로그에 한 줄 남김 (소리·내용은 안 보냄)
 // 진단 기록: 기본은 들은 말 내용을 보내지 않음(한글은 '[n자]'로 가림). ?debug=1 또는 localStorage kiba-debug=1일 때만 앞 12자까지
 const DIAG_TXT = /[?&]debug=1/.test(location.search) || (() => { try { return localStorage.getItem('kiba-debug') === '1'; } catch (e) { return false; } })();
-const DIAG_PFX = /^(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log ))/;
+const DIAG_PFX = /^(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log |wake ))/;
 const diagMask = m => { m = String(m); if (DIAG_TXT) return m.replace(/[가-힣A-Za-z][^\n]{12,}/g, x => x.slice(0, 12) + '…'); const k = m.match(DIAG_PFX); if (k) { const tl = (m.match(/\s\[(?:srv|dev|후보)[^\]]*\]$/) || [''])[0], body = m.slice(k[1].length, m.length - tl.length); return k[1] + '[' + body.replace(/\s/g, '').length + '자]' + tl; } return m.replace(/[가-힣][가-힣0-9\s,.?!]*/g, x => '[' + x.replace(/\s/g, '').length + '자]'); };
 function diag(m) { if (!NATIVE || !API.on) return; m = diagMask(m); try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200) }) }).catch(() => { }); } catch (e) { } }
 function whisperDict() {
@@ -2635,6 +2635,9 @@ function wakeOff(note) {
 function bargeIn() { const T = S.talk; if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
 function maybeAuto() {
   if (S.readHold) return;
+  // 한 번 부르면 질문 하나: 답을 마치면 다시 듣지 않고 '키바야' 대기로. 키바가 되물은 경우(…까요? 등)만 이어서 들음
+  const T0 = S.talk, asked0 = T0 && (T0.pendingResume || /\?\s*$/.test(T0.lastSay || T0.cap || ''));
+  if (!asked0 && S.screen !== 'order') { S.listening = false; S.awake = false; contEnsure(); render(); return; }
   if ((S.nuCnt || 0) >= 2) { if (S.talk) { S.talk.cap = (S.talk.cap || '') + ' 필요하면 “키바야”라고 불러 주세요.'; render(); } return; }  // 답을 읽는 중(전체 문장 보기·스크롤·화면 터치)엔 마이크를 다시 켜지 않음. '말하기'나 다음 질문에서 풀림
   if (S.typedQuiet && S.set.quietType !== false) return;  // 글자로 묻는 중엔 마이크를 다시 켜지 않음
   if (S.wakeOn) { if (S.talk) { S.awake = true; wbuf = ''; clearTimeout(awT); awT = setTimeout(() => { if (S.awake && !wbuf.trim()) sleepWake(); }, 6000); render(); } return; }
