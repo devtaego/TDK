@@ -224,6 +224,7 @@ function liveAlert(a) {
 function livePoll(force) {
   if (API.pfBusy || (!force && API.pfAt && Date.now() - API.pfAt < 10000) || (force && API.pfAt && Date.now() - API.pfAt < 10000 && !API.pfErr)) { if (force) { API.pfBusy = true; renderPhone(); setTimeout(() => { API.pfBusy = false; renderPhone(); }, 400); } return; }
   API.pfBusy = true; if (S.screen !== 'talk') renderPhone();
+  if (!API.idxAt || Date.now() - API.idxAt > 60000) { API.idxAt = Date.now(); fetch('/v1/indices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.indices && j.indices.length) { API.idx = j.indices; if (S.screen === 'home') renderPhone(); } }).catch(() => { }); }
   if (!API.schedAt || Date.now() - API.schedAt > 600000) { API.schedAt = Date.now(); fetch('/v1/schedule', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.events) { API.sched = j.events; if (S.screen !== 'talk') renderPhone(); } }).catch(() => { }); }
   fetch('/v1/portfolio', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => {
     API.pfErr = !(j && Array.isArray(j.holdings) && j.holdings.length);
@@ -995,7 +996,7 @@ const IC = {
 };
 // 피그마 '키움AIR 밝은 화면' 아이콘 (Lucide 선 아이콘)
 const KI = {
-  cl: '<path d="m15 18-6-6 6-6"/>', cd: '<path d="m6 9 6 6 6-6"/>', cr: '<path d="m9 18 6-6-6-6"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  cl: '<path d="m15 18-6-6 6-6"/>', cd: '<path d="m6 9 6 6 6-6"/>', cu: '<path d="m18 15-6-6-6 6"/>', more: '<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', eyeoff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>', cr: '<path d="m9 18 6-6-6-6"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>',
   watch: '<circle cx="12" cy="12" r="6"/><path d="M12 10v2l1 1M16.13 7.66l-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05M7.88 16.36l.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05"/>',
@@ -1074,15 +1075,33 @@ function scrHome() {
   if (isEasy()) return sb() + `<div class="body kyw ezb ezyw">
   <div class="ywtop"><b class="ywname">키움<small>영웅문S#</small></b><span class="sp" style="flex:1"></span><button class="ywseg" data-act="easy" aria-label="일반 화면으로 바꾸기"><i>일반</i><i class="on">간편</i></button></div>
   <div class="ezbc ezent"><span class="ezic w">${ki('audio', 22)}</span><b>투자 소식을 말로 들어요</b><button class="ezbar in" data-go="air">${ki('cr', 20)} KIBA 열기</button></div></div>`;
-  const sn = snap(), P = A.portfolio(sn);
-  return sb() + `<div class="body kyw kpad">
-  <div class="ywtop"><b class="ywname">키움<small>영웅문S#</small></b><button class="ywseg" data-act="easy" aria-label="${isEasy() ? '일반' : '간편'} 화면으로 바꾸기"><i class="${isEasy() ? '' : 'on'}">일반</i><i class="${isEasy() ? 'on' : ''}">간편</i></button><button class="ywic" aria-label="검색">${ki('search', 22)}</button><button class="ywic" aria-label="알림">${ki('bell', 22)}</button><button class="ywic" aria-label="설정" data-go="setup">${ki('user', 22)}</button></div>
+  const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt;
+  const amt = v => hide ? '••••••원' : A.won(v);
+  // '지금 이 순간': 실시간 순위 데이터는 없으므로 내 보유·관심 종목을 등락이 큰 순서로 보여 줌
+  const mv = A.HOLD.concat(API.on ? [] : (A.WATCH || [])).filter(s => isFinite(A.chgAt(s, sn))).sort((x, y) => Math.abs(A.chgAt(y, sn)) - Math.abs(A.chgAt(x, sn))).slice(0, 3);
+  const ix = (API.idx || []).find(x => x.name === '코스닥') || (API.idx || [])[0];
+  const av = s => esc(String(s.name || '').replace(/[^가-힣A-Za-z]/g, '').slice(0, 2));
+  return sb() + `<div class="body kyw kyw2">
+  <div class="ywtop"><button class="ywic" aria-label="뒤로">${ki('cl', 24)}</button><span class="sp" style="flex:1"></span><button class="ywseg" data-act="easy" aria-label="간편 화면으로 바꾸기"><i class="on">일반</i><i>간편</i></button><button class="ywic" aria-label="알림" data-go="air" data-ktab="alert">${ki('bell', 22)}</button><button class="ywic" aria-label="전체 메뉴" data-go="menu">${ki('more', 22)}</button></div>
   <div class="kytabs"><span class="on">주식</span><span>커뮤니티</span><span>상품</span><span>혜택</span></div>
-  <div class="card kyasset">${pfHead('위탁종합 · 평가금액')}${pfWait() ? '<div class="big kwait">불러오는 중…</div>' : `<div class="big">${A.won(P.val)}</div><div style="font-size:14px;font-weight:600" class="${cls(P.d)}">오늘 ${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</div>`}</div>
-  <button class="kyban" data-go="air"><img src="kiba-wave.png" alt="" width="62" height="62"><span style="flex:1"><em>NEW</em><b>키바 음성 비서</b><small>키바가 내 투자를 말로 알려드려요</small><small style="white-space:nowrap">다음 브리핑 · ${esc(nextBrief())}</small></span></button>
-  <div class="card"><div class="k" style="margin-bottom:2px">보유 종목</div>${pfWait() ? '<div class="kwait" style="padding:14px 0">불러오는 중…</div>' : stockRows(A.HOLD, sn)}</div>
-  ${API.on || location.protocol.indexOf('http') === 0 ? '' : `<div class="card"><div class="k" style="margin-bottom:2px">관심 종목</div>${stockRows(A.WATCH, sn)}</div>`}
-  </div><nav class="nav"><button class="on">${ki('home', 22)}홈</button><button>${ki('star', 22)}관심종목</button><button>${ki('chart', 22)}현재가</button><button data-go="air">${ki('audio', 22)}키바</button><button data-go="menu">${ki('menu', 22)}메뉴</button></nav>`;
+  <div class="kysch" aria-hidden="true"><span></span>${ki('search', 22)}</div>
+  <div class="kymk" aria-hidden="true"><span class="kykr"><b>KR</b><i>US</i></span><span class="kydot"></span><span>애프터마켓</span><span class="sp" style="flex:1"></span></div>
+  <button class="kyban" data-go="air"><img src="kiba-hello.png" alt="" width="64" height="63"><span style="flex:1;min-width:0"><b><em>NEW</em>KIBA 음성 비서</b><small>키바가 내 투자를 말로 알려드려요</small></span></button>
+  <div class="card kyacct">
+    <div class="kyah"><span class="kychip">내계좌</span><b>••••-•••• [위탁종합]</b><span class="sp" style="flex:1"></span>${API.on && API.src.kiwoom === 'real' ? `<button class="kref${API.pfBusy ? ' spin' : ''}" data-act="pfref" aria-label="자산 새로고침">${ki('ref', 18)}</button>` : ''}<button class="ywic" data-act="hideamt" aria-label="${hide ? '금액 보기' : '금액 가리기'}">${ki(hide ? 'eyeoff' : 'eye', 20)}</button></div>
+    <div class="kyar"><span>총 평가금액</span><b>${wt ? '<span class="kwait">불러오는 중…</span>' : amt(P.val)}</b></div>
+    <div class="kyar"><span>총 평가손익</span><b class="${wt || hide ? '' : cls(P.pl)}">${wt ? '—' : hide ? '••••••원' : sign(Math.round(P.pl), A.won)}${wt || hide || !isFinite(P.ret) ? '' : ` <small>(${sign(P.ret, v => v.toFixed(2) + '%')})</small>`}</b></div>
+    ${S.acctOpen && !wt ? `<div class="kyhold">${stockRows(A.HOLD, sn)}</div>${S.snapAt && API.on ? `<div class="ksrc">키움 ${OMOCK() ? '모의계좌' : '계좌'} · ${esc(S.snapAt.slice(0, 5))} 기준</div>` : !API.on ? '<div class="ksrc">가상 데이터</div>' : ''}` : ''}
+    <button class="kyexp" data-act="acct" aria-expanded="${!!S.acctOpen}">${S.acctOpen ? '접기' : '펼치기'} ${ki(S.acctOpen ? 'cu' : 'cd', 14)}</button>
+  </div>
+  <div class="card kynow">
+    <div class="kynh"><b>지금 이 순간</b></div>
+    <div class="kynchips"><span class="on">내 종목</span><span>등락률 순</span></div>
+    ${wt ? '<p class="kwait" style="padding:12px 0">불러오는 중…</p>' : mv.length ? mv.map((s, i) => { const c = A.chgAt(s, sn); return `<div class="kynr"><span class="n">${i + 1}</span><span class="av">${av(s)}</span><b>${esc(s.name)}</b><span class="r"><em class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</em><small>${A.won(A.priceAt(s, sn))}</small></span></div>`; }).join('') : '<p class="kempty">보유 종목이 없어요.</p>'}
+  </div>
+  </div>
+  ${ix ? `<div class="kyidx"><span class="kychip">지수</span><b>${esc(ix.name)}</b><span class="sp" style="flex:1"></span><span class="${cls(ix.change_rate)}">${ix.value.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="${cls(ix.change_rate)}">${sign(ix.change_rate, v => v.toFixed(2) + '%')}</span></div>` : ''}
+  <nav class="nav kynav"><button class="kymenu" data-go="menu">${ki('menu', 22)}메뉴</button><button>주식분석</button><button>투자자별</button><button>빅데이터</button><button>조건검색</button></nav>`;
 }
 // 설명 수준 바: 눌러도 되고, 손잡이를 끌어서 골라도 됨
 function seg(cur, attr) { const ks = Object.keys(ML), i = Math.max(0, ks.indexOf(cur)); return `<div class="seg drag" data-seg="${attr}" role="slider" tabindex="0" aria-label="설명 수준" aria-valuemin="0" aria-valuemax="${ks.length - 1}" aria-valuenow="${i}" aria-valuetext="${ML[ks[i]]}"><span class="thumb" style="--i:${i}"></span>${ks.map(m => `<button data-${attr}="${m}" class="${cur === m ? 'on' : ''}" tabindex="-1">${ML[m]}</button>`).join('')}</div>`; }
@@ -1786,6 +1805,8 @@ document.addEventListener('click', e => {
   else if (a === 'vptest') { if (!(VP.test && VP.test.rec)) vpTest(); }
   else if (a === 'vpdel') vpDel();
   else if (a === 'kstop') { if (S.speaking || (S.talk && S.talk.playing)) { bargeIn(); if (S.talk) S.talk.cap = S.talk.cap; render(); } else { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); } }
+  else if (a === 'acct') { S.acctOpen = !S.acctOpen; render(); }
+  else if (a === 'hideamt') { S.hideAmt = !S.hideAmt; render(); }
   else if (a === 'kend') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
   else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) $('txt').focus(); }
   else if (a === 'pfref') livePoll(true);

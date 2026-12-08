@@ -157,6 +157,13 @@ async def portfolio():
     }
 
 
+@app.get("/v1/indices", dependencies=[Depends(auth)])
+async def indices():
+    """영웅문 홈 아래 지수 띠용 코스피·코스닥 (키움 ka20001, 1분 캐시). 키가 없으면 빈 목록."""
+    qs = await market.kr_indices()
+    return {"indices": [{"name": q.name, "value": round(q.value, 2), "change_rate": round(q.change_rate, 2)} for q in qs]}
+
+
 @app.get("/v1/schedule", dependencies=[Depends(auth)])
 async def schedule():
     """키바 화면 '이번 주 중요 일정' 카드용. 국내(팀 DB, 내 종목 업종 반응 별점) + 미국 일정, 7일 안."""
