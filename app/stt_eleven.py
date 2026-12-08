@@ -15,6 +15,8 @@ from .config import settings
 
 URL = "https://api.elevenlabs.io/v1/speech-to-text"
 _BASE = ["키바야", "키바", "얼마야", "왜 올랐어", "왜 떨어졌어", "브리핑", "그만", "매수", "매도", "지정가", "코스피", "코스닥", "나스닥", "환율", "수익률"]
+# 영문 약자가 든 종목 이름: 받아쓰기가 가장 자주 틀리는 종류라 보유하지 않아도 힌트로 넣는다
+_ACRONYM = ["삼성SDS", "삼성SDI", "LG화학", "LG전자", "LG에너지솔루션", "SK텔레콤", "SK이노베이션", "KB금융", "POSCO홀딩스", "HD현대", "CJ제일제당", "KT&G", "HMM", "LS일렉트릭"]
 _off_day = ""  # 키가 거절된 날은 다시 부르지 않음
 _count: tuple[str, int] = ("", 0)
 _TAG = re.compile(r"\([^)]*\)|\[[^\]]*\]")  # (웃음) 같은 소리 표시
@@ -37,7 +39,7 @@ def _take() -> bool:
 def keyterms(words: list[str], names: list[str]) -> list[str]:
     """중복 없이, 글자 50자·5단어 이하, 최대 100개."""
     out: list[str] = []
-    for w in _BASE + names + words:
+    for w in _BASE + names + _ACRONYM + words:
         w = " ".join(str(w).split())
         if w and len(w) <= 50 and len(w.split()) <= 5 and w not in out:
             out.append(w)

@@ -175,12 +175,38 @@ class _TTLCache:
         self._d.pop(key, None)
 
 
+# 영문 약자를 읽는 소리로: "삼성SDS" = "삼성에스디에스", "LG화학" = "엘지화학", "KT&G" = "케이티앤지".
+# 받아쓰기·상장사 목록이 서로 다르게 적어도 같은 이름으로 찾게 양쪽을 이 소리로 바꿔 비교한다
+_LETTER = dict(zip("abcdefghijklmnopqrstuvwxyz", "에이 비 씨 디 이 에프 지 에이치 아이 제이 케이 엘 엠 엔 오 피 큐 알 에스 티 유 브이 더블유 엑스 와이 지".split()))
+_spk_cache: dict[str, str] = {}
+
+
+def spoken(s: str) -> str:
+    """소문자·공백 없는 이름의 영문 글자를 한글 읽기로 (한글·숫자는 그대로)."""
+    r = _spk_cache.get(s)
+    if r is None:
+        r = "".join(_LETTER.get(ch, "앤" if ch == "&" else ch) for ch in s)
+        if len(_spk_cache) < 20000:
+            _spk_cache[s] = r
+    return r
+
+
 def _find(t: str, names: dict[str, str]) -> str | None:
-    """긴 이름부터 찾되, 이름 바로 뒤에 '우'가 붙으면(우선주 '삼성전자우') 보통주로 잘못 잡지 않는다."""
-    for name in sorted(names, key=len, reverse=True):
+    """긴 이름부터 찾되, 이름 바로 뒤에 '우'가 붙으면(우선주 '삼성전자우') 보통주로 잘못 잡지 않는다.
+    글자 그대로 못 찾으면 영문 약자를 읽는 소리로 바꿔 한 번 더 찾는다 (삼성SDS ↔ 삼성에스디에스)."""
+    order = sorted(names, key=len, reverse=True)
+    for name in order:
         key = name.replace(" ", "").lower()
         i = t.find(key) if key else -1
         if i >= 0 and not t[i + len(key):].startswith("우"):
+            return names[name]
+    ts = spoken(t)
+    for name in sorted(names, key=lambda n: len(spoken(n.replace(" ", "").lower())), reverse=True):
+        key = spoken(name.replace(" ", "").lower())
+        if len(key) < 3:
+            continue
+        i = ts.find(key)
+        if i >= 0 and not ts[i + len(key):].startswith("우"):
             return names[name]
     return None
 

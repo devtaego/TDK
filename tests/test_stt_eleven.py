@@ -67,3 +67,8 @@ def test_rejected_key_turns_off_for_the_day(monkeypatch):
     except httpx.HTTPStatusError:
         pass
     assert not stt_eleven.ready()
+
+
+def test_acronym_names_in_keyterms():
+    t = stt_eleven.keyterms([], [])
+    assert "삼성SDS" in t and "LG화학" in t
