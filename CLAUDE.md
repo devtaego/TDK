@@ -23,6 +23,7 @@ pytest -q
 - app/structured/: 구조화 브리핑(/v1/briefing/structured). 숫자는 facts.py 가 고정, LLM 출력은 verify.py 가 대조, 실패 시 규칙 기반
 - app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본, analysis/anomaly.py 는 대체용
 - app/clients/dart_web.py: DART 웹 공시 게시 시각 (데이터팀 정본과 같은 원천)
+- app/market_calendar.py: 국내 휴장일·거래일 판단 (app/data/krx_holidays.json). 만드는 코드는 pipeline/krx_holidays (지수 일봉 실측 + 법정 공휴일·연말 휴장 규칙, analysis-data 에 적재)
 - app/chat.py: 음성 대화 (Claude 도구 호출 / 규칙 기반 대체)
 - app/speech.py: TTS용 숫자 표현
 - app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)

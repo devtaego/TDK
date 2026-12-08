@@ -1,6 +1,8 @@
 """시각 기준. 테스트가 시각을 고정할 수 있게 한곳에 둔다 (tests/fixtures.py 가 now_kst 를 바꿔 끼운다)."""
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
+
+from .market_calendar import is_trading_day, prev_trading_day  # noqa: F401  (clock.prev_trading_day 로도 쓴다)
 
 KST = ZoneInfo("Asia/Seoul")
 MARKET_OPEN = time(9, 0)
@@ -11,19 +13,14 @@ def now_kst() -> datetime:
     return datetime.now(KST)
 
 
-def prev_weekday(d: date) -> date:
-    d -= timedelta(days=1)
-    while d.weekday() >= 5:
-        d -= timedelta(days=1)
-    return d
-
-
 def move_day(now: datetime) -> date:
-    """키움 '당일 등락률' 이 가리키는 거래일. 장 시작(09:00) 전·주말이면 직전 평일. 공휴일은 보지 않는다."""
+    """키움 '당일 등락률' 이 가리키는 거래일. 장 시작(09:00) 전·주말·휴장일이면 직전 거래일.
+    휴장일은 app/data/krx_holidays.json (market_calendar). 예전에는 공휴일을 보지 않아 추석 다음 날 아침에
+    추석 당일을 '어제' 라 했다."""
     k = now.astimezone(KST)
-    if k.weekday() < 5 and k.time() >= MARKET_OPEN:
+    if is_trading_day(k.date()) and k.time() >= MARKET_OPEN:
         return k.date()
-    return prev_weekday(k.date()) if k.weekday() < 5 else prev_weekday(k.date() + timedelta(days=1))
+    return prev_trading_day(k.date())
 
 
 WEEKDAYS = "월화수목금토일"

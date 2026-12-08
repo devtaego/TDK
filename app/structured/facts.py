@@ -27,6 +27,7 @@ from ..config import settings
 from ..schemas import Holding
 from ..services.market import is_us, market
 from ..speech import krw, krw_approx, move, pct, price_text
+from ..market_calendar import is_trading_day
 from .slots import KST, SESSION_KO, Window, build_window, kr_session_at, previous_us_session_date, us_session_at
 
 log = logging.getLogger("air.structured")
@@ -67,14 +68,14 @@ def _kr_label(now: datetime) -> tuple[str, bool]:
     s = kr_session_at(k)
     if s == "regular":
         return "장중 잠정", True
-    if k.weekday() < 5 and (k.hour, k.minute) >= (15, 30):
+    if is_trading_day(k.date()) and (k.hour, k.minute) >= (15, 30):
         return "오늘 종가", False
     return "직전 종가", False
 
 
 def _kr_day(now: datetime) -> str:
     k = now.astimezone(KST)
-    return "오늘" if k.weekday() < 5 and (k.hour, k.minute) >= (9, 0) else "직전 거래일"
+    return "오늘" if is_trading_day(k.date()) and (k.hour, k.minute) >= (9, 0) else "직전 거래일"
 
 
 def _us_label(now: datetime) -> tuple[str, bool]:

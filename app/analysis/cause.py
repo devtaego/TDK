@@ -14,7 +14,7 @@
 예전에는 '다른 보유 종목' 이 같은 방향인지로 봤는데, 보유 종목 몇 개는 시장을 대표하지 못한다.
 
 공시가 그 움직임의 근거가 되려면 **움직임보다 먼저** 나와야 한다 (데이터팀 반응 분석의 반영일 규칙과 같다).
-  움직인 거래일(move_day)의 창 = (직전 평일 15:30, move_day 15:30] 과 지금 중 이른 쪽
+  움직인 거래일(move_day)의 창 = (직전 거래일 15:30, move_day 15:30] 과 지금 중 이른 쪽
   - 게시 시각(posted_at, DART 웹)이 창 안이면 근거로 쓴다. "어제 장 마감 뒤 나온 …" 처럼 시각을 말한다
   - 게시 시각을 모르면 근거로 단정하지 않는다. 접수일이 그날이면 "공시가 있었어요(시각 미확인)" 로 사실만 말한다
 예전에는 이틀 치 공시를 모두 '오늘 나온 공시' 라 부르고, 장 마감 뒤 공시로 그날 움직임을 설명했다.
@@ -51,7 +51,7 @@ def posted(item: NewsItem) -> datetime | None:
 
 
 def window(move_day: date, now: datetime) -> tuple[datetime, datetime]:
-    start = datetime.combine(clock.prev_weekday(move_day), clock.MARKET_CLOSE, clock.KST)
+    start = datetime.combine(clock.prev_trading_day(move_day), clock.MARKET_CLOSE, clock.KST)
     end = datetime.combine(move_day, clock.MARKET_CLOSE, clock.KST)
     return start, min(end, now.astimezone(clock.KST))
 

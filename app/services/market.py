@@ -341,11 +341,8 @@ class MarketService:
 
         async def real():
             corp = await asyncio.to_thread(_corp_codes)
-            # 직전 평일까지 본다 (월요일 아침에 금요일 장 마감 뒤 공시를 놓치지 않게)
-            back, d = 1, date.today() - timedelta(days=1)
-            while d.weekday() >= 5:
-                d -= timedelta(days=1)
-                back += 1
+            # 직전 거래일까지 본다 (월요일·연휴 다음 날 아침에 직전 거래일 장 마감 뒤 공시를 놓치지 않게)
+            back = (date.today() - clock.prev_trading_day(date.today())).days
             return await dart.recent_disclosures(settings.dart_api_key, codes, back, corp)
         items = await self._cached(key, 300, real if settings.dart_enabled else None, [])
         return await self.with_reaction(items)

@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from .. import clock
+from ..market_calendar import is_trading_day
 from ..speech import move
 
 SCOPE_KO = {"close": "장 마감 판정", "intraday": "장중 판정"}
@@ -92,4 +93,4 @@ def speech(row: dict, name: str, mode: str = "normal", today: date | None = None
 
 
 def kr_session_open(now: datetime) -> bool:
-    return now.weekday() < 5 and time(9, 0) <= now.time() < time(15, 30)
+    return is_trading_day(now.date()) and time(9, 0) <= now.time() < time(15, 30)

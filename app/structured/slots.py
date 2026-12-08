@@ -7,13 +7,15 @@
 
 세션 이름은 LLM 이 정하지 않는다. 22:30 KST 는 미국 서머타임 중엔 정규장 개장 직후지만
 겨울(11월 첫 일요일 ~ 3월 둘째 일요일)엔 아직 프리마켓이다. 그래서 코드가 계산해 알려 준다.
-공휴일은 보지 않는다 (평일 = 개장으로 근사). 연휴 다음 날 아침은 창이 하루 짧아질 수 있다.
+국내 휴장일은 app/data/krx_holidays.json 으로 본다 (market_calendar). 미국 공휴일은 아직 보지 않는다.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+from ..market_calendar import is_trading_day, prev_trading_day
 
 KST = ZoneInfo("Asia/Seoul")
 NY = ZoneInfo("America/New_York")
@@ -60,9 +62,9 @@ def us_session_at(ts: datetime) -> str:
 
 
 def kr_session_at(ts: datetime) -> str:
-    """국내 주식 세션 (공휴일 무시). 장전 08:30–09:00, 정규장 09:00–15:30, 시간외 15:30–18:00."""
+    """국내 주식 세션. 장전 08:30–09:00, 정규장 09:00–15:30, 시간외 15:30–18:00. 주말·휴장일은 closed."""
     k = ts.astimezone(KST)
-    if k.weekday() >= 5:
+    if not is_trading_day(k.date()):
         return "closed"
     t = k.time()
     if time(8, 30) <= t < time(9):
@@ -75,14 +77,12 @@ def kr_session_at(ts: datetime) -> str:
 
 
 def previous_kr_close(ts: datetime) -> datetime:
-    """ts 이전의 가장 최근 평일 15:30 KST."""
+    """ts 이전의 가장 최근 거래일 15:30 KST (주말·휴장일을 건너뛴다)."""
     k = ts.astimezone(KST)
     cand = datetime.combine(k.date(), time(15, 30), KST)
-    if cand >= k or k.weekday() >= 5:
-        cand -= timedelta(days=1)
-    while cand.weekday() >= 5:
-        cand -= timedelta(days=1)
-    return cand
+    if is_trading_day(k.date()) and cand < k:
+        return cand
+    return datetime.combine(prev_trading_day(k.date()), time(15, 30), KST)
 
 
 def previous_us_session_date(ts: datetime) -> date:
