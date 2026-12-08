@@ -5,14 +5,10 @@ from datetime import date
 
 os.environ.setdefault("DB_PATH", "test_air.db")
 
-from app import briefing, chat  # noqa: E402
+from app import briefing  # noqa: E402
 from app.analysis import event_impact  # noqa: E402
 from app.clients import supabase  # noqa: E402
 from tests.fixtures import install  # noqa: E402
-
-
-def _ask(text, mode="normal"):
-    return asyncio.run(chat.rule_based(text, mode))[0]
 
 
 def test_group_events_maps_indicator_to_spoken_title():
@@ -29,29 +25,6 @@ def test_only_ready_profiles_are_spoken_with_numbers():
         {"code": "035420", "sector": "IT 서비스", "stars": 3, "status": "research_prior", "samples": 1, "reaction": 1.16}]}
     s = event_impact.event_speech(ev, {"035420": "NAVER"}, today=date(2026, 12, 7))
     assert "배" not in s and "부족" in s
-
-
-def test_schedule_answer_names_holdings_and_hedges(monkeypatch):
-    install(monkeypatch)
-    s = _ask("다음 일정 뭐 있어?")
-    assert "국제수지 발표" in s and "소비자물가 발표" in s
-    assert "SK하이닉스·삼성전자가 속한 전기·전자 업종" in s and "1.4배" in s
-    assert "이번에도 그렇다는 뜻은 아니에요" in s
-
-
-def test_rate_question_filters_to_rate_decision(monkeypatch):
-    install(monkeypatch)
-    s = _ask("금통위 언제야?")
-    assert s.startswith("1월") or "기준금리 결정" in s
-    assert "키움증권이 속한 증권 업종" in s and "2.8배" in s
-    s2 = _ask("하이닉스 금리 발표 영향 있어?")
-    assert "SK하이닉스가 속한 전기·전자 업종" in s2 and "키움증권" not in s2
-
-
-def test_base_rate(monkeypatch):
-    install(monkeypatch)
-    s = _ask("기준금리 지금 몇이야?")
-    assert s == "한국은행 기준금리는 지금 연 3.25%예요. 11월 26일에 3%에서 0.25%포인트 올린 거예요."
 
 
 def test_morning_briefing_includes_kr_schedule(monkeypatch):

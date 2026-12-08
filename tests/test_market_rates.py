@@ -3,7 +3,6 @@ import asyncio
 from datetime import date, datetime
 
 from app import clock
-from app.chat import rule_based
 from app.clients import supabase
 from app.services.market import market
 
@@ -35,12 +34,3 @@ def test_fx_prefers_ecos(monkeypatch):
     assert asyncio.run(market.fx()).as_of == "2026-12-07"
 
 
-def test_chat_fx_says_the_day(monkeypatch):
-    from app.schemas import IndexQuote
-
-    async def fx():
-        return IndexQuote(name="원·달러 환율", value=1314.4, change_rate=-0.63, as_of="2026-12-07")
-    monkeypatch.setattr(market, "fx", fx)
-    monkeypatch.setattr(clock, "now_kst", lambda: datetime(2026, 12, 8, 10, 0, tzinfo=clock.KST))
-    r, _ = asyncio.run(rule_based("환율 얼마야", "normal"))
-    assert "어제 기준 1달러에 1,314.4원" in r

@@ -1,7 +1,6 @@
 """수급(투자자별 순매수) 문장: 사실만, 단위는 백만원."""
 import asyncio
 
-from app import chat
 from app.analysis.flow import flow_speech, streak
 from app.clients.kiwoom import KiwoomClient
 from tests.fixtures import install
@@ -30,15 +29,6 @@ def test_parse_ka10059(monkeypatch):
     monkeypatch.setattr(k, "_post", fake_post)
     rows = asyncio.run(k.investor_flow("005930"))
     assert rows[0] == {"dt": "20261207", "ind": -15000.0, "frgn": 12000.0, "orgn": -4000.0}
-
-
-def test_chat_flow_question(monkeypatch):
-    install(monkeypatch)
-    async def flows(code):
-        return ROWS
-    monkeypatch.setattr(chat.market, "investor_flow", flows)
-    reply, used = asyncio.run(chat.rule_based("삼성전자 외국인 수급 어때", "normal"))
-    assert used == ["get_investor_flow"] and "외국인은 3거래일 연속 순매수" in reply
 
 
 def test_flow_threshold_follows_stock_size():

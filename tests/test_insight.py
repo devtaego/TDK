@@ -5,7 +5,7 @@ from datetime import date, datetime
 
 os.environ.setdefault("DB_PATH", "test_air.db")
 
-from app import briefing, chat, clock  # noqa: E402
+from app import briefing, clock  # noqa: E402
 from app.analysis import cause, precedent  # noqa: E402
 from app.schemas import IndexQuote, NewsItem  # noqa: E402
 from tests.fixtures import install  # noqa: E402
@@ -161,17 +161,6 @@ def test_cause_without_posted_time_is_not_causal():
     assert c.kind == "disclosure_untimed" and "보여요" not in c.text and "알 수 없어요" in c.text
 
 
-def test_chat_why_includes_precedent(monkeypatch):
-    install(monkeypatch)
-    reply, tools = asyncio.run(chat.rule_based("하이닉스 왜 올랐어", "normal"))
-    assert tools == ["get_move_reason"]
-    assert "잠정 실적 공시 영향으로 보여요" in reply and "19번 있었는데" in reply and "시장 움직임을 빼고" in reply
-
-
-def test_chat_past_question_goes_to_precedent(monkeypatch):
-    install(monkeypatch)
-    reply, _ = asyncio.run(chat.rule_based("하이닉스 예전에도 이런 공시 있었어?", "easy"))
-    assert "같은 종류의 공시를 19번" in reply
 
 
 def test_briefing_merges_cause_disclosure_into_anomaly(monkeypatch):

@@ -1,7 +1,6 @@
 """실데이터로 써 보고 고친 것들: 뉴스 제목 읽기, 손익 부호, 다른 종목 기사 거르기, '브리핑 해줘', 종목 목록 대기."""
 import asyncio
 
-from app import chat
 from app.briefing import impact_speech
 from app.clients.news import relevant
 from app.services import market as market_mod
@@ -25,13 +24,6 @@ def test_news_must_name_the_stock():
     assert relevant("하이닉스 신고가", "SK하이닉스")
     assert not relevant("브이엠 9.85% 급락…건식 식각장비주", "SK하이닉스")
     assert relevant("KT&G 배당 확대", "KT&G")
-
-
-def test_briefing_request_in_chat(monkeypatch):
-    install(monkeypatch)
-    reply, used = asyncio.run(chat.rule_based("오늘 브리핑 해줘", "normal"))
-    assert used == ["get_briefing"]
-    assert "잘 못 알아들었어요" not in reply
 
 
 def test_resolve_code_does_not_wait_for_listing(monkeypatch):

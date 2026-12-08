@@ -48,16 +48,6 @@ def test_team_close_signal_from_previous_day_says_so():
     assert team_anomaly.speech(row, "SK하이닉스", "normal", date(2026, 12, 4)).startswith("SK하이닉스가")
 
 
-def test_chat_quote_names_previous_session_in_the_morning(monkeypatch):
-    import asyncio
-    from app import chat
-    from tests.fixtures import install
-    install(monkeypatch)
-    monkeypatch.setattr(clock, "now_kst", lambda: datetime(2026, 12, 7, 7, 30, tzinfo=K))  # 월요일 아침
-    reply, _ = asyncio.run(chat.rule_based("삼성전자 지금 얼마야", "normal"))
-    assert "지난 금요일 1.2% 올랐어요" in reply and "오늘" not in reply
-
-
 def test_overseas_now_only_during_us_regular_session():
     """밤 브리핑(겨울 22:30)은 미국 정규장 전이라 '지금' 이 아니다. 정규장(23:40)이면 '지금'."""
     from datetime import datetime
@@ -73,18 +63,3 @@ def test_overseas_now_only_during_us_regular_session():
     assert overseas_speech("normal", idx, "morning", datetime(2026, 12, 8, 7, 30, tzinfo=clock.KST)).startswith("밤사이")
 
 
-def test_chat_portfolio_and_disclosure_answers_read_well_in_the_morning(monkeypatch):
-    """아침(장 전) '내 수익률' 은 '어제는 …' (오늘 아님). 공시 제목은 괄호 없이, 조사는 '입니다'."""
-    import asyncio
-    from datetime import date, datetime, time, timedelta
-    from app import chat, clock
-    from tests.fixtures import install
-    install(monkeypatch)
-    d = date.today()
-    while d.weekday() in (0, 5, 6):  # 화~금 아침이면 직전 거래일이 '어제'
-        d += timedelta(days=1)
-    monkeypatch.setattr(clock, "now_kst", lambda: datetime.combine(d, time(7, 30), clock.KST))
-    pf, _ = asyncio.run(chat.rule_based("내 수익률 어때", "normal"))
-    assert "어제는" in pf and "오늘은" not in pf
-    ds, _ = asyncio.run(chat.rule_based("삼성전자 공시 있어?", "normal"))
-    assert "(" not in ds and ")" not in ds and ds.endswith("입니다.")

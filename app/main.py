@@ -18,14 +18,10 @@ from fastapi.staticfiles import StaticFiles
 
 from . import storage
 from .briefing import KST, build_alerts, build_briefing
-from .chat import handle_chat
 from .config import settings
-from .schemas import (AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot,
+from .schemas import (AlertsResponse, BriefingResponse, Slot,
                       UserSettings)
 from .services.market import market
-from .services.realtime import realtime
-from .analysis import alert_budget
-from . import budget
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -69,7 +65,6 @@ async def health():
             "naver_news": "real" if settings.naver_enabled else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
             "supabase": "real" if settings.supabase_read_enabled else "off",
-            "realtime": realtime.status if settings.kiwoom_enabled else "off",
             "order": "mock" if settings.order_ready else "off",
         },
     }
@@ -87,14 +82,6 @@ async def briefing(
 
 
 
-@app.post("/v1/chat", response_model=ChatResponse, dependencies=[Depends(auth)])
-async def chat(req: ChatRequest):
-    """음성 대화 한 턴. 같은 대화는 응답의 session_id를 다음 요청에 넣어 이어간다."""
-    if not req.message.strip():
-        raise HTTPException(status_code=400, detail="message가 비어 있어요")
-    if not budget.take_chat(req.user_id):
-        raise HTTPException(status_code=429, detail="질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.")
-    return await handle_chat(req)
 
 
 
@@ -192,55 +179,6 @@ async def order_cancel(req: CancelReq):
     return r
 
 
-@app.get("/v1/stream")
-async def stream(request: Request, user_id: str = "demo", token: str = ""):
-    """실시간 체결 시세·장중 이상 변동 알림 (Server-Sent Events).
-
-    브라우저 EventSource는 헤더를 못 붙여서, API_TOKEN을 켰다면 ?token= 으로 받는다.
-    이벤트: quote {code, price, change_rate, time} / alert {code, name, change_rate, z, speech} / status {status}
-    """
-    if settings.api_token and not secrets.compare_digest(token, settings.api_token):
-        raise HTTPException(status_code=401, detail="인증 실패")
-    hs = await market.holdings()
-    codes = {h.code: h.name for h in hs}
-    for c in storage.get_settings(user_id).watchlist:
-        q = await market.quote(c)
-        codes.setdefault(c, q.name if q else c)
-    await realtime.ensure(codes)
-    q = realtime.subscribe()
-    cap = storage.get_settings(user_id).alerts_daily_max
-
-    def allowed(a: dict) -> bool:  # 실시간 이상 변동도 같은 하루 알림 예산(기본 2개)을 쓴다
-        return storage.get_settings(user_id).alerts_enabled and storage.claim_push(
-            user_id, f"live:{a['code']}:{a['date']}:{'up' if a['change_rate'] > 0 else 'down'}", cap,
-            alert_budget.anomaly_score(a.get("z", 0)))
-
-    def sse(event: str, data: dict) -> str:
-        return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
-
-    async def gen():
-        try:
-            yield "retry: 3000\n\n" + sse("status", {"status": realtime.status if settings.kiwoom_enabled else "off"})
-            for c in codes:
-                if c in realtime.last:
-                    yield sse("quote", realtime.last[c])
-            today = datetime.now(KST).date().isoformat()
-            for a in realtime.alerts[-1:]:  # 접속 전에 울린 오늘 알림 중 가장 최근 것
-                if a["date"] == today and a["code"] in codes and allowed(a):
-                    yield sse("alert", a)
-            while not await request.is_disconnected():
-                try:
-                    event, data = await asyncio.wait_for(q.get(), timeout=15)
-                    if event == "alert" and (data.get("code") not in codes or not allowed(data)):
-                        continue  # 예산을 다 썼으면 알림 대신 다음 브리핑에서
-                    yield sse(event, data)
-                except asyncio.TimeoutError:
-                    yield ": keepalive\n\n"  # 프록시·터널이 연결을 끊지 않게
-        finally:
-            realtime.unsubscribe(q)
-
-    return StreamingResponse(gen(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.get("/v1/users/{user_id}/settings", response_model=UserSettings, dependencies=[Depends(auth)])

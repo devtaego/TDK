@@ -16,9 +16,6 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
-    from datetime import time
-    from app.analysis import alert_budget
-    monkeypatch.setattr(alert_budget, "RELEASE_AT", time(23, 59, 59))  # 실행 시각과 상관없이 '장중' 규칙으로 (14:30 뒤면 마지막 칸을 아끼지 않음)
     install(monkeypatch)  # 외부 API 대신 고정 데이터 사용 (앱 코드에는 목업이 없다)
     client.post("/v1/users/demo/reset-delivered")
     client.put("/v1/users/demo/settings", json={"mode": "normal"})
@@ -81,13 +78,10 @@ def test_modes_change_wording():
 
 
 def test_alerts(monkeypatch):
-    # 14:30 이후엔 마지막 칸을 아끼지 않는 규칙이라 실행 시각에 따라 결과가 달라졌다 → 장중 기준으로 고정
-    from datetime import time
-    from app.analysis import alert_budget
-    monkeypatch.setattr(alert_budget, "RELEASE_AT", time(23, 59, 59))
+    # 하루 알림 상한(기본 2개)을 중요한 것부터 쓴다. 2026-12-08 에 alert_budget.py 를 지우면서
+    # '마지막 칸 아껴두기' 규칙은 빠졌다 — 지금은 순서대로 칸을 쓴다
     a = client.get("/v1/alerts").json()["alerts"]
-    assert [x["kind"] for x in a] == ["anomaly"]
-    # 마지막 칸은 더 큰 변동을 위해 아껴 둬서, 덜 중요한 공시는 알림 대신 다음 브리핑으로 간다
+    assert a and a[0]["kind"] == "anomaly"  # 가장 중요한 것이 먼저
     assert client.get("/v1/alerts").json()["alerts"] == []  # 한 번 알린 건 다시 안 알림
     b = client.get("/v1/briefing", params={"slot": "lunch"}).json()
     assert any(i["kind"] == "disclosure" and "NAVER" in i["speech"] for i in b["items"])
@@ -99,29 +93,8 @@ def test_alerts_daily_cap():
     assert len(a) == 1 and a[0]["kind"] == "anomaly"  # 가장 중요한 것 하나만
     assert client.get("/v1/alerts").json()["alerts"] == []  # 예산을 다 써서 더는 안 옴
     from app import storage
-    assert storage.claim_push("demo", "live:000660:x:up", 1) is False  # 실시간 알림도 같은 예산
+    assert storage.claim_push("demo", "other:000660:x:up", 1) is False  # 다른 알림도 같은 상한
     assert storage.claim_push("demo", a[0]["key"], 1) is True  # 이미 보낸 건 다시 보여줄 수 있음
-
-
-@pytest.mark.parametrize("msg,expect", [
-    ("삼성전자 지금 얼마야", "7만 1천300 원"),
-    ("하이닉스 왜 올랐어", "잠정 실적 공시 영향으로 보여요"),  # '왜'는 원인 설명으로 답한다
-    ("하이닉스 뉴스 있어?", "SK하이닉스 최신 소식"),
-    ("네이버 공시 있어?", "타법인주식"),
-    ("내 수익률 어때", "총 평가금액"),
-    ("내 종목 어때?", "총 평가금액"),  # 앱 홈의 제안 문구
-    ("미국 증시 어땠어", "나스닥100"),
-])
-def test_chat_rule_based(msg, expect):
-    r = client.post("/v1/chat", json={"message": msg}).json()
-    assert expect in r["reply"], r["reply"]
-
-
-def test_chat_end_and_order_guard():
-    r = client.post("/v1/chat", json={"message": "그만할게"}).json()
-    assert r["end_conversation"] is True
-    r = client.post("/v1/chat", json={"message": "삼성전자 10주 사줘"}).json()
-    assert "주문" in r["reply"] and r["end_conversation"] is False
 
 
 def test_auth_when_token_set(monkeypatch):

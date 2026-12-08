@@ -99,18 +99,6 @@ class BriefingResponse(BaseModel):
         return v.isoformat(timespec="seconds")
 
 
-class ChatRequest(BaseModel):
-    user_id: str = "demo"
-    message: str
-    session_id: str | None = None
-
-
-class ChatResponse(BaseModel):
-    session_id: str
-    reply: str
-    end_conversation: bool
-    tools_used: list[str]
-    heard: str | None = None  # 받아쓰기를 보정했으면 보정된 문장 (화면에 "이렇게 알아들었어요"로 표시)
 
 
 class AlertsResponse(BaseModel):

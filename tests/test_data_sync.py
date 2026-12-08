@@ -9,7 +9,6 @@ from app import briefing  # noqa: E402
 from app.analysis import event_impact, team_anomaly  # noqa: E402
 from app.clients import dart_web, supabase  # noqa: E402
 from app.services.market import market  # noqa: E402
-from app.services.realtime import Realtime  # noqa: E402
 from tests.fixtures import install  # noqa: E402
 
 TODAY = date.today()
@@ -104,17 +103,6 @@ def test_alerts_carry_team_signal(monkeypatch):
     assert team and team[0].data["scope"] == "intraday" and team[0].data["bar_time"] == "10:35"
 
 
-def test_realtime_publishes_only_team_signal_once():
-    rt = Realtime()
-    rt.names = {"000660": "SK하이닉스"}
-    q = rt.subscribe()
-    rt.on_tick({"code": "000660", "price": 1, "change_rate": 9.0, "time": "10:35:00"})
-    events = [q.get_nowait() for _ in range(q.qsize())]
-    assert [e for e, _ in events] == ["quote"]  # 자체 판정 알림 없음
-    rt.on_team_signal(intraday_signal())
-    rt.on_team_signal(intraday_signal())
-    alerts = [d for e, d in (q.get_nowait() for _ in range(q.qsize())) if e == "alert"]
-    assert len(alerts) == 1 and alerts[0]["source"] == "team"
 
 
 # ---------- 업종 반응: data_analysis 정렬 규칙 ----------

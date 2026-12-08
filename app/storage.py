@@ -112,17 +112,19 @@ def pushes_today(user_id: str) -> int:
 
 
 def claim_push(user_id: str, key: str, cap: int, score: float = 0.0, now=None) -> bool:
-    """하루 알림 예산에서 한 칸을 쓴다 (규칙은 analysis/alert_budget.py).
-    이미 오늘 보낸 키면 True(다시 보여줘도 됨), 보낼 수 없으면 False."""
-    from .analysis import alert_budget
+    """하루 알림 상한에서 한 칸을 쓴다. 이미 오늘 보낸 키면 True(다시 보여줘도 됨), 다 썼으면 False.
 
+    2026-12-08 에 analysis/alert_budget.py 를 지우면서 단순 상한만 남겼다. 그 파일에 있던
+    '마지막 칸은 더 큰 변동을 위해 아껴 둔다' · '14:30 이후엔 아끼지 않는다' 규칙은 빠졌다.
+    score 는 호출부 호환을 위해 받아 두고 기록만 한다."""
     now = now or _now_kst()
     day = now.date().isoformat()
     with _lock, _db() as conn:
         if conn.execute("SELECT 1 FROM push_log WHERE user_id = ? AND day = ? AND item_key = ?", (user_id, day, key)).fetchone():
             return True
-        sent = [r[0] for r in conn.execute("SELECT score FROM push_log WHERE user_id = ? AND day = ?", (user_id, day))]
-        if not alert_budget.allow(sent, cap, score, now.time()):
+        sent = conn.execute("SELECT COUNT(*) FROM push_log WHERE user_id = ? AND day = ?",
+                            (user_id, day)).fetchone()[0]
+        if cap and sent >= cap:
             return False
         conn.execute("INSERT INTO push_log (user_id, day, item_key, sent_at, score) VALUES (?, ?, ?, ?, ?)",
                      (user_id, day, key, now.isoformat(), score))

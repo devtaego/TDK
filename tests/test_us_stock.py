@@ -1,6 +1,5 @@
 import asyncio
 
-from app import chat
 from app.services.market import market, IndexQuote
 
 
@@ -58,18 +57,3 @@ def test_price_text_reads_dollars():
     assert price_text(212000, "KRW").endswith("원")
 
 
-def test_rule_based_answers_us_stock_price(monkeypatch):
-    async def fake_quote(ticker):
-        return IndexQuote(name="테슬라", value=410.08, change_rate=-0.14)
-
-    monkeypatch.setattr(market, "us_quote", fake_quote)
-    monkeypatch.setattr(market, "quote", lambda code: _q(code, fake_quote))
-    reply, tools = asyncio.run(chat.rule_based("테슬라 가격 얼마야", "normal"))
-    assert "410.08달러" in reply
-    assert tools == ["get_quote"]
-
-
-async def _q(code, fq):
-    from app.schemas import Quote
-    iq = await fq(code)
-    return Quote(code=code, name=iq.name, price=iq.value, change_rate=iq.change_rate, currency="USD")
