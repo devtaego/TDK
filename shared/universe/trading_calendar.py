@@ -9,9 +9,9 @@
 
 과거 거래일은 지수 일봉에 행이 있는 날로 판정한다 (코스피 001 / 코스닥 101).
 **현재 쓰이는 것은 과거와 당일뿐이다.** 미래 거래일을 쓰는 곳이 없다.
-미래 날짜를 묻는 경로는 남겨 두었지만(평일 - 공휴일), `holidays.json` 은 비어 있어
-모든 미래 날짜를 FutureDateUnknown 으로 거절한다. 틀린 답을 내놓지 않기 위해서다.
-필요해지면 그때 거래소 휴장일 공고로 채운다.
+미래 날짜를 묻는 경로는 남겨 두었지만(평일 - 공휴일), `holidays.json` 의 covered_through 까지만 답하고
+그 뒤는 FutureDateUnknown 으로 거절한다. 틀린 답을 내놓지 않기 위해서다.
+holidays.json 은 2026-12-08 채웠다 (흐름 7 이 씀). 매년 12월 거래소 휴장일 공고 후 갱신한다.
 
 사용:
     cal = TradingCalendar.from_index_parquet(Path(os.environ["AIR_DATA_ROOT"]) / "index_daily")

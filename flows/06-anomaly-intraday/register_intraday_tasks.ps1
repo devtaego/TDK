@@ -1,7 +1,7 @@
 ﻿# 흐름 6 작업 등록. 작업을 소유할 Windows 계정에서 대화형으로 한 번 실행한다.
 #   AIR-Intraday-Baseline : 매일 05:30  새벽 기준 계산 → Supabase
 #   AIR-Intraday-Realtime : 평일 08:45  장중 판정 (15:35 이후 스스로 끝난다)
-#   AIR-Close-Judge       : 평일 -CloseAt (기본 21:30)  종가 판정 791종목 → Supabase (일봉·5분봉 갱신이 끝난 뒤여야 한다)
+#   AIR-Close-Judge       : 평일 -CloseAt (기본 21:30)  종가 판정 791종목 → Supabase (일봉·5분봉 갱신이 끝난 뒤, 22:30 밤 브리핑 전)
 # 전제
 #   - Supabase 에 db/migrations/18_anomaly_beta.sql, 21_intraday_anomaly.sql 적용
 #   - shared/.env 에 KIWOOM_APPKEY / KIWOOM_SECRETKEY (키움 REST, 이 PC IP 등록)

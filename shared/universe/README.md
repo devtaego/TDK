@@ -6,7 +6,7 @@
 |---|---|---|
 | `trading_calendar.py` | 거래일 캘린더 | `test_trading_calendar.py` 12개 |
 | `build_instrument_history.py` | 종목 마스터 갱신 이력 | `test_instrument_history.py` 12개 |
-| `holidays.json` | 미래 휴장일 목록. **비어 있다.** 현재 미래 날짜를 쓰는 곳이 없다. 필요해지면 거래소 공고로 채운다 | - |
+| `holidays.json` | 휴장 평일 목록 (2018-04 ~ 2026-12 확정, 2027 추정은 `provisional`). 2026-12-08 채움: 흐름 7 브리핑이 전 거래일 장마감을 잡는 데 쓴다. 앱(TDK) 휴장일 달력과 같은 내용. 매년 12월 거래소 공고 후 갱신 | 흐름 7 |
 
 ```powershell
 python test_trading_calendar.py
@@ -21,7 +21,7 @@ python build_instrument_history.py --snapshot <ka10099.csv> --asof 2026-12-06 --
 | **거래일** | 시장이 열린 날만 | 수익률, 이상치 판정, 반응 분석 — 모든 **계산** |
 | **발송일** | 주말·공휴일 포함 모든 날 | 알림 발송 |
 
-과거 거래일은 지수 일봉(001/101)에서 읽는다. **쓰이는 것은 과거와 당일뿐이다.** 미래 날짜를 묻는 경로는 남겨 두었지만 `holidays.json`이 비어 있어 전부 `FutureDateUnknown`으로 거절한다. 모르는 것을 추측해서 틀린 답을 내놓지 않기 위해서다.
+과거 거래일은 지수 일봉(001/101)에서 읽는다. **쓰이는 것은 과거와 당일뿐이다.** 미래 날짜는 `holidays.json` 의 `covered_through`(지금 2026-12-31)까지만 답하고, 그 뒤는 `FutureDateUnknown`으로 거절한다. 모르는 것을 추측해서 틀린 답을 내놓지 않기 위해서다. `provisional`(다음 해 추정)은 TradingCalendar 가 읽지 않는다.
 
 ### D-1 알림은 달력 하루 전이다
 
