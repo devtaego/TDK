@@ -112,7 +112,7 @@ def test_cause_priority():
 
 def test_cause_market_uses_the_stocks_own_index():
     c = _why(-3.0, 2.5, [], [], _idx(-2.1, "코스닥"))
-    assert c.kind == "market" and c.text.startswith("코스닥도 -2.1% 움직여서")
+    assert c.kind == "market" and c.text.startswith("코스닥도 2.1% 내려서")
     assert _why(6.0, 3.0, [], [], _idx(1.2)).kind == "unknown"    # 지수 몫이 절반 미만
     assert _why(1.5, 2.0, [], [], _idx(0.8)).kind == "unknown"    # 지수가 1% 미만이면 시장 흐름이라 부르지 않는다
     assert _why(-2.5, 2.0, [], [], _idx(1.5)).kind == "unknown"   # 반대 방향
@@ -145,7 +145,7 @@ def test_cause_uses_only_disclosures_before_the_move():
 def test_cause_after_close_disclosure_explains_next_day():
     prev = _n(EARN, "disclosure", "202612071821")  # 어제 장 마감 뒤
     c = _why(6.0, 3.0, [prev])
-    assert c.kind == "disclosure" and c.text.startswith("어제 장 마감 뒤(18시 21분) 나온")
+    assert c.kind == "disclosure" and c.text.startswith("어제 장 마감 뒤 18시 21분 나온")
 
 
 def test_cause_morning_talks_about_previous_session():
@@ -155,7 +155,7 @@ def test_cause_morning_talks_about_previous_session():
     assert _why(6.0, 3.0, [today_am], now=early).kind == "unknown"
     fri_eve = _n(EARN, "disclosure", "202612041900")  # 금요일 장 마감 뒤 → 월요일 움직임
     c = _why(6.0, 3.0, [fri_eve], now=early)
-    assert c.kind == "disclosure" and c.text.startswith("지난 금요일 장 마감 뒤(19시) 나온")
+    assert c.kind == "disclosure" and c.text.startswith("지난 금요일 장 마감 뒤 19시 나온")
 
 
 def test_cause_without_posted_time_is_not_causal():
