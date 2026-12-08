@@ -9,6 +9,7 @@ const ML = { easy: '쉽게', normal: '자세히' };  // 설명 방식 두 가지
 const INFO = [['overseas', '해외 증시'], ['hold', '보유 종목'], ['watch', '관심 종목'], ['news', '뉴스·공시'], ['sched', '경제 일정']];
 const WL = [['035720', '카카오'], ['012450', '한화에어로스페이스'], ['엔비디아', '엔비디아'], ['테슬라', '테슬라']];
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+window.KIBA_S = () => S;  // 점검 스크립트용 (상태 읽기)
 const S = {
   screen: 'home', slot: 'commute', clock: { day: '평일', time: '08:20' }, mode: 'normal', sound: true,
   set: {
@@ -921,7 +922,12 @@ function nativeDict() {
         else orderVoice(o.text);
         return;
       }
-      if (o.type !== 'final') return; const rest = speechWake(o.text, true);
+      // 말하는 중 부분 결과라도 "키바야"가 또렷하면(정확히 '…야'로 끝남) 문장 끝을 기다리지 않고 바로 멈춤: 0.5~1초 빨라짐. 키바가 지금 "키바야"가 든 문장을 읽는 중이면 제외
+      if (o.type === 'partial') {
+        if (strongWake(o.text) == null || /[키기]\s?바\s?야/.test(String(S.echoTxt || '').slice(-120)) || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) return;
+        diag('ns barge partial ' + o.text.slice(0, 30)); S.wakeAt = Date.now(); S.mwKeep = true; try { kibaBarge('', false); } finally { S.mwKeep = false; }  // 받아쓰기를 새로 시작하지 않음: 이어 말하는 질문이 끊기지 않게 (앞에 섞인 키바 목소리는 '키바야' 앞까지 잘라 냄) if (!S.contOn) standbyOn(); else contEnsure(); return;
+      }
+      const rest = speechWake(o.text, true);
       if (rest == null || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) return;
       diag('ns barge ' + o.text.slice(0, 30)); S.wakeAt = Date.now(); kibaBarge(rest, !!rest); if (!S.contOn) standbyOn(); else contEnsure(); return;
     }
