@@ -459,7 +459,7 @@ function contStart() {
       brec = new SR(); brec.lang = 'ko-KR'; brec.continuous = true; brec.interimResults = true;
       brec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) contHear(e.results[i][0].transcript, e.results[i].isFinal); };
       brec.onstart = () => { const re = (S.contFails || 0) >= 2; S.contLive = true; S.contFails = 0; if ((re && S.listening) || S.speaking) renderPhone(); };
-      brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) contStop(); };
+      brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) { contStop(); if (IOS && !S.micGuide) { S.micGuide = 'deny'; renderPhone(); } } };
       // 아이폰 사파리는 받아쓰기가 수시로 끝나고(키바 목소리 재생, 한 문장 확정 뒤) 바로 다시 켜면 실패할 때가 많아서, 잠깐 쉬었다가 될 때까지 다시 켠다
       brec.onend = () => { S.contLive = false; S.contEndAt = Date.now(); if (S.speaking) renderPhone(); if (S.contOn === 'sr' && brec) contRestart(); };
       brec.start(); S.contOn = 'sr';
@@ -1345,6 +1345,7 @@ function scrSetup() {
   <div class="ksec">듣는 방식</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
+  ${IOS ? `<div class="card"><div class="row"><span>마이크 허용<br><span class="k">허용 창이 자주 뜨면 한 번만 설정해 두세요</span></span><button class="btn g" data-act="micguide" style="height:44px;font-size:14px">안내 보기</button></div></div>` : ''}
   <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중 더 잘 알아듣기<br><span class="k">키바가 말하는 동안만 맥 Whisper로 “키바야”를 확인해요 · 소리는 저장 안 함</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
   <details class="kmore"><summary>더 보기 · 브리핑 내용, 관심 종목, 목소리 등록, 근무 시간, 대화 기록</summary>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
@@ -1590,6 +1591,39 @@ function notiHTML() {
   const r = A.rank('am', opts(), {}).filter(x => x.s.code === '000660')[0];
   return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 중요 변화 · 진동으로 알림</div><b>SK하이닉스 ${sign(r.c, v => v.toFixed(1) + '%')}, 평소의 ${r.anom.toFixed(1)}배</b><div style="font-size:13px;color:#55515b">HBM 장기 공급 계약 공시가 나왔어요. 내 자산 영향 ${sign(Math.round(r.dw), A.kmoney)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="notilisten">이어폰으로 듣기</button><button class="btn g" style="height:36px;font-size:13px" data-act="notilater">나중에</button></div></div></div>`;
 }
+// ---------- 아이폰 첫 실행 마이크 안내: 버튼으로 한 번 허용받고(그 마이크를 계속 다시 씀), 막혔으면 설정에서 '허용'으로 바꾸는 길을 보여 줌
+const PWA = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+function micGuideCheck() {
+  if (S.micGuide || !(IOS || /[?&]micguide=1/.test(location.search))) return;
+  let seen = false; try { seen = !!localStorage.getItem('kiba-micok'); } catch (e) { }
+  if (!seen && (S.screen === 'air' || S.screen === 'call')) S.micGuide = 'ask';
+}
+function micGuideHTML() {
+  const st = S.micGuide, ez = isEasy();
+  const steps = PWA ? ['아이폰 <b>설정</b> 앱을 열어요', '<b>앱</b> › <b>Safari</b>로 들어가요 (iOS 17 이하는 바로 Safari)', '<b>마이크</b>를 눌러 <b>허용</b>으로 바꿔요', '키바로 돌아와 <b>다시 시도</b>를 눌러요']
+    : ['주소창 왼쪽 <b>aA</b> (또는 ≡) 버튼을 눌러요', '<b>웹 사이트 설정</b>으로 들어가요', '<b>마이크</b>를 <b>허용</b>으로 바꿔요', '<b>다시 시도</b>를 눌러요'];
+  return `<div class="kmg${ez ? ' ez' : ''}" role="dialog" aria-modal="true" aria-labelledby="kmgt"><div class="kmgc">
+  <img src="kiba-talk.png" alt="키바" width="${ez ? 96 : 80}" height="${ez ? 96 : 80}">
+  ${st === 'ask' ? `<h2 id="kmgt">마이크를 한 번만 허용해 주세요</h2>
+  <p>“키바야”라고 부르면 바로 들으려고 마이크를 써요. 소리는 저장하지 않아요.</p>
+  <p class="k">다음 창에서 <b>허용</b>을 눌러 주세요. 두 번 물으면 둘 다 허용해 주세요.</p>
+  <button class="kbtn kmgb" data-act="micok">${ki('mic')} 마이크 허용하기</button>
+  <button class="kmgl" data-act="micskip">나중에 할게요</button>`
+  : `<h2 id="kmgt">마이크가 꺼져 있어요</h2>
+  <p>설정에서 한 번만 바꾸면 다음부터 묻지 않아요.</p>
+  <ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+  <button class="kbtn kmgb" data-act="micok">다시 시도</button>
+  <button class="kmgl" data-act="micskip">말 대신 화면으로 쓸게요</button>`}
+  </div></div>`;
+}
+function micAsk() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { S.micGuide = 'deny'; render(); return; }
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(st => {
+    st.getTracks().forEach(t => { t.enabled = false; }); WH.keep = st; WH.denied = false;  // 이 마이크를 키바가 말하는 동안 '키바야' 확인에 다시 씀
+    try { localStorage.setItem('kiba-micok', '1'); } catch (e) { }
+    S.micGuide = null; S.note = '마이크가 켜졌어요. “키바야”라고 불러 보세요.'; render(); setTimeout(standbyOn, 50); setTimeout(() => { S.note = ''; render(); }, 3000);
+  }).catch(() => { S.micGuide = 'deny'; render(); });
+}
 function liveHTML() {
   const a = S.live;
   return `<div class="noti lv" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 장중 이상 변동 · 실시간</div><b>${esc(a.name)} ${sign(a.change_rate, v => v.toFixed(1) + '%')}, 평소의 ${Math.abs(a.z).toFixed(1)}배</b><div style="font-size:13px;color:#55515b">${esc(a.speech)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="livelisten">듣고 이유 묻기</button><button class="btn" style="height:36px;font-size:13px;flex:1;background:#eee;color:#17151a" data-act="liveclose">닫기</button></div></div></div>`;
@@ -1617,7 +1651,8 @@ function renderPhone() {
   if (QKD && QKD.moved) { QKD.pending = true; return; }
   if (S.screen === 'order' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#scr .ostep')) return;
   const oq = scr.querySelector('.qk'), qx = oq ? oq.scrollLeft : 0, qsig = oq ? oq.textContent : '';
-  const html = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'order' && S.order ? scrOrder() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '');
+  micGuideCheck();
+  const html = (S.screen === 'call' && S.ring ? scrCall() : S.screen === 'talk' && S.talk ? scrTalk() : S.screen === 'setup' ? scrSetup() : S.screen === 'air' ? scrAir() : S.screen === 'order' && S.order ? scrOrder() : S.screen === 'menu' ? scrMenu() : scrHome()) + (S.noti && !dark ? notiHTML() : '') + (S.live && !S.noti && !dark ? liveHTML() : '') + (S.micGuide && !dark ? micGuideHTML() : '');
   // 같은 화면 안에서는 바뀐 글자·속성만 고쳐서(깜빡임·그림 다시 불러오기·스크롤 튐 없음) 자연스럽게 바꾸고, 다른 화면·탭으로 갈 때만 새로 그리면서 살짝 페이드
   const key = S.screen + '|' + (S.screen === 'air' ? (S.ktab || 'home') + '|' + (S.thread != null) : S.screen === 'setup' ? S.ssub || '' : '');
   if (key === renderPhone.key && scr.firstChild) {
@@ -1708,6 +1743,9 @@ document.addEventListener('click', e => {
   const a = d.act;
   if (a === 'mic') { S.autoMiss = 0; listen(); }
   else if (a === 'easy') { easySwitch(!isEasy()); }
+  else if (a === 'micok') micAsk();
+  else if (a === 'micskip') { S.micGuide = null; try { localStorage.setItem('kiba-micok', 'skip'); } catch (x) { } render(); }
+  else if (a === 'micguide') { S.micGuide = 'ask'; render(); }
   else if (a === 'whisper') { S.set.whisper = S.set.whisper === false; try { localStorage.setItem('kiba-wh', S.set.whisper ? '1' : '0'); } catch (x) { } if (!S.set.whisper) whStop(); render(); }
   else if (a === 'reheard') { S.interim = ''; render(); }
   else if (a === 'ezmode') { const ks = Object.keys(ML); setMode(ks[(ks.indexOf(S.mode) + 1) % ks.length]); }

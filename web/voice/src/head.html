@@ -179,6 +179,14 @@ button{cursor:pointer}
 .noti{position:absolute;left:10px;right:10px;top:46px;z-index:5;background:rgba(250,250,252,.97);color:#17151a;border-radius:20px;padding:12px 14px;box-shadow:0 12px 30px -10px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start;animation:drop .35s ease-out}
 @keyframes drop{from{transform:translateY(-30px);opacity:0}}
 .noti.lv{top:auto;bottom:calc(84px + env(safe-area-inset-bottom));animation:rise .3s ease-out}
+.kmg{position:absolute;inset:0;z-index:20;background:rgba(20,12,30,.45);display:flex;align-items:flex-end;animation:fadein .2s ease-out}
+.kmgc{width:100%;background:#fff;color:#17151a;border-radius:26px 26px 0 0;padding:26px 22px calc(22px + env(safe-area-inset-bottom));text-align:center;animation:rise .28s ease-out}
+.kmgc img{border-radius:50%;margin:0 auto 6px;display:block}
+.kmgc h2{font-size:21px;font-weight:800;margin:6px 0 8px}.kmgc p{font-size:15px;line-height:1.5;margin:0 0 8px;color:#3a3640}.kmgc p.k{font-size:13px;color:#77707f}
+.kmgc ol{text-align:left;margin:6px 0 14px;padding:14px 14px 14px 34px;background:#fbf3f8;border:1px solid #f3d6e7;border-radius:16px;font-size:15px;line-height:1.7}
+.kmgb{width:100%;height:54px;font-size:17px;margin-top:8px}.kmgl{display:block;width:100%;margin-top:6px;height:44px;border:0;background:none;color:#77707f;font-size:14px}
+.kmg.ez .kmgc h2{font-size:26px}.kmg.ez .kmgc p,.kmg.ez .kmgc ol{font-size:19px}.kmg.ez .kmgb{height:64px;font-size:21px}.kmg.ez .kmgl{font-size:17px;height:52px}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
 @keyframes rise{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
 .noti .orb{width:34px;height:34px;box-shadow:none}
 .bar{display:flex;gap:8px}
