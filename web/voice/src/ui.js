@@ -1801,7 +1801,7 @@ function oFill(o, patch, s) {
 function orderVoice(text) {
   const o = S.order, s = A.find(o.code); if (!s) return;
   S.interim = ''; o.heard = text;
-  const r = A.orderCmd(text, { side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()) });
+  const r = A.orderCmd(text, { easy: S.mode === 'easy', side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()) });
   if (r.act === 'back') { o.say = ''; document.querySelector('[data-act=oback]') && document.querySelector('[data-act=oback]').click(); return; }
   if (r.act === 'close') { o.sheet = null; o.say = '확인 창을 닫았어요.'; renderPhone(); say(o.say); return; }
   if (o.sheet === 'confirm' && r.act === 'confirm' && !Object.keys(r.patch).length) { o.say = '마지막 확인은 화면의 확인 버튼을 직접 눌러 주세요.'; renderPhone(); say(o.say); return; }
