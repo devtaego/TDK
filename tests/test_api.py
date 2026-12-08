@@ -144,3 +144,14 @@ def test_advice_question_gets_no_recommendation():
     for q in ["삼성전자 사도 돼?", "지금 팔까?", "하이닉스 오를까?"]:
         r, _ = asyncio.run(rule_based(q, "normal"))
         assert r.startswith("사고팔지는 직접 판단하셔야 해요")
+
+
+def test_alert_list_includes_live_anomalies():
+    """실시간으로 잡은 오늘 이상 변동은 알림 목록(mark=false)에도 남는다."""
+    from datetime import date
+    from app.main import merge_live_alerts
+    live = [{"code": "008930", "name": "한미사이언스", "change_rate": -8.2, "z": -2.5, "speech": "한미사이언스가 크게 내렸어요.", "date": date.today().isoformat()},
+            {"code": "005930", "name": "삼성전자", "change_rate": 3.0, "z": 2.1, "speech": "x", "date": "2000-01-01"}]
+    out = merge_live_alerts([], live)
+    assert [i.data["code"] for i in out] == ["008930"]
+    assert out[0].kind == "anomaly" and "-8.2%" in out[0].title

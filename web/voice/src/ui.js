@@ -337,7 +337,7 @@ function sayServer(text, done) {
 // ---------- 녹음 음성 (클로바로 미리 만든 mp3가 있으면 브라우저와 상관없이 그 목소리로)
 const fnv = t => { let h = 0x811c9dc5; for (const c of t) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16).padStart(8, '0'); };
 const REC = { ids: null, speaker: '', au: null };
-fetch('voice/manifest.json').then(r => r.ok ? r.json() : null).then(m => { if (m && m.ids && m.ids.length) { REC.ids = new Set(m.ids); REC.speaker = m.speaker || ''; if (typeof render === 'function') render(); } }).catch(() => { });
+(location.protocol.indexOf('http') === 0 ? Promise.resolve({ ok: false }) : fetch('voice/manifest.json')).then(r => r.ok ? r.json() : null).then(m => { if (m && m.ids && m.ids.length) { REC.ids = new Set(m.ids); REC.speaker = m.speaker || ''; if (typeof render === 'function') render(); } }).catch(() => { });
 const recId = text => { if (!REC.ids || !S.sound || S.set.voice === 'b:only') return null; const id = fnv(clean(text).trim()); return REC.ids.has(id) ? id : null; };
 function sayRec(id, done) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
@@ -1122,7 +1122,7 @@ function scrHome() {
   return sb() + `<div class="body kyw kyw2">
   <div class="ywtop"><button class="ywic" aria-label="뒤로">${ki('cl', 24)}</button><span class="sp" style="flex:1"></span><button class="ywseg" data-act="easy" aria-label="간편 화면으로 바꾸기"><i class="on">일반</i><i>간편</i></button><button class="ywic" aria-label="알림" data-go="air" data-ktab="alert">${ki('bell', 22)}</button><button class="ywic" aria-label="전체 메뉴" data-go="menu">${ki('more', 22)}</button></div>
   <div class="kytabs"><span class="on">주식</span><span>커뮤니티</span><span>상품</span><span>혜택</span></div>
-  <div class="kysch" aria-hidden="true"><span></span>${ki('search', 22)}</div>
+  <div class="kysch" aria-hidden="true"><span class="ph">종목명·초성 검색</span>${ki('search', 22)}</div>
   <div class="kymk" aria-hidden="true"><span class="kykr"><b>KR</b><i>US</i></span><span class="kydot"></span><span>애프터마켓</span><span class="sp" style="flex:1"></span></div>
   <button class="kyban" data-go="air"><img src="kiba-hello.png" alt="" width="64" height="63"><span style="flex:1;min-width:0"><b><em>NEW</em>KIBA 음성 비서</b><small>키바가 내 투자를 말로 알려드려요</small></span></button>
   <div class="card kyacct">
@@ -1545,7 +1545,19 @@ function scrTalk() {
 }
 // 답변의 숫자·등락은 분홍으로 강조, 실시간 자막의 종목 이름은 분홍 칩으로 (피그마 8·9)
 const EMN = /([+\-−]?\d[\d,.]*\s?(?:원|%|퍼센트|달러|주|배|만 원|억 원)?(?:\s?(?:올랐어요|내렸어요))?)/;
-const emNum = t => String(t || '').split(EMN).map((p, i) => i % 2 ? '<em class="kn">' + esc(p) + '</em>' : esc(p)).join('');
+// 수익·오름은 빨강, 손실·내림은 파랑 (앱 다른 화면과 같은 규칙). 방향을 알 수 없는 숫자(가격 등)는 분홍 강조
+const UPW = /^(\s?(올랐|오른|오르|늘었|늘어|이익|수익|상승|플러스))/, DNW = /^(\s?(내렸|내린|내려|줄었|줄어|손실|하락|떨어|마이너스))/;
+function numDir(p, before, after) {
+  if (/^\+/.test(p) || /올랐/.test(p)) return ' up';
+  if (/^[-−]/.test(p) || /내렸/.test(p)) return ' dn';
+  if (UPW.test(after)) return ' up';
+  if (DNW.test(after)) return ' dn';
+  const b = before.slice(-10);
+  if (/손실|손해|하락|마이너스/.test(b)) return ' dn';
+  if (/수익은|이익은|수익률은|상승|플러스|수익이/.test(b)) return ' up';
+  return '';
+}
+const emNum = t => { const a = String(t || '').split(EMN); return a.map((p, i) => i % 2 ? '<em class="kn' + numDir(p, a[i - 1] || '', a[i + 1] || '') + '">' + esc(p) + '</em>' : esc(p)).join(''); };
 /* 실시간 자막: 마지막 단어 강조 + 종목명 표시. HTML을 만든 뒤 정규식을 다시 걸면 태그 속성이 깨져 보여서, 글자 단계에서 나눈다 */
 function liveCap(t) {
   const m = String(t).match(/^([\s\S]*?)(\S+)\s*$/);

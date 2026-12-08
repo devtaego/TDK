@@ -38,6 +38,7 @@ async def lifespan(_app: FastAPI):
         while market.kiwoom:  # 이후 5분마다 다시 받아 둬서, 앱을 처음 열 때 평가금액이 기다림 없이 뜸
             try:
                 await market.holdings()
+                await _preview("demo", None)  # 브리핑 탭 미리 보기도 만들어 둠
             except Exception:
                 pass
             await asyncio.sleep(300)
@@ -88,7 +89,32 @@ async def briefing(
     mark: bool = Query(default=True, description="전달한 뉴스·공시를 '전달 완료'로 기록할지"),
 ):
     """예약 브리핑. 알람이 울리고 사용자가 받으면 앱이 호출 → script를 TTS로 읽는다."""
+    if not mark:  # 브리핑 탭 미리 보기: 10분 안에 만든 게 있으면 바로 주고 뒤에서 새로 만듦 (첫 진입 3~4초 → 즉시)
+        return await _preview(user_id, slot)
     return await build_briefing(user_id, slot, mark)
+
+
+_PV: dict = {}  # (user, slot, mode) -> (만든 시각, 응답, 만드는 중인 task)
+
+
+async def _preview(user_id: str, slot):
+    from .briefing import auto_slot
+    sl = slot or auto_slot()
+    key = (user_id, sl, storage.get_settings(user_id).mode)
+    at, res, task = _PV.get(key, (0.0, None, None))
+    age = time.monotonic() - at
+
+    async def make():
+        r = await build_briefing(user_id, sl, False)
+        _PV[key] = (time.monotonic(), r, None)
+        return r
+    if res is not None and age < 600:
+        if age > 60 and not (task and not task.done()):
+            _PV[key] = (at, res, asyncio.create_task(make()))
+        return res
+    if task and not task.done():
+        return await task
+    return await make()
 
 
 @app.post("/v1/chat", response_model=ChatResponse, dependencies=[Depends(auth)])
@@ -140,7 +166,26 @@ async def stt(request: Request):
 @app.get("/v1/alerts", response_model=AlertsResponse, dependencies=[Depends(auth)])
 async def alerts(user_id: str = "demo", mark: bool = True):
     """중요 변화 알림 (이상 변동 + 중요 공시). 앱이 주기적으로 호출하거나 서버 스케줄러가 푸시."""
-    return AlertsResponse(generated_at=datetime.now(KST), alerts=await build_alerts(user_id, mark))
+    items = await build_alerts(user_id, mark)
+    if not mark:  # 앱의 알림 목록: 장중 실시간으로 잡은 이상 변동(오늘분)도 함께 보여 줌 (하루 푸시 한도와 무관)
+        items = merge_live_alerts(items, realtime.alerts)
+    return AlertsResponse(generated_at=datetime.now(KST), alerts=items)
+
+
+def merge_live_alerts(items: list, live: list[dict]) -> list:
+    from datetime import date as _date
+    from .schemas import BriefingItem
+    today = _date.today().isoformat()
+    have = {(i.data or {}).get("code") for i in items if i.kind == "anomaly"}
+    for a in reversed(live):
+        if a.get("date") != today or a["code"] in have:
+            continue
+        have.add(a["code"])
+        items.append(BriefingItem(key=f"live:{a['code']}:{today}", kind="anomaly",
+                                  title=f"{a['name']} {a['change_rate']:+.1f}% 평소보다 큰 움직임",
+                                  speech=a.get("speech", ""), score=50 + abs(a.get("z", 0)) * 5,
+                                  data={"code": a["code"], "name": a["name"], "change_rate": a["change_rate"], "z": a.get("z")}))
+    return sorted(items, key=lambda x: x.score, reverse=True)
 
 
 @app.get("/v1/portfolio", dependencies=[Depends(auth)])
@@ -276,7 +321,8 @@ async def stream(request: Request, user_id: str = "demo", token: str = ""):
             for a in realtime.alerts[-1:]:  # 접속 전에 울린 오늘 알림 중 가장 최근 것
                 if a["date"] == today and a["code"] in codes and allowed(a):
                     yield sse("alert", a)
-            while not await request.is_disconnected():
+            end = time.monotonic() + 300  # 5분마다 끊고 브라우저가 3초 뒤 다시 연결: 서버 재시작 때 옛 서버가 연결에 붙잡혀 안 꺼지는 일 방지
+            while not await request.is_disconnected() and time.monotonic() < end:
                 try:
                     event, data = await asyncio.wait_for(q.get(), timeout=15)
                     if event == "alert" and (data.get("code") not in codes or not allowed(data)):
@@ -329,6 +375,11 @@ async def index(request: Request):
 @app.get("/app/", include_in_schema=False)
 async def app_index(request: Request):
     return _to_voice(request)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return Response((ROOT / "web" / "voice" / "icon-192.png").read_bytes(), media_type="image/png")
 
 
 @app.get("/apple-touch-icon.png", include_in_schema=False)
