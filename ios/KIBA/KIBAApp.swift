@@ -11,11 +11,7 @@ struct KIBAApp: App {
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
         try? s.setActive(true)
-        if #available(iOS 17.0, *) {
-            AVAudioApplication.requestRecordPermission { _ in }
-        } else {
-            s.requestRecordPermission { _ in }
-        }
+        // 마이크 권한은 키바 화면의 '마이크 허용하기' 버튼에서 묻는다 (거부하면 키바 화면에 못 들어감)
         UIApplication.shared.isIdleTimerDisabled = true  // 시연 중 화면 꺼짐 방지
     }
     var body: some Scene {
@@ -42,6 +38,30 @@ struct RootView: View {
     }
 }
 
+enum Mic {
+    static var state: String {
+        if #available(iOS 17.0, *) {
+            switch AVAudioApplication.shared.recordPermission {
+            case .granted: return "granted"
+            case .denied: return "denied"
+            default: return "undetermined"
+            }
+        }
+        switch AVAudioSession.sharedInstance().recordPermission {
+        case .granted: return "granted"
+        case .denied: return "denied"
+        default: return "undetermined"
+        }
+    }
+    static func request(_ done: @escaping () -> Void) {
+        if #available(iOS 17.0, *) {
+            AVAudioApplication.requestRecordPermission { _ in DispatchQueue.main.async(execute: done) }
+        } else {
+            AVAudioSession.sharedInstance().requestRecordPermission { _ in DispatchQueue.main.async(execute: done) }
+        }
+    }
+}
+
 enum Config {
     static var url: URL {
         let base = (Bundle.main.object(forInfoDictionaryKey: "KIBABaseURL") as? String) ?? ""
@@ -64,6 +84,10 @@ struct KibaWebView: UIViewRepresentable {
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.userContentController.add(context.coordinator, name: "haptic")
+        cfg.userContentController.add(context.coordinator, name: "mic")
+        // 페이지가 시작될 때 마이크 권한 상태를 알려 줌 (웹의 micOk가 이 값을 봄)
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';",
+                                                             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator
         wv.uiDelegate = context.coordinator
@@ -75,6 +99,10 @@ struct KibaWebView: UIViewRepresentable {
         wv.backgroundColor = .white
         if #available(iOS 16.4, *) { wv.isInspectable = true }  // 맥 Safari 개발자 메뉴로 확인 가능
         context.coordinator.web = wv
+        // 설정에서 마이크를 바꾸고 돌아오면 바로 반영
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak coord = context.coordinator] _ in
+            coord?.pushMic()
+        }
         wv.load(URLRequest(url: Config.url))
         return wv
     }
@@ -95,13 +123,28 @@ struct KibaWebView: UIViewRepresentable {
             decisionHandler(.grant)
         }
 
+        func pushMic() {
+            web?.evaluateJavaScript("window.kibaMic && window.kibaMic('\(Mic.state)')", completionHandler: nil)
+        }
+
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+            if m.name == "mic" {
+                if (m.body as? String) == "settings" {
+                    if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                } else if Mic.state == "undetermined" {
+                    Mic.request { [weak self] in self?.pushMic() }
+                } else {
+                    pushMic()
+                }
+                return
+            }
             let style: UIImpactFeedbackGenerator.FeedbackStyle = (m.body as? String) == "heavy" ? .heavy : .medium
             UIImpactFeedbackGenerator(style: style).impactOccurred()
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             retry?.invalidate(); retry = nil
+            pushMic()  // 새로고침 뒤에도 최신 권한 상태로
             DispatchQueue.main.async { self.parent.offline = false }
         }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed() }

@@ -71,7 +71,10 @@ function bargeTick(db) {
 // 받아쓰기가 "키바야"를 깨끗하게 듣게 함. 그 사이 "키바야"가 안 들리면 그대로 이어서 말함 (아이폰은 소리·마이크 충돌이 있어 제외)
 // iOS 앱 껍데기(ios/)로 열면 ?native=1: 마이크는 앱 권한으로 받았으니 웹의 허용 안내를 건너뜀
 const NATIVE = window.KIBA_NATIVE = /[?&]native=1/.test(location.search) && !!(window.webkit && window.webkit.messageHandlers);
-function micOk() { if (NATIVE) return true; try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } }
+// 앱은 마이크 권한을 window.KIBA_MIC('granted'|'denied'|'undetermined')로 알려 주고, 바뀌면 kibaMic(state)를 부름
+window.kibaMic = st => { window.KIBA_MIC = st; try { if (S.micGuide && st === 'granted') { S.micGuide = null; S.note = '마이크가 켜졌어요. “키바야”라고 불러 보세요.'; setTimeout(() => { S.note = ''; renderPhone(); }, 3000); setTimeout(standbyOn, 50); } else if (st === 'denied' && S.micGuide === 'ask') S.micGuide = 'deny'; render(); } catch (e) { } };
+const nativeMsg = (n, v) => { try { window.webkit.messageHandlers[n].postMessage(v || ''); return true; } catch (e) { return false; } };
+function micOk() { if (NATIVE) return window.KIBA_MIC === 'granted'; try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } }
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));  // 홈 화면 아이콘으로 연 경우 (주소창 가가 버튼이 없음)
 function duckTick(db) {
@@ -1670,25 +1673,25 @@ function notiHTML() {
 function micGuideCheck() {
   if (window.claude) return;
   const kiba = /^(air|talk|call|setup)$/.test(S.screen);
-  if (kiba && !micOk()) { if (!S.micGuide) S.micGuide = 'ask'; }
+  if (kiba && !micOk()) { if (!S.micGuide) S.micGuide = NATIVE && window.KIBA_MIC === 'denied' ? 'deny' : 'ask'; }
   else if (!kiba || micOk()) { if (S.micGuide === 'ask' || (!kiba && S.micGuide)) S.micGuide = null; }
 }
 function micGuideHTML() {
   const st = S.micGuide, ez = isEasy();
   // Safari는 '묻기'로 두면 주소를 열 때마다 허용 창을 다시 띄움 → 이 주소만 '허용'으로 한 번 바꾸면 다시 안 뜸
-  const steps = STANDALONE ? ['아이폰 <b>설정</b> 앱을 열어요', '<b>앱</b> › <b>Safari</b> › <b>마이크</b>로 들어가요', '<b>허용</b>으로 바꿔요', st === 'tip' ? '발표가 끝나면 “묻기”로 되돌려도 돼요' : '키바로 돌아와 <b>다시 시도</b>를 눌러요']
+  const steps = NATIVE ? ['아래 <b>설정 열기</b>를 눌러요', '<b>마이크</b>를 켜요', '키바로 돌아오면 바로 쓸 수 있어요'] : STANDALONE ? ['아이폰 <b>설정</b> 앱을 열어요', '<b>앱</b> › <b>Safari</b> › <b>마이크</b>로 들어가요', '<b>허용</b>으로 바꿔요', st === 'tip' ? '발표가 끝나면 “묻기”로 되돌려도 돼요' : '키바로 돌아와 <b>다시 시도</b>를 눌러요']
     : ['주소창 왼쪽 <b>가가</b>(aA) 버튼을 눌러요', '<b>웹사이트 설정</b>을 눌러요', '<b>마이크</b>를 <b>허용</b>으로 바꿔요', st === 'tip' ? '이제 이 주소에선 다시 묻지 않아요' : '<b>다시 시도</b>를 눌러요'];
   return `<div class="kmg${ez ? ' ez' : ''}" role="dialog" aria-modal="true" aria-labelledby="kmgt"><div class="kmgc">
   <img src="kiba-say.png" alt="키바" width="${ez ? 96 : 80}" height="${ez ? 87 : 73}" style="border-radius:0">
   ${st === 'ask' ? `<h2 id="kmgt">키바는 마이크가 있어야 쓸 수 있어요</h2>
   <p>“키바야”라고 부르면 바로 들으려고 마이크를 써요. 소리는 저장하지 않아요.</p>
-  <p class="k">다음 창에서 <b>허용</b>을 눌러 주세요. 창이 자꾸 뜨면 ${STANDALONE ? '설정 › 앱 › Safari › 마이크' : '주소창 가가 › 웹사이트 설정 › 마이크'}를 <b>허용</b>으로 한 번만 바꿔 주세요.</p>
+  <p class="k">다음 창에서 <b>허용</b>을 눌러 주세요.${NATIVE ? '' : ` 창이 자꾸 뜨면 ${STANDALONE ? '설정 › 앱 › Safari › 마이크' : '주소창 가가 › 웹사이트 설정 › 마이크'}를 <b>허용</b>으로 한 번만 바꿔 주세요.`}</p>
   <button class="kbtn kmgb" data-act="micok">${ki('mic')} 마이크 허용하기</button>
   <button class="kmgl" data-act="micback">영웅문으로 돌아가기</button>`
   : `<h2 id="kmgt">${st === 'tip' ? '허용 창이 다시 안 뜨게 하기' : '마이크가 꺼져 있어요'}</h2>
   <p>${st === 'tip' ? 'Safari는 마이크를 “묻기”로 두면 열 때마다 물어봐요. 이 주소만 허용으로 한 번 바꾸면 끝이에요.' : '키바를 쓰려면 마이크를 허용해 주세요. 한 번만 바꾸면 돼요.'}</p>
   <ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol>
-  ${st === 'tip' ? '<button class="kbtn kmgb" data-act="micx">확인</button>' : `<button class="kbtn kmgb" data-act="micok">다시 시도</button>
+  ${st === 'tip' ? '<button class="kbtn kmgb" data-act="micx">확인</button>' : `<button class="kbtn kmgb" data-act="${NATIVE ? 'micset' : 'micok'}">${NATIVE ? '설정 열기' : '다시 시도'}</button>
   <button class="kmgl" data-act="micback">영웅문으로 돌아가기</button>`}`}
   </div></div>`;
 }
@@ -1834,7 +1837,8 @@ document.addEventListener('click', e => {
   const a = d.act;
   if (a === 'mic') { S.autoMiss = 0; listen(); }
   else if (a === 'easy') { easySwitch(!ywEasy()); }
-  else if (a === 'micok') micAsk();
+  else if (a === 'micok') { if (NATIVE) nativeMsg('mic', 'ask'); else micAsk(); }
+  else if (a === 'micset') nativeMsg('mic', 'settings');
   else if (a === 'micback') { S.micGuide = null; S.screen = 'home'; render(); }
   else if (a === 'micx') { S.micGuide = null; render(); }
   else if (a === 'micguide') { S.micGuide = 'tip'; render(); }
