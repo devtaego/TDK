@@ -71,3 +71,20 @@ def test_overseas_now_only_during_us_regular_session():
     live = overseas_speech("normal", idx, "night", datetime(2026, 12, 8, 23, 40, tzinfo=clock.KST))
     assert live.startswith("미국 증시는 지금") and "나스닥" not in live  # 지난 종가(FRED)는 '지금' 에 섞지 않는다
     assert overseas_speech("normal", idx, "morning", datetime(2026, 12, 8, 7, 30, tzinfo=clock.KST)).startswith("밤사이")
+
+
+def test_chat_portfolio_and_disclosure_answers_read_well_in_the_morning(monkeypatch):
+    """아침(장 전) '내 수익률' 은 '어제는 …' (오늘 아님). 공시 제목은 괄호 없이, 조사는 '입니다'."""
+    import asyncio
+    from datetime import date, datetime, time, timedelta
+    from app import chat, clock
+    from tests.fixtures import install
+    install(monkeypatch)
+    d = date.today()
+    while d.weekday() in (0, 5, 6):  # 화~금 아침이면 직전 거래일이 '어제'
+        d += timedelta(days=1)
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime.combine(d, time(7, 30), clock.KST))
+    pf, _ = asyncio.run(chat.rule_based("내 수익률 어때", "normal"))
+    assert "어제는" in pf and "오늘은" not in pf
+    ds, _ = asyncio.run(chat.rule_based("삼성전자 공시 있어?", "normal"))
+    assert "(" not in ds and ")" not in ds and ds.endswith("입니다.")

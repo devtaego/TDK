@@ -17,7 +17,7 @@ from .briefing import _when, build_briefing, josa, josa_ro
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import is_us as market_is_us, market
-from .speech import gain, headline, krw, krw_approx, move, pct, price_text
+from .speech import disclosure_title, gain, headline, krw, krw_approx, move, pct, price_text
 from .stt_fix import fix_transcript, strip_wake
 from . import budget
 from .insight import move_reason, upcoming
@@ -222,7 +222,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         name = q.name if q else code
         if not d:
             return f"{name}의 최근 공시는 없어요.", ["get_disclosures"]
-        return f"{name} 최근 공시는 {d[0].title.replace('ㆍ', ' ')}이에요.", ["get_disclosures"]
+        return f"{name} 최근 공시는 {disclosure_title(d[0].title)}입니다.", ["get_disclosures"]
     if code and any(k in t for k in ["뉴스", "소식", "이슈"]):
         q = await market.quote(code)
         n = await market.news(code, q.name if q else code)
@@ -268,8 +268,8 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if best.change_rate > 0:
             pick = f"가장 많이 오른 종목은 {josa_ro(best.name)}, {move(best.change_rate)}."
         else:
-            pick = f"오늘은 오른 종목이 없고, {josa(worst.name, '이가')} {move(worst.change_rate)}."
-        msg = f"총 평가금액은 {krw_approx(total)}이고, {whole}. 오늘은 {gain(day)}. {pick}"
+            pick = f"{josa(clock.move_word(), '은는')} 오른 종목이 없고, {josa(worst.name, '이가')} {move(worst.change_rate)}."
+        msg = f"총 평가금액은 {krw_approx(total)}이고, {whole}. {josa(clock.move_word(), '은는')} {gain(day)}. {pick}"
         if mode == "easy":
             msg += " 종목 이름을 말씀하시면 자세히 알려드릴게요."
         return msg, ["get_portfolio"]
