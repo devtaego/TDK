@@ -228,3 +228,15 @@ def test_disclosure_reaction_rest_and_today_exclusion(monkeypatch):
     assert rows[1]["overlapped"] is True
     assert asyncio.run(air_db.disclosure_cells("")) == []          # 표 없음(마이그레이션 전) → 빈 값
     assert air_db._dr_denied                                       # 한 번 알리고 다시 부르지 않는다
+
+
+def test_kiwoom_index_daily_parses_ka20006(monkeypatch):
+    from app.clients.kiwoom import KiwoomClient
+    c = KiwoomClient("k", "s", True)
+
+    async def post(path, api_id, body):
+        assert (path, api_id, body["inds_cd"]) == ("/api/dostk/chart", "ka20006", "101")
+        return {"return_code": 0, "inds_dt_pole_qry": [{"dt": "20261204", "cur_prc": "-71139"},
+                                                       {"dt": "20261203", "cur_prc": "75613"}]}
+    monkeypatch.setattr(c, "_post", post)
+    assert asyncio.run(c.index_daily("101")) == [("20261203", 75613.0), ("20261204", 71139.0)]

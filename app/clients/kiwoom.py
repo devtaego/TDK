@@ -140,6 +140,13 @@ class KiwoomClient:
         rows = next((v for v in d.values() if isinstance(v, list)), [])
         return {str(r.get("code", "")).strip() for r in rows if isinstance(r, dict) and r.get("code")}
 
+    async def index_daily(self, inds_cd: str) -> list[tuple[str, float]]:
+        """업종(지수) 일봉 ka20006 첫 쪽: (거래일 YYYYMMDD, 종가), 오래된 것부터. 코스피 001, 코스닥 101.
+        종가는 100배 정수로 오지만(데이터팀 09_kiwoom_index_daily) 등락률만 쓰므로 그대로 둔다."""
+        d = await self._post("/api/dostk/chart", "ka20006", {"inds_cd": inds_cd, "base_dt": date.today().strftime("%Y%m%d")})
+        rows = next((v for v in d.values() if isinstance(v, list)), [])
+        return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if isinstance(r, dict) and r.get("dt"))
+
     async def sector_index(self, mrkt_tp: str, inds_cd: str, name: str) -> IndexQuote:
         """업종(지수) 현재가 ka20001. 코스피 mrkt_tp=0·inds_cd=001, 코스닥 mrkt_tp=1·inds_cd=101.
         cur_prc는 부호가 붙은 지수값(예: "-2394.49")이라 절댓값, flu_rt는 등락률(%)."""

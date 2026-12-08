@@ -140,6 +140,15 @@ def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: floa
 def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta: float, repeated: bool,
                    day: str = "오늘") -> str:
     pre = "앞서 알려드린 대로 " if repeated else ""
+    if a.adjusted:  # 시장 지수 등락을 뺀 판정
+        if mode == "easy":
+            return (f"{pre}{josa(name)} {day} 시장 전체 흐름을 빼고 봐도 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
+                    f"자산은 {gain(delta)}.")
+        if mode == "investor":
+            return (f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 지수 대비 초과 {_signed(a.excess)}, "
+                    f"20일 초과 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {signed_krw(delta)}.")
+        return (f"{pre}{josa(name)} {_on(day, move(rate))}. 시장 움직임을 빼고 봐도 평소 하루 변동폭의 약 "
+                f"{abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}.")
     if mode == "easy":
         return (f"{pre}{josa(name)} {day} 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
                 f"보통 하루에 {a.daily_vol:.1f}% 정도 움직이는 종목이에요. 자산은 {gain(delta)}.")
@@ -221,7 +230,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     impacts, total, day_delta = portfolio_impacts(holdings)
     weights = {i.holding.code: i.weight for i in impacts}
 
-    histories, discs, news, indices, sched, watch_quotes, kr_sched, macro_rows, team_rows, covered = await asyncio.gather(
+    histories, discs, news, indices, sched, watch_quotes, kr_sched, macro_rows, team_rows = await asyncio.gather(
         asyncio.gather(*(market.history(c) for c in codes)),
         market.timed_disclosures(codes + s.watchlist),
         market.news_for([(h.code, h.name) for h in holdings]),
@@ -231,7 +240,6 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         market.kr_schedule(codes),
         market.macro() if "macro" in kinds else asyncio.sleep(0, []),
         market.anomaly_signals(codes, days=5),
-        market.intraday_covered(codes),
     )
     for q in watch_quotes:
         if q:
@@ -255,7 +263,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     anomaly_keys = {f"anomaly:{c}:{today}" for c in codes}
     alerted = storage.already_delivered(user_id, list(anomaly_keys))
     if "anomaly" in kinds:
-        session_open = team_anomaly.kr_session_open(datetime.now(KST))
+        session_open = team_anomaly.kr_session_open(clock.now_kst())
         for imp, hist in zip(impacts_by_code(impacts, codes), histories):
             h = imp.holding
             # 데이터팀 판정(흐름 5·6)이 정본. 없을 때만 서버 자체 규칙으로 대신한다.
@@ -264,21 +272,21 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             if t:
                 z, sp_core, src, score = t["z_score"] or 0.0, team_anomaly.speech(t, h.name, mode, date.today()), "team", team_anomaly.score(t)
                 key = f"anomaly:{h.code}:{t['trade_date']}"
-            elif session_open and h.code in covered:
+            elif session_open:  # 장중 자체 판정은 하지 않는다 (12-08 결정: 종목당 월 2.3회, 시장 급변일에 몰림)
                 continue
             else:
-                a = anomaly.detect(hist, h.change_rate)
+                a = await market.local_anomaly(h.code, h.change_rate, hist)
                 if not a.is_anomaly:
                     continue
                 key = f"anomaly:{h.code}:{today}"
                 z, src, score = a.z, "local", 50 + abs(a.z) * 5
                 sp_core = _end(anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted, day)) \
-                    + " " + anomaly.local_note(mode)
+                    + " " + anomaly.local_note(mode, a.adjusted)
             anomaly_codes.add(h.code)
             # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
             c = cause.explain(h.change_rate, z, [d for d in discs if d.code == h.code],
                               [n for n in news if n.code == h.code],
-                              await market.index_for(h.code), market_removed=bool(t))
+                              await market.index_for(h.code), market_removed=bool(t) or (src == "local" and a.adjusted))
             sp = sp_core
             if mode != "investor" or c.kind in ("disclosure", "disclosure_untimed", "disclosure_weak", "news"):
                 sp = _end(sp) + " " + c.text
@@ -446,12 +454,12 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
     impacts, _, _ = portfolio_impacts(holdings)
     codes = [h.code for h in holdings]
     weights = {i.holding.code: i.weight for i in impacts}
-    histories, discs, team_rows, covered = await asyncio.gather(
+    histories, discs, team_rows = await asyncio.gather(
         asyncio.gather(*(market.history(c) for c in codes)), market.timed_disclosures(codes),
-        market.anomaly_signals(codes, days=1), market.intraday_covered(codes),
+        market.anomaly_signals(codes, days=1),
     )
     alerts: list[BriefingItem] = []
-    session_open = team_anomaly.kr_session_open(datetime.now(KST))
+    session_open = team_anomaly.kr_session_open(clock.now_kst())
     for imp, hist in zip(impacts_by_code(impacts, codes), histories):
         h = imp.holding
         t = team_anomaly.pick(team_rows, h.code, date.today())
@@ -464,16 +472,16 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
                       "source": "team", "scope": t["signal_scope"], "bar_time": t.get("bar_time")},
             ))
             continue
-        if session_open and h.code in covered:  # 팀 장중 판정이 도는 종목: 신호가 없으면 정상이다
+        if session_open:  # 장중엔 데이터팀 장중 판정만 (자체 장중 판정은 12-08 에 껐다)
             continue
-        a = anomaly.detect(hist, h.change_rate)
+        a = await market.local_anomaly(h.code, h.change_rate, hist)
         if a.is_anomaly:
             alerts.append(BriefingItem(
                 key=f"anomaly:{h.code}:{today}", kind="anomaly",
                 title=f"{h.name} {h.change_rate:+.1f}% 평소보다 큰 움직임 · 자체 판정", score=50 + abs(a.z) * 5,
-                speech=_end(anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False)) + " " + anomaly.local_note(mode),
+                speech=_end(anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False)) + " " + anomaly.local_note(mode, a.adjusted),
                 data={"code": h.code, "name": h.name, "change_rate": h.change_rate, "z": round(a.z, 2),
-                      "source": "local"},
+                      "source": "local", "market_adjusted": a.adjusted},
             ))
     names = {h.code: h.name for h in holdings}
     for d in discs:

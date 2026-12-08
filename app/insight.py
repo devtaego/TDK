@@ -5,7 +5,7 @@
 import asyncio
 from datetime import date
 
-from .analysis import anomaly, cause, flow, precedent
+from .analysis import cause, flow, precedent
 from .services.market import market
 
 
@@ -17,8 +17,8 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
     if not q:
         return {"cause": "none", "text": "", "precedent": None}
     news, flows = await asyncio.gather(market.news(code, q.name), market.investor_flow(code))
-    a = anomaly.detect(hist, q.change_rate)
-    c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, index)
+    a = await market.local_anomaly(code, q.change_rate, hist)
+    c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, index, market_removed=a.adjusted)
     text = c.text + "."
     prec = None
     if c.kind.startswith("disclosure") and c.item:

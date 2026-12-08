@@ -20,7 +20,7 @@ from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 
 from .. import storage
-from ..analysis import anomaly, event_impact, flow, importance, precedent, team_anomaly
+from ..analysis import event_impact, flow, importance, precedent, team_anomaly
 from ..analysis.impact import portfolio_impacts
 from ..clients import air_db
 from ..config import settings
@@ -119,7 +119,7 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
     codes = held + watch
     kr = [c for c in codes if not is_us(c)]
 
-    (quotes, kr_idx, us_closes, us_etfs, macro_rows, flows, discs, hists, team_rows, covered,
+    (quotes, kr_idx, us_closes, us_etfs, macro_rows, flows, discs, hists, team_rows,
      kr_sched, us_sched) = await asyncio.gather(
         asyncio.gather(*(market.quote(c) for c in codes)),
         market.kr_indices(),
@@ -130,7 +130,6 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
         _safe(market.timed_disclosures(kr), [], "공시", missing),
         asyncio.gather(*(market.history(c) for c in kr)),
         _safe(market.anomaly_signals(kr, days=5), [], "데이터팀 이상치 판정", missing),
-        _safe(market.intraday_covered(kr), set(), "데이터팀 장중 판정 대상", missing),
         _safe(market.kr_schedule(kr, days=8), [], "국내 발표 일정", missing),
         _safe(market.schedule(), [], "미국 일정", missing),
     )
@@ -240,15 +239,19 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
                 "A", f"A:{t.get('signal_id') or code}", kind="anomaly", subject=code, source="데이터팀 흐름 5·6",
                 display=team_anomaly.display(t, name), speech=team_anomaly.speech(t, name, mode, now.date()),
                 as_of=str(t["trade_date"]), provisional=t["signal_scope"] == "intraday"))
-        elif q and code in hist_by and not (session_open and code in covered):
-            a = anomaly.detect(hist_by[code], q.change_rate)
+        elif q and code in hist_by and not session_open:  # 자체 판정은 장 마감 뒤 종가로만 (12-08)
+            a = await market.local_anomaly(code, q.change_rate, hist_by[code])
             if a.is_anomaly:
+                basis = f"시장 지수 대비 초과 {a.excess:+.2f}% · 최근 20일 초과 변동폭 {a.daily_vol:.1f}%의 " if a.adjusted \
+                    else f"최근 20일 하루 변동폭 {a.daily_vol:.1f}%의 "
                 ids["anomaly"].append(book.add(
-                    "A", f"A:{code}:{w.day}", kind="anomaly", subject=code, source="키바 자체 판정 (20일 변동폭)",
-                    display=f"{name} {_kr_day(now)} {q.change_rate:+.2f}% · 최근 20일 하루 변동폭 {a.daily_vol:.1f}%의 "
+                    "A", f"A:{code}:{w.day}", kind="anomaly", subject=code,
+                    source="키바 자체 판정 (20일 변동폭" + (", 지수 차감)" if a.adjusted else ")"),
+                    display=f"{name} {_kr_day(now)} {q.change_rate:+.2f}% · {basis}"
                             f"{abs(a.z):.1f}배 · 자체 판정(데이터팀 판정 없음), 원인은 판정에 포함되지 않음",
-                    speech=f"{_josa(name, '은는')} 평소 하루 변동폭의 {abs(a.z):.1f}배로 크게 움직였어요",
-                    as_of=now.isoformat(timespec="seconds"), provisional=session_open))
+                    speech=f"{_josa(name, '은는')} " + ("시장 움직임을 빼고 봐도 " if a.adjusted else "")
+                           + f"평소 하루 변동폭의 {abs(a.z):.1f}배로 크게 움직였어요",
+                    as_of=now.isoformat(timespec="seconds"), provisional=False))
 
         for d in [x for x in discs if x.code == code]:
             key = f"disclosure:{code}:{d.title}"

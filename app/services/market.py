@@ -8,7 +8,8 @@ import time
 from datetime import date, timedelta
 
 from ..clients import air_db, calendar, dart, dart_web, index_fred, krx, news
-from ..analysis import disclosure_reaction as dr, precedent
+from .. import clock
+from ..analysis import anomaly, disclosure_reaction as dr, precedent
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -441,15 +442,46 @@ class MarketService:
         real = (lambda: self.kiwoom.market_codes("10")) if self.kiwoom else None
         return await self._cached("kosdaq_codes", 24 * 3600, real, set())
 
-    async def index_for(self, code: str) -> IndexQuote | None:
-        """그 종목이 속한 시장 지수 (코스피/코스닥). 시장을 모르거나 지수를 못 받으면 None — 추측하지 않는다."""
+    async def market_code(self, code: str) -> str | None:
+        """'001' 코스피 / '101' 코스닥. 코스닥 목록을 못 받으면 None (코스피라고 넘겨짚지 않는다)."""
         if is_us(code):
             return None
-        kosdaq, idx = await asyncio.gather(self.kosdaq_codes(), self.kr_indices())
-        if not kosdaq:  # 코스닥 목록을 못 받으면 코스피인지도 알 수 없다
+        kosdaq = await self.kosdaq_codes()
+        if not kosdaq:
             return None
-        name = "코스닥" if code in kosdaq else "코스피"
+        return "101" if code in kosdaq else "001"
+
+    async def index_for(self, code: str) -> IndexQuote | None:
+        """그 종목이 속한 시장 지수 (코스피/코스닥). 시장을 모르거나 지수를 못 받으면 None — 추측하지 않는다."""
+        mc, idx = await asyncio.gather(self.market_code(code), self.kr_indices())
+        if mc is None:
+            return None
+        name = "코스닥" if mc == "101" else "코스피"
         return next((i for i in idx if i.name == name), None)
+
+    async def index_daily(self, market_code: str) -> dict[str, float]:
+        """지수 일봉 {거래일: 종가} (키움 ka20006). 6시간 재사용."""
+        async def real():
+            return dict(await self.kiwoom.index_daily(market_code)) or None
+        return await self._cached(f"idxd:{market_code}", 6 * 3600, real if self.kiwoom else None, {})
+
+    async def local_anomaly(self, code: str, rate: float, hist: list[float] | None = None,
+                            day: date | None = None) -> anomaly.Anomaly:
+        """키바 자체 이상 변동 판정 (analysis/anomaly.py). 지수를 뺀 규칙이 정본이고,
+        지수·날짜 붙은 종가를 못 받으면 예전 규칙(지수 차감 없음)으로 대신한다 (adjusted=False)."""
+        day = day or clock.move_day(clock.now_kst())
+        if not is_us(code):
+            mc = await self.market_code(code)
+            if mc:
+                ser, idx, quote = await asyncio.gather(self.dated_closes(code), self.index_daily(mc), self.index_for(code))
+                before = day.strftime("%Y%m%d")
+                if ser and idx and quote:
+                    a = anomaly.detect_adjusted([x for x in ser if x[0] < before], idx, rate, quote.change_rate)
+                    if a:
+                        return a
+        if hist is None:
+            hist = await self.history(code)
+        return anomaly.detect(hist, rate)
 
     async def fx(self) -> IndexQuote | None:
         """원·달러 환율 (FRED DEXKOUS, 전 영업일 기준). 1시간 동안 재사용."""

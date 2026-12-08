@@ -128,8 +128,11 @@ def test_disclosure_has_posting_time_and_precedent():
 def test_flow_and_local_anomaly_fallback_are_labelled():
     ctx = run(build_context("demo", "lunch", NOON))
     assert "외국인 +120억원 · 기관 -40억원" in ctx["facts"][fid(ctx, "외국인 +120억원")]["display"]
+    # 장중에는 자체 판정을 하지 않는다 (12-08: 자체 장중 판정 끔)
+    assert not [f for f in ctx["facts"].values() if f["kind"] == "anomaly"]
+    ctx = run(build_context("demo", "close", CLOSE))
     a = ctx["facts"][fid(ctx, "자체 판정")]
-    assert a["subject"] == "000660" and "데이터팀 판정 없음" in a["display"]
+    assert a["subject"] == "000660" and "데이터팀 판정 없음" in a["display"] and not a["provisional"]
 
 
 def test_team_signal_replaces_local_anomaly(monkeypatch):

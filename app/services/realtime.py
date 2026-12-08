@@ -1,7 +1,7 @@
 """실시간 체결 시세와 장중 이상 변동 알림.
 
 키움 웹소켓(주식체결 0B)에 보유·관심 종목을 등록하고, 체결이 올 때마다 앱(/v1/stream, SSE)으로 밀어준다.
-같은 흐름에서 장중 이상 변동(평소 하루 변동폭 대비)을 판정해 알림 이벤트도 보낸다.
+장중 이상 변동 알림은 데이터팀 흐름 6 판정만 내보낸다.
 
 규격 (키움 REST API 실시간 시세. 필드는 openapi.kiwoom.com 공식 문서로 다시 확인할 것)
 - 주소: wss://api.kiwoom.com:10000/api/dostk/websocket (모의: mockapi.kiwoom.com)
@@ -15,7 +15,9 @@
 장중 이상 변동의 정본은 데이터팀 흐름 6(data_analysis flows/06-anomaly-intraday, v4b)이다.
   - 흐름 6 기준(air.intraday_baselines)이 있는 종목은 여기서 판정하지 않고, 팀이 air.anomaly_signals 에
     signal_scope='intraday' 로 넣은 알림을 1분마다 읽어 그대로 내보낸다
-  - 기준이 없는 종목(코스닥·미분류·신규 상장 등)만 아래 intraday_alert(20일 변동폭 2.5배 & 3%)로 대신한다
+  - 기준이 없는 종목(코스닥·미분류·신규 상장 등)은 장중 알림을 내지 않는다. 예전에는 서버 자체 규칙
+    (20일 변동폭 2.5배 & 3%)으로 대신했는데, 과거 시세로 세 보니 종목당 월 2.3회·절반 이상이 시장 급변일에 몰려
+    2026-12-08 에 껐다 (analysis/anomaly.py 머리말). 그 종목들은 장 마감 뒤 종가 자체 판정(지수 차감)으로만 본다
 """
 from __future__ import annotations
 
@@ -24,11 +26,9 @@ import json
 import logging
 import ssl
 import time
-from datetime import date
 
-from ..analysis import anomaly, team_anomaly
+from ..analysis import team_anomaly
 from ..config import settings
-from ..speech import move
 
 log = logging.getLogger("air.realtime")
 
@@ -79,22 +79,10 @@ def josa_ga(name: str) -> str:
     return name + ("이" if has else "가")
 
 
-def intraday_alert(name: str, rate: float, daily_vol: float) -> str | None:
-    """장중 등락률이 평소 하루 변동폭의 2.5배 이상이고 3% 이상이면 알림 문장. 예측·추천 없이 사실만."""
-    if daily_vol <= 0:
-        return None
-    z = rate / daily_vol
-    if abs(z) < anomaly.Z_THRESHOLD or abs(rate) < anomaly.MIN_MOVE:
-        return None
-    return (f"{josa_ga(name)} 지금 {move(rate)}. 평소 하루 변동폭의 약 {abs(z):.1f}배로 크게 움직이고 있어요. "
-            + anomaly.local_note("normal"))
-
-
 class Realtime:
     def __init__(self):
         self.last: dict[str, dict] = {}
         self.names: dict[str, str] = {}
-        self.vol: dict[str, float] = {}
         self.codes: set[str] = set()
         self.alerted: set[tuple] = set()  # (날짜, 종목, 방향) 하루 한 번
         self.alerts: list[dict] = []  # 오늘 보낸 알림. 나중에 연결한 화면에도 최근 것을 보여준다
@@ -135,19 +123,6 @@ class Realtime:
         code = tick["code"]
         self.last[code] = tick
         self.publish("quote", tick)
-        name = self.names.get(code, code)
-        if code in self.team_covered:  # 데이터팀 장중 판정이 도는 종목: 팀 알림만 쓴다 (_poll_team)
-            return
-        text = intraday_alert(name, tick["change_rate"], self.vol.get(code, 0.0))
-        if text:
-            key = (date.today().isoformat(), code, "up" if tick["change_rate"] > 0 else "down")
-            if key not in self.alerted:
-                self.alerted.add(key)
-                a = {"code": code, "name": name, "change_rate": tick["change_rate"],
-                     "z": round(tick["change_rate"] / self.vol[code], 1), "speech": text, "date": key[0],
-                     "source": "local"}
-                self.alerts = [x for x in self.alerts if x["date"] == key[0]][-9:] + [a]
-                self.publish("alert", a)
 
     # ----- 연결 -----
     async def ensure(self, codes: dict[str, str]) -> None:
@@ -158,14 +133,6 @@ class Realtime:
         codes = {c: n for c, n in codes.items() if c.isdigit()}  # 0B 실시간은 국내 종목만 (미국 티커 제외)
         self.names.update(codes)
         new = set(codes) - self.codes
-        for c in new:  # 장중 이상 변동 기준: 최근 20일 일간 변동폭
-            if c not in self.vol:
-                try:
-                    a = anomaly.detect(await market.history(c), 0.0)
-                    if a.daily_vol:
-                        self.vol[c] = a.daily_vol
-                except Exception as e:
-                    log.warning("%s 변동폭 계산 실패: %s", c, e)
         self.codes |= new
         if new and settings.air_db_enabled:
             try:

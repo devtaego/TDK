@@ -83,8 +83,9 @@ async def news(code: str, name: str) -> list[NewsItem]:
 
 
 def now_kst() -> datetime:
-    """테스트 시각: 오늘 14:00 (KST). 장중이라 등락률이 오늘(주말이면 직전 금요일) 거래일을 가리킨다."""
-    return datetime.combine(date.today(), time(14, 0), clock.KST)
+    """테스트 시각: 오늘 16:10 (KST, 장 마감 브리핑 시각). 등락률이 오늘(주말이면 직전 금요일) 종가를 가리킨다.
+    장이 끝난 뒤라 자체 이상 변동 판정(종가)도 돈다."""
+    return datetime.combine(date.today(), time(16, 10), clock.KST)
 
 
 def disc_day() -> date:
