@@ -64,3 +64,11 @@ def test_stt_ok(monkeypatch):
         return "키바야 멈춰"
     monkeypatch.setattr(stt_whisper, "transcribe", fake)
     assert TestClient(app).post("/v1/stt", content=b"RIFF0000WAVE").json() == {"text": "키바야 멈춰"}
+
+
+def test_drop_prompt_echo():
+    from app.stt_whisper import drop_prompt_echo
+    assert drop_prompt_echo("KT&G SKR", "KT&G SK하이닉스") == ""
+    assert drop_prompt_echo("SK하이닉스", "KT&G SK하이닉스") == ""
+    assert drop_prompt_echo("키바야", "KT&G") == "키바야"
+    assert drop_prompt_echo("SK하이닉스 왜 떨어졌어", "SK하이닉스") == "SK하이닉스 왜 떨어졌어"

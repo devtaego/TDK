@@ -23,3 +23,14 @@ async def transcribe(wav: bytes, prompt: str = "") -> str:
         r.raise_for_status()
         text = str((r.json() or {}).get("text", "")).strip()
     return "" if _HALLU.search(text) else text
+
+
+def drop_prompt_echo(text: str, names: str) -> str:
+    """조용하거나 잡음뿐일 때 Whisper가 힌트로 준 종목 이름만 지어내는 경우("KT&G SKR")는 버린다.
+    힌트 단어(종목명·키바야)를 빼고 남는 한글이 두 글자도 안 되면 빈 값."""
+    rest = text
+    for w in sorted(set(names.split()) | {"키바야", "키바"}, key=len, reverse=True):
+        rest = rest.replace(w, " ")
+    if "키바" in text or re.search(r"[가-힣]{2,}", rest):
+        return text
+    return ""

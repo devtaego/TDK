@@ -554,7 +554,7 @@ function whWav(chunks, n, sr) {
   const all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
   const r = sr / 16000, m = Math.floor(n / r), pcm = new Int16Array(m); let e = 0;
   for (let i = 0; i < m; i++) { const a = Math.floor(i * r), b = Math.min(n, Math.floor((i + 1) * r)); let s = 0; for (let j = a; j < b; j++) s += all[j]; const v = s / Math.max(1, b - a); e += v * v; pcm[i] = Math.max(-1, Math.min(1, v)) * 0x7fff; }
-  if (Math.sqrt(e / Math.max(1, m)) < 0.004) return null;  // 거의 조용하면 보내지 않음
+  if (Math.sqrt(e / Math.max(1, m)) < 0.008) return null;  // 거의 조용하면 보내지 않음
   const buf = new ArrayBuffer(44 + m * 2), v = new DataView(buf), w = (p, t) => { for (let i = 0; i < t.length; i++) v.setUint8(p + i, t.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, m * 2, true);
   new Int16Array(buf, 44).set(pcm); return buf;

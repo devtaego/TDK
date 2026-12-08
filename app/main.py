@@ -125,9 +125,10 @@ async def stt(request: Request):
     body = await request.body()
     if not body or len(body) > 1_200_000 or body[:4] != b"RIFF":
         raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
-    names = " ".join(sorted({h.name for h in (await market.holdings())[:8]})) if settings.kiwoom_enabled else ""
+    from .services import market as _mk
+    names = " ".join(sorted(_mk._held_names)[:8])  # 마지막으로 받은 보유 종목 이름 (새로 부르지 않아 늘 빠름)
     try:
-        text = await stt_whisper.transcribe(body, prompt=("키바야. " + names).strip())
+        text = stt_whisper.drop_prompt_echo(await stt_whisper.transcribe(body, prompt=("키바야. " + names).strip()), names)
     except Exception:
         raise HTTPException(status_code=503, detail="받아쓰기에 실패했어요")
     return {"text": text}
