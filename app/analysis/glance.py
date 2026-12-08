@@ -109,7 +109,7 @@ def glance_line(g: dict) -> str:
     k, th = g.get("kospi"), g.get("themes") or []
     bits = []
     if k:
-        bits.append(f"오른 종목 {k['up']} · 떨어진 종목 {k['down']}")
+        bits.append(f"오름 {k['up']} · 내림 {k['down']}")  # 홈 한 줄이 잘리지 않게 짧게
     if th:
         bits.append(f"{th[0]['name']} +{th[0]['rate']:.1f}%")
     return " · ".join(bits)

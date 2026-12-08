@@ -67,13 +67,17 @@ async def lifespan(_app: FastAPI):
                 await market.holdings()
                 await market.market_glance()
                 if n % 2 == 0:  # 브리핑 탭 미리 보기: 네 시간대 모두 (탭을 바꿔도 바로 뜸)
+                    if n == 0:
+                        await asyncio.sleep(15)  # 켜자마자 키움 대기열이 몰리지 않게 잔고·시장 다음에 조금 쉬었다가
                     for sl in ("morning", "lunch", "close", "night"):
                         await _preview("demo", sl)
+                        await asyncio.sleep(2)
             except Exception:
                 pass
             n += 1
             await asyncio.sleep(120)
     async def _warm_prices():  # 보유 종목 시세를 25초마다 미리 받아 둠 (시세 질문이 바로 답하게)
+        await asyncio.sleep(45)  # 첫 잔고·브리핑 미리 받기가 끝난 뒤 시작 (재시작 직후 대기 초과 방지)
         while market.kiwoom:
             try:
                 hs = await market.holdings(stale_ok=600)
