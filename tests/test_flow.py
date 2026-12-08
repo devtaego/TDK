@@ -49,7 +49,7 @@ def test_flow_threshold_follows_stock_size():
     assert flow_speech(ROWS, avg_value_won=big) == "외국인은 3거래일 연속 순매수예요."  # 연속 일수는 금액과 상관없이
     tiny = [{"dt": "20261207", "frgn": 80, "orgn": -10}]  # 8천만 원 / 1천만 원 (백만원 단위)
     assert flow_speech(tiny, avg_value_won=small) == "오늘 지금까지 외국인은 약 8,000만 원 순매수예요."
-    assert flow_speech(tiny) == ""  # 거래대금을 모르면 예전 1억 원 기준
+    assert flow_speech(tiny) == ""  # 거래대금을 모르면 1억 원 기준
 
 
 def test_avg_trade_value_from_ka10081(monkeypatch):

@@ -54,7 +54,7 @@ def test_importance_follows_measured_reaction():
     assert importance.base_score(item("주권매매거래정지")) == 1.0
     assert importance.base_score(item("타법인주식및출자증권취득결정")) == 0.5                 # 근거 없음 → 기준 아래
     assert importance.base_score(item("[기재정정]단일판매ㆍ공급계약체결")) == 0.3
-    # 측정 표를 못 읽었을 때만 예전 키워드 표
+    # 측정 표를 못 읽었을 때만 키워드 표
     bare = dr.enrich(NewsItem(code="000660", title="단일판매ㆍ공급계약체결", source="disclosure"), dr.Table())
     assert bare.reaction_basis == "table_missing" and importance.base_score(bare) == 0.7
 

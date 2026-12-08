@@ -63,7 +63,7 @@ def test_local_anomaly_uses_index_and_falls_back_without_it(monkeypatch):
     _patch(monkeypatch)
     a = asyncio.run(market.local_anomaly("000660", 6.8, [100.0] * 20, date(2026, 12, 8)))
     assert a.adjusted and not a.is_anomaly          # 시장이 6.5% 오른 날 6.8%: 시장 흐름
-    _patch(monkeypatch, mc=None)                      # 시장 구분을 모르면 예전 규칙
+    _patch(monkeypatch, mc=None)                      # 시장 구분을 모르면 지수를 빼지 않은 규칙
     hist = [100 * (1.01 if k % 2 else 0.99) for k in range(20)]
     a = asyncio.run(market.local_anomaly("000660", 6.8, hist, date(2026, 12, 8)))
     assert not a.adjusted and a.is_anomaly

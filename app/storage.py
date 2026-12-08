@@ -33,7 +33,7 @@ def _conn() -> sqlite3.Connection:
         " user_id TEXT NOT NULL, day TEXT NOT NULL, item_key TEXT NOT NULL, sent_at TEXT NOT NULL,"
         " PRIMARY KEY (user_id, day, item_key))"
     )
-    try:  # 예전 DB에는 점수 칸이 없다
+    try:  # 점수 칸이 생기기 전에 만든 DB 파일에도 칸을 더한다
         conn.execute("ALTER TABLE push_log ADD COLUMN score REAL NOT NULL DEFAULT 0")
     except sqlite3.OperationalError:
         pass

@@ -313,7 +313,7 @@ class MarketService:
 
     async def disclosure_table(self, codes: list[str]) -> dr.Table:
         """공시 반응 칸 표 + 종목 최근 섹터·규모. 칸 표는 6시간, 종목 정보는 종목마다 6시간 재사용.
-        DB 연결이 없거나 표가 비었으면 빈 Table (중요도는 예전 키워드 표로 대신한다)."""
+        DB 연결이 없거나 표가 비었으면 빈 Table (중요도는 키워드 표로 대신한다)."""
         if not settings.air_db_enabled:
             return dr.Table()
         cells = await self._cached("dr:cells", 6 * 3600,
@@ -479,7 +479,7 @@ class MarketService:
     async def local_anomaly(self, code: str, rate: float, hist: list[float] | None = None,
                             day: date | None = None) -> anomaly.Anomaly:
         """키바 자체 이상 변동 판정 (analysis/anomaly.py). 지수를 뺀 규칙이 정본이고,
-        지수·날짜 붙은 종가를 못 받으면 예전 규칙(지수 차감 없음)으로 대신한다 (adjusted=False)."""
+        지수·날짜 붙은 종가를 못 받으면 지수를 빼지 않은 같은 규칙으로 대신한다 (adjusted=False)."""
         day = day or clock.move_day(clock.now_kst())
         if not is_us(code):
             mc = await self.market_code(code)

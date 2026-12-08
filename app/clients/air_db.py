@@ -413,7 +413,7 @@ async def _dr_rest(table: str, params: list[tuple[str, str]]) -> list[dict]:
         r = await http.get("/" + table, params=params)
         if r.status_code in (401, 403, 404):
             _dr_denied = True
-            log.info("air.%s 읽기 불가 (%s). 공시 중요도는 예전 키워드 표로 대신한다", table, r.status_code)
+            log.info("air.%s 읽기 불가 (%s). 공시 중요도는 키워드 표로 대신한다", table, r.status_code)
             return []
         r.raise_for_status()
         return r.json()

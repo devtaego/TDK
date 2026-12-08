@@ -15,9 +15,8 @@
 장중 이상 변동의 정본은 데이터팀 흐름 6(data_analysis flows/06-anomaly-intraday, v4b)이다.
   - 흐름 6 기준(air.intraday_baselines)이 있는 종목은 여기서 판정하지 않고, 팀이 air.anomaly_signals 에
     signal_scope='intraday' 로 넣은 알림을 1분마다 읽어 그대로 내보낸다
-  - 기준이 없는 종목(코스닥·미분류·신규 상장 등)은 장중 알림을 내지 않는다. 예전에는 서버 자체 규칙
-    (20일 변동폭 2.5배 & 3%)으로 대신했는데, 과거 시세로 세 보니 종목당 월 2.3회·절반 이상이 시장 급변일에 몰려
-    2026-12-08 에 껐다 (analysis/anomaly.py 머리말). 그 종목들은 장 마감 뒤 종가 자체 판정(지수 차감)으로만 본다
+  - 기준이 없는 종목(코스닥·미분류·신규 상장 등)은 장중 알림을 내지 않는다. 그 종목들은 장 마감 뒤
+    종가 자체 판정(지수 차감, analysis/anomaly.py)으로만 본다
 """
 from __future__ import annotations
 

@@ -4,7 +4,6 @@
 - reaction: 그 발표 다음 거래일, 업종이 시장 대비 평소보다 몇 배 움직였나 (1d).
   2026-12-07 재분석부터 '거시 발표 겹침 + 구성 종목 공시 겹침(노출도 20% 이상)' 이 모두 없는 날만 쓴다
 - 일정의 중요도는 달력 중요도(calendar_stars, family 단위 1~3)다. 반응 배율과 섞지 않는다
-  (결합 별점 combined-stars-v1 은 데이터팀 마이그레이션 23 으로 없어졌다)
 - status: ready(실증 근거 있음) / research_prior(달력 사전값만, 측정 기록 없음) / low_sample(점수 없음)
 
 고르는 규칙은 data_analysis docs/05-alerting.md "정렬 — 확정(2026-12-06)" 을 그대로 따른다.

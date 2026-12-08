@@ -71,7 +71,7 @@ def _end(s: str) -> str:
 def week_change(series: list[tuple[str, float]], today: date) -> float | None:
     """이번 주 주가 변화율(%) = 이번 주 마지막 종가 / 지난주 마지막 종가 - 1.
     주말에는 막 끝난 주(월~금)를 본다. 이번 주 종가나 지난주 종가가 없으면 None (지어내지 않는다).
-    예전에는 '20일 종가 중 끝에서 5번째' 를 기준으로 써서 주 경계와 맞지 않았고, 미국 종목은 원화 현재가를 달러 종가와 나눴다."""
+    종가는 그 종목 통화 그대로 (미국 종목은 달러끼리) 비교한다."""
     monday = (today - timedelta(days=today.weekday())).strftime("%Y%m%d")
     end_day = today.strftime("%Y%m%d")
     before = [c for d, c in series if d < monday]
@@ -115,7 +115,7 @@ def _on(day: str, text: str) -> str:
 
 
 def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str, day: str = "오늘") -> str:
-    """day: 등락이 가리키는 거래일 (clock.move_word). 예전에는 slot 이 morning 이면 무조건 '어제' 라 했다
+    """day: 등락이 가리키는 거래일 (clock.move_word). 슬롯이 아니라 시각으로 정한다
     (월요일 아침엔 금요일, 09~10시 morning 슬롯엔 이미 오늘 장)."""
     when = "지금" if day == "오늘" else f"{day} 마감 기준"
     if mode == "easy":
@@ -473,7 +473,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
                       "source": "team", "scope": t["signal_scope"], "bar_time": t.get("bar_time")},
             ))
             continue
-        if session_open:  # 장중엔 데이터팀 장중 판정만 (자체 장중 판정은 12-08 에 껐다)
+        if session_open:  # 장중엔 데이터팀 장중 판정만 (자체 판정은 장 마감 뒤 종가로만)
             continue
         a = await market.local_anomaly(h.code, h.change_rate, hist)
         if a.is_anomaly:
