@@ -166,6 +166,7 @@ async def stt(request: Request):
     body = await request.body()
     if not body or len(body) > 1_200_000 or body[:4] != b"RIFF":
         raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
+    _diag_wav(body)
     from .services import market as _mk
     names = " ".join(sorted(_mk._held_names)[:8])  # 마지막으로 받은 보유 종목 이름 (새로 부르지 않아 늘 빠름)
     try:
@@ -173,6 +174,18 @@ async def stt(request: Request):
     except Exception:
         raise HTTPException(status_code=503, detail="받아쓰기에 실패했어요")
     return {"text": text}
+
+
+def _diag_wav(body: bytes) -> None:
+    """디버그 전용: 환경변수 KIBA_DIAG_WAV=1일 때만 최근 5개 WAV를 /tmp/kiba_wav에 남긴다 (기본 꺼짐, 평소엔 저장 안 함)."""
+    import os
+    if os.environ.get("KIBA_DIAG_WAV") != "1":
+        return
+    d = Path("/tmp/kiba_wav")
+    d.mkdir(exist_ok=True)
+    (d / f"{int(time.time() * 1000)}.wav").write_bytes(body)
+    for old in sorted(d.glob("*.wav"))[:-5]:
+        old.unlink(missing_ok=True)
 
 
 @app.get("/v1/alerts", response_model=AlertsResponse, dependencies=[Depends(auth)])

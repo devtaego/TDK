@@ -1881,12 +1881,12 @@ function whWav(chunks, n, sr) {
 // 앱 진단: 서버 로그에 한 줄 남김 (소리·내용은 안 보냄)
 function diag(m) { if (!NATIVE || !API.on) return; try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200) }) }).catch(() => { }); } catch (e) { } }
 function whisperDict() {
-  const cb = { p: [], f: [], s: [] }, X = { on: false, ctx: null, node: null, src: null, seg: [], n: 0, pre: [], floor: -60, vo: 0, sil: 0, busy: 0 };
+  const cb = { p: [], f: [], s: [] }, X = { on: false, starting: null, ctx: null, node: null, src: null, seg: [], n: 0, pre: [], floor: -60, vo: 0, sil: 0, hot: 0, peak: -90, busy: 0 };
   const emit = (k, v) => cb[k].forEach(f => { try { f(v); } catch (e) { } });
   const stopAudio = () => { try { X.node && X.node.disconnect(); X.src && X.src.disconnect(); } catch (e) { } X.node = X.src = X.ctx = null; };  // 공용 AudioContext는 닫지 않음
-  function send(chunks, n, sr) {
+  function send(chunks, n, sr, info) {
     const wav = whWav(chunks, n, sr); if (!wav) return;
-    X.busy++; emit('p', { text: '' }); diag('wd send ' + Math.round(n / sr * 10) / 10 + 's');
+    X.busy++; emit('p', { text: '' }); diag('wd send ' + Math.round(n / sr * 10) / 10 + 's ' + JSON.stringify(info || {}));
     fetch('/v1/stt', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'audio/wav' }), body: wav })
       .then(r => r.ok ? r.json() : null).then(j => { const t = (j && j.text || '').trim(); diag('wd text ' + t.slice(0, 30)); if (t && X.on) emit('f', { text: t }); })
       .catch(() => { }).finally(() => { X.busy--; });
@@ -1896,31 +1896,41 @@ function whisperDict() {
     onPartial: f => cb.p.push(f), onFinal: f => cb.f.push(f), onState: f => cb.s.push(f),
     start() {
       if (X.on) return Promise.resolve();
+      if (X.starting) return X.starting;  // 대기·이어 듣기가 동시에 켜도 녹음기는 하나만
       const live = WH.keep && WH.keep.getTracks().some(t => t.readyState === 'live');
-      return (live ? Promise.resolve(WH.keep) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).then(st => {
-        WH.keep = st; st.getTracks().forEach(t => { t.enabled = true; });
+      return X.starting = (live ? Promise.resolve(WH.keep) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).then(st => {
+        X.starting = null; if (X.on) return; WH.keep = st; st.getTracks().forEach(t => { t.enabled = true; });
         // 앱(WKWebView)은 화면을 누를 때 만든 오디오만 돌아가므로, 터치로 깨워 둔 공용 AudioContext(ac)를 씀
         const ctx = ac(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(2048, 1, 1), sr = ctx.sampleRate;
         Object.assign(X, { on: true, ctx, src, node, seg: [], n: 0, pre: [], vo: 0, sil: 0, frames: 0 });
         diag('wd start ctx=' + ctx.state + ' sr=' + sr);
         setTimeout(() => diag('wd 3s frames=' + X.frames + ' ctx=' + (X.ctx && X.ctx.state) + ' floor=' + Math.round(X.floor) + ' on=' + X.on + ' wake=' + !!S.wakeOn + ' cont=' + S.contOn), 3000);
+        // 말소리 구간 잡기: 시작 = 바닥 소음 +15dB가 120ms 이어짐, 끝 = (바닥+8dB와 구간 최고-25dB 중 큰 값) 아래가 700ms 이어짐
+        // 아이폰은 자동 음량 조절(AGC)로 말하는 동안 바닥 소음도 같이 올라가서, 끝 판정은 구간 최고 소리 기준을 같이 씀
         node.onaudioprocess = e => {
           if (!X.on) return; X.frames++;
           const d = new Float32Array(e.inputBuffer.getChannelData(0)); let q = 0; for (let i = 0; i < d.length; i++) q += d[i] * d[i];
           const db = 10 * Math.log10(q / d.length + 1e-12), dur = d.length / sr;
           if (S.micNoInput && db > -85) { S.micNoInput = false; renderPhone(); }
-          // 키바가 말하는 동안은 듣지 않음 (자기 목소리를 받아쓰지 않게, 끼어들기는 whStart가 맡음)
-          if (whTalking()) { X.seg = []; X.n = 0; X.vo = 0; X.pre = []; return; }
-          const loud = db > Math.max(-50, X.floor + 12);
-          if (!loud && !X.n) X.floor = X.floor * 0.95 + db * 0.05;
-          if (!X.n) { X.pre.push(d); if (X.pre.length > 6) X.pre.shift(); if (loud) { X.seg = X.pre.slice(); X.n = X.seg.reduce((a, c) => a + c.length, 0); X.vo = dur; X.sil = 0; pulse(); } return; }
-          X.seg.push(d); X.n += d.length; if (loud) { X.vo += dur; X.sil = 0; pulse(); } else X.sil += dur;
-          if ((X.sil > 0.75 && X.vo > 0.35) || X.n / sr > 9) { const c = X.seg, n = X.n; X.seg = []; X.n = 0; X.pre = []; if (X.vo > 0.35) send(c, n, sr); X.vo = 0; }
-          else if (X.sil > 0.75) { X.seg = []; X.n = 0; X.pre = []; X.vo = 0; }
+          if (whTalking()) { X.seg = []; X.n = 0; X.vo = 0; X.pre = []; X.hot = 0; return; }  // 키바가 말하는 동안은 듣지 않음(끼어들기는 whStart)
+          if (!X.n) {
+            X.pre.push(d); while (X.pre.length > Math.ceil(0.3 / dur)) X.pre.shift();
+            if (db > Math.max(-52, X.floor + 15)) { X.hot += dur; } else { X.hot = 0; X.floor = X.floor * 0.97 + db * 0.03; }
+            if (X.hot >= 0.12) { X.seg = X.pre.slice(); X.n = X.seg.reduce((a, c) => a + c.length, 0); X.vo = X.hot; X.sil = 0; X.peak = db; X.hot = 0; X.t0 = Date.now(); pulse(); }
+            return;
+          }
+          X.seg.push(d); X.n += d.length; X.peak = Math.max(X.peak, db);
+          const quiet = db < Math.max(X.floor + 8, X.peak - 25);
+          if (quiet) X.sil += dur; else { X.sil = 0; X.vo += dur; pulse(); }
+          const why = X.sil >= 0.7 ? 'silence' : X.n / sr >= 6 ? 'max' : '';
+          if (why) {
+            const c = X.seg, n = X.n, vo = X.vo, pk = X.peak; X.seg = []; X.n = 0; X.pre = []; X.vo = 0; X.sil = 0;
+            if (vo >= 0.3) send(c, n, sr, { vo: Math.round(vo * 1000), pk: Math.round(pk), why, fl: Math.round(X.floor) });
+          }
         };
         src.connect(node); node.connect(ctx.destination);
         emit('s', { state: 'listening' });
-      }).catch(e => { diag('wd gum fail ' + (e && e.name)); const no = e && /NotAllowed|Security/.test(e.name || ''); throw Object.assign(new Error(no ? 'not_granted' : 'mic'), { code: no ? 'not_granted' : 'mic' }); });
+      }).catch(e => { X.starting = null; diag('wd gum fail ' + (e && e.name)); const no = e && /NotAllowed|Security/.test(e.name || ''); throw Object.assign(new Error(no ? 'not_granted' : 'mic'), { code: no ? 'not_granted' : 'mic' }); });
     },
     stop() { if (!X.on) return Promise.resolve(); X.on = false; stopAudio(); try { WH.keep && WH.keep.getTracks().forEach(t => { t.enabled = false; }); } catch (e) { } emit('s', { state: 'idle', reason: 'viewer_stopped' }); return Promise.resolve(); },
   };
