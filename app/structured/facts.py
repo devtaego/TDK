@@ -26,7 +26,7 @@ from ..clients import air_db
 from ..config import settings
 from ..schemas import Holding
 from ..services.market import is_us, market
-from ..speech import krw, krw_approx, move, pct, price_text
+from ..speech import disclosure_title, krw, krw_approx, move, pct, price_text
 from .slots import KST, SESSION_KO, Window, build_window, kr_session_at, previous_us_session_date, us_session_at
 
 log = logging.getLogger("air.structured")
@@ -266,7 +266,7 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
             ids["disclosure"].append(book.add(
                 "D", key, kind="disclosure", subject=code, source="DART", url=d.url, dedup_key=key,
                 display=f"[공시] {name} · {d.title} · {when}" + (" · 장 마감 뒤 게시, 다음 거래일 반영" if after_close else ""),
-                speech=f"{name} 공시, {d.title.replace('ㆍ', ' ')}", as_of=d.posted_at or d.published,
+                speech=f"{name} 공시, {disclosure_title(d.title)}", as_of=d.posted_at or d.published,
                 importance=importance.score(d, weight.get(code, 0.0))))
             if len(ids["disclosure"]) >= 3:
                 break

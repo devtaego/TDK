@@ -12,7 +12,7 @@ from .analysis import anomaly, cause, importance, precedent, team_anomaly
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
 from .services.market import market
-from .speech import gain, headline, krw_approx, move, pct, signed_krw
+from .speech import disclosure_title, gain, headline, krw_approx, move, pct, signed_krw
 
 KST = ZoneInfo("Asia/Seoul")
 
@@ -95,8 +95,7 @@ def auto_slot(now: datetime | None = None) -> Slot:
     return "night"
 
 
-def _clean_title(t: str) -> str:
-    return t.replace("ㆍ", " ").replace("(", " ").replace(")", " ").replace("  ", " ").strip()
+_clean_title = disclosure_title
 
 
 def _when(spoken: str) -> str:

@@ -68,6 +68,12 @@ def gain(amount: float) -> str:
     return f"{krw_approx(amount)} {'늘었어요' if amount > 0 else '줄었어요'}"
 
 
+def disclosure_title(title: str) -> str:
+    """공시 제목을 귀로 읽게: 'ㆍ'·괄호를 띄어쓰기로. '기업설명회(IR)개최(안내공시)' → '기업설명회 IR 개최 안내공시'"""
+    import re
+    return re.sub(r"\s+", " ", re.sub(r"[ㆍ()\[\]]", " ", title or "")).strip()
+
+
 def headline(title: str) -> str:
     """뉴스·공시 제목을 귀로 듣기 좋게 다듬는다. 말줄임표·가운뎃점·따옴표·대괄호 머리말을 정리하고, 잘린 꼬리는 버린다.
 

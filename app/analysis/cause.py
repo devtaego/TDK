@@ -23,7 +23,7 @@ from datetime import date, datetime
 
 from .. import clock
 from ..schemas import IndexQuote, NewsItem
-from ..speech import headline
+from ..speech import disclosure_title, headline
 from . import disclosure_reaction as dr, importance
 
 
@@ -35,7 +35,7 @@ class Cause:
 
 
 def _clean(title: str) -> str:
-    return title.replace("ㆍ", " ").replace("(", " ").replace(")", " ").replace("  ", " ").strip()
+    return disclosure_title(title)
 
 
 def _label(d: NewsItem) -> str:
