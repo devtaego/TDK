@@ -16,6 +16,7 @@ URL = "https://opendart.fss.or.kr/api/list.json"
 CORP_URL = "https://opendart.fss.or.kr/api/corpCode.xml"
 
 
+# DART 상장사 목록(종목명→코드)을 받음
 def listed_names(api_key: str) -> dict[str, str]:
     """상장사 회사명→종목코드 (전체 법인 중 종목코드가 있는 것만)."""
     r = httpx.get(CORP_URL, params={"crtfc_key": api_key}, timeout=60)
@@ -30,13 +31,14 @@ def listed_names(api_key: str) -> dict[str, str]:
     return out
 
 
+# 최근 공시를 종목 코드 기준으로 가져옴
 async def recent_disclosures(api_key: str, codes: list[str], days: int = 1) -> list[NewsItem]:
     end = date.today()
     begin = end - timedelta(days=days)
     wanted = set(codes)
     out: list[NewsItem] = []
     async with httpx.AsyncClient(timeout=10) as http:
-        for page in range(1, 6):  # 하루 공시가 많아도 최대 500건까지만
+        for page in range(1, 51):  # 보통 total_page에서 먼저 멈춘다. 최대 5,000건
             r = await http.get(
                 URL,
                 params={

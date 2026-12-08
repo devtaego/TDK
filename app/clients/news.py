@@ -10,15 +10,17 @@ URL = "https://naverapihub.apigw.ntruss.com/search/v1/news"  # NAVER API HUB (NC
 _TAG = re.compile(r"<[^>]+>")
 
 
+# HTML 태그와 특수문자 제거
 def _clean(s: str) -> str:
     return html.unescape(_TAG.sub("", s or "")).strip()
 
 
-async def search_news(client_id: str, client_secret: str, code: str, name: str, limit: int = 5) -> list[NewsItem]:
+# 네이버 뉴스 검색 결과를 받음
+async def search_news(client_id: str, client_secret: str, code: str, query: str, limit: int = 20) -> list[NewsItem]:
     async with httpx.AsyncClient(timeout=10) as http:
         r = await http.get(
             URL,
-            params={"query": name, "display": limit, "sort": "date"},
+            params={"query": query, "display": limit, "sort": "date"},
             headers={"X-NCP-APIGW-API-KEY-ID": client_id, "X-NCP-APIGW-API-KEY": client_secret},
         )
         r.raise_for_status()

@@ -1,10 +1,12 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_serializer
+from pydantic import BaseModel, Field, PlainSerializer
 
 Mode = Literal["easy", "normal", "investor"]  # 설명 방식: 쉬움 / 일반 / 투자자
 Slot = Literal["morning", "lunch", "close", "night", "weekend"]
+# 초 단위 시각. Swift ISO8601 디코더가 마이크로초를 못 읽는다
+Seconds = Annotated[datetime, PlainSerializer(lambda v: v.isoformat(timespec="seconds"), return_type=str)]
 
 
 # ---------- 시장 데이터 ----------
@@ -16,6 +18,7 @@ class Quote(BaseModel):
     currency: str = "KRW"  # 미국 종목은 USD
 
 
+# 보유 종목 한 줄
 class Holding(BaseModel):
     code: str
     name: str
@@ -33,6 +36,7 @@ class Holding(BaseModel):
         return (self.price / self.avg_price - 1) * 100 if self.avg_price else 0.0
 
 
+# 뉴스·공시 한 건
 class NewsItem(BaseModel):
     code: str
     title: str
@@ -41,16 +45,18 @@ class NewsItem(BaseModel):
     published: str = ""
 
 
+# 지수 값과 등락률
 class IndexQuote(BaseModel):
     name: str
     value: float
     change_rate: float
+    as_of: str = ""  # 종가 날짜 (YYYY-MM-DD). FRED는 지수마다 올라오는 날이 다르다
 
 
+# 경제 일정 한 건
 class ScheduleEvent(BaseModel):
     date: str
     title: str
-    related_codes: list[str] = []
 
 
 # ---------- 사용자 설정 ----------
@@ -67,31 +73,30 @@ class UserSettings(BaseModel):
 # ---------- API 응답 ----------
 class BriefingItem(BaseModel):
     key: str  # 중복 판단용 고유 키
-    kind: str  # summary / impact / anomaly / disclosure / news / overseas / schedule / weekly
+    kind: str  # summary / impact / anomaly / disclosure / news / overseas / macro / watch / schedule / weekly
     title: str  # 화면(워치·앱)에 띄울 짧은 제목
     speech: str  # TTS로 읽을 문장
     score: float  # 전달 우선순위 (높을수록 먼저)
     data: dict = {}
 
 
+# 브리핑 응답
 class BriefingResponse(BaseModel):
     slot: Slot
-    generated_at: datetime
+    generated_at: Seconds
     mode: Mode
     items: list[BriefingItem]
     script: str  # 처음부터 끝까지 이어 읽을 전체 대본
 
-    @field_serializer("generated_at")
-    def _seconds(self, v: datetime) -> str:  # Swift ISO8601 디코더가 마이크로초를 못 읽어서 초 단위로 맞춤
-        return v.isoformat(timespec="seconds")
 
-
+# 대화 요청
 class ChatRequest(BaseModel):
     user_id: str = "demo"
     message: str
     session_id: str | None = None
 
 
+# 대화 응답
 class ChatResponse(BaseModel):
     session_id: str
     reply: str
@@ -99,10 +104,7 @@ class ChatResponse(BaseModel):
     tools_used: list[str]
 
 
+# 알림 응답
 class AlertsResponse(BaseModel):
-    generated_at: datetime
+    generated_at: Seconds
     alerts: list[BriefingItem]
-
-    @field_serializer("generated_at")
-    def _seconds(self, v: datetime) -> str:  # Swift ISO8601 디코더가 마이크로초를 못 읽어서 초 단위로 맞춤
-        return v.isoformat(timespec="seconds")

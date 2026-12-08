@@ -6,6 +6,7 @@ Z_THRESHOLD = 2.5  # 평소의 2.5배 이상이면 '이상 변동'
 MIN_MOVE = 3.0  # 변동성이 아주 낮은 종목이 1%만 움직여도 울리는 걸 막는 최소 등락률(%)
 
 
+# 이상 변동 판정 결과 (z 점수, 기준선 등)
 @dataclass
 class Anomaly:
     z: float  # 오늘 등락률 / 평소 일간 변동폭
@@ -13,6 +14,7 @@ class Anomaly:
     is_anomaly: bool
 
 
+# 오늘 등락률이 최근 기준선에서 얼마나 벗어났는지 판정
 def detect(history: list[float], today_rate: float) -> Anomaly:
     if len(history) < 6:
         return Anomaly(z=0.0, daily_vol=0.0, is_anomaly=False)

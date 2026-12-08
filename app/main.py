@@ -6,23 +6,26 @@
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime
-
 from pathlib import Path
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import storage
 from .briefing import KST, build_alerts, build_briefing
 from .chat import handle_chat
-from .clients.impacts import impacts_for
+from .clients.supabase import impacts_for
 from .config import settings
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
 from .services.market import market
 
+
+# 서버 시작·종료 때 실행할 준비와 정리
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    market.names()  # 종목 이름을 미리 받는다 (약 20초). 첫 질문 때 받으면 그동안 서버가 멈춘다
     yield
     if market.kiwoom:  # 서버 종료 시 HTTP 커넥션 정리
         await market.kiwoom.aclose()
@@ -32,15 +35,23 @@ app = FastAPI(title="KIWOOM AIR API", version="0.1.0",
               description="영웅문 내 음성 기반 증권 인터페이스 'AIR'의 백엔드", lifespan=lifespan)
 
 
+# 저장소(Supabase) 등 외부 서버가 응답하지 않을 때
+@app.exception_handler(httpx.HTTPError)
+async def upstream_error(_request, _exc):
+    return JSONResponse(status_code=503, content={"detail": "잠시 연결이 안 돼요. 조금 뒤에 다시 시도해 주세요."})
+
+
+# API_TOKEN이 설정돼 있으면 토큰 확인
 def auth(authorization: str = Header(default="")):
     """앱 → 서버 인증. API_TOKEN을 설정하면 'Authorization: Bearer <토큰>' 필수."""
     if not settings.api_token:
         return
     token = authorization.removeprefix("Bearer ").strip()
-    if not secrets.compare_digest(token, settings.api_token):
+    if not secrets.compare_digest(token.encode(), settings.api_token.encode()):
         raise HTTPException(status_code=401, detail="인증 실패")
 
 
+# 서버와 데이터 소스 상태 확인
 @app.get("/health")
 async def health():
     return {
@@ -49,12 +60,16 @@ async def health():
         "sources": {
             "kiwoom": "real" if settings.kiwoom_enabled else "off",
             "dart": "real" if settings.dart_enabled else "off",
+            "krx": "real" if settings.krx_enabled else "off",
             "naver_news": "real" if settings.naver_enabled else "off",
+            "fred": "real" if settings.fred_enabled else "off",
+            "supabase": "real" if settings.supabase_enabled else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
         },
     }
 
 
+# 브리핑 API
 @app.get("/v1/briefing", response_model=BriefingResponse, dependencies=[Depends(auth)])
 async def briefing(
     user_id: str = "demo",
@@ -65,6 +80,7 @@ async def briefing(
     return await build_briefing(user_id, slot, mark)
 
 
+# 음성 대화 API
 @app.post("/v1/chat", response_model=ChatResponse, dependencies=[Depends(auth)])
 async def chat(req: ChatRequest):
     """음성 대화 한 턴. 같은 대화는 응답의 session_id를 다음 요청에 넣어 이어간다."""
@@ -73,18 +89,21 @@ async def chat(req: ChatRequest):
     return await handle_chat(req)
 
 
+# 알림 API
 @app.get("/v1/alerts", response_model=AlertsResponse, dependencies=[Depends(auth)])
 async def alerts(user_id: str = "demo", mark: bool = True):
     """중요 변화 알림 (이상 변동 + 중요 공시). 앱이 주기적으로 호출하거나 서버 스케줄러가 푸시."""
     return AlertsResponse(generated_at=datetime.now(KST), alerts=await build_alerts(user_id, mark))
 
 
+# 종목별 사건 영향 API
 @app.get("/v1/impacts/{code}", dependencies=[Depends(auth)])
 async def impacts(code: str):
     """종목별 사건 영향 별점 (Supabase 읽기 전용). 업종 기반 사전 분포라 종목 고유 예측이 아니다."""
     return {"code": code, "impacts": await impacts_for(code)}
 
 
+# 보유 종목 API
 @app.get("/v1/portfolio", dependencies=[Depends(auth)])
 async def portfolio():
     """영웅문 AIR 화면용 보유 종목 목록."""
@@ -96,30 +115,26 @@ async def portfolio():
     }
 
 
+# 사용자 설정 조회 API
 @app.get("/v1/users/{user_id}/settings", response_model=UserSettings, dependencies=[Depends(auth)])
-async def get_settings(user_id: str):
+def get_settings(user_id: str):
     return storage.get_settings(user_id)
 
 
+# 사용자 설정 저장 API
 @app.put("/v1/users/{user_id}/settings", response_model=UserSettings, dependencies=[Depends(auth)])
-async def put_settings(user_id: str, body: UserSettings):
-    """알람 시간, 관심 종목, 설명 방식, 목소리·속도, 알림 수신 여부 저장."""
+def put_settings(user_id: str, body: UserSettings):
+    """보내지 않은 항목은 기본값으로 바뀌므로 전체 설정을 보낸다. 알람 시간, 관심 종목, 설명 방식, 목소리·속도, 알림 수신 여부 저장."""
     return storage.save_settings(user_id, body)
 
 
+# 전달 기록 초기화 API
 @app.post("/v1/users/{user_id}/reset-delivered", dependencies=[Depends(auth)])
-async def reset_delivered(user_id: str):
+def reset_delivered(user_id: str):
     """시연용: '이미 전달한 정보' 기록 초기화."""
     storage.reset_delivered(user_id)
     return {"ok": True}
 
 
-# 앱 프로토타입(web/)과 키워바라 마스코트(mascot/)를 같은 서버에서 서빙 → http://localhost:8000/app/
-ROOT = Path(__file__).resolve().parent.parent
-app.mount("/app", StaticFiles(directory=ROOT / "web", html=True), name="web")
-app.mount("/mascot", StaticFiles(directory=ROOT / "mascot"), name="mascot")
-
-
-@app.get("/", include_in_schema=False)
-async def index():
-    return RedirectResponse("/app/")
+# 마스코트 그림 파일
+app.mount("/mascot", StaticFiles(directory=Path(__file__).resolve().parent.parent / "mascot"), name="mascot")

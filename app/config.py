@@ -5,6 +5,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# 환경변수(.env)를 읽는 설정 모음
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -23,12 +24,12 @@ class Settings(BaseSettings):
     naver_client_id: str = ""
     naver_client_secret: str = ""
 
-    # FRED (fred.stlouisfed.org) - 미국 경제지표 발표 일정
+    # FRED (fred.stlouisfed.org) - 미국 지수 종가, 경제지표 발표 일정
     fred_api_key: str = ""
 
-    # LLM (없으면 규칙 기반 응답으로 동작)
+    # Claude API (platform.claude.com) - 규칙이 모르는 질문의 종류만 고른다. 없으면 규칙만으로 동작
     anthropic_api_key: str = ""
-    llm_model: str = "claude-haiku-5-5"  # 음성은 응답 속도가 중요해서 가벼운 모델 기본
+    llm_model: str = "claude-haiku-5-5"  # 종류만 고르므로 가장 가벼운 모델
 
     # 앱 → 서버 인증 토큰. 비워두면 인증 없이 열림(로컬 개발용)
     api_token: str = ""
@@ -67,6 +68,13 @@ class Settings(BaseSettings):
     @property
     def supabase_enabled(self) -> bool:
         return bool(self.supabase_url and self.supabase_key and self.supabase_demo_user_id)
+
+    @property
+    def supabase_http(self) -> dict:
+        """Supabase REST(air 스키마)용 httpx 클라이언트 옵션."""
+        return {"base_url": self.supabase_url.rstrip("/") + "/rest/v1", "timeout": 10, "headers": {
+            "apikey": self.supabase_key, "Authorization": "Bearer " + self.supabase_key,
+            "Accept-Profile": "air", "Content-Profile": "air"}}
 
 
 settings = Settings()

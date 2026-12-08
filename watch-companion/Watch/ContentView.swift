@@ -21,7 +21,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("AIR")
+            .navigationTitle("KIBA")
         }
     }
 }

@@ -1,15 +1,14 @@
-import os
+from datetime import datetime
 
-os.environ["ANTHROPIC_API_KEY"] = ""
-os.environ["API_TOKEN"] = ""
-os.environ["DB_PATH"] = "test_air.db"
+import pytest
+from fastapi.testclient import TestClient
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+from app.briefing import KST, trading_day
+from app.config import settings
+from app.main import app
+from app.speech import krw, krw_approx, move
 
-from app.main import app  # noqa: E402
-from app.speech import krw, krw_approx, move  # noqa: E402
-from tests.fixtures import install  # noqa: E402
+from .fixtures import install
 
 client = TestClient(app)
 
@@ -17,9 +16,6 @@ client = TestClient(app)
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
     install(monkeypatch)  # 외부 API 대신 고정 데이터 사용 (앱 코드에는 목업이 없다)
-    client.post("/v1/users/demo/reset-delivered")
-    client.put("/v1/users/demo/settings", json={"mode": "normal"})
-    yield
 
 
 def test_health():
@@ -38,15 +34,15 @@ def test_speech_format():
 def test_briefing_slots(slot):
     r = client.get("/v1/briefing", params={"slot": slot, "mark": False}).json()
     assert r["items"], slot
-    assert r["script"].startswith("좋은 아침" if slot == "morning" else "키움 에어")
+    assert r["script"].startswith("좋은 아침" if slot == "morning" else "키바")
     scores = [i["score"] for i in r["items"]]
     assert scores == sorted(scores, reverse=True)
 
 
-def test_overseas_item_from_index_etfs():
+def test_overseas_item_has_every_index():
     r = client.get("/v1/briefing", params={"slot": "morning", "mark": False}).json()  # 해외 항목은 아침·밤 슬롯에만 나온다
     overseas = [i for i in r["items"] if i["kind"] == "overseas"]
-    assert overseas and len(overseas[0]["data"]["indices"]) == 3  # 나스닥100·S&P500·다우 ETF 시세
+    assert overseas and len(overseas[0]["data"]["indices"]) == 3  # 나스닥100·S&P500·다우
 
 
 def test_anomaly_detected_and_not_duplicated_with_impact():
@@ -82,11 +78,13 @@ def test_alerts():
     assert any(x["kind"] == "anomaly" for x in a)
     assert any(x["kind"] == "disclosure" for x in a)
     assert client.get("/v1/alerts").json()["alerts"] == []  # 한 번 알린 건 다시 안 알림
+    client.post("/v1/users/demo/reset-delivered")
+    assert client.get("/v1/alerts").json()["alerts"]
 
 
 @pytest.mark.parametrize("msg,expect", [
     ("삼성전자 지금 얼마야", "7만 1천300 원"),
-    ("하이닉스 왜 올랐어", "SK하이닉스 최신 소식"),
+    ("하이닉스 왜 올랐어", "SK하이닉스 소식"),
     ("네이버 공시 있어?", "타법인주식"),
     ("내 수익률 어때", "총 평가금액"),
     ("내 종목 어때?", "총 평가금액"),  # 앱 홈의 제안 문구
@@ -105,13 +103,23 @@ def test_chat_end_and_order_guard():
 
 
 def test_auth_when_token_set(monkeypatch):
-    from app.config import settings
     monkeypatch.setattr(settings, "api_token", "secret")
     assert client.get("/v1/portfolio").status_code == 401
+    assert client.get("/v1/portfolio", headers={"Authorization": "Bearer 토큰".encode()}).status_code == 401
     assert client.get("/v1/portfolio", headers={"Authorization": "Bearer secret"}).status_code == 200
 
 
-def test_app_served():
-    assert client.get("/", follow_redirects=False).headers["location"] == "/app/"
-    assert "키움 AIR" in client.get("/app/").text
+def test_mascot_served():
     assert client.get("/mascot/rig.json").json()["poses"]["thumbs"]["eyes"]
+
+
+@pytest.mark.parametrize("code, now, day", [
+    ("005930", (2026, 12, 11, 10), "2026-12-11"),  # 금요일 장중
+    ("005930", (2026, 12, 13, 15), "2026-12-11"),  # 일요일에도 금요일 등락률이 보인다
+    ("005930", (2026, 12, 14, 8), "2026-12-11"),  # 월요일 개장 전
+    ("005930", (2026, 12, 14, 9), "2026-12-14"),
+    ("NVDA", (2026, 12, 11, 23), "2026-12-11"),  # 미국 금요일 장
+    ("NVDA", (2026, 12, 12, 5), "2026-12-11"),  # 한국 날짜가 바뀌어도 같은 장
+])
+def test_trading_day(code, now, day):
+    assert trading_day(code, datetime(*now, tzinfo=KST)) == day

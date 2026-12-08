@@ -9,7 +9,7 @@ iOS 앱(SwiftUI)·애플워치는 음성 인식(STT)·음성 합성(TTS)·알람
         알람 울림 → 받기 ──────────────────▶  GET  /v1/briefing ──▶ 브리핑 대본 → TTS
         주기적 확인 ───────────────────────▶  GET  /v1/alerts   ──▶ 이상 변동·중요 공시
                                                    │
-                     키움 REST API · OpenDART · 네이버 뉴스 · Claude
+                     키움 · OpenDART · KRX · 네이버 뉴스 · FRED · Supabase · Claude(질문 분류만)
 ```
 
 ## 1. 실행
@@ -35,15 +35,16 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 | GET | `/v1/briefing?slot=morning` | ① 예약 브리핑. slot을 비우면 현재 시각으로 자동 선택 |
 | POST | `/v1/chat` | ② 음성 대화 한 턴. `session_id`로 이어서 질문 |
 | GET | `/v1/alerts` | ③ 중요 변화 알림 (한 번 알린 건 다시 안 보냄) |
-| GET/PUT | `/v1/users/{id}/settings` | 개인 설정 (알람 시간·관심 종목·설명 방식·목소리·속도·알림 여부) |
+| GET/PUT | `/v1/users/{id}/settings` | 개인 설정 (알람 시간·관심 종목·설명 방식·목소리·속도·알림 여부). 저장할 때는 전체를 보냄 |
 | GET | `/v1/portfolio` | 영웅문 AIR 화면용 보유 종목 |
+| GET | `/v1/impacts/{code}` | 종목별 사건 영향 별점 (Supabase 읽기 전용) |
 | POST | `/v1/users/{id}/reset-delivered` | 시연용: 전달 기록 초기화 |
 
 **slot 종류** (기획서 5. 이용 상황 기준)
 
 | slot | 들어가는 정보 |
 |---|---|
-| morning | 밤사이 미국 증시, 자산 요약, 이상 변동, 공시·뉴스, 오늘 일정 |
+| morning | 밤사이 미국 증시, 국내 주요 지표, 자산 요약, 이상 변동, 공시·뉴스, 오늘 일정 |
 | lunch / close | 자산 요약, 영향 큰 종목 3개, 이상 변동, 공시·뉴스 |
 | night | 미국 증시, 관심 종목, 공시·뉴스 |
 | weekend | 주간 자산 변화, 놓친 공시, 다음 주 일정 |
@@ -62,12 +63,12 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 | `impact.py` | 개인 자산 영향도 | 종목별 오늘 평가금액 변화(원) = 보유 비중 × 등락률. 큰 순으로 정렬 |
 | `anomaly.py` | 이상 변동 감지 | 최근 20일 일간 수익률의 표준편차 대비 오늘 등락률이 **2.5배 이상 & 3% 이상**이면 이상 |
 | `importance.py` | 뉴스·공시 중요도 | 공시 유형 키워드 가중치(유상증자·합병 등 1.0 / 공급계약·실적 등 0.7) × (0.5 + 보유 비중) |
-| `storage.py` | 정보 중복 | 24시간 안에 전달한 뉴스·공시는 빼고, 알림으로 알린 이상 변동은 "앞서 알려드린 대로"로 짧게 |
+| `storage.py` | 정보 중복 | 3일 안에 전달한 뉴스·공시는 빼고, 알림으로 알린 이상 변동은 "앞서 알려드린 대로"로 짧게 |
 
 브리핑 항목은 이 점수로 정렬해 **최대 7개**만 읽습니다 (음성은 길면 끝까지 안 들으니까요).
 같은 종목이 이상 변동이면 영향도 항목과 합쳐 한 번만 말해요.
 
-## 4. 음성용 문장 처리 — `app/speech.py`, `app/briefing.py`
+## 4. 음성용 문장 처리 — `app/speech.py`
 
 - `71300` → "7만 1천300 원", `+6.8` → "6.8% 올랐어요" (TTS가 "플러스 육 점 팔 퍼센트"로 읽는 문제 방지)
 - 받침에 따라 이/가, 은/는, 로/으로 자동 선택
@@ -76,11 +77,14 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 
 ## 5. 음성 대화 — `app/chat.py`
 
-- `ANTHROPIC_API_KEY`가 있으면 Claude가 도구(보유 종목·시세·뉴스·공시·해외 지수·일정)를 골라 조회 후 답변
-- 없으면 키워드 규칙으로 답변 (시연·네트워크 불안정 대비). LLM 호출이 실패해도 규칙 기반으로 자동 대체
+- 먼저 규칙(`rules.py`)으로 질문 종류를 고르고, 규칙이 모르는 질문만 Claude(`clients/claude.py`)에 종류를 물어봅니다 (`ANTHROPIC_API_KEY`가 있을 때)
+- 답변 문장은 항상 서버가 만듭니다. **잔고·설정·대화 기록·답변은 외부 AI로 보내지 않습니다**
+- 보내는 문장은 종목명을 가리고, 본인 이야기·숫자·개인정보로 보이는 말이 있으면 아예 보내지 않습니다 (`clients/claude.py`)
+- 음성이 외부로 나가지 않도록 iOS 앱은 음성 인식을 `requiresOnDeviceRecognition = true`로 맞춰야 합니다
 - "그만", "고마워" 등 종료 발화와 "사줘", "팔아" 등 **주문 요청은 LLM 없이 즉시 처리**
   → 음성 주문은 기획상 제외 범위라 실행하지 않고 영웅문 앱으로 안내
-- 투자 추천·주가 예측을 하지 않도록 시스템 프롬프트에 명시
+- "브리핑 해줘", "기준금리 얼마야", "내 종목 뉴스 있어?"도 말로 물을 수 있습니다
+- 투자 추천·주가 예측을 물으면 정해진 안내 문장으로만 답합니다
 
 ## 6. 실데이터 연결 시 체크
 
@@ -88,8 +92,8 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
   사용 API: 토큰 `au10001`, 잔고 `kt00018`, 시세 `ka10001`, 일봉 `ka10081`.
   응답 필드명(`acnt_evlt_remn_indv_tot`, `stk_dt_pole_chart_qry` 등)은 **공식 문서로 꼭 재확인**하세요.
   토큰은 캐싱해서 재사용합니다 (매번 발급하면 호출 제한에 걸려요).
-- **해외 지수·경제 일정은 아직 연결되지 않았어요** (`services/market.py`의 TODO). 지금은 빈 값으로 처리돼서 해당 브리핑·대화 항목은 나오지 않아요.
-- 종목명 인식은 `NAME_TO_CODE`에 몇 개만 있어요. 키움 종목 마스터 전체로 교체하면 됩니다.
+- **해외 지수·미국 경제 일정**은 FRED(`FRED_API_KEY`), 한국 발표 일정·거시 지표는 Supabase에서 읽습니다. 코스피·환율은 아직 연결되지 않았어요.
+- 종목명은 서버를 켤 때 DART·KRX 목록을 받아 인식합니다 (약 20초). 미국 종목은 `market.py`의 `US_STOCKS`에 있는 30개를 인식해요 (이름과 티커만 적으면 추가됩니다).
 
 ## 7. 보안
 
@@ -97,6 +101,7 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 - `API_TOKEN`을 설정하면 모든 `/v1` API에 `Authorization: Bearer <토큰>`이 필요해요.
   (실서비스라면 영웅문 로그인 세션과 연동한 사용자별 인증으로 바꿔야 해요.)
 - 주문 API(`/api/dostk/ordr`)는 의도적으로 구현하지 않았습니다.
+- 저장소(Supabase)가 응답하지 않으면 대화·브리핑은 기본 설정으로 계속하고, 설정·알림 API는 503을 돌려줍니다.
 - 대화 세션은 서버 메모리에만 저장됩니다. 서버를 여러 대로 늘리면 Redis 등으로 옮기세요.
 
 ## 8. iOS에서 호출 예시 (Swift)
@@ -130,13 +135,13 @@ app/
   main.py            API 라우트
   config.py          환경설정 (.env)
   schemas.py         요청·응답 모델
-  storage.py         SQLite: 사용자 설정, 전달 기록
-  speech.py          TTS용 숫자·등락 표현
+  storage.py         Supabase 또는 SQLite: 사용자 설정, 전달 기록
+  speech.py          소리 내어 읽을 문장 (숫자 표현, 조사, 항목별 문장)
+  rules.py           규칙으로 질문 종류 고르기
   briefing.py        예약 브리핑 · 중요 변화 알림 생성
-  chat.py            음성 대화 (Claude 도구 호출 / 규칙 기반)
+  chat.py            음성 대화 (종류 고르기 → 조회 → 답변)
   services/market.py 데이터 소스 통합 + 캐시 (키 없으면 빈 값)
-  clients/           kiwoom.py · dart.py · krx.py · news.py
-  tests/fixtures.py  테스트 전용 고정 데이터 (앱 코드에는 목업 없음)
+  clients/           외부 API별 파일 (키움·DART·KRX·네이버·FRED·Supabase·Claude)
   analysis/          impact.py · anomaly.py · importance.py
-tests/               pytest
+tests/               pytest (fixtures.py: 테스트 전용 고정 데이터, 앱 코드에는 목업 없음)
 ```

@@ -1,9 +1,9 @@
 """저장소: 사용자 설정, 이미 전달한 정보 기록(중복 제거용).
 
 .env에 Supabase URL·키·데모 사용자 UUID가 모두 있으면 Supabase(air 스키마)에 저장하고,
-없으면 기존처럼 로컬 SQLite(air.db)에 저장한다.
+없으면 로컬 SQLite(air.db)에 저장한다.
 """
-import json
+import logging
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -16,6 +16,7 @@ from .schemas import UserSettings
 
 DEMO_ID = "demo"  # 앱·테스트가 쓰는 사용자 이름. Supabase에서는 데모 사용자 UUID로 바꿔 쓴다
 _lock = threading.Lock()
+log = logging.getLogger("air.storage")
 
 
 # ---------- SQLite (기본) ----------
@@ -32,6 +33,7 @@ def _conn() -> sqlite3.Connection:
     return conn
 
 
+# SQLite 연결을 열고 자동으로 닫음
 @contextmanager
 def _db():
     """커밋 후 반드시 닫는다 (sqlite3의 'with conn'은 닫지 않음 → ResourceWarning 원인)."""
@@ -48,92 +50,34 @@ def _uid(user_id: str) -> str:
     return settings.supabase_demo_user_id if user_id == DEMO_ID else user_id
 
 
-def _rest() -> httpx.Client:
-    """PostgREST 호출용. air 스키마를 읽고 쓰도록 헤더를 붙인다."""
-    return httpx.Client(
-        base_url=settings.supabase_url.rstrip("/") + "/rest/v1",
-        timeout=10,
-        headers={
-            "apikey": settings.supabase_key,
-            "Authorization": "Bearer " + settings.supabase_key,
-            "Accept-Profile": "air",
-            "Content-Profile": "air",
-        },
-    )
-
-
-def _quote(value: str) -> str:
-    """in.(...) 안에 넣을 값 하나를 큰따옴표로 감싼다 (제목에 쉼표·따옴표가 있어도 안전하게)."""
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def _sb_get_settings(uid: str) -> UserSettings:
-    with _rest() as c:
-        r = c.get("/user_settings", params={"user_id": f"eq.{uid}", "select": "data"})
+# Supabase 요청 한 번
+def _sb(method: str, table: str, **kwargs) -> httpx.Response:
+    with httpx.Client(**settings.supabase_http) as c:
+        r = c.request(method, "/" + table, **kwargs)
     r.raise_for_status()
-    rows = r.json()
-    return UserSettings.model_validate(rows[0]["data"]) if rows else UserSettings()
+    return r
 
 
-def _sb_save_settings(uid: str, s: UserSettings) -> UserSettings:
-    with _rest() as c:
-        r = c.post(
-            "/user_settings",
-            params={"on_conflict": "user_id"},
-            headers={"Prefer": "resolution=merge-duplicates"},
-            json={"user_id": uid, "data": s.model_dump(mode="json")},
-        )
-    r.raise_for_status()
-    return s
+# 있으면 고치고 없으면 추가
+def _sb_upsert(table: str, conflict: str, rows) -> None:
+    _sb("POST", table, params={"on_conflict": conflict}, headers={"Prefer": "resolution=merge-duplicates"}, json=rows)
 
 
-def _sb_already_delivered(uid: str, keys: list[str], within_hours: int) -> set[str]:
-    since = (datetime.now(timezone.utc) - timedelta(hours=within_hours)).isoformat()
-    with _rest() as c:
-        r = c.get(
-            "/delivered_items",
-            params={
-                "user_id": f"eq.{uid}",
-                "delivered_at": f"gte.{since}",
-                "item_key": "in.(" + ",".join(_quote(k) for k in keys) + ")",
-                "select": "item_key",
-            },
-        )
-    r.raise_for_status()
-    return {row["item_key"] for row in r.json()}
-
-
-def _sb_mark_delivered(uid: str, keys: list[str]) -> None:
-    now = datetime.now(timezone.utc).isoformat()
-    rows = [{"user_id": uid, "item_key": k, "delivered_at": now} for k in dict.fromkeys(keys)]  # 중복 키는 한 번만
-    with _rest() as c:
-        r = c.post(
-            "/delivered_items",
-            params={"on_conflict": "user_id,item_key"},
-            headers={"Prefer": "resolution=merge-duplicates"},
-            json=rows,
-        )
-    r.raise_for_status()
-
-
-def _sb_reset_delivered(uid: str) -> None:
-    with _rest() as c:
-        r = c.delete("/delivered_items", params={"user_id": f"eq.{uid}"})
-    r.raise_for_status()
-
-
-# ---------- 공개 함수 (앱 코드가 쓰는 이름은 그대로) ----------
+# ---------- 다른 파일이 쓰는 함수 ----------
 def get_settings(user_id: str) -> UserSettings:
     if settings.supabase_enabled:
-        return _sb_get_settings(_uid(user_id))
+        rows = _sb("GET", "user_settings", params={"user_id": f"eq.{_uid(user_id)}", "select": "data"}).json()
+        return UserSettings.model_validate(rows[0]["data"]) if rows else UserSettings()
     with _lock, _db() as conn:
         row = conn.execute("SELECT data FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
     return UserSettings.model_validate_json(row[0]) if row else UserSettings()
 
 
+# 설정 저장
 def save_settings(user_id: str, s: UserSettings) -> UserSettings:
     if settings.supabase_enabled:
-        return _sb_save_settings(_uid(user_id), s)
+        _sb_upsert("user_settings", "user_id", {"user_id": _uid(user_id), "data": s.model_dump(mode="json")})
+        return s
     with _lock, _db() as conn:
         conn.execute(
             "INSERT INTO user_settings (user_id, data) VALUES (?, ?)"
@@ -143,28 +87,29 @@ def save_settings(user_id: str, s: UserSettings) -> UserSettings:
     return s
 
 
-def already_delivered(user_id: str, keys: list[str], within_hours: int = 24) -> set[str]:
-    """최근 within_hours 안에 전달한 키 집합."""
-    if not keys:
-        return set()
+# 최근에 이미 전달한 항목 키
+def delivered_keys(user_id: str) -> set[str]:
+    """3일: 금요일 장에서 알린 것을 월요일 개장 전까지 기억한다."""
+    since = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
     if settings.supabase_enabled:
-        return _sb_already_delivered(_uid(user_id), keys, within_hours)
-    since = (datetime.now() - timedelta(hours=within_hours)).isoformat()
-    marks = ",".join("?" * len(keys))
+        rows = _sb("GET", "delivered_items", params={
+            "user_id": f"eq.{_uid(user_id)}", "delivered_at": f"gte.{since}", "select": "item_key"}).json()
+        return {r["item_key"] for r in rows}
     with _lock, _db() as conn:
-        rows = conn.execute(
-            f"SELECT item_key FROM delivered WHERE user_id = ? AND delivered_at >= ? AND item_key IN ({marks})",
-            (user_id, since, *keys),
-        ).fetchall()
+        rows = conn.execute("SELECT item_key FROM delivered WHERE user_id = ? AND delivered_at >= ?",
+                            (user_id, since)).fetchall()
     return {r[0] for r in rows}
 
 
+# 전달한 항목 기록
 def mark_delivered(user_id: str, keys: list[str]) -> None:
     if not keys:
         return
+    now = datetime.now(timezone.utc).isoformat()
     if settings.supabase_enabled:
-        return _sb_mark_delivered(_uid(user_id), keys)
-    now = datetime.now().isoformat()
+        _sb_upsert("delivered_items", "user_id,item_key",
+                   [{"user_id": _uid(user_id), "item_key": k, "delivered_at": now} for k in dict.fromkeys(keys)])
+        return
     with _lock, _db() as conn:
         conn.executemany(
             "INSERT INTO delivered (user_id, item_key, delivered_at) VALUES (?, ?, ?)"
@@ -173,12 +118,20 @@ def mark_delivered(user_id: str, keys: list[str]) -> None:
         )
 
 
+# 전달 기록 초기화
 def reset_delivered(user_id: str) -> None:
     if settings.supabase_enabled:
-        return _sb_reset_delivered(_uid(user_id))
+        _sb("DELETE", "delivered_items", params={"user_id": f"eq.{_uid(user_id)}"})
+        return
     with _lock, _db() as conn:
         conn.execute("DELETE FROM delivered WHERE user_id = ?", (user_id,))
 
 
-def dump(obj) -> str:
-    return json.dumps(obj, ensure_ascii=False)
+# 저장소가 안 될 때 기본값으로 계속
+def or_default(default, fn, *args):
+    """대화·브리핑처럼 저장소 없이도 답할 수 있는 곳에서만 쓴다. 설정 화면에 쓰면 기본값이 저장값을 덮을 수 있다."""
+    try:
+        return fn(*args)
+    except httpx.HTTPError as e:  # 문구에 사용자 ID가 든 주소가 있어서 종류만 남긴다
+        log.warning("저장소 %s 실패: %s", fn.__name__, type(e).__name__)
+        return default

@@ -8,7 +8,7 @@ create table if not exists air.user_settings (
   updated_at timestamptz not null default now()
 );
 
--- 이미 전달한 정보 기록 (24시간 안 중복 발송 방지)
+-- 이미 전달한 정보 기록 (3일 안 중복 발송 방지)
 create table if not exists air.delivered_items (
   user_id uuid not null references auth.users(id) on delete cascade,
   item_key text not null,

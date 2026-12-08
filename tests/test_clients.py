@@ -93,3 +93,13 @@ def test_naver_news_http_error_raises(monkeypatch):
     _mock_http(monkeypatch, lambda r: httpx.Response(401, json={"errorMessage": "Authentication failed"}))
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(news.search_news("bad", "bad", "005930", "삼성전자"))
+
+
+def test_disclosures_read_every_page(monkeypatch):
+    def handler(req):
+        page = req.url.params["page_no"]
+        return httpx.Response(200, json={"status": "000", "total_page": 7, "list": [{"stock_code": "005930", "report_nm": page}]})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    assert [i.title for i in asyncio.run(dart.recent_disclosures("k", ["005930"]))] == list("1234567")

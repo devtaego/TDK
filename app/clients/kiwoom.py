@@ -4,7 +4,7 @@
 - 잔고: kt00018 계좌평가잔고내역요청, POST /api/dostk/acnt
 - 시세: ka10001 주식기본정보요청, POST /api/dostk/stkinfo
 - 일봉: ka10081 주식일봉차트조회요청, POST /api/dostk/chart
-- 미국 종목 시세: usa20100 미국주식 현재가 종목정보, POST /api/us/mrkcond (지수 추종 ETF 조회용)
+- 미국 종목 시세: usa20100 미국주식 현재가 종목정보, POST /api/us/mrkcond
 
 주의: 응답 필드명은 키움 공식 문서(openapi.kiwoom.com) 기준으로 꼭 다시 확인할 것.
 종목코드는 'A005930'처럼 접두어가 붙고, 숫자는 '+00071300' 같은 문자열로 온다.
@@ -15,14 +15,16 @@ from datetime import date, datetime, timedelta
 
 import httpx
 
-from ..schemas import Holding, IndexQuote, Quote
+from ..schemas import Holding, Quote
 
 log = logging.getLogger("air.kiwoom")
 
 REAL = "https://api.kiwoom.com"
 MOCK = "https://mockapi.kiwoom.com"  # 모의투자 (KRX만 지원)
+US_EXCHANGES = ["ND", "NY", "NA"]  # 나스닥, 뉴욕, 아멕스
 
 
+# 키움 숫자 문자열(+, -, 콤마 포함)을 숫자로 바꿈
 def _num(v) -> float:
     """'+00071300', '-3.90', '1,234' 같은 값을 숫자로."""
     if v is None:
@@ -40,25 +42,18 @@ def _num(v) -> float:
         return 0.0
 
 
+# 키움 종목코드 앞의 A 접두어 제거
 def _code(v: str) -> str:
     v = (v or "").strip()
     return v[1:] if v[:1].isalpha() else v
 
 
-def _us_exchange(name: str) -> str:
-    """잔고 응답의 거래소 이름(stex_nm)을 시세 TR의 거래소 코드로. 모르면 나스닥(ND)."""
-    n = (name or "").upper()
-    if "NYSE" in n and "AMERICAN" not in n and "AMEX" not in n:
-        return "NY"
-    if "AMEX" in n or "AMERICAN" in n:
-        return "NA"
-    return "ND"
-
-
+# 키움 API 오류
 class KiwoomError(RuntimeError):
     pass
 
 
+# 키움 REST 클라이언트 (토큰, 호출 직렬화, 조회 함수 모음)
 class KiwoomClient:
     def __init__(self, appkey: str, secretkey: str, use_mock_server: bool = True):
         self.appkey = appkey
@@ -68,6 +63,7 @@ class KiwoomClient:
         self._token_exp: datetime | None = None
         self._lock = asyncio.Lock()
         self._call_sem = asyncio.Semaphore(1)  # 모의서버는 동시 요청에 429를 주므로 모든 호출을 한 번에 하나씩
+        self._us_exchange: dict[str, str] = {}  # 미국 티커 → 찾아낸 거래소
         self._http = httpx.AsyncClient(timeout=10)
 
     async def _get_token(self) -> str:
@@ -122,44 +118,50 @@ class KiwoomClient:
             change_rate=_num(d.get("flu_rt")),
         )
 
-    async def us_quote(self, code: str, exchange: str) -> IndexQuote:
-        """미국 종목 현재가. exchange: ND=NASDAQ, NY=NYSE, NA=AMEX (QQQ=ND, SPY/DIA=NY로 확인됨)."""
-        d = await self._post("/api/us/mrkcond", "usa20100", {"stex_tp": exchange, "stk_cd": code})
-        return IndexQuote(name=d.get("stk_nm", code), value=abs(_num(d.get("cur_prc"))), change_rate=_num(d.get("flu_rt")))
+    async def _us_post(self, path: str, api_id: str, code: str, **body) -> dict:
+        """미국 종목 조회에는 거래소가 필요하다. 모르면 차례로 찾아보고, 찾은 거래소를 기억한다."""
+        known = self._us_exchange.get(code)
+        for exchange in [known] if known else US_EXCHANGES:
+            try:
+                d = await self._post(path, api_id, {"stex_tp": exchange, "stk_cd": code, **body})
+            except KiwoomError as e:
+                if "1903" in str(e):  # 이 거래소에 없는 종목
+                    continue
+                raise
+            self._us_exchange[code] = exchange
+            return d
+        raise KiwoomError(f"{code}: 미국 거래소에서 찾지 못함")
 
-    async def us_daily_closes(self, ticker: str, days: int = 20, exchange: str = "ND") -> list[float]:
+    async def us_quote(self, code: str) -> Quote:
+        """미국 종목 현재가 (달러)."""
+        d = await self._us_post("/api/us/mrkcond", "usa20100", code)
+        return Quote(code=code, name=d.get("stk_nm", code), price=abs(_num(d.get("cur_prc"))),
+                     change_rate=_num(d.get("flu_rt")), currency="USD")
+
+    async def us_daily_closes(self, code: str, days: int = 20) -> list[float]:
         """미국 종목 일별 종가 (usa06012 미국주식 일봉, 오늘 제외, 오래된 것 → 최근). 모의 서버에서 응답 확인."""
-        d = await self._post("/api/us/chart", "usa06012",
-                             {"stex_tp": exchange, "stk_cd": ticker, "base_dt": date.today().strftime("%Y%m%d")})
-        rows = d.get("result_list", []) or []
         today = date.today().strftime("%Y%m%d")
+        d = await self._us_post("/api/us/chart", "usa06012", code, base_dt=today)
+        rows = d.get("result_list", []) or []
         rows = sorted((r for r in rows if r.get("dt") != today), key=lambda r: r.get("dt", ""))
         return [abs(_num(r.get("cur_prc"))) for r in rows][-days:]
 
     async def us_balance(self) -> list[Holding]:
         """미국 보유 종목 (ust21070). 금액은 원화(_krw 필드)로 바꿔 국내 종목과 합산 가능하게 한다."""
         d = await self._post("/api/us/acnt", "ust21070", {"stex_tp": "", "stk_cd": ""})
-        rows = d.get("result_list", []) or []
+        rows = [r for r in d.get("result_list") or [] if r.get("stk_cd")]
         holdings = [
             Holding(
-                code=row.get("stk_cd", ""),
-                name=row.get("frgn_stk_nm") or row.get("stk_cd", ""),
+                code=row["stk_cd"],
+                name=row.get("frgn_stk_nm") or row["stk_cd"],
                 qty=int(_num(row.get("qty"))),
                 avg_price=abs(_num(row.get("frgn_stk_book_uv_krw"))),
                 price=abs(_num(row.get("now_pric_krw"))),
                 change_rate=0.0,
             )
-            for row in rows if row.get("stk_cd")
+            for row in rows
         ]
-        quotes = await asyncio.gather(
-            *(self.us_quote(h.code, _us_exchange(r.get("stex_nm", ""))) for h, r in zip(holdings, rows)),
-            return_exceptions=True)
-        for h, q in zip(holdings, quotes):
-            if isinstance(q, IndexQuote):
-                h.change_rate = q.change_rate
-            else:
-                log.warning("%s 미국 등락률 조회 실패: %s", h.code, q)
-        return holdings
+        return await self._fill_rates(holdings, self.us_quote)
 
     async def balance(self) -> list[Holding]:
         d = await self._post("/api/dostk/acnt", "kt00018", {"qry_tp": "1", "dmst_stex_tp": "KRX"})
@@ -174,11 +176,14 @@ class KiwoomClient:
                     qty=int(_num(row.get("rmnd_qty"))),
                     avg_price=abs(_num(row.get("pur_pric"))),
                     price=abs(_num(row.get("cur_prc"))),
-                    change_rate=0.0,  # 잔고 응답엔 당일 등락률이 없어 ka10001로 채운다
+                    change_rate=0.0,
                 )
             )
-        # 당일 등락률 채우기 (호출은 _post에서 한 번에 하나씩 처리됨)
-        quotes = await asyncio.gather(*(self.stock_info(h.code) for h in holdings), return_exceptions=True)
+        return await self._fill_rates(holdings, self.stock_info)
+
+    async def _fill_rates(self, holdings: list[Holding], get_quote) -> list[Holding]:
+        """잔고 응답에는 당일 등락률이 없어서 시세 조회로 채운다 (호출은 _post에서 한 번에 하나씩 나간다)."""
+        quotes = await asyncio.gather(*(get_quote(h.code) for h in holdings), return_exceptions=True)
         for h, q in zip(holdings, quotes):
             if isinstance(q, Quote):
                 h.change_rate = q.change_rate

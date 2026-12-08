@@ -62,7 +62,7 @@ async def quote(code: str) -> Quote | None:
     return _quote(code)
 
 
-async def history(code: str, days: int = 20) -> list[float]:
+async def history(code: str) -> list[float]:
     """오늘을 제외한 과거 종가(오래된 것 → 최근). 종목별로 항상 같은 값이 나오도록 시드 고정."""
     if code not in QUOTES:
         return []
@@ -70,7 +70,7 @@ async def history(code: str, days: int = 20) -> list[float]:
     rng = random.Random(int(code))
     c = price / (1 + rate / 100)  # 어제 종가
     closes = [c]
-    for _ in range(days - 1):
+    for _ in range(19):
         c = c / (1 + rng.gauss(0, vol))
         closes.append(c)
     return list(reversed(closes))
@@ -91,7 +91,7 @@ OVERSEAS = [("나스닥100", 654.41, -2.64), ("S&P500", 728.08, -1.5), ("다우"
 
 
 async def overseas() -> list[IndexQuote]:
-    return [IndexQuote(name=n, value=v, change_rate=r) for n, v, r in OVERSEAS]
+    return [IndexQuote(name=n, value=v, change_rate=r, as_of="2026-12-04") for n, v, r in OVERSEAS]
 
 
 async def schedule() -> list[ScheduleEvent]:
