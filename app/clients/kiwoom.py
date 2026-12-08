@@ -245,6 +245,10 @@ class KiwoomClient:
         for h, q in zip(holdings, quotes):
             if isinstance(q, Quote):
                 h.change_rate = q.change_rate
+                # 현재가도 시세 값으로: 모의 서버 잔고의 cur_prc는 평가용 값이라 시세·호가와 어긋남 (12/09: 잔고 187,000 vs 시세 186,200, 등락률은 시세 기준)
+                # 그래서 홈·답·주문 화면이 같은 값을 말하게 시세 현재가로 덮음. 평가금액·수익률은 이 값으로 다시 계산됨
+                if q.price > 0:
+                    h.price = q.price
             else:  # 실패를 조용히 0.0으로 두지 않고 로그로 남김
                 log.warning("%s 등락률 조회 실패: %r", h.code, q)
         return holdings
