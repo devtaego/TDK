@@ -17,7 +17,7 @@ pytest -q
 - app/main.py: API 라우트 (/health, /v1/briefing, /v1/alerts, /v1/portfolio, /v1/schedule, /v1/users/{id}/settings, reset-delivered)
 - app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
 - app/clients/: kiwoom.py(키움 REST, 국내 지수 ka20001·지수 일봉 ka20006·거래대금 ka10081 포함. 주문·호가 함수는 공유 파일이라 남김), dart.py(OpenDART), dart_web.py(DART 웹 공시 게시 시각), news.py(네이버 뉴스), index_fred.py·calendar.py(미국 지수·일정), supabase.py(팀 Supabase air 스키마 PostgREST GET 전용, backend 와 같은 settings.supabase_http: 예정 일정·업종 반응·달력 중요도·공시 반응·기준금리·이상치·환율·국고채 일별)
-- 예정 일정: 거시 일정(KR:BOK·KR:MODS…)은 모두에게, 종목 공시 일정(KR:KIND:… 유상증자·주총·IR)은 air.event_targets 로 내 보유 종목에 걸린 것만 (supabase.is_issuer_event). 브리핑에서 공시 일정은 ★1 자리
+- 예정 일정: 거시 일정(KR:BOK·KR:MODS…)은 모두에게, 종목 공시 일정(KR:KIND:… 유상증자·주총·IR)은 air.event_targets 로 내 보유 종목에 걸린 것만 (supabase.is_issuer_event). 브리핑 점수는 그 공시의 별점(3 × 공시 중요도) × (1 + 보유 비중) × 10 (importance.issuer_schedule_score, 12-09 결정). 거시 일정은 달력 별점 × 10
 - app/analysis/: impact(자산 영향도), anomaly(자체 이상 변동, 종가·지수 차감), importance(중요도: 거시 일정은 달력 중요도, 공시는 측정 반응), disclosure_reaction(데이터팀 공시 반응 측정 v1 읽기), cause(왜 움직였나), precedent(같은 회사 같은 유형 공시의 과거 반응), event_impact(다가오는 경제 일정 × 내 종목 업종의 과거 반응), flow(수급 문장, 기준은 종목 하루 평균 거래대금의 3%)
 - app/analysis/team_anomaly.py: 데이터팀 이상치 판정(air.anomaly_signals 흐름 5·6) 문장화. 이상 변동은 팀 판정이 정본. analysis/anomaly.py 는 팀 판정이 없는 종목의 종가 대체용(장 마감 뒤만, '자체 판정' 은 화면에만 표시, 음성으로는 말하지 않음)
 - app/briefing.py: 브리핑·알림 생성, 설명 방식(easy/normal/investor)별 문장
@@ -34,6 +34,9 @@ pytest -q
 - 판정·정렬 규칙이 data_analysis 브랜치와 겹치면 data_analysis 최신판을 따른다 (docs/structured-briefing.md). 업종 반응 정렬은 ready → 배율 내림차순, 별점은 표시용.
 
 ## 남은 일 (TODO)
+- 주주총회·기업설명회(IR) 공시 일정의 주가 반응 산정: 마이그레이션 27 로 새로 추가된 사건이라 데이터팀 공시 반응 측정(12개 유형)에 없다. 지금은 중요도 0.3 기본값, 화면 카드는 '반응 측정 전' (importance.ISSUER_SCHEDULE_DISCLOSURE)
+- 화면(air-voice-integration) '이번 주 일정' 카드: /v1/schedule 의 공시 일정은 imp 가 null 이고 react{level,times,text} 를 준다 → 별 대신 react.text 를 보이게 바꾸기
+- backend 의 scheduled_events 를 이 브랜치 판(supabase.scheduled_events, codes 인자)으로 바꾸기: backend 판은 전 종목 공시 일정을 모두에게 돌려준다
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체
 - 알림 푸시(APNs) 및 사용자별 인증
 - 구조화 브리핑 '시장 전체 외국인·기관 순매수': 오늘 값은 키움 ka10051 을 직접 부른다 (amt_qty_tp=0 이 금액·억원, base_dt 필수, 종합 행 inds_cd 001/101 — stex_tp=1(KRX)이면 접미사 없음, 3(통합)이면 _AL). 1년 분포 기준은 analysis-data evidence/flows/market_investor_check.json. 상세 pipeline/kiwoom_flows/README.md

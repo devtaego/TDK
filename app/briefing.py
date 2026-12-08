@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from . import clock, storage
 from .analysis import anomaly, cause, importance, precedent, team_anomaly
 from .analysis.impact import portfolio_impacts
-from .schemas import BriefingItem, BriefingResponse, Mode, Slot
+from .schemas import BriefingItem, BriefingResponse, Mode, NewsItem, Slot
 from .services.market import market
 from .speech import disclosure_title, gain, headline, krw_approx, move, pct, signed_krw
 
@@ -222,6 +222,43 @@ def overseas_speech(mode: Mode, indices, slot: str, now: datetime | None = None)
     return f"{head} " + ", ".join(parts) + "을 기록했어요."
 
 
+def issuer_items(ev: dict, table) -> list[NewsItem]:
+    """공시 일정에 걸린 내 종목마다, 그 일정을 알린 공시를 반응 측정 칸과 맞춘 NewsItem."""
+    from .analysis import disclosure_reaction as dr
+    title = importance.ISSUER_SCHEDULE_DISCLOSURE.get(ev.get("type_code") or "", ev["title"])
+    out = []
+    for code in ev.get("targets") or []:
+        item = NewsItem(code=code, title=title, source="disclosure")
+        out.append(dr.enrich(item, table) if table is not None else item)
+    return out
+
+
+def issuer_reaction(ev: dict, table) -> dict:
+    """화면 '이번 주 일정' 카드용 공시 반응도. 별 대신 '평소보다 몇 배 움직였나' 를 보인다.
+    level: strong/weak/none, 측정하지 않은 유형(주총·IR)은 'unmeasured'."""
+    items = issuer_items(ev, table)
+    rank = {"strong": 2, "weak": 1, "none": 0}
+    best = max(items, key=lambda i: (rank.get(i.reaction_level, -1), i.typical or 0), default=None)
+    if best is None or not best.reaction_level:
+        return {"level": "unmeasured", "times": None, "text": "반응 측정 전"}
+    from .analysis.disclosure_reaction import times_text
+    if best.reaction_level == "none":
+        text = "평소와 비슷"  # 구간이 1 을 넘지 못했다: 배수를 보이면 근거 없이 커 보인다
+    elif best.typical:
+        text = f"평소의 {times_text(best.typical)}"
+    else:  # 규모를 몰라 칸을 못 고름 (자사주 유형)
+        text = "평소보다 크게" if best.reaction_level == "strong" else "평소보다 조금 더"
+    return {"level": best.reaction_level, "times": best.typical, "text": text}
+
+
+def _schedule_score(ev: dict, table, weights: dict[str, float]) -> float:
+    """국내 일정 하나의 브리핑 점수. 공시 일정은 걸린 내 종목 중 가장 높은 값."""
+    if not ev.get("targets"):
+        return importance.schedule_score(ev.get("calendar_stars"))
+    return max(importance.issuer_schedule_score(importance.base_score(i), weights.get(i.code, 0.0))
+               for i in issuer_items(ev, table))
+
+
 # ---------- 브리핑 생성 ----------
 async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = True) -> BriefingResponse:
     s = storage.get_settings(user_id)
@@ -420,14 +457,16 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     if "schedule" in kinds:
         from .analysis.event_impact import event_speech
         week = [e for e in kr_sched if (e["date"] - date.today()).days <= 7]
-        # 중요한 발표부터: 달력 중요도(★3 > ★2 > ★1), 같으면 날짜 순. 반응 근거는 말하는 내용에만 쓴다.
-        # 내 종목의 공시 일정(유상증자·주총·IR)은 달력 중요도가 없어 ★1 과 같은 자리에 둔다
-        def stars(e: dict) -> int:
-            return e.get("calendar_stars") or (1 if e.get("targets") else 0)
-        week = sorted(week, key=lambda e: (-stars(e), e["date"]))
+        # 중요한 일정부터, 같으면 날짜 순. 반응 근거는 말하는 내용에만 쓴다.
+        #   거시 일정: 달력 중요도(★3 30 > ★2 20 > ★1 10)
+        #   내 종목 공시 일정(유상증자·주총·IR): 그 공시의 별점 × (1 + 보유 비중) (importance.issuer_schedule_score)
+        mine = sorted({c for e in week for c in e.get("targets") or []})
+        table = await market.disclosure_table(mine) if mine else None
+        scores = {e["case_key"]: _schedule_score(e, table, weights) for e in week}
+        week = sorted(week, key=lambda e: (-scores[e["case_key"]], e["date"]))
         for i, ev in enumerate(week[:2]):
             items.append(BriefingItem(key=f"krsched:{ev['case_key']}", kind="schedule", title=ev["title"],
-                                      score=importance.schedule_score(stars(ev)) - i,
+                                      score=scores[ev["case_key"]] - i,
                                       speech=event_speech(ev, names, mode, codes=codes),
                                       data={**ev, "date": ev["date"].isoformat()}))
         for i, ev in enumerate(sched[:2]):

@@ -162,44 +162,65 @@ def _d(v) -> date | None:
     return date.fromisoformat(v[:10]) if v else None
 
 
+async def _my_scheduled(db: _Rest, codes: list[str], start: date, end: date):
+    """기간 안의 국내 예정 일정 중 이 사용자에게 말할 것: 사건마다 최신 리비전이 아직 scheduled 인 것.
+    종목 공시 일정(KR:KIND:…)은 전 종목 것이 들어 있으므로 event_targets 로 내 종목에 걸린 것만 남긴다.
+    → (버전 행들, {event_id: events 행}, {instrument_id: 종목코드}, {event_version_id: [내 종목코드]})"""
+    vers = await db.get("event_versions", [
+        ("select", "event_version_id,event_id,revision_no,title,type_code,scheduled_date,announced_date"),
+        ("stage", "eq.scheduled"), ("scheduled_date", f"gte.{start}"), ("scheduled_date", f"lte.{end}")])
+    if not vers:
+        return [], {}, {}, {}
+    ev_ids = sorted({v["event_id"] for v in vers})
+    # 사건마다 가장 최근 버전만 (기간 밖 버전까지 포함해 비교). 날짜가 바뀐 공시 일정은 옛 날짜에 withdrawn
+    # 리비전이 올라오므로(마이그레이션 27) 옛 날짜의 scheduled 는 여기서 빠진다
+    latest: dict[str, int] = {}
+    for v in await db.get("event_versions", [("select", "event_id,revision_no"), ("event_id", _in(ev_ids))]):
+        latest[v["event_id"]] = max(latest.get(v["event_id"], 0), v["revision_no"])
+    events = {e["event_id"]: e for e in await db.get("events", [
+        ("select", "event_id,case_key,merged_into_event_id"), ("event_id", _in(ev_ids))])}
+    vers = [v for v in vers if v["revision_no"] == latest.get(v["event_id"])
+            and (e := events.get(v["event_id"])) and e["merged_into_event_id"] is None
+            and (e["case_key"] or "").startswith("KR:")]
+    if not vers:
+        return [], events, {}, {}
+
+    sym, targets = {}, {}
+    if codes:
+        sym = {i["instrument_id"]: i["symbol"] for i in await db.get("instruments", [
+            ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
+    kind_ids = [v["event_version_id"] for v in vers if is_issuer_event(events[v["event_id"]]["case_key"])]
+    if kind_ids and sym:
+        for t in await db.get("event_targets", [
+                ("select", "event_version_id,instrument_id"), ("event_version_id", _in(kind_ids)),
+                ("instrument_id", _in(sym)), ("review_status", "neq.rejected")]):
+            got = targets.setdefault(t["event_version_id"], [])
+            if sym[t["instrument_id"]] not in got:
+                got.append(sym[t["instrument_id"]])
+    vers = [v for v in vers if not is_issuer_event(events[v["event_id"]]["case_key"])
+            or v["event_version_id"] in targets]
+    return vers, events, sym, targets
+
+
+async def scheduled_events(start: date, end: date, codes: list[str] | None = None) -> list[tuple[date, str]]:
+    """backend 브랜치 scheduled_events 와 같은 이름·반환 모양 [(날짜, 음성 제목)]. 2026-12-09 briefing 으로 가져와 고침:
+    - 국내(KR:) 일정만 (미국 일정은 FRED 가 따로 준다)
+    - 사건별 최신 리비전은 기간 밖 리비전까지 보고 고른다 (backend 는 기간 안에서만 골랐다)
+    - 종목 공시 일정(KR:KIND:… 유상증자·주총·IR 452건)은 codes(내 보유 종목)에 걸린 것만.
+      codes 를 안 주면 공시 일정은 하나도 넣지 않는다 (backend 는 전 종목 것을 모두에게 돌려줬다)"""
+    async with _rest_client() as http:
+        vers, _, _, _ = await _my_scheduled(_Rest(http), codes or [], start, end)
+    out = [(_d(v["scheduled_date"]), re.sub(r"\s*\(\d{4}-\d{2}-\d{2}\)$", "", v["title"])) for v in vers]
+    return sorted(set(out))
+
+
 async def _rest_upcoming_rows(codes: list[str], start: date, end: date) -> list[dict]:
     async with _rest_client() as http:
         db = _Rest(http)
-        vers = await db.get("event_versions", [
-            ("select", "event_version_id,event_id,revision_no,title,type_code,scheduled_date,announced_date"),
-            ("stage", "eq.scheduled"), ("scheduled_date", f"gte.{start}"), ("scheduled_date", f"lte.{end}")])
+        vers, events, sym, targets = await _my_scheduled(db, codes, start, end)
         if not vers:
             return []
-        ev_ids = sorted({v["event_id"] for v in vers})
-        # 사건마다 가장 최근 버전만 (기간 밖 버전까지 포함해 비교: SQL의 max(revision_no)와 같게)
-        latest: dict[str, int] = {}
-        for v in await db.get("event_versions", [("select", "event_id,revision_no"), ("event_id", _in(ev_ids))]):
-            latest[v["event_id"]] = max(latest.get(v["event_id"], 0), v["revision_no"])
-        events = {e["event_id"]: e for e in await db.get("events", [
-            ("select", "event_id,case_key,merged_into_event_id"), ("event_id", _in(ev_ids))])}
-        vers = [v for v in vers if v["revision_no"] == latest.get(v["event_id"])
-                and (e := events.get(v["event_id"])) and e["merged_into_event_id"] is None
-                and (e["case_key"] or "").startswith("KR:")]
-        if not vers:
-            return []
-
-        impacts, sym, sector, prof, targets = {}, {}, {}, {}, {}
-        if codes:
-            sym = {i["instrument_id"]: i["symbol"] for i in await db.get("instruments", [
-                ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
-        # 종목 공시 일정(유상증자·주총·IR)은 전 종목 것이 들어 있으므로 event_targets 로 내 종목에 걸린 것만 남긴다
-        kind_ids = [v["event_version_id"] for v in vers if is_issuer_event(events[v["event_id"]]["case_key"])]
-        if kind_ids and sym:
-            for t in await db.get("event_targets", [
-                    ("select", "event_version_id,instrument_id"), ("event_version_id", _in(kind_ids)),
-                    ("instrument_id", _in(sym)), ("review_status", "neq.rejected")]):
-                got = targets.setdefault(t["event_version_id"], [])
-                if sym[t["instrument_id"]] not in got:
-                    got.append(sym[t["instrument_id"]])
-        vers = [v for v in vers if not is_issuer_event(events[v["event_id"]]["case_key"])
-                or v["event_version_id"] in targets]
-        if not vers:
-            return []
+        impacts, sector, prof = {}, {}, {}
         if sym:
             for x in await db.get("event_instrument_impacts", [
                     ("select", "event_version_id,instrument_id,impact_score,impact_basis,profile_id"),

@@ -107,14 +107,21 @@ async def schedule():
     """키바 화면 '이번 주 중요 일정' 카드용. 국내(팀 DB, 달력 중요도) + 미국 일정, 7일 안."""
     from datetime import date as _date
     from .analysis.event_impact import spoken_date
+    from .briefing import issuer_reaction
     hs = await market.holdings()
     kr, us = await asyncio.gather(market.kr_schedule([h.code for h in hs]), market.schedule())
+    kr = [e for e in kr if (e["date"] - _date.today()).days <= 7]
+    mine = sorted({c for e in kr for c in e.get("targets") or []})
+    table = await market.disclosure_table(mine) if mine else None
     out = []
     for e in kr:
-        if (e["date"] - _date.today()).days > 7:
+        if e.get("targets"):
+            # 내 종목 공시 일정: 별 대신 반응도 (그 공시 유형이 평소보다 몇 배 움직였나). imp 는 비운다
+            out.append({"n": e["title"], "t": spoken_date(e["date"]), "imp": None, "kind": "disclosure",
+                        "codes": e["targets"], "react": issuer_reaction(e, table)})
             continue
         # 중요도 = 달력 중요도 (family 단위 1~3). 반응 배율로 만든 별점은 쓰지 않는다 (마이그레이션 23)
-        out.append({"n": e["title"], "t": spoken_date(e["date"]), "imp": e.get("calendar_stars") or 1})
+        out.append({"n": e["title"], "t": spoken_date(e["date"]), "imp": e.get("calendar_stars") or 1, "kind": "macro"})
     for e in us:
         out.append({"n": e.title, "t": e.date, "imp": 3 if "연준" in e.title else 2})
     return {"events": out[:6]}

@@ -68,6 +68,24 @@ def schedule_score(stars: int | None) -> float:
     return 10 * stars if stars else 5
 
 
+# 공시 예정 일정(air.events KR:KIND:…)의 유형 → 그 일정을 알린 공시의 이름. base_score 가 이 이름으로 유형을 찾는다
+ISSUER_SCHEDULE_DISCLOSURE = {
+    "CAPITAL.EQUITY_ISSUE": "유상증자결정",          # 측정 유형 '유상증자' → 칸의 반응 크기
+    "GOVERNANCE.MEETING_VOTE": "주주총회소집결의",    # 측정하지 않은 공시 → 0.3
+    "EARNINGS.IR_EVENT": "기업설명회(IR)개최",        # 측정하지 않은 공시 → 0.3
+}
+# TODO(2026-12-09): 주주총회·기업설명회는 공시 예정일 적재(마이그레이션 27)로 새로 들어온 사건이라
+# 데이터팀 공시 반응 측정(disclosure-reaction-v1, 12개 유형)에 없다 → 주가 반응이 산정되지 않아 0.3 기본값.
+# 측정 칸이 생기면 disclosure_reaction.TYPE_RULES 에 유형을 더하고 이 기본값을 걷어낸다. 화면 카드는 '반응 측정 전'.
+
+
+def issuer_schedule_score(base: float, weight: float) -> float:
+    """내 종목 공시 일정의 브리핑 점수 = 그 공시의 별점 × (1 + 보유 비중) (2026-12-09 사용자 결정).
+    공시 중요도(0~1)는 거시 일정 달력 중요도와 같은 눈금(1.0 = ★3)이라 별점 = 3 × base,
+    거시 일정과 같은 10점/별 으로 바꾼다 (schedule_score)."""
+    return round(10 * 3 * base * (1 + weight), 2)
+
+
 def keyword_score(t: str) -> float:
     if any(k in t for k in DISCLOSURE_HIGH):
         return 1.0

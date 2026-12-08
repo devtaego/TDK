@@ -100,6 +100,28 @@ def test_rest_upcoming_without_holdings_drops_issuer_events(monkeypatch):
     assert [e["title"] for e in evs] == ["한국은행 기준금리 결정"]
 
 
+def test_scheduled_events_backend_shape_only_my_issuer_events(monkeypatch):
+    """backend 에서 가져온 scheduled_events: [(날짜, 제목)], 국내만, 공시 일정은 내 종목 것만."""
+    _with_kind_events(monkeypatch)
+    _install(monkeypatch, [])
+    mine = asyncio.run(supabase.scheduled_events(date(2027, 1, 1), date(2027, 1, 31), ["039490"]))
+    assert mine == [(date(2027, 1, 14), "한국은행 기준금리 결정"), (date(2027, 1, 20), "키움증권 정기주주총회")]
+    # 보유 종목을 안 주면 공시 일정은 없다 (미국 일정·옛 리비전도 없다)
+    assert asyncio.run(supabase.scheduled_events(date(2027, 1, 1), date(2027, 1, 31))) == [
+        (date(2027, 1, 14), "한국은행 기준금리 결정")]
+
+
+def test_scheduled_events_drops_rescheduled_old_date(monkeypatch):
+    """마이그레이션 27: 날짜가 바뀌면 옛 날짜에 withdrawn 리비전이 올라온다 → 옛 날짜는 안 읽힌다."""
+    _with_kind_events(monkeypatch)
+    TABLES["event_versions"].append(
+        {"event_version_id": "k1w", "event_id": "ek1", "revision_no": 2, "title": "키움증권 정기주주총회 (2027-01-20)",
+         "type_code": "GOVERNANCE.MEETING_VOTE", "scheduled_date": "2027-01-20", "announced_date": None})
+    _install(monkeypatch, [])
+    got = asyncio.run(supabase.scheduled_events(date(2027, 1, 1), date(2027, 1, 31), ["039490"]))
+    assert all("주주총회" not in t for _, t in got)
+
+
 def test_rest_base_rate_matches_sql_shape(monkeypatch):
     _install(monkeypatch, [])
     b = asyncio.run(supabase.base_rate())
