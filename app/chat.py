@@ -10,7 +10,7 @@ import re
 import uuid
 from collections import defaultdict
 
-from . import storage
+from . import clock, storage
 from .analysis import flow
 from .briefing import _when, build_briefing, josa, josa_ro
 from .config import settings
@@ -31,6 +31,11 @@ MAX_TURNS = 10
 _sessions: dict[str, list] = defaultdict(list)  # 세션별 대화 기록 (메모리. 운영 시 Redis 등으로)
 _SESSIONS_MAX = 200  # 오래된 대화 세션부터 지움 (서버 메모리가 끝없이 늘지 않게, 대화 원문을 오래 들고 있지 않게)
 
+
+
+def _day(code: str) -> str:
+    """국내 종목 등락률이 가리키는 거래일 ('오늘' / 아침·주말 '어제'·'지난 금요일'). 미국 종목은 그대로 '오늘'."""
+    return "오늘" if market_is_us(code) else clock.move_word()
 
 def _prune_sessions() -> None:
     while len(_sessions) > _SESSIONS_MAX:
@@ -165,7 +170,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         q = await market.quote(code)
         if not q:
             return "미국 종목 시세를 가져오지 못했어요.", ["get_quote"]
-        return f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {move(q.change_rate)}.", ["get_quote"]
+        return f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, {_day(q.code)} {move(q.change_rate)}.", ["get_quote"]
     if any(k in t for k in ["환율", "달러", "원달러", "원화"]) and not code:
         fx = await market.fx()
         if not fx:
@@ -176,7 +181,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         want = [i for i in idx if i.name in t] or idx
         if not want:
             return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]
-        return " ".join(f"{josa(i.name, '은는')} {i.value:,.2f}, 오늘 {move(i.change_rate)}." for i in want), ["get_kr_market"]
+        return " ".join(f"{josa(i.name, '은는')} {i.value:,.2f}, {clock.move_word()} {move(i.change_rate)}." for i in want), ["get_kr_market"]
     if any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "다우", "s&p"]):
         idx = await market.overseas()
         if not idx:
@@ -206,7 +211,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         r = await move_reason(code, mode)
         if not r["text"]:
             return "시세를 가져오지 못했어요.", ["get_move_reason"]
-        return f"{josa(r['name'], '은는')} 오늘 {move(r['change_rate'])}. {r['text']}", ["get_move_reason"]
+        return f"{josa(r['name'], '은는')} {_day(code)} {move(r['change_rate'])}. {r['text']}", ["get_move_reason"]
     if code and "공시" in t:
         q = await market.quote(code)
         d = await market.disclosures([code])
@@ -240,7 +245,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not q:
             return "시세를 가져오지 못했어요.", ["get_quote"]
         hs = {h.code: h for h in await market.holdings()}
-        msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {move(q.change_rate)}."
+        msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, {_day(code)} {move(q.change_rate)}."
         if code in hs:
             h = hs[code]
             msg += f" 보유하신 {h.qty}주 기준 수익률은 {pct(h.profit_rate)} {'수익' if h.profit_rate >= 0 else '손실'}이에요."

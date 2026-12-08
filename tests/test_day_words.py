@@ -46,3 +46,13 @@ def test_team_close_signal_from_previous_day_says_so():
            "signal_scope": "close", "bar_time": None, "z_score": 4.2, "raw_return": 0.068, "excess_return": 0.051}
     assert team_anomaly.speech(row, "SK하이닉스", "normal", date(2026, 12, 7)).startswith("지난 금요일 SK하이닉스가")
     assert team_anomaly.speech(row, "SK하이닉스", "normal", date(2026, 12, 4)).startswith("SK하이닉스가")
+
+
+def test_chat_quote_names_previous_session_in_the_morning(monkeypatch):
+    import asyncio
+    from app import chat
+    from tests.fixtures import install
+    install(monkeypatch)
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime(2026, 12, 7, 7, 30, tzinfo=K))  # 월요일 아침
+    reply, _ = asyncio.run(chat.rule_based("삼성전자 지금 얼마야", "normal"))
+    assert "지난 금요일 1.2% 올랐어요" in reply and "오늘" not in reply
