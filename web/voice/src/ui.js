@@ -224,6 +224,25 @@ function liveDraw() {
     if (S.screen !== 'talk' && S.screen !== 'call') renderPhone(); else renderWatch();
   }, 250);
 }
+// 시연용 알림: 실제 이상 변동이 없을 때 알림이 어떻게 오는지 보여 줌. 값은 지금 실제 등락률, '시연용' 표시를 붙임
+function demoAlert() {
+  const sn = snap(), hs = A.HOLD.filter(h => h.qty);
+  if (!hs.length) return;
+  const h = hs.slice().sort((x, y) => Math.abs(A.chgAt(y, sn)) - Math.abs(A.chgAt(x, sn)))[0], c = A.chgAt(h, sn);
+  const a = { code: h.code, name: h.name, change_rate: c, z: 0, demo: true, date: 'demo' + Date.now(),
+    speech: '시연용 알림이에요. 갖고 계신 종목이 평소보다 크게 움직이면 이렇게 바로 알려 드려요. 지금 ' + h.name + '은 ' + (Math.abs(c) < 0.05 ? '거의 그대로예요.' : Math.abs(c).toFixed(1) + '퍼센트 ' + (c > 0 ? '올랐어요.' : '내렸어요.')) };
+  liveAlert(a);
+}
+// 키바 홈 '오늘 한눈에': 내 계좌 오늘 변화, 다음 브리핑, 가장 최근 알림 (키바가 먼저 챙겨 준다는 걸 첫 화면에서 보여 줌)
+function homeToday() {
+  const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt, al = ezAlerts()[0];
+  const d = Math.round(P.d), dl = wt ? '불러오는 중…' : hide ? '••••' : (d >= 0 ? '+' : '−') + A.won(Math.abs(d)) + ' (' + sign(P.dp, v => v.toFixed(2) + '%') + ')';
+  return `<div class="card khome"><div class="ksec" style="margin:0 0 6px">오늘 한눈에</div>
+    <button class="kli" data-say="오늘 얼마나 벌었어?"><span class="kchip s">${ki('pie', 20)}</span><span class="tx"><b>내 계좌 오늘 <span class="${cls(P.dp)}">${esc(dl)}</span></b><small>눌러서 키바에게 듣기</small></span>${ki('cr')}</button>
+    <button class="kli" data-go="air" data-ktab="brief"><span class="kchip s">${ki('cal', 20)}</span><span class="tx"><b>다음 브리핑 ${esc(nextBrief())}</b><small>${esc(SL[pvSlot()].label)} 미리 보기</small></span>${ki('cr')}</button>
+    <button class="kli" data-go="air" data-ktab="alert"><span class="kchip s">${ki('bell', 20)}</span><span class="tx"><b>${al ? esc(al.title) : '지금은 큰 변화가 없어요'}</b><small>${al ? '최근 알림' : '큰 움직임·중요 공시가 생기면 먼저 알려 드려요'}</small></span>${ki('cr')}</button>
+  </div>`;
+}
 function liveAlert(a) {
   // 서버는 다시 연결할 때마다 오늘 마지막 알림을 한 번 더 보냄: 이미 띄운 알림이면 목록만 갱신하고 다시 울리지 않음
   const key = 'kiba-al:' + (a.date || '') + ':' + a.code + ':' + (a.change_rate > 0 ? 'u' : 'd');
@@ -1503,12 +1522,12 @@ function scrAir() {
     ${wk ? `<div class="kdays" aria-label="평일 요일">${DAYS.slice(0, 5).map(d => `<button data-dayc="${d}" class="${S.set.days.includes(d) ? 'on' : ''}" aria-pressed="${S.set.days.includes(d)}">${d}</button>`).join('')}</div>` : ''}
     <button class="kbtn w kfull" data-slot="${wk ? 'morning' : 'sat'}">${ki('alarm', 20)} 알람 미리보기</button>`;
   } else if (tab === 'alert') {
-    const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', title: a.name + (a.change_rate > 0 ? '가 크게 올랐어요' : '가 크게 내렸어요'), sub: '평소 하루 변동의 ' + Math.abs(a.z).toFixed(1) + '배 · ' + sign(a.change_rate, v => v.toFixed(2) + '%') + myWon(a.code, a.change_rate), speech: a.speech }));
+    const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', title: a.demo ? '[시연용] ' + a.name + ' 알림 예시' : a.name + (a.change_rate > 0 ? '가 크게 올랐어요' : '가 크게 내렸어요'), sub: (a.z ? '평소 하루 변동의 ' + Math.abs(a.z).toFixed(1) + '배 · ' : '') + sign(a.change_rate, v => v.toFixed(2) + '%') + myWon(a.code, a.change_rate), speech: a.speech }));
     const it = S.set.alertOn ? live.concat(pvItems('alert') || []) : [];
     const AIC = { anomaly: 'trend', disclosure: 'doc', news: 'news' };
     main = `<div class="card knext kalt"><span class="kchip">${ki('bell', 21)}</span><span style="flex:1"><b>중요 변화 알림</b><span>이상 변동·주요 공시 시 알려드려요</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div>
     <div class="row kwq"><span><b>근무 중엔 진동만</b><small>${esc(S.set.workFrom)} ~ ${esc(S.set.workTo)}</small></span>${tg(S.set.workQuiet, 'opt', 'workQuiet')}</div>
-    <div class="ksec">지금 확인된 변화</div>
+    <div class="ksec kdemo">지금 확인된 변화<button data-act="demoalert">시연용 알림 보기</button></div>
     ${!S.set.alertOn ? `<div class="card kemptyc"><b>중요 변화 알림이 꺼져 있어요</b><p>위 스위치를 켜면 큰 변화를 알려 드려요.</p></div>` : API.on && !PV.alert && !live.length ? '<p class="kempty">확인하는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => `<div class="card kalc"><span class="kchip">${ki(AIC[x.kind] || 'bell', 21)}</span><div class="tx"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><button class="kplay3" data-pv="alert:${i}" aria-label="${esc(x.title)} 음성으로 듣기">${ki('play', 18)}</button></div>`).join('') : '<p class="kempty">지금은 큰 변화가 없어요.</p>'}`;
     PV._alert = it;
   } else {
@@ -1516,6 +1535,7 @@ function scrAir() {
     const list = cur.concat(past.filter(p => !cur.length || p.t0 !== cur[0].t0));
     main = `<div class="kwel"><h1>KIBA에 오신 것을 환영합니다</h1></div>
   <div class="klive"><b>라이브 대화</b><p>${S.talk ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${S.talk ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
+  ${homeToday()}
   <div class="ksec kpast">지난 대화${list.length > 4 ? '<button data-go="air" data-ktab="talk">모두 보기</button>' : ''}</div>
   ${list.length ? `<div class="card klist">${list.slice(0, 4).map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>` : `<p class="kempty">아직 대화가 없어요. “삼성전자 왜 내렸어?”처럼 말로 물어보세요.</p>`}`;
   }
@@ -1529,7 +1549,7 @@ function ezName(t) { const n = A.HOLD.concat(A.WATCH || []).map(x => x.name).fil
 const ezPrice = a => { const m = String(a || '').match(/\d[\d,]{2,}원/); return m ? m[0] : ''; };
 function ezMoney(code, rate) { const h = A.HOLD.find(x => x.code === code); if (!h || !h.qty || !rate) return ''; const px = A.priceAt(h, snap()), w = h.qty * (px - px / (1 + rate / 100)); if (!isFinite(w) || Math.abs(w) < 1) return ''; const v = Math.abs(w); return '내 돈 ' + (w < 0 ? '−' : '+') + (v < 1e4 ? Math.round(v).toLocaleString('ko-KR') + '원' : eok(v)); }
 function ezAlerts() {
-  const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', code: a.code, rate: a.change_rate, title: a.name + ' ' + Math.abs(a.change_rate).toFixed(1) + '% ' + (a.change_rate > 0 ? '오름' : '내림'), speech: a.speech }));
+  const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', code: a.code, rate: a.change_rate, title: (a.demo ? '[시연용] ' : '') + a.name + ' ' + Math.abs(a.change_rate).toFixed(1) + '% ' + (a.change_rate > 0 ? '오름' : '내림'), speech: a.speech }));
   return S.set.alertOn ? live.concat((pvItems('alert') || []).map(x => Object.assign({}, x, { rate: x.rate }))) : [];
 }
 function scrAirEz() {
@@ -1991,7 +2011,7 @@ function micAsk() {
 }
 function liveHTML() {
   const a = S.live;
-  return `<div class="noti lv" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 장중 이상 변동 · 실시간</div><b>${esc(a.name)} ${sign(a.change_rate, v => v.toFixed(1) + '%')}, 평소의 ${Math.abs(a.z).toFixed(1)}배</b><div style="font-size:13px;color:#55515b">${esc(a.speech)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="livelisten">듣고 이유 묻기</button><button class="btn" style="height:36px;font-size:13px;flex:1;background:#eee;color:#17151a" data-act="liveclose">닫기</button></div></div></div>`;
+  return `<div class="noti lv" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · ${a.demo ? '시연용 알림 (실제 이상 변동 아님)' : '장중 이상 변동 · 실시간'}</div><b>${esc(a.name)} ${sign(a.change_rate, v => v.toFixed(1) + '%')}${a.z ? ', 평소의 ' + Math.abs(a.z).toFixed(1) + '배' : ''}</b><div style="font-size:13px;color:#55515b">${esc(a.speech)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="livelisten">듣고 이유 묻기</button><button class="btn" style="height:36px;font-size:13px;flex:1;background:#eee;color:#17151a" data-act="liveclose">닫기</button></div></div></div>`;
 }
 // 새 HTML(to)을 지금 화면(from)에 맞춰 넣기: 같은 자리 같은 태그면 속성·글자만 바꾸고 아니면 그 칸만 교체
 function morph(from, to) {
@@ -2125,6 +2145,7 @@ document.addEventListener('click', e => {
   else if (a === 'ezmode') { const ks = Object.keys(ML); setMode(ks[(ks.indexOf(S.mode) + 1) % ks.length]); }
   else if (a === 'ezrate') { const R = [0.85, 1.0, 1.15], i = R.findIndex(r => Math.abs(r - S.set.rate) < 0.08); S.set.rate = R[(i + 1) % R.length]; render(); }
   else if (a === 'snooze') { const k = S.ring; stopRing(); S.ring = null; S.screen = 'air'; S.note = '10분 뒤에 다시 알려 드릴게요.'; render(); setTimeout(() => { if (!S.talk && !S.ring) { S.ring = k; S.screen = 'call'; startRing(); render(); } }, 600000); }
+  else if (a === 'demoalert') { demoAlert(); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
   else if (a === 'micbadge') { if (micOk() && S.micNoInput) { S.micNoInput = false; S.note = '마이크를 다시 켜 볼게요. 다른 앱이 마이크를 쓰고 있으면 닫아 주세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3000); if (S.wakeOn) wakeOff(''); setTimeout(wakeOn, 300); } else if (!micOk()) { S.micGuide = NATIVE ? (micDen() ? 'deny' : 'ask') : (MICPERM === 'denied' ? 'deny' : 'ask'); render(); } else if (!S.wakeOn) wakeOn(); else { S.note = '마이크가 켜져 있어요. “키바야”라고 불러 보세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }
