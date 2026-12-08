@@ -426,7 +426,7 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .ktime{text-align:center;font-size:14px;font-weight:500;color:var(--k-mut);flex:none}
 .kbar{display:flex;gap:10px;flex:none}
 /* 말하기 끝·정지·안내·시간은 상태와 상관없이 항상 화면 맨 아래 같은 자리 (내용이 짧으면 아래로 밀고, 길면 아래에 붙어 있음) */
-.kfoot{margin-top:auto;position:sticky;bottom:-24px;z-index:2;display:flex;flex-direction:column;gap:10px;flex:none;margin-left:-21px;margin-right:-21px;margin-bottom:-24px;padding:12px 21px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(252,245,249,0),#fcf5f9 22%)}
+.kfoot{margin-top:auto;position:sticky;bottom:-24px;z-index:2;display:flex;flex-direction:column;gap:10px;flex:none;margin-left:-21px;margin-right:-21px;margin-bottom:-24px;padding:22px 21px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(252,245,249,0) 0,#fcf5f9 20px)}
 .kact{flex:1;display:flex;align-items:center;gap:12px;height:60px;border-radius:22px;background:#fff;border:1px solid var(--k-line);box-shadow:var(--k-sh);padding:0 10px 0 11px;text-align:left;color:var(--k-ink)}
 .kact .kchip{color:var(--k-a1)}.kact b{display:block;font-size:17px;font-weight:800;line-height:1.2}.kact small{font-size:13px;color:var(--k-mut);font-weight:500}
 .kact .txt{flex:1}.kact.on .kchip{background:var(--k-a1);color:#fff;box-shadow:0 0 0 calc(3px + var(--lv,0) * 10px) rgba(230,0,118,.22);transition:box-shadow .08s linear}
@@ -486,6 +486,9 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kb .cap em.kn{font-style:normal;color:var(--k-hi);font-weight:700}.kb .cap em.kn.up{color:var(--up)}.kb .cap em.kn.dn{color:var(--dn)}
 .kb mark.ks{background:var(--k-soft);color:var(--k-hi);border-radius:6px;padding:0 4px}
 .kfull{width:100%;height:52px;font-size:17px}
+.kbar{gap:8px}
+.kbar .kact>svg:last-child{display:none}.kbar .kact small{white-space:nowrap}.kkbd{width:54px}
+@media (max-height:700px){.ktalk .ktime{display:none}}
 .kplay3{width:44px;height:44px;border-radius:50%;border:0;background:var(--k-soft);color:var(--k-a1);display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center}
 .kalc .kchip{align-self:center}.kalc .kchip.up{color:#e0262f;background:#fdecee}.kalc .kchip.dn{color:#1f6fe5;background:#eaf1fd}
 .kmore{display:flex;flex-direction:column;gap:12px}.kmore>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:var(--k-mut);padding:0 4px}.kmore>summary::-webkit-details-marker{display:none}.kmore[open]>summary{color:var(--k-ink)}
@@ -518,7 +521,7 @@ button.knext>svg:last-child{color:var(--k-mut);flex:none}
 .ktag{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:62px;height:26px;padding:0 8px;border-radius:8px;background:var(--k-soft);color:var(--k-hi);font-size:13px;font-weight:600;white-space:nowrap}
 .kpv{padding:4px 12px!important}
 .kpvr{display:flex;align-items:center;gap:10px;min-height:48px;border-bottom:1px solid var(--k-line)}.kpvr:last-child{border-bottom:0}
-.kpvr .t{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpvr .t{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
 .kplay{width:44px;height:44px;margin-right:-8px;border:0;background:none;color:var(--k-a1);display:inline-flex;align-items:center;justify-content:center;flex:none}
 .kbtns2{display:flex;gap:10px}.kbtns2 .kbtn{flex:1;height:52px;padding:0 10px;font-size:17px;white-space:nowrap}.kbtns2 .kbtn.w{font-weight:700}
 .kbtns2 .kbtn.w svg{color:var(--k-a1)}

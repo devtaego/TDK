@@ -238,7 +238,7 @@ function homeToday() {
   const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt, al = ezAlerts()[0];
   const d = Math.round(P.d), dl = wt ? '불러오는 중…' : hide ? '••••' : (d >= 0 ? '+' : '−') + A.won(Math.abs(d)) + ' (' + sign(P.dp, v => v.toFixed(2) + '%') + ')';
   return `<div class="card khome"><div class="ksec" style="margin:0 0 6px">오늘 한눈에</div>
-    <button class="kli" data-say="오늘 얼마나 벌었어?"><span class="kchip s">${ki('pie', 20)}</span><span class="tx"><b>내 계좌 오늘 <span class="${cls(P.dp)}">${esc(dl)}</span></b><small>눌러서 키바에게 듣기</small></span>${ki('cr')}</button>
+    <button class="kli" data-say="오늘 얼마나 벌었어?"><span class="kchip s">${ki('pie', 20)}</span><span class="tx"><b>내 계좌 오늘 <span class="${cls(P.dp)}">${esc(dl.replace(/ \(.*\)$/, ''))}</span></b><small>${wt || hide ? '' : '<span class="' + cls(P.dp) + '">' + esc(sign(P.dp, v => v.toFixed(2) + '%')) + '</span> · '}눌러서 키바에게 듣기</small></span>${ki('cr')}</button>
     ${API.glance && API.glance.line ? `<button class="kli" data-say="오늘 시장 어때?"><span class="kchip s">${ki('trendup', 20)}</span><span class="tx"><b>오늘 시장</b><small>${esc(API.glance.line)}</small></span>${ki('cr')}</button>` : ''}
     <button class="kli" data-go="air" data-ktab="brief"><span class="kchip s">${ki('cal', 20)}</span><span class="tx"><b>다음 ${esc(nextBrief())}</b><small>${esc(BRIEF_WHAT[nextBrief.key] || '브리핑 미리 보기')}</small></span>${ki('cr')}</button>
     <button class="kli" data-go="air" data-ktab="alert"><span class="kchip s">${ki('bell', 20)}</span><span class="tx"><b>${al ? esc(al.title) : '지금은 큰 변화가 없어요'}</b><small>${al ? '최근 알림' : '큰 움직임·중요 공시가 생기면 먼저 알려 드려요'}</small></span>${ki('cr')}</button>
@@ -1569,7 +1569,7 @@ function scrAir() {
   <div class="ksec kpast">지난 대화${list.length > 4 ? '<button data-go="air" data-ktab="talk">모두 보기</button>' : ''}</div>
   ${list.length ? `<div class="card klist">${list.slice(0, 4).map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>` : `<p class="kempty">아직 대화가 없어요. “삼성전자 왜 내렸어?”처럼 말로 물어보세요.</p>`}`;
   }
-  return sb() + `<div class="body kpad">${kbHead(tab === 'alarm' ? 'brief' : tab, tab === 'alarm' ? 'air' : 'home')}${main}</div>${fab ? kfab() : ''}`;
+  return sb() + `<div class="body kpad">${kbHead(tab === 'alarm' ? 'brief' : tab, tab === 'alarm' ? 'air' : 'home')}${main}</div>${fab && !(tab === 'alarm' && S.alEdit) ? kfab() : ''}`;
 }
 // ---------- 간편모드 화면 (피그마 '간편모드' 페이지 · KIBA 간편 화면 v2 개선안 기준)
 const ezHm = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + '시' + (m ? ' ' + m + '분' : ''); };
