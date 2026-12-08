@@ -431,7 +431,10 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             hs = await market.holdings()
             kr, us = await asyncio.gather(market.kr_schedule([h.code for h in hs]), market.schedule())
             items = [f"{e.date} {e.title}" for e in us if re.search(r"연준|FOMC|금리|CPI|물가|고용", e.title)][:2]
-            items += [f"{spoken_date(e['date'])} {e['title']}" for e in kr if 0 <= (e["date"] - _date.today()).days <= 7][:3 - len(items)]
+            held = {h.name for h in hs}
+            def macro_or_mine(e):  # 다른 회사의 유상증자·상장 같은 일정은 빼고, 경제 발표나 내 종목 일정만
+                return not re.search(r"유상증자|무상증자|납입|상장|청약|공모|배정|감자|합병", e["title"]) or any(n in e["title"] for n in held)
+            items += [f"{spoken_date(e['date'])} {e['title']}" for e in kr if 0 <= (e["date"] - _date.today()).days <= 7 and macro_or_mine(e)][:3 - len(items)]
             if not items:
                 return "이번 주에는 큰 경제 발표 일정이 없어요.", ["get_schedule"]
             return "이번 주 중요한 일정은 " + ", ".join(items) + "이에요.", ["get_schedule"]

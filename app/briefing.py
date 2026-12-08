@@ -215,14 +215,25 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
     return f"{name} 소식이에요. {t}." if mode != "investor" else f"{name} 뉴스, {t}."
 
 
-def overseas_speech(mode: Mode, indices, slot: str) -> str:
-    head = "밤사이 미국 증시는" if slot == "morning" else "미국 증시는 지금"
+def us_open(now: datetime | None = None) -> bool:
+    """미국 정규장(뉴욕 9:30~16:00, 평일) 중인지. 장중이면 값이 계속 바뀌므로 '기록했어요' 대신 '움직이고 있어요'로 말함."""
+    ny = (now or datetime.now(KST)).astimezone(ZoneInfo("America/New_York"))
+    m = ny.hour * 60 + ny.minute
+    return ny.weekday() < 5 and 570 <= m < 960
+
+
+def overseas_speech(mode: Mode, indices, slot: str, now: datetime | None = None) -> str:
+    live = us_open(now)
+    head = "지금 미국 증시는" if live else ("밤사이 미국 증시는" if slot == "morning" else "지난 미국 증시는")
     parts = [f"{i.name} {move(i.change_rate, polite=False)}" for i in indices]
     if mode == "easy":
         ups = sum(1 for i in indices if i.change_rate > 0)
-        tone = "대체로 올랐어요" if ups > len(indices) / 2 else "대체로 떨어졌어요" if ups < len(indices) / 2 else "혼조세예요"
+        if live:
+            tone = "대체로 오르고 있어요" if ups > len(indices) / 2 else "대체로 내리고 있어요" if ups < len(indices) / 2 else "오르내림이 섞여 있어요"
+        else:
+            tone = "대체로 올랐어요" if ups > len(indices) / 2 else "대체로 떨어졌어요" if ups < len(indices) / 2 else "혼조세였어요"
         return f"{head} {tone}."
-    return f"{head} " + ", ".join(parts) + "을 기록했어요."
+    return f"{head} " + ", ".join(parts) + ("으로 움직이고 있어요." if live else "을 기록했어요.")
 
 
 # ---------- 브리핑 생성 ----------

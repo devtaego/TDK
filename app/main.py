@@ -433,6 +433,8 @@ async def stocks_resolve(q: str = Query(min_length=1, max_length=60)):
     code = market.resolve_code(q)
     if not code or market_is_us(code):
         return {}
+    if market.name_of(code).replace(" ", "") not in q.replace(" ", "") and not _re.search(r"사\s?줘|팔아|매수|매도|주문", q):
+        return {}  # 비슷한 발음으로만 찾았고 주문하는 말도 아니면 버림 ("제일 많이 오른 종목은" → 제일바이오)
     qt = await market.quote(code)
     if not qt or not qt.price:
         return {}
