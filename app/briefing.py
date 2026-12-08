@@ -166,11 +166,14 @@ def bundle_anomalies(items: list[BriefingItem], mode: Mode, today: str) -> Brief
     head = f"보유 종목 {word} 개가 평소보다 크게 움직이고 있어요."
     if same:
         head += " 같은 방향이라 시장 전체 흐름일 수 있어요."
-    parts = [f"{i.data.get('name', i.data['code'])} {move(i.data['change_rate'])}" for i in items[:3]]
+    parts = [f"{i.data.get('name', i.data['code'])} {move(i.data['change_rate'])}"
+             + (f", {i.data['disclosure_labels'][0]} 공시가 있었어요" if i.data.get("disclosure_labels") else "")
+             for i in items[:3]]
     speech = head + " " + ". ".join(parts) + "."
     return BriefingItem(key=f"anomaly-bundle:{today}:" + ",".join(sorted(i.data["code"] for i in items)), kind="anomaly",
                         title=f"보유 종목 {n}개 큰 움직임", score=items[0].score + 5 * (n - 1), speech=speech,
-                        data={"codes": [i.data["code"] for i in items], "items": [i.data for i in items]})
+                        data={"codes": [i.data["code"] for i in items], "items": [i.data for i in items],
+                              "merged_keys": [k for i in items for k in (i.key, *i.data.get("merged_keys", []))]})
 
 
 def _period(label: str, d) -> str:
@@ -451,6 +454,29 @@ def impacts_by_code(impacts, codes):
     return [by[c] for c in codes]
 
 
+def merge_disclosures(alerts: list[BriefingItem], disc_items: dict, mode: Mode) -> list[BriefingItem]:
+    """같은 종목의 이상 변동과 중요 공시는 알림 하나로 (12-08 사용자 결정: 하루 알림 칸 아끼기).
+    공시가 움직임보다 먼저 나왔으면 원인 문장("… 공시 영향으로 보여요"), 아니면 "공시도 나왔어요" 로 붙인다.
+    합친 공시 키는 data.merged_keys 에 남겨 알림을 보낼 때 같이 '전달' 표시한다."""
+    anoms = {a.data["code"]: a for a in alerts if a.kind == "anomaly"}
+    out = []
+    for a in alerts:
+        host = anoms.get(a.data.get("code")) if a.kind == "disclosure" else None
+        if host is None:
+            out.append(a)
+            continue
+        d = disc_items[a.key]
+        c = cause.explain(host.data["change_rate"], host.data.get("z") or 0.0, [d], [], None, market_removed=True)
+        extra = c.text if c.kind in ("disclosure", "disclosure_untimed") \
+            else f"{host.data['name']}에서 {disclosure_title(d.title)} 공시도 나왔어요"
+        host.speech = _end(host.speech) + " " + _end(extra)
+        host.score = max(host.score, a.score)
+        host.data.setdefault("merged_keys", []).append(a.key)
+        host.data.setdefault("disclosures", []).append({"title": d.title, "url": d.url, "cause": c.kind})
+        host.data.setdefault("disclosure_labels", []).append(cause._label(d))
+    return out
+
+
 async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
     """중요 변화 알림: 이상 변동 + 중요 공시(0.7 이상) 중 아직 안 알린 것."""
     s = storage.get_settings(user_id)
@@ -493,16 +519,21 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
                       "source": "local", "market_adjusted": a.adjusted},
             ))
     names = {h.code: h.name for h in holdings}
+    disc_items: dict[str, object] = {}
     for d in discs:
         sc = importance.score(d, weights.get(d.code, 0.0))
         if importance.base_score(d) >= 0.7:
             name = names.get(d.code, d.code)
-            alerts.append(BriefingItem(key=f"disclosure:{d.code}:{d.title}", kind="disclosure",
+            key = f"disclosure:{d.code}:{d.title}"
+            disc_items[key] = d
+            alerts.append(BriefingItem(key=key, kind="disclosure",
                                        title=f"[공시] {name} {_clean_title(d.title)}", score=20 + sc * 30,
                                        speech=disclosure_speech(mode, name, d.title),
                                        data={"code": d.code, "title": d.title, "url": d.url}))
     seen = storage.already_delivered(user_id, [a.key for a in alerts])
-    alerts = sorted([a for a in alerts if a.key not in seen], key=lambda x: x.score, reverse=True)
+    alerts = [a for a in alerts if a.key not in seen]
+    alerts = merge_disclosures(alerts, disc_items, mode)
+    alerts.sort(key=lambda x: x.score, reverse=True)
     # 같은 때 여러 종목이 크게 움직이면 알림 하나로 묶는다 (하루 알림 칸 아끼기)
     anoms = [a for a in alerts if a.kind == "anomaly"]
     if len(anoms) >= 2:
@@ -513,7 +544,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
     # 못 보낸 건 전달 표시를 하지 않아 다음 브리핑에서 들려준다
     if mark:
         alerts = [a for a in alerts if storage.claim_push(user_id, a.key, s.alerts_daily_max, a.score)]
-        storage.mark_delivered(user_id, [a.key for a in alerts])
+        storage.mark_delivered(user_id, [k for a in alerts for k in (a.key, *a.data.get("merged_keys", []))])
     else:
         alerts = alerts[:max(0, s.alerts_daily_max - storage.pushes_today(user_id))]
     return alerts
