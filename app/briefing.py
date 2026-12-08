@@ -205,8 +205,14 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
     return f"{name} 소식이에요. {t}." if mode != "investor" else f"{name} 뉴스, {t}."
 
 
-def overseas_speech(mode: Mode, indices, slot: str) -> str:
-    head = "밤사이 미국 증시는" if slot == "morning" else "미국 증시는 지금"
+def overseas_speech(mode: Mode, indices, slot: str, now: datetime | None = None) -> str:
+    """미국 정규장이 열려 있을 때만 '지금'. 그 밖에는 마지막으로 끝난 장의 값이다
+    (밤 브리핑 20~23시는 겨울엔 정규장 전이라, 아침에 들은 '밤사이' 값과 같다)."""
+    from .structured.slots import us_session_at
+    live = us_session_at(now or clock.now_kst()) == "regular"
+    if live and any(i.as_of is None for i in indices):  # FRED 처럼 날짜가 붙은 값은 지난 종가라 '지금' 에 섞지 않는다
+        indices = [i for i in indices if i.as_of is None]
+    head = "미국 증시는 지금" if live else "밤사이 미국 증시는" if slot == "morning" else "최근 마감한 미국 증시는"
     parts = [f"{i.name} {move(i.change_rate, polite=False)}" for i in indices]
     if mode == "easy":
         ups = sum(1 for i in indices if i.change_rate > 0)
@@ -362,7 +368,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     # 해외 증시
     if "overseas" in kinds and indices:  # 해외 지수 데이터가 없으면 항목을 만들지 않는다
         items.append(BriefingItem(key=f"overseas:{today}:{slot}", kind="overseas", title="미국 증시", score=90,
-                                  speech=overseas_speech(mode, indices, slot),
+                                  speech=overseas_speech(mode, indices, slot, clock.now_kst()),
                                   data={"indices": [i.model_dump() for i in indices]}))
 
     # 국내 주요 지표 (팀 DB에 값이 있을 때만, 아침에)
