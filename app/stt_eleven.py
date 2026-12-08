@@ -48,11 +48,12 @@ async def transcribe(wav: bytes, terms: list[str]) -> str:
     global _off_day
     if not ready() or not _take():
         return ""
-    data: list[tuple[str, str]] = [("model_id", settings.eleven_stt_model), ("language_code", "ko"),
-                                   ("tag_audio_events", "false"), ("timestamps_granularity", "none")]
+    # dict로 넘김 (튜플 목록은 httpx가 동기 스트림으로 보내 AsyncClient에서 실패). 리스트 값은 같은 키로 반복 전송
+    data: dict = {"model_id": settings.eleven_stt_model, "language_code": "ko",
+                  "tag_audio_events": "false", "timestamps_granularity": "none"}
     async with httpx.AsyncClient(timeout=httpx.Timeout(4, connect=2)) as c:
         async def go(with_terms: bool):
-            d = data + ([("keyterms", t) for t in terms] if with_terms else [])
+            d = {**data, "keyterms": terms} if with_terms else dict(data)
             return await c.post(URL, headers={"xi-api-key": settings.elevenlabs_api_key},
                                 files={"file": ("q.wav", wav, "audio/wav")}, data=d)
         r = await go(bool(terms))
@@ -61,4 +62,4 @@ async def transcribe(wav: bytes, terms: list[str]) -> str:
     if r.status_code in (401, 403):
         _off_day = datetime.date.today().isoformat()
     r.raise_for_status()
-    return _TAG.sub("", str((r.json() or {}).get("text", ""))).strip()
+    return _TAG.sub("", str((r.json() or {}).get("text", ""))).strip().rstrip("?？.!。 ")

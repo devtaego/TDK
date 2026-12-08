@@ -26,7 +26,7 @@ def _client(codes, calls):
         async def post(self, url, **k):
             calls.append(k)
             code = codes.pop(0)
-            return _R(code, {"text": "삼전 얼마야 (웃음)"} if code == 200 else {})
+            return _R(code, {"text": "삼전 얼마야? (웃음)"} if code == 200 else {})
     return C
 
 
@@ -49,14 +49,14 @@ def test_transcribe_sends_terms_and_strips_tags(monkeypatch):
     out = asyncio.run(stt_eleven.transcribe(b"RIFF....", ["삼전"]))
     assert out == "삼전 얼마야"
     d = calls[0]["data"]
-    assert ("keyterms", "삼전") in d and ("language_code", "ko") in d
+    assert isinstance(d, dict) and d["keyterms"] == ["삼전"] and d["language_code"] == "ko"
 
 
 def test_retry_without_terms_on_422(monkeypatch):
     calls = []
     _setup(monkeypatch, [422, 200], calls)
     assert asyncio.run(stt_eleven.transcribe(b"RIFF....", ["삼전"])) == "삼전 얼마야"
-    assert not any(k == "keyterms" for k, _ in calls[1]["data"])
+    assert "keyterms" not in calls[1]["data"]
 
 
 def test_rejected_key_turns_off_for_the_day(monkeypatch):
