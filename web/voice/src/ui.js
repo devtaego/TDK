@@ -69,6 +69,7 @@ function bargeTick(db) {
 }
 // 말소리 감지 시 잠깐 낮추기: 키바가 말하는 중 마이크 소리가 키바 목소리 울림보다 확 커지면 1.6초 동안 소리를 줄이거나 멈춰서
 // 받아쓰기가 "키바야"를 깨끗하게 듣게 함. 그 사이 "키바야"가 안 들리면 그대로 이어서 말함 (아이폰은 소리·마이크 충돌이 있어 제외)
+function micOk() { try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } }
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function duckTick(db) {
   MIC.echo = MIC.echo || []; MIC.echo.push(db); if (MIC.echo.length > 40) MIC.echo.shift();
@@ -288,7 +289,8 @@ function audioUnlock() {
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, audioUnlock, { capture: true, passive: true }));
 // 아이폰 홈 화면 앱이 손 없이 받아쓰기를 다시 켜지 못하면: 화면 아무 데나 한 번 누르면 그 자리에서 다시 켬
 /* '키바야'는 언제든: 처음 화면을 한 번 누른 뒤부터 대화 밖(홈·브리핑 탭·전화 화면)에서도 받아쓰기를 켜 두고 호출어만 기다림 */
-function standbyOn() { if (!S.contOn && !S.wakeOn && S.set.voiceBarge && S.sound && (SR || DICT) && S.screen !== 'order' && document.visibilityState !== 'hidden') contStart(); }
+// 아이폰은 마이크를 열 때 시스템 허용 창이 뜨므로: 사용자가 직접 허용(설정 › 마이크 허용 또는 '말하기')한 뒤에만, 그리고 키바 화면에서만 대기를 자동으로 켬
+function standbyOn() { if (IOS && (!micOk() || !/^(air|talk|call|setup)$/.test(S.screen))) return; if (!S.contOn && !S.wakeOn && S.set.voiceBarge && S.sound && (SR || DICT) && S.screen !== 'order' && document.visibilityState !== 'hidden') contStart(); }
 document.addEventListener('pointerdown', () => { setTimeout(standbyOn, 0); if (S.contOn === 'sr' && brec && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { } } }, { capture: true, passive: true });
 function sayServer(text, done) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
@@ -531,7 +533,7 @@ function kibaBarge(rest, fin) {
 // ---------- 키바가 말하는 동안 '키바야' 확인 (맥 Whisper): 아이폰은 키바 목소리가 나오는 동안 받아쓰기가 꺼져서,
 // 그동안만 마이크 소리(울림 제거)를 2초씩 잘라 서버 /v1/stt(맥 Whisper)로 보내 '키바야'가 있는지 봄. 소리는 저장하지 않음
 const WH = { on: false, starting: false, keep: null, st: null, ctx: null, node: null, src: null, buf: [], n: 0, busy: false, last: 0, denied: false };
-const whOk = () => API.on && API.src && API.src.stt === 'whisper' && S.set.whisper !== false && S.set.voiceBarge && S.sound && !WH.denied && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const whOk = () => (!IOS || micOk()) && API.on && API.src && API.src.stt === 'whisper' && S.set.whisper !== false && S.set.voiceBarge && S.sound && !WH.denied && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const whTalking = () => !!(S.speaking || (S.talk && S.talk.playing));
 function whStart() {
   if (WH.on || WH.starting) return; WH.starting = true;
@@ -1593,7 +1595,6 @@ function notiHTML() {
 }
 // ---------- 아이폰 첫 실행 마이크 안내: 버튼으로 한 번 허용받고(그 마이크를 계속 다시 씀), 막혔으면 설정에서 '허용'으로 바꾸는 길을 보여 줌
 function micGuideCheck() { }  // 첫 실행 팝업 없이 설정 › 마이크 허용에서 처리
-const micOk = () => { try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } };
 function micGuideHTML() {
   const st = S.micGuide, ez = isEasy();
   const steps = ['아이폰 <b>설정</b> 앱을 열어요', '<b>앱</b> › <b>Safari</b>로 들어가요 (iOS 17 이하는 바로 Safari)', '<b>마이크</b>를 눌러 <b>허용</b>으로 바꿔요', '키바로 돌아와 <b>다시 시도</b>를 눌러요'];
@@ -1746,7 +1747,7 @@ document.addEventListener('click', e => {
   else if (a === 'ezmode') { const ks = Object.keys(ML); setMode(ks[(ks.indexOf(S.mode) + 1) % ks.length]); }
   else if (a === 'ezrate') { const R = [0.85, 1.0, 1.15], i = R.findIndex(r => Math.abs(r - S.set.rate) < 0.08); S.set.rate = R[(i + 1) % R.length]; render(); }
   else if (a === 'snooze') { const k = S.ring; stopRing(); S.ring = null; S.screen = 'air'; S.note = '10분 뒤에 다시 알려 드릴게요.'; render(); setTimeout(() => { if (!S.talk && !S.ring) { S.ring = k; S.screen = 'call'; startRing(); render(); } }, 600000); }
-  else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
+  else if (a === 'talknow') { try { localStorage.setItem('kiba-micok', '1'); } catch (x) { } S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }
   else if (a === 'accept') accept();
   else if (a === 'decline') decline();
