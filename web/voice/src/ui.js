@@ -473,11 +473,17 @@ function say(text, done) {
 
 // ---------- 음성 인식
 let rec = null, buf = '', bufT = null;
-function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMiss = 0; buf = ''; S.listening = false; S.interim = ''; clearTimeout(S.contT); if (!S.contOn) { try { DICT && DICT.stop().catch(() => { }); } catch (e) { } } if (t && !heardVoice()) { noiseOnly(); return; } if (t) submit(t); else render(); }
+// 1~2글자 조각("이", "주", "왜")은 말이 잘렸거나 주변 소리라 질문으로 보내지 않음. 짧아도 뜻이 분명한 대답·명령은 받음
+const SHORT_OK = /^(네|넵|응|어|예|아니|아뇨|그만|다음|계속|멈춰|정지|끝|좋아|됐어|싫어|매수|매도|확인|취소)[.!?~]?$/;
+// 말이 끝났는지: 침묵만 보지 않고 문장 끝 모양도 봄. "얼마야?", "어때", "사줘"처럼 끝나면 바로, "삼성전자는", "그리고"처럼 이어질 말이면 더 기다림
+const END_OK = /(야|어|요|까|니|냐|지|줘|해|해요|줄래|봐|래|다|죠|나요|가요|[?？!.])\s*$/, END_MORE = /(은|는|이|가|을|를|에|에서|의|도|만|하고|랑|이랑|그리고|근데|그런데|그럼|그래서|좀|그|저|음|어떻게|얼마나|몇)\s*$/;
+function endWait(t, nat) { const h = hangul(t || '').length; if (END_MORE.test(t || '')) return 1500; if (h <= 3) return 1000; if (END_OK.test(t || '')) return nat ? 150 : 450; return nat ? 500 : 750; }
+function tooShort(t) { const h = String(t || '').replace(/[^가-힣A-Za-z0-9]/g, ''); return h.length <= 2 && !SHORT_OK.test(String(t).trim()); }
+function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMiss = 0; buf = ''; S.listening = false; S.interim = ''; clearTimeout(S.contT); if (!S.contOn) { try { DICT && DICT.stop().catch(() => { }); } catch (e) { } } if (t && !heardVoice()) { noiseOnly(); return; } if (t && tooShort(t) && !(S.screen === 'order')) { diag('drop short'); listen(); return; } if (t) submit(t); else render(); }
 function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDrop = (S.noiseDrop || 0) + 1; T.cap = '주변 소리만 들리고 말소리는 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말씀해 주세요.'; render(); say(T.cap, render); }
 function wireDict() {
   DICT.onPartial(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text) || orderEcho(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = dropWake(buf + ' ' + text); renderPhone(); });
-  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text) || orderEcho(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = dropWake(buf); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, DICT && DICT.native ? (hangul(dropWake(buf)).length <= 3 ? 900 : 150) : 650); });
+  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text) || orderEcho(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = dropWake(buf); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, endWait(dropWake(buf), DICT && DICT.native)); });
  DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') {
     S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); }
     // 받아쓰기가 저절로 멈추면(침묵·시간 제한) 대화 중인 동안 다시 켬. 사용자가 끈 경우·너무 잦으면 멈춤
@@ -616,9 +622,9 @@ function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기. 
     S.autoMiss = 3; S.talk.cap = '조용해서 잠깐 쉴게요. 다시 물어보려면 “키바야”라고 부르거나 말하기를 눌러 주세요.'; render();
   }, 30000);
 }
-function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t) { S.autoMiss = 0; submit(t); } else render(); }
+function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t && tooShort(t) && S.screen !== 'order') { diag('drop short'); render(); return; } if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function contHear(text, fin) {
-  if (S.listening) { text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = dropWake(buf + ' ' + text); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, 650); } renderPhone(); return; }
+  if (S.listening) { text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = dropWake(buf + ' ' + text); if (fin) { buf += ' ' + text; clearTimeout(bufT); bufT = setTimeout(contFlush, endWait(dropWake(buf), DICT && DICT.native)); } renderPhone(); return; }
   const T = S.talk;
   if (!T) {  // 대화 밖 대기: "키바야"(또는 "키바야 삼성전자 얼마야")만 받음
     const q = strongWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
@@ -990,7 +996,8 @@ function wakeOff(note) {
 }
 function bargeIn() { const T = S.talk; if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
 function maybeAuto() {
-  if (S.readHold) return;  // 답을 읽는 중(전체 문장 보기·스크롤·화면 터치)엔 마이크를 다시 켜지 않음. '말하기'나 다음 질문에서 풀림
+  if (S.readHold) return;
+  if ((S.nuCnt || 0) >= 2) { if (S.talk) { S.talk.cap = (S.talk.cap || '') + ' 필요하면 “키바야”라고 불러 주세요.'; render(); } return; }  // 답을 읽는 중(전체 문장 보기·스크롤·화면 터치)엔 마이크를 다시 켜지 않음. '말하기'나 다음 질문에서 풀림
   if (S.typedQuiet && S.set.quietType !== false) return;  // 글자로 묻는 중엔 마이크를 다시 켜지 않음
   if (S.wakeOn) { if (S.talk) { S.awake = true; wbuf = ''; clearTimeout(awT); awT = setTimeout(() => { if (S.awake && !wbuf.trim()) sleepWake(); }, 6000); render(); } return; }
   if (!S.set.handsfree || !S.talk || S.listening || S.autoMiss >= 3 || !(DICT || SR) || !S.sound) return;
@@ -1084,6 +1091,7 @@ function logHist(slot, st) { if (!slot) return; S.history = S.history.filter(h =
 function endTalk() { hush(); if (S.contOn === 'sr' || S.contOn === 'dict') { S.listening = false; buf = ''; S.interim = ''; clearTimeout(bufT); clearTimeout(S.contT); } else contStop(); const T = S.talk; pastSave(T); if (S.thread === 'cur') S.thread = T ? T.t0 : null; if (T && T.slot && T.segs.length) logHist(T.slot, T.i >= T.segs.length ? '들음' : '중간 종료'); S.talk = null; S.listening = false; S.screen = 'air'; render(); }
 function answer(t, after) {
   const T = S.talk; let full = t;
+  S.nuCnt = /(못 알아들었|잘 못 들었|다시 한번 말씀)/.test(t || '') ? (S.nuCnt || 0) + 1 : 0;  // 못 알아들은 답이 이어지면(주변 대화 등) 자동 다시 듣기를 멈춤
   contEnsure();
   if (!after && T.resumeAt != null && T.resumeAt < T.segs.length) { full += ' 브리핑 이어서 들을까요?'; T.pendingResume = true; }
   const v = T.nextView || null; T.nextView = null; T.view = v;
