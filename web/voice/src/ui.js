@@ -1814,6 +1814,20 @@ try { const sv = localStorage.getItem('kiba-snap'); if (sv) useSnap(sv, false); 
 document.addEventListener('submit', e => { if (e.target.id !== 'kcomp') return; e.preventDefault(); const t = $('kctxt'), v = (t.value || '').trim(); if (!v) return; t.blur(); if (S.thread !== 'cur' && S.talk) endTalk(); S.thread = null; submit(v); });
 $('form').addEventListener('submit', e => { e.preventDefault(); const t = $('txt'); const v = t.value; t.value = ''; submit(v); });
 try { speechSynthesis.onvoiceschanged = () => { renderEng(); if (S.screen === 'setup') renderPhone(); }; } catch (e) { }
+// ---------- 시작 화면: 영웅문S#을 켜는 것부터 (앱을 새로 열 때 한 번, 누르면 바로 넘어감)
+(function launch() {
+  if (window.claude || /[?&]nosplash=1/.test(location.search)) return;
+  try { if (sessionStorage.getItem('kiba-launched')) return; sessionStorage.setItem('kiba-launched', '1'); } catch (e) { }
+  S.screen = 'home';
+  const el = document.createElement('div'); el.className = 'ksplash'; el.setAttribute('aria-label', '영웅문S# 시작 화면');
+  el.innerHTML = `<div class="ksp-top"><p>출근 준비하면서, <b>귀로</b> 듣는 내 투자</p><h1><em>키바</em> 음성 비서</h1></div>
+  <div class="ksp-spin" aria-hidden="true"></div>
+  <div class="ksp-art"><img src="kiba-wave.png" alt="" width="190" height="190"></div>
+  <div class="ksp-bot"><b>키움증권</b><small>영웅문S#</small></div>`;
+  $('phone').appendChild(el);
+  const go = () => { if (el.dataset.out) return; el.dataset.out = '1'; el.classList.add('out'); setTimeout(() => el.remove(), 400); };
+  el.addEventListener('pointerdown', go); setTimeout(go, 1800);
+})();
 render();
 if (window.claude && window.claude.use) {
   window.claude.use('dictation').then(x => { if (x) { DICT = x; wireDict(); render(); } }).catch(() => { });
