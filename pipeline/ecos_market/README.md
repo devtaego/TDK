@@ -54,14 +54,12 @@ python -m pip install -r pipeline\ecos_market\requirements.txt
 
 $air = "C:\Users\KDA\Documents\ChatGPT\2차 프로젝트(air)"
 $env:AIR_DUCKDB_ROOT = "$HOME\Documents\TDK-work\duckdb"   # 판 관리 DuckDB. 공유 폴더 밖에 둔다 (.wal 문제)
-python pipeline\ecos_market\collect_market_rates.py `
-  --env "$air\dev-handoff\shared\ecos\.env" `
-  --output "$air\analysis-data\parquet\ecos\market-rates"
+python pipeline\ecos_market\collect_market_rates.py --output "$air\analysis-data\parquet\ecos\market-rates"
 ```
 
-- 키는 `--env` 의 `.env` 에서 `ECOS_API_KEY` 를 읽고, 파일이 없으면 환경변수를 본다 (위 경로는 data_analysis ECOS 수집기가 쓰던 자리).
-  수집기는 키를 화면·파일에 남기지 않는다.
-  다른 곳에 있으면 `$env:ECOS_API_KEY = Read-Host "ECOS 키"` 로 넣고 `--env` 를 빼고 돌린다
+- 키는 기본으로 `C:\Users\<사용자>\Documents\ChatGPT\2차 프로젝트(air)\dev-handoff\shared\ecos\.env` 의 `ECOS_API_KEY` 를 읽는다
+  (data_analysis ECOS 수집기와 같은 파일). 다른 곳이면 `$env:AIR_ECOS_ENV = "<.env 경로>"` 또는 `--env`.
+  파일에 키가 없으면 환경변수 `ECOS_API_KEY` 를 보고, 그것도 없으면 바로 멈춘다. 수집기는 키를 화면·파일에 남기지 않는다.
 - 기본 범위: 2021-12-06 ~ 어제 (다른 ECOS 계열·DART 목록과 같은 5년). 3계열 × 약 1,230행
 - 끝나면 마지막 줄에 run 폴더 경로가 나온다. `manifest.json` 의 `status` 가 `succeeded` 여야 한다
 

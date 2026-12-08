@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -41,6 +42,10 @@ from collect_indicators import (RULE, canonical, digest, metadata_contract, open
 REPO = HERE.parent.parent
 DEFAULT_HOLIDAYS = REPO / "app" / "data" / "krx_holidays.json"
 KST = ZoneInfo("Asia/Seoul")
+# ECOS 키: data_analysis ECOS 수집기가 쓰는 .env 를 그대로 쓴다 (dev-handoff\shared\ecos\.env 의 ECOS_API_KEY).
+# 다른 곳이면 AIR_ECOS_ENV 환경변수나 --env 로 바꾼다
+DEFAULT_ENV = Path(os.environ.get("AIR_ECOS_ENV") or
+                   Path.home() / "Documents" / "ChatGPT" / "2차 프로젝트(air)" / "dev-handoff" / "shared" / "ecos" / ".env")
 
 
 # ---------- 거래일 ----------
@@ -161,6 +166,8 @@ def collect(args) -> int:
     make_service = args.start <= service_start
 
     key = "sample" if args.sample else configured_api_key(args.env)
+    if not key:
+        raise ValueError(f"ECOS_API_KEY 를 찾지 못했습니다: {args.env} (없으면 환경변수 ECOS_API_KEY)")
     page_size = 10 if args.sample else 500
     run_id = str(uuid.uuid4())
     run_path = args.output / "runs" / run_id
@@ -251,7 +258,8 @@ def main(argv=None) -> int:
     p.add_argument("--output", type=Path, required=True,
                    help="analysis-data\\parquet\\ecos\\market-rates (runs\\<run_id> 가 생긴다)")
     p.add_argument("--duckdb-name", default="ecos_market.duckdb")
-    p.add_argument("--env", type=Path, default=HERE / ".env", help="ECOS_API_KEY 가 있는 .env (없으면 환경변수)")
+    p.add_argument("--env", type=Path, default=DEFAULT_ENV,
+                   help="ECOS_API_KEY 가 있는 .env. 기본 dev-handoff\\shared\\ecos\\.env (AIR_ECOS_ENV 로 바꿀 수 있다)")
     p.add_argument("--sample", action="store_true", help="ECOS 견본 키(한 번에 10행). 짧은 기간 시험용")
     return collect(p.parse_args(argv))
 
