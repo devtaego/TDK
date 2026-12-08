@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     eleven_voice_id: str = "aiUUgjHa4mpHf6UenZuf"  # 기본: 미나(차분한 젊은 여성). 바꾸려면 .env ELEVEN_VOICE_ID
     eleven_model: str = "eleven_flash_v2_5"  # 한국어 지원, 가장 빠른 모델
     eleven_format: str = "mp3_22050_32"
+    eleven_stt_model: str = "scribe_v2"  # 질문 받아쓰기 (키바야 다음 말)
+    daily_stt_calls: int = 800  # 질문 받아쓰기 하루 호출 상한 (0이면 상한 없음)
     daily_tts_chars: int = 20000  # 하루 클로바 합성 글자 상한 (비용 관리). 넘으면 맥 목소리·기기 음성. 0이면 무제한
 
     # 맥에서 돌리는 Whisper(whisper.cpp server) 받아쓰기 주소. 예: http://127.0.0.1:8178/inference

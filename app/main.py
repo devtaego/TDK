@@ -113,6 +113,7 @@ async def health():
             "realtime": realtime.status if settings.kiwoom_enabled else "off",
             "order": "mock" if settings.order_ready else "off",
             "stt": "whisper" if settings.whisper_url else "off",
+            "stt_ask": "eleven" if settings.elevenlabs_api_key else "off",
         },
     }
 
@@ -235,6 +236,30 @@ async def stt(request: Request):
     except Exception:
         raise HTTPException(status_code=503, detail="받아쓰기에 실패했어요")
     return {"text": text}
+
+
+@app.post("/v1/stt/ask", dependencies=[Depends(auth)])
+async def stt_ask(request: Request):
+    """질문 받아쓰기: '키바야' 다음 질문 소리(16kHz 모노 WAV, 최대 약 15초)를 일레븐랩스로 받아 적는다.
+    쿼리 w=힌트 단어(여러 번). 소리는 저장하지 않는다. 키가 없거나 실패하면 503 → 앱은 아이폰 인식 결과를 쓴다."""
+    from . import stt_eleven
+    if not stt_eleven.ready():
+        raise HTTPException(status_code=503, detail="질문 받아쓰기가 꺼져 있어요")
+    body = await request.body()
+    if not body or len(body) > 520_000 or body[:4] != b"RIFF":
+        raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
+    from .services import market as _mk
+    words = [w for w in request.query_params.getlist("w")][:100]
+    terms = stt_eleven.keyterms(words, sorted(_mk._held_names)[:30])
+    import time as _time
+    t0 = _time.monotonic()
+    try:
+        text = await stt_eleven.transcribe(body, terms)
+    except Exception:
+        raise HTTPException(status_code=503, detail="받아쓰기에 실패했어요")
+    if not text:
+        raise HTTPException(status_code=503, detail="받아쓰기 결과가 없어요")
+    return {"text": text, "ms": int((_time.monotonic() - t0) * 1000)}
 
 
 def _diag_wav(body: bytes) -> None:

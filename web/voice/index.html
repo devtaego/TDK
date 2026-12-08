@@ -1673,6 +1673,21 @@ function demoAlert() {
   liveAlert(a);
 }
 // 키바 홈 '오늘 한눈에': 내 계좌 오늘 변화, 다음 브리핑, 가장 최근 알림 (키바가 먼저 챙겨 준다는 걸 첫 화면에서 보여 줌)
+/* 홈 '내 계좌 오늘'을 키바가 읽어 줌: 홈 카드와 같은 값(같은 시세)으로 만들어 숫자가 어긋나지 않게 */
+function acctBrief() {
+  const sn = snap(), P = A.portfolio(sn), ez = S.mode === 'easy', d = Math.round(P.d);
+  const hs = A.HOLD.filter(h => h.qty);
+  const mv = hs.map(s => ({ s, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c) && Math.abs(x.c) >= 0.05).sort((x, y) => Math.abs(y.c) - Math.abs(x.c)).slice(0, 3);
+  const dir = (c, n) => ez ? (c >= 0 ? '올랐어요' : '떨어졌어요') : (c >= 0 ? '상승' : '하락') + (n ? '했어요' : '');
+  const say = [];
+  say.push(Math.abs(d) < 1000 ? '오늘 내 계좌는 어제와 거의 같아요.' : `오늘 내 계좌는 어제보다 ${A.kmoney(d)} ${d >= 0 ? '늘었어요' : '줄었어요'}. ${A.pct(P.dp, 2)} ${dir(P.dp, true)}.`);
+  say.push(`지금 평가금액은 ${A.kmoney(P.val)}이고, 산 값과 비교한 전체 수익률은 ${P.ret >= 0 ? '플러스' : '마이너스'} ${A.pct(P.ret, 2)}예요.`);
+  if (mv.length) say.push('오늘 많이 움직인 종목은 ' + mv.map((x, i) => `${x.s.name} ${A.pct(x.c)} ${ez ? (x.c >= 0 ? '오름' : '내림') : (x.c >= 0 ? '상승' : '하락')}`).join(', ') + '이에요.');
+  const best = hs.slice().sort((a, b) => (A.priceAt(b, sn) / b.avg) - (A.priceAt(a, sn) / a.avg));
+  if (best.length >= 2) { const b = best[0], w = best[best.length - 1], br = (A.priceAt(b, sn) / b.avg - 1) * 100, wr = (A.priceAt(w, sn) / w.avg - 1) * 100; say.push(`산 값 대비로는 ${iga(b.name)} ${br >= 0 ? '플러스' : '마이너스'} ${A.pct(br)}로 가장 좋고, ${iga(w.name)} ${wr >= 0 ? '플러스' : '마이너스'} ${A.pct(wr)}로 가장 낮아요.`); }
+  const view = { kind: 'pf', total: P.val, pr: P.ret, pnl: P.pl, day: d, dp: P.dp, rows: hs.map(h => ({ name: h.name, pr: (A.priceAt(h, sn) / h.avg - 1) * 100 })).sort((a, b) => b.pr - a.pr) };
+  return { text: say.join(' '), view };
+}
 function homeToday() {
   const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt, al = ezAlerts()[0], op = S.hx;
   const d = Math.round(P.d), amt = wt ? '불러오는 중…' : hide ? '••••' : (d >= 0 ? '+' : '−') + A.won(Math.abs(d)), pct = wt || hide ? '' : sign(P.dp, v => v.toFixed(2) + '%');
@@ -1685,7 +1700,7 @@ function homeToday() {
     ${row('acct', 'pie', `내 계좌 오늘 <span class="${cls(P.dp)}">${esc(amt)}</span>`, pct ? `<span class="${cls(P.dp)}">${esc(pct)}</span> · 눌러서 자세히` : '눌러서 자세히')}
     ${panel('acct', `${hide || wt ? '' : `<div class="khxr"><span>총 평가금액</span><b>${esc(A.won(Math.round(P.val)))}</b></div><div class="khxr"><span>전체 수익</span><b class="${cls(P.ret)}">${esc((P.pl >= 0 ? '+' : '−') + A.won(Math.abs(Math.round(P.pl))))} (${esc(sign(P.ret, v => v.toFixed(2) + '%'))})</b></div>`}
       ${mv.length ? `<div class="khxs">오늘 많이 움직인 종목</div>${mv.map(x => `<div class="khxr"><span>${esc(x.s.name)}</span><b class="${cls(x.d)}">${esc(sign(x.d, v => v.toFixed(2) + '%'))}</b></div>`).join('')}` : ''}
-      <div class="khxb"><button class="kbtn w" data-say="오늘 얼마나 벌었어?">${ki('play', 16)} 키바에게 듣기</button></div>`)}
+      <div class="khxb"><button class="kbtn w" data-act="acctsay">${ki('play', 16)} 키바에게 듣기</button></div>`)}
     ${g.line ? row('mkt', 'trendup', '오늘 시장', esc(g.line)) + panel('mkt', `<p>${esc(g.speech || g.line)}</p><div class="khxb"><button class="kbtn w" data-say="오늘 시장 어때?">${ki('play', 16)} 키바에게 듣기</button></div>`) : ''}
     ${row('brief', 'cal', '다음 ' + esc(nextBrief()), esc(BRIEF_WHAT[nextBrief.key] || '브리핑 미리 보기'))}
     ${panel('brief', `<p>${esc(nextBrief())}에 ${esc(eul(BRIEF_WHAT[nextBrief.key] || '오늘 소식'))} 전화처럼 알려 드려요.</p><div class="khxb"><button class="kbtn w" data-replay="${pvSlot()}">${ki('play', 16)} 지금 듣기</button><button class="kbtn w" data-go="air" data-ktab="alarm">${ki('alarm', 16)} 시간 바꾸기</button></div>`)}
@@ -2202,7 +2217,7 @@ const NSTT = NATIVE && window.webkit.messageHandlers.stt;
 function nativeDict() {
   const cb = { p: [], f: [], s: [] }; let on = false, pend = null, lastP = '';
   const emit = (k, v) => cb[k].forEach(f => { try { f(v); } catch (e) { } });
-  const words = () => ['키바야', '키바', '삼전', '하닉', '삼성전자', 'SK하이닉스', '엔비디아', '엔비', '테슬라', '테슬', '현차', '엔솔', '삼바', '셀트', 'SK바이오팜', '바팜', 'KT&G', '케이티앤지', '한미사이언스', '한미사', '내 수익률', '미국 증시', '브리핑', '공시', '코스피', '코스닥', '얼마야', '왜 떨어졌어', '왜 올랐어'].concat(...((typeof A !== 'undefined' && A.HOLD) || []).map(x => [x.name].concat(x.al || []))).filter(Boolean).slice(0, 60);
+  const words = () => ['키바야', '키바', '삼전', '하닉', '삼성전자', 'SK하이닉스', '엔비디아', '엔비', '테슬라', '테슬', '현차', '엔솔', '삼바', '셀트', 'SK바이오팜', '바팜', 'KT&G', '케이티앤지', '한미사이언스', '한미사', '내 수익률', '미국 증시', '브리핑', '공시', '코스피', '코스닥', '얼마야', '왜 떨어졌어', '왜 올랐어', '얼마예요', '어때', '알려 줘', '그만', '다음', '매수', '매도', '주문', '지정가', '뉴스', '일정', '환율', '나스닥'].concat(...[].concat((typeof A !== 'undefined' && A.HOLD) || [], (typeof A !== 'undefined' && A.WATCH) || [], (typeof A !== 'undefined' && A.US) || []).map(x => [x.name].concat(x.al || []))).filter((w, i, a) => w && a.indexOf(w) === i).slice(0, 100);
   window.kibaStt = o => {
     if (!o) return;
     if (o.type === 'log') { diag('ns ' + o.text); return; }
@@ -2224,7 +2239,7 @@ function nativeDict() {
     if (o.type === 'partial') { lastP = o.text; emit('p', { text: o.text }); }
     else {  // 인식 후보가 여러 개면 키바가 알아듣는 문장(종목·질문이 맞는 것)을 고름
       let t = o.text; try { if (o.alts && o.alts.length > 1) t = bestAlt(o.alts.map(x => ({ transcript: x }))).transcript || t; } catch (e) { }
-      lastP = ''; diag('ns final ' + t.slice(0, 30) + (t !== o.text ? ' (후보: ' + o.text.slice(0, 20) + ')' : '')); emit('f', { text: t });
+      lastP = ''; diag('ns final ' + t.slice(0, 30) + (t !== o.text ? ' (후보: ' + o.text.slice(0, 20) + ')' : '') + (o.srv != null ? ` [${o.srv ? 'srv' : 'dev'} c=${o.conf != null ? (+o.conf).toFixed(2) : '-'} ${o.ms || 0}ms n=${(o.alts || []).length}]` : '')); emit('f', { text: t });
     }
   };
   return {
@@ -2243,6 +2258,14 @@ function nativeDict() {
     flush() { const t = lastP; lastP = ''; diag('tap-end ns ' + t.slice(0, 30)); try { NSTT.postMessage({ cmd: 'reset' }); } catch (e) { } return Promise.resolve(t); },
   };
 }
+// 질문을 듣는 동안은 애플 서버 인식(종목명이 더 정확), '키바야' 대기는 기기 안. 앱 3판부터 (옛 앱은 모르는 명령이면 듣기를 멈춤)
+let nsMode = null;
+setInterval(() => {
+  if (!NSTT || !(window.KIBA_APPV >= 3)) return;
+  const want = !!(S.listening || S.awake || (S.screen === 'order' && S.order));
+  if (want === nsMode) return; nsMode = want;
+  try { NSTT.postMessage({ cmd: 'mode', srv: want }); } catch (e) { }
+}, 200);
 function whSend(sr) {
   const wav = whWav(WH.buf, WH.n, sr); WH.last = Date.now();
   const keep = sr * 0.5; while (WH.buf.length > 1 && WH.n - WH.buf[0].length > keep) WH.n -= WH.buf.shift().length;  // 0.5초만 겹치게 남김
@@ -3057,7 +3080,7 @@ function scrAir() {
   <div class="ksec kpast">지난 대화${list.length > 4 ? '<button data-go="air" data-ktab="talk">모두 보기</button>' : ''}</div>
   ${list.length ? `<div class="card klist">${list.slice(0, 4).map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>` : `<p class="kempty">아직 대화가 없어요. “삼성전자 왜 떨어졌어?”처럼 말로 물어보세요.</p>`}`;
   }
-  return sb() + `<div class="body kpad">${kbHead(tab === 'alarm' ? 'brief' : tab, tab === 'alarm' ? 'air' : 'home')}${main}</div>${fab && tab !== 'alarm' ? kfab() : ''}`;
+  return sb() + `<div class="body kpad">${kbHead(tab === 'alarm' ? 'brief' : tab, tab === 'alarm' ? 'air' : 'home')}${main}</div>${fab && tab !== 'alarm' && tab !== 'home' ? kfab() : ''}`;
 }
 // ---------- 간편모드 화면 (피그마 '간편모드' 페이지 · KIBA 간편 화면 v2 개선안 기준)
 const ezHm = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + '시' + (m ? ' ' + m + '분' : ''); };
@@ -3280,6 +3303,7 @@ function viewCard(v, at) {
     const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
     return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
     <div class="kvp"><span>${wonN(v.total)}원</span><em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em></div>
+    ${v.day != null ? `<div class="kvs">오늘 <b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원 (${v.dp > 0 ? '+' : ''}${(Math.round(v.dp * 100) / 100).toFixed(2)}%)</b></div>` : ''}
     <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
     <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
     <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar"><i class="${sgn(r.pr)}" style="width:${Math.max(3, Math.abs(r.pr) / mx * 100)}%"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
@@ -3319,7 +3343,7 @@ function scrTalk() {
     ${brief && T.segs[T.i] ? briefChips(T.segs[T.i].t) : ''}
     ${(() => { const blk = !hear && !think && !brief && T.me && T.cap === T.lastSay ? ansBlock(T.cap, T.view, null) : ''; return blk || `<div class="cap" aria-live="polite">${emNum(T.cap)}</div>`; })()}
     ${asked ? stockCard() : ''}
-    ${T.sayit && S.speaking ? `<button class="kbtn w ksayit kfill" data-act="sayit"${fillAttr()}>${ki('pause', 18)} 멈추기</button>` : S.typedQuiet && S.set.quietType !== false && T.lastSay && !hear ? `<button class="kbtn w ksayit" data-act="sayit">${ki('play', 18)} 소리로 듣기</button>` : ''}
+    ${T.sayit && S.speaking ? `<button class="kbtn w ksayit kfill" data-act="sayit"${fillAttr()}>${ki('pause', 18)} 멈추기</button>` : T.lastSay && !hear && !brief && !think && !S.speaking ? `<button class="kbtn w ksayit" data-act="sayit">${ki('play', 18)} ${S.typedQuiet && S.set.quietType !== false ? '소리로 듣기' : '다시 듣기'}</button>` : ''}
     ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? liveCap(S.interim) : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="color:#c27a00;font-size:13px">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
   </div>
@@ -3695,6 +3719,7 @@ document.addEventListener('click', e => {
   else if (d.go) { if (d.go === 'talk' && !S.talk) return; if (d.ktab === 'alert' && !(S.screen === 'air' && S.ktab === 'alert')) S.alertFrom = { screen: S.screen, ktab: S.ktab, ssub: S.ssub }; if (d.ktab) { S.ktab = d.ktab; S.thread = null; S.alEdit = null; } if (d.go === 'setup') S.ssub = null; else if (d.go === 'air' && S.screen !== 'air' && !d.ktab) S.ktab = 'home'; /* 다른 화면에서 키바로 올 때만 홈으로. 종·탭처럼 갈 탭이 정해져 있으면 그 탭으로 */ S.screen = d.go; S.note = ''; render(); const b = $('scr').querySelector('.body'); if (b && d.ktab) b.scrollTop = 0; return; }
   if (d.slot) { try { ac(); } catch (x) { } trigger(d.slot); return; }
   if (d.mode) { setMode(d.mode); return; }
+  if (d.act === 'acctsay') { if (pfWait()) return; const r = acctBrief(); if (S.ring) accept(); if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); const T = S.talk; S.typedQuiet = false; T.me = '오늘 내 계좌 어때?'; T.log.push({ u: T.me }); T.nextView = r.view; answer(r.text); return; }
   if (d.say) { submit(d.say); return; }
   if (d.tsay != null) { const i = +d.tsay, L = S.thread === 'cur' && S.talk ? S.talk.log : (pastLoad().find(p => p.t0 === S.thread) || { log: [] }).log, m = L[i];
     if (S.tsay === i && S.speaking) { hush(); S.speaking = false; S.tsay = null; render(); return; }
@@ -3768,7 +3793,7 @@ document.addEventListener('click', e => {
   else if (a === 'kend') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
   else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } hush(); $('txt').focus(); } render(); }
   else if (a === 'talktype') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '궁금한 걸 글자로 써 주세요.'; } S.screen = 'talk'; document.documentElement.classList.add('kbd'); render(); setTimeout(() => $('txt').focus(), 50); }
-  else if (a === 'sayit') { if (S.talk && S.talk.sayit && S.speaking) { hush(); S.speaking = false; S.talk.sayit = false; S.typedQuiet = true; render(); } else if (S.talk) { const T = S.talk; S.typedQuiet = false; T.sayit = true; say(T.lastSay || T.cap, () => { T.sayit = false; S.typedQuiet = true; render(); }); render(); } }
+  else if (a === 'sayit') { if (S.talk && S.talk.sayit && S.speaking) { hush(); S.speaking = false; S.talk.sayit = false; if (S.talk.sayQ != null) S.typedQuiet = S.talk.sayQ; render(); } else if (S.talk) { const T = S.talk, q = S.typedQuiet; T.sayQ = q; S.typedQuiet = false; T.sayit = true; say(T.lastSay || T.cap, () => { T.sayit = false; S.typedQuiet = q; render(); }); render(); } }
   else if (a === 'pfref') livePoll(true);
   else if (a === 'chart') chartToggle(b.dataset.code);
   else if (a === 'tonew') { S.newMsg = false; const ob = $('scr').querySelector('.kthread'); if (ob) ob.scrollTo({ top: ob.scrollHeight, behavior: 'smooth' }); renderPhone(); }

@@ -305,7 +305,13 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         rate = day / max(total - day, 1) * 100
         if mode == "easy":
             return f"오늘 갖고 계신 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}.", ["get_portfolio"]
-        return f"오늘 내 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}. {pct(rate)} {'올랐어요' if day >= 0 else '떨어졌어요'}.", ["get_portfolio"]
+        cost = sum(h.qty * h.avg_price for h in hs) or 0
+        ret = (total / cost - 1) * 100 if cost else 0.0
+        movers = sorted((h for h in hs if abs(h.change_rate) >= 0.05), key=lambda h: -abs(h.change_rate))[:3]
+        extra = f" 지금 평가금액은 {krw_approx(total)}이고, 산 값과 비교한 전체 수익률은 {'플러스' if ret >= 0 else '마이너스'} {pct(ret)}예요." if cost else ""
+        if movers:
+            extra += " 오늘 많이 움직인 종목은 " + ", ".join(f"{h.name} {pct(h.change_rate)} {'상승' if h.change_rate >= 0 else '하락'}" for h in movers) + "이에요."
+        return f"오늘 내 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}. {pct(rate)} {'올랐어요' if day >= 0 else '떨어졌어요'}.{extra}", ["get_portfolio"]
     if not code and re.search(r"(외국인|기관).{0,6}(뭐|어떤|무슨|어느).{0,6}(샀|사|팔|팔았)|(외국인|기관).{0,4}(많이)?\s?(산|판)\s?(거|종목)", message):
         hs = await market.holdings()
         if not hs:

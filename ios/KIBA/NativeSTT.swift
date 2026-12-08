@@ -23,6 +23,10 @@ final class NativeSTT {
     private var lastFrames = -1
     private var watch: Timer?
     private var errs = 0  // 기기 안 인식이 연달아 실패하면(한국어 모델 없음 등) 애플 서버 인식으로 바꿈
+    // 질문을 듣는 동안(웹이 mode srv=true)은 애플 서버 인식: 한국어 종목명이 더 정확하다. '키바야' 대기는 기기 안(빠르고 횟수 제한 없음)
+    private var srv = false
+    private var srvErrs = 0  // 서버 인식이 연달아 실패하면(네트워크 등) 이번 질문은 기기 안으로
+    private var t0 = Date()  // 문장 시작 시각 (기록용)
 
     static var state: String {
         switch SFSpeechRecognizer.authorizationStatus() {
@@ -82,6 +86,14 @@ final class NativeSTT {
         send(["type": "state", "state": "listening"])
     }
 
+    // 웹이 듣는 모드를 알려 줌: 질문 듣기(srv=true) / 대기(false). 말하는 중이 아니면 바로 새 작업으로 바꿈
+    func mode(srv want: Bool) {
+        guard want != srv else { return }
+        srv = want; srvErrs = 0
+        send(["type": "log", "text": "mode \(want ? "server" : "device")"])
+        if on && last.isEmpty { silence?.invalidate(); newTask() }
+    }
+
     // '말하기 끝'으로 웹이 지금 문장을 가져갔으면, 같은 문장이 final로 또 오지 않게 새로 시작
     func reset() { guard on else { return }; silence?.invalidate(); silence = nil; newTask() }
 
@@ -126,7 +138,10 @@ final class NativeSTT {
         let r = SFSpeechAudioBufferRecognitionRequest()
         r.shouldReportPartialResults = true
         r.contextualStrings = words
-        if rec.supportsOnDeviceRecognition && errs < 4 { r.requiresOnDeviceRecognition = true }  // 기기 안에서 처리: 빠르고 1분 제한 없음
+        let useSrv = srv && srvErrs < 2
+        if !useSrv && rec.supportsOnDeviceRecognition && errs < 4 { r.requiresOnDeviceRecognition = true }  // 기기 안에서 처리: 빠르고 1분 제한 없음
+        if useSrv { r.taskHint = .search }  // 짧은 질문 위주
+        t0 = Date()
         if #available(iOS 16.0, *) { r.addsPunctuation = false }
         req = r
         task = rec.recognitionTask(with: r) { [weak self] res, err in
@@ -134,8 +149,14 @@ final class NativeSTT {
                 guard let self, self.on, g == self.gen else { return }
                 if let res {
                     self.errs = 0
+                    if useSrv { self.srvErrs = 0 }
                     let t = res.bestTranscription.formattedString
-                    if res.isFinal { self.finish(t); return }
+                    if res.isFinal {
+                        self.alts = res.transcriptions.prefix(3).map { $0.formattedString }
+                        let segs = res.bestTranscription.segments
+                        self.conf = segs.isEmpty ? -1 : segs.map { Double($0.confidence) }.reduce(0, +) / Double(segs.count)
+                        self.finish(t); return
+                    }
                     if t != self.last {
                         self.last = t
                         self.alts = res.transcriptions.prefix(3).map { $0.formattedString }
@@ -149,7 +170,7 @@ final class NativeSTT {
                         }
                     }
                 } else if let err {
-                    self.errs += 1
+                    if useSrv { self.srvErrs += 1; if self.srvErrs == 2 { self.send(["type": "log", "text": "server fail, device \((err as NSError).code)"]) } } else { self.errs += 1 }
                     if self.errs == 4 { self.send(["type": "log", "text": "on-device fail, server \((err as NSError).code)"]) }
                     // 말이 없어서 끝난 경우 등: 잠깐 쉬고 다시 들음
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if self.on && g == self.gen { self.newTask() } }
@@ -158,11 +179,16 @@ final class NativeSTT {
         }
     }
 
+    private var conf: Double = -1  // 최종 결과의 평균 확신도 (0~1, 모르면 -1)
+
     private func finish(_ t: String) {
         silence?.invalidate(); silence = nil
         let text = t.trimmingCharacters(in: .whitespaces)
-        if !text.isEmpty { send(["type": "final", "text": text, "alts": alts]) }
-        alts = []
+        if !text.isEmpty {
+            let ms = Int(Date().timeIntervalSince(t0) * 1000)
+            send(["type": "final", "text": text, "alts": alts, "srv": srv && srvErrs < 2, "conf": conf, "ms": ms])
+        }
+        alts = []; conf = -1
         newTask()
     }
 
