@@ -93,6 +93,11 @@ def _has_batchim(word: str) -> bool:
 
 def base_rate_speech(b: dict, mode: str = "normal") -> str:
     rate = f"{b['rate']:g}%"
+    if mode == "easy":  # 쉽게: 초등학생 수준 (예측 아님, 뜻만)
+        msg = f"나라에서 정하는 기본 이자, 기준금리는 지금 {rate}예요."
+        if b.get("before") is not None and b.get("since"):
+            msg += f" 지난번보다 조금 {'올렸어요' if b['rate'] > b['before'] else '내렸어요'}."
+        return msg + " 은행 이자도 보통 이걸 따라 움직여요."
     msg = f"한국은행 기준금리는 지금 연 {rate}예요."
     if b.get("before") is not None and b.get("since"):
         d = b["since"]
@@ -101,6 +106,4 @@ def base_rate_speech(b: dict, mode: str = "normal") -> str:
         if mode == "investor":  # 자세히: 짧게 숫자 위주
             return f"기준금리 연 {rate}, {d.month}월 {d.day}일 {round(abs(diff) * 100)}bp {'인상' if diff > 0 else '인하'}, 직전 {b['before']:g}%."
         msg += f" {d.month}월 {d.day}일에 {b['before']:g}%에서 {abs(diff):g}%포인트 {verb} 거예요."
-    if mode == "easy":  # 쉽게: 기준금리가 무엇과 이어지는지 한 문장 (예측 아님)
-        msg += " 기준금리는 은행 예금과 대출 이자의 기준이 되는 금리예요."
     return msg

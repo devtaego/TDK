@@ -50,5 +50,5 @@ def test_easy_and_detailed_modes_sound_different(monkeypatch):
     for q in ["삼성전자 얼마야", "내 수익률 어때", "종목별 수익률 알려줘", "기준금리 얼마야"]:
         e, d = run(q, "easy"), run(q, "investor")
         assert e != d, q
-    assert "평균 단가" in run("삼성전자 얼마야", "investor") and "산 값보다" in run("삼성전자 얼마야", "easy")
+    assert "평균 단가" in run("삼성전자 얼마야", "investor") and "처음 샀을 때보다" in run("삼성전자 얼마야", "easy")
     assert "%" not in run("종목별 수익률 알려줘", "easy")

@@ -73,7 +73,7 @@ def test_chat_why_includes_precedent(monkeypatch):
 def test_chat_past_question_goes_to_precedent(monkeypatch):
     install(monkeypatch)
     reply, _ = asyncio.run(chat.rule_based("하이닉스 예전에도 이런 공시 있었어?", "easy"))
-    assert "비슷한 공시를 3번" in reply
+    assert "비슷한 발표를 3번" in reply
 
 
 def test_briefing_merges_cause_disclosure_into_anomaly(monkeypatch):

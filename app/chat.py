@@ -29,6 +29,14 @@ QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가�
 PF_RE = re.compile(r"종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
 
 
+def easy_move(rate: float) -> str:
+    """쉽게(초등학생 수준): 퍼센트 대신 '조금/꽤/많이'."""
+    if abs(rate) < 0.05:
+        return "거의 그대로예요"
+    size = "조금" if abs(rate) < 1 else "꽤" if abs(rate) < 3 else "많이"
+    return f"{size} {'올랐어요' if rate > 0 else '내렸어요'}"
+
+
 def _pnl(h) -> float:
     return h.value - h.value / (1 + h.profit_rate / 100) if h.profit_rate > -100 else 0.0
 
@@ -41,7 +49,7 @@ def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
     def one(h) -> str:
         pr = h.profit_rate
         if mode == "easy":  # 쉽게: 퍼센트 대신 내 돈으로 얼마
-            return f"{josa(h.name, '은는')} 산 값보다 {gain(_pnl(h))}"
+            return f"{josa(h.name, '은는')} 처음 샀을 때보다 {gain(_pnl(h))}"
         if mode == "investor":
             return f"{h.name} {pct(pr)} {'수익' if pr >= 0 else '손실'}, 손익 {signed_krw(_pnl(h))}, 비중 {h.value / total * 100:.0f}%"
         return f"{h.name} {pct(pr)} {'수익' if pr >= 0 else '손실'}, {gain(_pnl(h))}"
@@ -65,7 +73,7 @@ def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
     cost = sum(h.value - _pnl(h) for h in hs)
     tot = (total / cost - 1) * 100 if cost else 0.0
     if mode == "easy":
-        return "종목별로 알려드릴게요. " + ". ".join(one(h) for h in rows) + f". 전체로는 산 값보다 {gain(total - cost)}."
+        return "하나씩 알려 드릴게요. " + ". ".join(one(h) for h in rows) + f". 모두 합치면 처음 샀을 때보다 {gain(total - cost)}."
     return f"종목별로 알려드릴게요. " + ". ".join(one(h) for h in rows) + f". 전체로는 {pct(tot)} {'수익' if tot >= 0 else '손실'}이에요."
 
 
@@ -262,7 +270,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         r = await move_reason(code, mode)
         if not r["text"]:
             return "시세를 가져오지 못했어요.", ["get_move_reason"]
-        return f"{josa(r['name'], '은는')} 오늘 {move(r['change_rate'])}. {r['text']}", ["get_move_reason"]
+        return f"{josa(r['name'], '은는')} 오늘 {easy_move(r['change_rate']) if mode == 'easy' else move(r['change_rate'])}. {r['text']}", ["get_move_reason"]
     if code and "공시" in t:
         q = await market.quote(code)
         d = await market.disclosures([code])
@@ -302,18 +310,18 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return "시세를 가져오지 못했어요.", ["get_quote"]
         hs = {h.code: h for h in await market.holdings()}
         h = hs.get(code)
-        if mode == "easy":  # 쉽게: 어제와 비교, 내 돈으로 얼마
-            msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {move(q.change_rate)}."
+        if mode == "easy":  # 쉽게(초등학생 수준): 퍼센트·용어 없이, 숫자는 둘까지
+            msg = f"{q.name} 한 주는 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {easy_move(q.change_rate)}."
             if h:
-                msg += f" 갖고 계신 {h.qty}주는 산 값보다 {gain(_pnl(h))}."
-        elif mode == "investor":  # 자세히: 짧게 숫자 위주 (평균 단가·수익률·평가손익)
+                msg += f" 갖고 계신 걸 다 합치면 처음 샀을 때보다 {gain(_pnl(h))}."
+        elif mode == "investor":  # (화면에서는 안 씀) 숫자 위주
             msg = f"{q.name} {price_text(q.price, q.currency)}, 전일 대비 {move(q.change_rate, False)}."
             if h:
                 msg += f" 보유 {h.qty}주, 평균 단가 {krw(h.avg_price)}, 수익률 {pct(h.profit_rate)} {'수익' if h.profit_rate >= 0 else '손실'}, 평가손익 {signed_krw(_pnl(h))}."
-        else:
-            msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {move(q.change_rate)}."
+        else:  # 자세히: 자연스러운 문장에 퍼센트·평균 단가·내 돈
+            msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {move(q.change_rate)}."
             if h:
-                msg += f" 보유하신 {h.qty}주 기준 수익률은 {pct(h.profit_rate)} {'수익' if h.profit_rate >= 0 else '손실'}이에요."
+                msg += f" 갖고 계신 {h.qty}주는 평균 {krw(h.avg_price)}에 사셨고, 수익률은 {pct(h.profit_rate)}, {gain(_pnl(h))}."
         return msg, ["get_quote"]
     if any(k in t for k in ["수익", "잔고", "보유", "내주식", "내종목", "자산", "계좌", "포트폴리오", "움직인"]):
         hs = await market.holdings()
@@ -330,13 +338,14 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             pick = f"가장 많이 오른 종목은 {josa_ro(best.name)}, {move(best.change_rate)}."
         else:
             pick = f"오늘은 오른 종목이 없고, {josa(worst.name, '이가')} {move(worst.change_rate)}."
-        msg = f"총 평가금액은 {krw_approx(total)}이고, {whole}. 오늘은 {gain(day)}. {pick}"
-        if mode == "easy":  # 쉽게: 퍼센트보다 내 돈으로
-            msg = f"지금 계좌는 {krw_approx(total)}이에요. 산 값보다 {gain(total - cost)}. 오늘 하루로는 {gain(day)}. {pick}"
-            msg += " 종목 이름을 말씀하시면 자세히 알려드릴게요."
-        elif mode == "investor":  # 자세히: 숫자 위주
+        if mode == "easy":  # 쉽게: 용어 없이, 숫자는 둘까지
+            top = f"오늘은 {josa(best.name, '이가')} 가장 많이 올랐어요." if best.change_rate > 0 else f"오늘은 {josa(worst.name, '이가')} 가장 많이 내렸어요."
+            msg = f"가진 주식을 지금 다 합치면 {krw_approx(total)}이에요. 처음 샀을 때보다 {gain(total - cost)}. {top}"
+        elif mode == "investor":  # (화면에서는 안 씀) 숫자 위주
             msg = (f"평가금액 {krw_approx(total)}, 누적 수익률 {pct(pr)} {'수익' if pr >= 0 else '손실'}, 평가손익 {signed_krw(total - cost)}. "
                    f"당일 손익 {signed_krw(day)}. 최대 상승 {best.name} {move(best.change_rate, False)}, 최대 하락 {worst.name} {move(worst.change_rate, False)}.")
+        else:  # 자세히: 쉬운 문장에 퍼센트와 내 돈
+            msg = f"지금 계좌는 {krw_approx(total)}이에요. 산 값보다 {pct(pr)}, {gain(total - cost)}. 오늘 하루로는 {gain(day)}. {pick}"
         return msg, ["get_portfolio"]
     return "죄송해요, 잘 못 알아들었어요. 종목 이름이나 '내 수익률', '미국 증시'처럼 말씀해 주세요.", []
 

@@ -1,12 +1,12 @@
 {
 const A = window.Air, SL = A.SLOTS;
 const ORDER = ['morning', 'commute', 'work', 'lunch', 'evening', 'night', 'sat', 'sun'];
-const ML = { easy: '쉽게', pro: '자세히' };  // 설명 방식은 두 가지 (예전 '일반'은 '쉽게'로)
+const ML = { easy: '쉽게', normal: '자세히' };  // 설명 방식 두 가지: 쉽게(초등학생도 알아듣게) / 자세히(퍼센트·평균 단가까지 자연스러운 문장). 예전 '투자자'는 '자세히'로
 const INFO = [['overseas', '해외 증시'], ['hold', '보유 종목'], ['watch', '관심 종목'], ['news', '뉴스·공시'], ['sched', '경제 일정']];
 const WL = [['035720', '카카오'], ['012450', '한화에어로스페이스'], ['엔비디아', '엔비디아'], ['테슬라', '테슬라']];
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 const S = {
-  screen: 'home', slot: 'commute', clock: { day: '평일', time: '08:20' }, mode: 'easy', sound: true,
+  screen: 'home', slot: 'commute', clock: { day: '평일', time: '08:20' }, mode: 'normal', sound: true,
   set: {
     alarms: { morning: { on: true, t: '06:30' }, lunch: { on: true, t: '12:20' }, evening: { on: true, t: '18:40' }, night: { on: true, t: '23:00' }, sat: { on: true, t: '11:00' }, sun: { on: true, t: '20:00' } },
     days: ['월', '화', '수', '목', '금'], info: { overseas: true, hold: true, watch: true, news: true, sched: true },
@@ -192,7 +192,7 @@ if (location.protocol.indexOf('http') === 0) {
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
     apiFetch('/v1/users/' + API.user + '/settings', {}).then(r => r.ok ? r.json() : null).then(st => {
-      if (st) { S.mode = st.mode === 'investor' ? 'pro' : 'easy'; if (st.mode === 'normal') apiMode('easy'); if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
+      if (st) { S.mode = st.mode === 'easy' ? 'easy' : 'normal'; if (st.mode === 'investor') apiMode('normal'); if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
       if (st && st.ui) uiRestore(st.ui);
       render();
     }).catch(() => render());
@@ -1589,7 +1589,7 @@ function scrSetup() {
   <button class="card kdevc" data-act="ssub" data-sub="device" aria-label="기기 설정 열기"><b>KIBA는 이런 기기에서 들을 수 있어요</b><span class="kdevr">${[['phone', 'iPhone'], ['watch', '워치'], ['ear', '이어폰']].map(([i, n]) => `<span><span class="kchip s">${ki(i)}</span>${n}</span>`).join('')}</span></button>
   <div class="card knext" style="padding:14px 13px!important"><span class="kchip s">${ki('link')}</span><span style="flex:1"><b style="font-size:18px">${real ? '영웅문 계좌 연결됨' : '영웅문 계좌 미연결'}</b><span>${real ? '실시간 키움 데이터' + (OMOCK() ? ' · 모의투자 주문' : '') : '가상 데이터로 보여 드려요'}</span></span></div>
   <div class="ksec">듣는 방식</div>
-  <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '어려운 말 없이, 퍼센트보다 내 돈으로 얼마인지 말해 줘요.', pro: '숫자 위주로 짧게. 평균 단가·비중·평가손익·과거 공시 수치까지.' }[S.mode] || ''}</div></div>
+  <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '초등학생도 알아듣게. 어려운 말과 퍼센트 없이 내 돈으로 얼마인지 말해 줘요.', normal: '퍼센트, 평균 단가, 공시 이름까지 넣어서 자연스럽게 말해 줘요.' }[S.mode] || ''}</div></div>
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   ${IOS || NATIVE || /[?&]micguide=1/.test(location.search) ? (() => { const ok = micOk(), den = NATIVE ? micDen() : MICPERM === 'denied';
     return `<div class="card"><div class="row"><span>${nsrNeed() ? '마이크·음성 인식' : '마이크'} <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b><br><span class="k">${ok ? '“키바야”를 바로 들을 수 있어요' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span>${ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`}</div></div>`; })() : ''}
