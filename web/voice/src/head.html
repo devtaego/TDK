@@ -743,6 +743,14 @@ details.kfull{height:auto;font-size:14px;color:var(--k-mut)}details.kfull summar
 @media (prefers-reduced-motion:reduce){.kwk i{animation:none}}
 /* 상단 KIBA 이름은 가운데 고정 (피그마) */
 .khd{position:relative}.khd .ttl{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none}
+/* 소리로 듣는 동안 버튼에 진행도만큼 분홍이 왼쪽부터 차오름 */
+.kfill{background-image:linear-gradient(rgba(230,0,118,.16),rgba(230,0,118,.16))!important;background-repeat:no-repeat!important;background-size:0% 100%;animation:kfill var(--pd,4s) linear var(--pe,0s) forwards}
+@keyframes kfill{from{background-size:0% 100%}to{background-size:100% 100%}}
+@media (prefers-reduced-motion:reduce){.kfill{animation-duration:0s;background-size:100% 100%}}
+/* 글로 쓰기: 자막 카드 오른쪽 위 작은 버튼 (아래 버튼줄은 말하기·정지만) */
+.khrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kkbd2{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 11px;border-radius:16px;border:1px solid var(--k-line);background:#fff;color:var(--k-ink);font:600 13px/1 inherit;white-space:nowrap;flex:none}
+.kkbd2[aria-pressed="true"]{background:var(--k-a1);border-color:var(--k-a1);color:#fff}
 </style>
 </head>
 <body>
