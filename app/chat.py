@@ -98,7 +98,7 @@ def _prune_sessions() -> None:
         _sessions.pop(next(iter(_sessions)))
 
 MODE_GUIDE = {
-    "easy": "투자 초보에게 말하듯 전문 용어를 풀어서 설명한다.",
+    "easy": "투자 초보에게 말하듯 전문 용어를 풀어서 설명한다. 보합·순매수·시가총액 같은 말 대신 '거의 그대로', '산 게 더 많아요'처럼 쉬운 말로 한다.",
     "normal": "일반 투자자 눈높이로 핵심 숫자와 함께 설명한다.",
     "investor": "숙련 투자자에게 말하듯 군더더기 없이 숫자 위주로 말한다.",
 }
@@ -108,7 +108,8 @@ SYSTEM_PROMPT = """너는 키움증권 영웅문 안의 음성 투자 비서 '�
 
 규칙:
 - 한국어로, 귀로 듣기 좋게 2~3문장 이내로 답한다. 목록·표·이모지·마크다운 금지.
-- 숫자는 '21만 2천 원', '6.8% 올랐어요'처럼 읽기 쉽게 말한다.
+- 숫자는 '21만 2천 원', '6.8% 올랐어요'처럼 읽기 쉽게 말한다. 퍼센트는 소수 첫째 자리까지, 지수는 소수점 없이 '5,296'처럼 말한다.
+- 도구 결과에 suggested_speech가 있으면 그 문장을 우선 쓴다.
 - 데이터는 반드시 도구로 조회해서 답한다. 모르는 건 추측하지 말고 모른다고 한다.
 - 특정 종목을 사라/팔라는 추천이나 주가 예측은 하지 않는다. 정보와 사실만 전달한다.
 - "왜 올랐어/내렸어"는 get_move_reason으로 근거를 확인하고, 원인은 "~로 보여요"처럼 단정하지 않는다. 과거 공시 반응은 지나간 기록일 뿐 앞으로를 뜻하지 않는다고 덧붙인다.
@@ -307,10 +308,10 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         buy = max(vals, key=lambda v: v[1]); sell = min(vals, key=lambda v: v[1])
         parts = []
         if buy[1] > 0:
-            parts.append(f"{josa(buy[0], '은는')} {krw_approx(buy[1])}어치 {'더 샀어요' if mode == 'easy' else '순매수예요'}")
+            parts.append(f"{josa(buy[0], '을를')} {krw_approx(buy[1])}어치 {'산 것보다 더 많이 샀어요' if mode == 'easy' else '순매수했어요'}.")
         if sell[1] < 0:
-            parts.append(f"{josa(sell[0], '은는')} {krw_approx(-sell[1])}어치 {'더 팔았어요' if mode == 'easy' else '순매도예요'}")
-        return f"내 종목 중 오늘 {whon}이 " + ", ".join(parts) + ".", ["get_investor_flow"]
+            parts.append(f"{josa(sell[0], '은는' if parts else '을를')} {krw_approx(-sell[1])}어치 {'산 것보다 더 많이 팔았어요' if mode == 'easy' else '순매도했어요'}.")
+        return f"오늘 {whon}{'은' if whon == '외국인' else '은'} 내 종목 중 " + " ".join(parts), ["get_investor_flow"]
     if not code and re.search(r"시장\s?(요약|어때|어땠|상황|분위기)|시황|증시\s?(요약|어때|상황)|장\s?(어때|어땠|분위기)", message) and not re.search(r"미국|해외|나스닥|뉴욕", message):
         idx = await market.kr_indices()
         if not idx:
@@ -505,6 +506,16 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
 
 # ---------- LLM ----------
 _NOT_UNDERSTOOD = "못 알아들었"
+
+
+def tidy_llm(text: str, mode: Mode) -> str:
+    """Claude 답을 규칙 답과 같은 모양으로: 마크다운 기호 제거, 퍼센트 소수 첫째 자리, 지수 소수점 제거, 쉽게 모드 용어."""
+    t = re.sub(r"[*#`>]+|^\s*[-•]\s*", "", text, flags=re.M)
+    t = re.sub(r"(\d+\.\d{2,})\s?%", lambda m: f"{float(m.group(1)):.1f}%", t)
+    t = re.sub(r"(?<![\d.])(\d{1,3}(?:,\d{3})+|\d{4,})\.\d{1,2}(?![\d%])", lambda m: f"{round(float(m.group(0).replace(',', ''))):,}", t)
+    if mode == "easy":
+        t = t.replace("보합이에요", "거의 그대로예요").replace("보합", "거의 그대로")
+    return re.sub(r"\s+", " ", t).strip()
 # Claude 답에서 투자 권유·주가 예측으로 들리는 표현 (나오면 그 답은 쓰지 않음)
 _UNSAFE = re.compile(r"(사|파|매수하|매도하|담으|정리하)(세요|시길|는 게 좋)|추천(해|드려|합니다)|오를 (거|것)|내릴 (거|것)|떨어질 (거|것)|상승할 (거|것)|하락할 (거|것)|목표가는")
 
@@ -600,7 +611,7 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
         try:
             r2, u2, e2 = await llm_answer(history, mode)
             if r2 and not _UNSAFE.search(r2):
-                reply, used, ended, by_llm = r2, u2, e2, True
+                reply, used, ended, by_llm = tidy_llm(r2, mode), u2, e2, True
         except Exception:
             pass
         if not by_llm:

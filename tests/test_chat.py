@@ -132,3 +132,9 @@ def test_demo_questions_from_device_check(monkeypatch):
     assert "잘 못 알아들었" not in ask("관심 종목 알려줘")
     news = ask("내 종목 뉴스 알려줘")
     assert "삼성전자, 삼성전자" not in news and "SK하이닉스, SK하이닉스" not in news
+
+
+def test_llm_answer_tidied_like_rules():
+    from app.chat import tidy_llm
+    out = tidy_llm("**코스피**는 5296.48로 1.46% 올랐고 SK하이닉스는 보합이에요.", "easy")
+    assert "5,296" in out and "1.5%" in out and "*" not in out and "거의 그대로예요" in out
