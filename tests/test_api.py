@@ -174,4 +174,4 @@ def test_diag_masks_heard_text(caplog):
     with caplog.at_level(logging.WARNING, logger="kiba.diag"):
         r = client.post("/v1/diag", json={"m": "ns final 수업 중입니다"}, )
     if r.status_code == 200:
-        assert "수업" not in caplog.text and "[5자]" in caplog.text
+        assert "수업" not in caplog.text and "[6자]" in caplog.text

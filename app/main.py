@@ -167,7 +167,7 @@ async def diag(req: DiagReq):
     m = req.m
     if os.getenv("KIBA_DIAG_TEXT") != "1":  # 들은 말은 기본으로 남기지 않음: 한글·숫자 덩어리는 글자 수로만
         import re
-        m = re.sub(r"[가-힣0-9][가-힣0-9\s,.?!]*", lambda x: f"[{len(re.sub(r'\\s', '', x.group()))}자]", m)
+        m = re.sub(r"[가-힣0-9][가-힣0-9\s,.?!]*", lambda x: "[" + str(len("".join(x.group().split()))) + "자]", m)
     logging.getLogger("kiba.diag").warning("app: %s", m)
     return {"ok": True}
 
