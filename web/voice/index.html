@@ -676,6 +676,8 @@ html.easy .scr .body.kyw.kpad{padding-bottom:calc(170px + env(safe-area-inset-bo
 .kml{display:flex;justify-content:space-between;width:230px;margin-top:-118px;margin-bottom:62px;font-size:22px;font-weight:600}.kml span{color:#7d8597;transition:color .3s .6s}.kml span.on{color:#fff;text-shadow:0 0 10px #4fd8ff}
 .kmt{margin:0;font-size:19px;color:#c9c9d1}.kmf{position:absolute;bottom:56px;margin:0;font-size:15px;font-weight:800;color:#fff}.kmf em{font-style:normal;color:#e4007f;margin:0 4px}
 .kysch{justify-content:space-between}.kysch .ph{color:#a3a0ab;font-size:15px}.ezxrow b{white-space:normal;word-break:keep-all;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.kmok{color:#14a44d;font-size:13px;margin-left:4px}.kmno{color:#d93025;font-size:13px;margin-left:4px}
+.kmicb{position:relative;margin-right:6px}.kmicb i{position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;border:2px solid #fff}.kmicb.on i{background:#14a44d;animation:kmp 1.6s ease-in-out infinite}.kmicb.off i{background:#a3a0ab}.kmicb.no i{background:#d93025}.kmicb.no{color:#d93025}@keyframes kmp{50%{transform:scale(1.35)}}@media (prefers-reduced-motion:reduce){.kmicb.on i{animation:none}}
 </style>
 </head>
 <body>
@@ -1761,9 +1763,9 @@ function contStart() {
   if (SR) {
     try {
       brec = new SR(); brec.lang = 'ko-KR'; brec.continuous = true; brec.interimResults = true;
-      brec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) contHear(e.results[i][0].transcript, e.results[i].isFinal); };
+      brec.onresult = e => { if (S.micNoInput) { S.micNoInput = false; renderPhone(); } pulse(); for (let i = e.resultIndex; i < e.results.length; i++) contHear(e.results[i][0].transcript, e.results[i].isFinal); };
       brec.onstart = () => { const re = (S.contFails || 0) >= 2; S.contLive = true; S.contFails = 0; if ((re && S.listening) || S.speaking) renderPhone(); };
-      brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) { contStop(); if (e.error === 'not-allowed' && !window.claude) micDeniedCheck(); } };
+      brec.onerror = e => { micErr(e); if (/not-allowed|service-not-allowed/.test(e.error)) { contStop(); if (e.error === 'not-allowed' && !window.claude) micDeniedCheck(); } };
       // 아이폰 사파리는 받아쓰기가 수시로 끝나고(키바 목소리 재생, 한 문장 확정 뒤) 바로 다시 켜면 실패할 때가 많아서, 잠깐 쉬었다가 될 때까지 다시 켠다
       brec.onend = () => { S.contLive = false; S.contEndAt = Date.now(); if (S.speaking) renderPhone(); if (S.contOn === 'sr' && brec) contRestart(); };
       brec.start(); S.contOn = 'sr';
@@ -2028,8 +2030,8 @@ function wakeOn() {
   if (SR) {
     try {
       wrec = new SR(); wrec.lang = 'ko-KR'; wrec.continuous = true; wrec.interimResults = true;
-      wrec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) wakeHear(e.results[i][0].transcript, e.results[i].isFinal); };
-      wrec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) wakeOff('이 화면에서는 마이크를 쓸 수 없어서 호출어를 켤 수 없어요.'); };
+      wrec.onresult = e => { if (S.micNoInput) { S.micNoInput = false; renderPhone(); } pulse(); for (let i = e.resultIndex; i < e.results.length; i++) wakeHear(e.results[i][0].transcript, e.results[i].isFinal); };
+      wrec.onerror = e => { micErr(e); if (/not-allowed|service-not-allowed/.test(e.error)) wakeOff('이 화면에서는 마이크를 쓸 수 없어서 호출어를 켤 수 없어요.'); };
       wrec.onend = () => { if (S.wakeOn) { try { wrec.start(); } catch (x) { } } };
       wrec.start(); S.wakeOn = true; S.note = '“키바야”라고 부르면 바로 들어요.';
     } catch (e) { S.note = '호출어 대기를 시작하지 못했어요.'; }
@@ -2067,8 +2069,8 @@ function listen() {
   if (SR) {
     try {
       rec = new SR(); rec.lang = 'ko-KR'; rec.interimResults = true; rec.maxAlternatives = 5;
-      rec.onresult = e => { pulse(); const r = e.results[e.results.length - 1]; if (selfHeard(r[0].transcript)) return; S.interim = dropWake(r[0].transcript); if (r.isFinal) { S.interim = ''; S.listening = false; S.autoMiss = 0; if (!heardVoice()) { noiseOnly(); return; } const b = bestAlt(r); submit(b.transcript, b.confidence || null); } else renderPhone(); };
-      rec.onerror = e => { S.listening = false; if (auto || e.error === 'no-speech') { if (auto) S.autoMiss++; render(); return; } S.note = /not-allowed|service-not-allowed/.test(e.error) ? '이 화면에서는 마이크를 쓸 수 없어요. 아래 입력창에 글자로 말해 주세요.' : e.error === 'no-speech' ? '말소리가 들리지 않았어요. 다시 눌러 말해 주세요.' : '음성 인식 오류예요. 글자로도 말할 수 있어요.'; render(); };
+      rec.onresult = e => { if (S.micNoInput) { S.micNoInput = false; renderPhone(); } pulse(); const r = e.results[e.results.length - 1]; if (selfHeard(r[0].transcript)) return; S.interim = dropWake(r[0].transcript); if (r.isFinal) { S.interim = ''; S.listening = false; S.autoMiss = 0; if (!heardVoice()) { noiseOnly(); return; } const b = bestAlt(r); submit(b.transcript, b.confidence || null); } else renderPhone(); };
+      rec.onerror = e => { micErr(e); S.listening = false; if (auto || e.error === 'no-speech') { if (auto) S.autoMiss++; render(); return; } S.note = /not-allowed|service-not-allowed/.test(e.error) ? '이 화면에서는 마이크를 쓸 수 없어요. 아래 입력창에 글자로 말해 주세요.' : e.error === 'no-speech' ? '말소리가 들리지 않았어요. 다시 눌러 말해 주세요.' : '음성 인식 오류예요. 글자로도 말할 수 있어요.'; render(); };
       rec.onend = () => { S.listening = false; S.interim = ''; render(); };
       rec.start(); S.listening = true; S.note = '';
     } catch (e) { S.note = '음성 인식을 시작하지 못했어요. 글자로 입력해 주세요.'; }
@@ -2305,11 +2307,19 @@ const pfHead = t => `<div class="klbl kpfh"><span>${t}${API.on && A.HOLD.some(x 
 const pfWait = () => location.protocol.indexOf('http') === 0 && !API.pf && !API.noServer;
 const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만 원';
 // 키바 화면 공통 머리: 뒤로 · KIBA · 음성 · 내 정보 · 메뉴, 그 아래 탭 (홈·대화·브리핑·알림·설정)
+/* 키바 상단 마이크 상태: 초록 = 듣는 중, 회색 = 대기 꺼짐(누르면 켬), 빨강 = 권한 없음·소리 안 들어옴(누르면 해결 방법) */
+// 마이크 장치에서 소리를 못 받으면(다른 앱이 쓰는 중 등) 상단 표시를 빨강으로
+function micErr(e) { if (e && e.error === 'audio-capture') { S.micNoInput = true; S.note = '마이크 소리가 안 들어와요. 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'; renderPhone(); setTimeout(() => { S.note = ''; renderPhone(); }, 4000); } }
+function micBadge() {
+  const bad = !micOk() || S.micNoInput, on = !bad && (S.wakeOn || S.listening || S.contOn);
+  const st = bad ? 'no' : on ? 'on' : 'off', lab = bad ? '마이크 확인 필요' : on ? '마이크 듣는 중' : '마이크 대기 꺼짐';
+  return `<button class="kib kmicb ${st}" data-act="micbadge" aria-label="${lab}" title="${lab}">${ki('mic', 18)}<i></i></button>`;
+}
 function kbHead(tab, back, extra) {
   const EZ = isEasy(), t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
   // 일반모드(피그마 최신): 뒤로 · KIBA · 일반/간편 토글 · 알림 종, 탭은 홈·브리핑·설정 (대화 목록은 홈 '지난 대화'로 합침)
   const bk = tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : tab === 'talk' && !EZ ? 'data-go="air" data-ktab="home"' : `data-go="${back || 'home'}"`;
-  return `<div class="kstick"><div class="khd"><button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
+  return `<div class="kstick"><div class="khd"><button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span>${micBadge()}<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
   <nav class="ktabs${EZ ? '' : ' k3'}">${t.filter(x => x[0] !== 'alert' && (EZ || x[0] !== 'talk')).map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
 const kfab = t => isEasy() ? `<div class="ezdock"><button class="ezbar" data-act="talknow">${ki('mic', 24)} ${t || '말하기'}</button></div>` : `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-talk.png" alt="" width="44" height="44"></button>`;
@@ -2696,7 +2706,8 @@ function scrSetup() {
   <div class="ksec">듣는 방식</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  ${(IOS && !NATIVE) || /[?&]micguide=1/.test(location.search) ? `<div class="card"><div class="row"><span>마이크 허용<br><span class="k">${micOk() ? '허용됨 · 허용 창이 자주 뜨면 설정에서 바꾸는 방법 보기' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span><button class="btn g" data-act="${micOk() ? 'micguide' : 'micok'}" style="height:44px;font-size:14px">${micOk() ? '방법 보기' : '허용하기'}</button></div></div>` : ''}
+  ${IOS || NATIVE || /[?&]micguide=1/.test(location.search) ? (() => { const ok = micOk(), den = NATIVE ? window.KIBA_MIC === 'denied' : MICPERM === 'denied';
+    return `<div class="card"><div class="row"><span>마이크 <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b><br><span class="k">${ok ? '“키바야”를 바로 들을 수 있어요' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span>${ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`}</div></div>`; })() : ''}
   <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중 더 잘 알아듣기<br><span class="k">키바가 말하는 동안만 맥 Whisper로 “키바야”를 확인해요 · 소리는 저장 안 함</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
   <details class="kmore"><summary>더 보기 · 브리핑 내용, 관심 종목, 목소리 등록, 근무 시간, 대화 기록</summary>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
@@ -2989,8 +3000,25 @@ function micDeniedCheck() {
     if (navigator.permissions && navigator.permissions.query) { navigator.permissions.query({ name: 'microphone' }).then(p => { if (p.state === 'denied') deny(); }).catch(() => { }); }
   } catch (x) { }
 }
-// Safari 웹사이트 설정에서 이미 '허용'이면 허용 시트 없이 바로 씀
-try { navigator.permissions && navigator.permissions.query({ name: 'microphone' }).then(p => { if (p.state === 'granted' && !micOk()) { try { localStorage.setItem('kiba-micok', '1'); } catch (e) { } if (S.micGuide) { S.micGuide = null; renderPhone(); } } }).catch(() => { }); } catch (e) { }
+// 실제 마이크 승인 상태를 확인 (저장된 기록만 믿지 않음): 열 때·앱으로 돌아올 때·권한이 바뀔 때
+//  granted → 통과 / denied → '마이크가 꺼져 있어요' / prompt(묻기) → 키바에 들어갈 때 허용 안내
+let MICPERM = '';
+function micPermSync() {
+  if (NATIVE || window.claude) return;
+  try {
+    navigator.permissions.query({ name: 'microphone' }).then(p => {
+      const apply = () => {
+        MICPERM = p.state;
+        if (p.state === 'granted') { try { localStorage.setItem('kiba-micok', '1'); } catch (e) { } if (S.micGuide === 'ask' || S.micGuide === 'deny') { S.micGuide = null; setTimeout(standbyOn, 50); } }
+        else { try { localStorage.removeItem('kiba-micok'); } catch (e) { } if (p.state === 'denied' && S.micGuide === 'ask') S.micGuide = 'deny'; }
+        micGuideCheck(); renderPhone();
+      };
+      apply(); p.onchange = apply;
+    }).catch(() => { });
+  } catch (e) { }
+}
+micPermSync();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') micPermSync(); });
 function micAsk() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { S.micGuide = 'deny'; render(); return; }
   navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(st => {
@@ -3134,6 +3162,7 @@ document.addEventListener('click', e => {
   else if (a === 'ezrate') { const R = [0.85, 1.0, 1.15], i = R.findIndex(r => Math.abs(r - S.set.rate) < 0.08); S.set.rate = R[(i + 1) % R.length]; render(); }
   else if (a === 'snooze') { const k = S.ring; stopRing(); S.ring = null; S.screen = 'air'; S.note = '10분 뒤에 다시 알려 드릴게요.'; render(); setTimeout(() => { if (!S.talk && !S.ring) { S.ring = k; S.screen = 'call'; startRing(); render(); } }, 600000); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
+  else if (a === 'micbadge') { if (micOk() && S.micNoInput) { S.micNoInput = false; S.note = '마이크를 다시 켜 볼게요. 다른 앱이 마이크를 쓰고 있으면 닫아 주세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3000); if (S.wakeOn) wakeOff(''); setTimeout(wakeOn, 300); } else if (!micOk()) { S.micGuide = NATIVE ? (window.KIBA_MIC === 'denied' ? 'deny' : 'ask') : (MICPERM === 'denied' ? 'deny' : 'ask'); render(); } else if (!S.wakeOn) wakeOn(); else { S.note = '마이크가 켜져 있어요. “키바야”라고 불러 보세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }
   else if (a === 'accept') accept();
   else if (a === 'decline') decline();
