@@ -65,13 +65,13 @@ def before_move(item: NewsItem, move_day: date, now: datetime) -> bool:
 
 
 def when_text(t: datetime, today: date) -> str:
-    """'어제 장 마감 뒤 18시 21분' / '오늘 오전 10시 12분' (귀로 듣는 문장이라 괄호를 쓰지 않는다)"""
+    """'어제 장 마감 뒤(18시 21분)' / '오늘 오전 10시 12분'"""
     day = clock.spoken_day(t.date(), today)
     hm = f"{t.hour}시" + (f" {t.minute}분" if t.minute else "")
     if t.time() >= clock.MARKET_CLOSE:
-        return f"{day} 장 마감 뒤 {hm}"
+        return f"{day} 장 마감 뒤({hm})"
     if t.time() < clock.MARKET_OPEN:
-        return f"{day} 장 시작 전 {hm}"
+        return f"{day} 장 시작 전({hm})"
     return f"{day} {'오전' if t.hour < 12 else '오후'} {hm}"
 
 
@@ -109,7 +109,7 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
         n = max(news, key=importance.base_score)
         return Cause("news", f"관련해서 {headline(n.title)}, 이런 보도가 있었어요", n)
     if not market_removed and market_explains(rate, index):
-        return Cause("market", f"{index.name}도 {abs(index.change_rate):.1f}% {'올라서' if index.change_rate > 0 else '내려서'}, 개별 이슈보다는 "
+        return Cause("market", f"{index.name}도 {index.change_rate:+.1f}% 움직여서, 개별 이슈보다는 "
                                "시장 전체 흐름을 따라 움직인 것으로 보여요")
     if abs(z) < 1.5:
         return Cause("normal", "평소 움직이는 범위 안이라 특별한 이유를 찾기는 어려워요")
