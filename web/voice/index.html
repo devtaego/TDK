@@ -1654,7 +1654,7 @@ function contStart() {
       brec = new SR(); brec.lang = 'ko-KR'; brec.continuous = true; brec.interimResults = true;
       brec.onresult = e => { pulse(); for (let i = e.resultIndex; i < e.results.length; i++) contHear(e.results[i][0].transcript, e.results[i].isFinal); };
       brec.onstart = () => { const re = (S.contFails || 0) >= 2; S.contLive = true; S.contFails = 0; if ((re && S.listening) || S.speaking) renderPhone(); };
-      brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) { contStop(); if (IOS && !S.micGuide) { S.micGuide = 'deny'; renderPhone(); } } };
+      brec.onerror = e => { if (/not-allowed|service-not-allowed/.test(e.error)) { contStop(); if (e.error === 'not-allowed' && !window.claude) { try { localStorage.removeItem('kiba-micok'); } catch (x) { } S.micGuide = 'deny'; renderPhone(); } } };
       // 아이폰 사파리는 받아쓰기가 수시로 끝나고(키바 목소리 재생, 한 문장 확정 뒤) 바로 다시 켜면 실패할 때가 많아서, 잠깐 쉬었다가 될 때까지 다시 켠다
       brec.onend = () => { S.contLive = false; S.contEndAt = Date.now(); if (S.speaking) renderPhone(); if (S.contOn === 'sr' && brec) contRestart(); };
       brec.start(); S.contOn = 'sr';
@@ -2787,22 +2787,28 @@ function notiHTML() {
   return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 중요 변화 · 진동으로 알림</div><b>SK하이닉스 ${sign(r.c, v => v.toFixed(1) + '%')}, 평소의 ${r.anom.toFixed(1)}배</b><div style="font-size:13px;color:#55515b">HBM 장기 공급 계약 공시가 나왔어요. 내 자산 영향 ${sign(Math.round(r.dw), A.kmoney)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="notilisten">이어폰으로 듣기</button><button class="btn g" style="height:36px;font-size:13px" data-act="notilater">나중에</button></div></div></div>`;
 }
 // ---------- 아이폰 첫 실행 마이크 안내: 버튼으로 한 번 허용받고(그 마이크를 계속 다시 씀), 막혔으면 설정에서 '허용'으로 바꾸는 길을 보여 줌
-function micGuideCheck() { }  // 첫 실행 팝업 없이 설정 › 마이크 허용에서 처리
+// 키바는 마이크 허용이 있어야 쓸 수 있음: 키바 화면에 들어오면 허용 전까지 안내 창으로 막음 (시스템 허용 창은 버튼을 누를 때만 뜸)
+function micGuideCheck() {
+  if (window.claude) return;
+  const kiba = /^(air|talk|call|setup)$/.test(S.screen);
+  if (kiba && !micOk()) { if (!S.micGuide) S.micGuide = 'ask'; }
+  else if (!kiba || micOk()) { if (S.micGuide === 'ask' || (!kiba && S.micGuide)) S.micGuide = null; }
+}
 function micGuideHTML() {
   const st = S.micGuide, ez = isEasy();
   const steps = ['아이폰 <b>설정</b> 앱을 열어요', '<b>앱</b> › <b>Safari</b>로 들어가요 (iOS 17 이하는 바로 Safari)', '<b>마이크</b>를 눌러 <b>허용</b>으로 바꿔요', '키바로 돌아와 <b>다시 시도</b>를 눌러요'];
   return `<div class="kmg${ez ? ' ez' : ''}" role="dialog" aria-modal="true" aria-labelledby="kmgt"><div class="kmgc">
   <img src="kiba-talk.png" alt="키바" width="${ez ? 96 : 80}" height="${ez ? 96 : 80}">
-  ${st === 'ask' ? `<h2 id="kmgt">마이크를 한 번만 허용해 주세요</h2>
+  ${st === 'ask' ? `<h2 id="kmgt">키바는 마이크가 있어야 쓸 수 있어요</h2>
   <p>“키바야”라고 부르면 바로 들으려고 마이크를 써요. 소리는 저장하지 않아요.</p>
   <p class="k">다음 창에서 <b>허용</b>을 눌러 주세요. 두 번 물으면 둘 다 허용해 주세요.</p>
   <button class="kbtn kmgb" data-act="micok">${ki('mic')} 마이크 허용하기</button>
-  <button class="kmgl" data-act="micskip">나중에 할게요</button>`
+  <button class="kmgl" data-act="micback">영웅문으로 돌아가기</button>`
   : `<h2 id="kmgt">마이크가 꺼져 있어요</h2>
-  <p>설정에서 한 번만 바꾸면 다음부터 묻지 않아요.</p>
+  <p>키바를 쓰려면 마이크를 허용해 주세요. 설정에서 한 번만 바꾸면 돼요.</p>
   <ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol>
   <button class="kbtn kmgb" data-act="micok">다시 시도</button>
-  <button class="kmgl" data-act="micskip">말 대신 화면으로 쓸게요</button>`}
+  <button class="kmgl" data-act="micback">영웅문으로 돌아가기</button>`}
   </div></div>`;
 }
 function micAsk() {
@@ -2933,14 +2939,14 @@ document.addEventListener('click', e => {
   if (a === 'mic') { S.autoMiss = 0; listen(); }
   else if (a === 'easy') { easySwitch(!isEasy()); }
   else if (a === 'micok') micAsk();
-  else if (a === 'micskip') { S.micGuide = null; try { localStorage.setItem('kiba-micok', 'skip'); } catch (x) { } render(); }
+  else if (a === 'micback') { S.micGuide = null; S.screen = 'home'; render(); }
   else if (a === 'micguide') { S.micGuide = 'deny'; render(); }
   else if (a === 'whisper') { S.set.whisper = S.set.whisper === false; try { localStorage.setItem('kiba-wh', S.set.whisper ? '1' : '0'); } catch (x) { } if (!S.set.whisper) whStop(); render(); }
   else if (a === 'reheard') { S.interim = ''; render(); }
   else if (a === 'ezmode') { const ks = Object.keys(ML); setMode(ks[(ks.indexOf(S.mode) + 1) % ks.length]); }
   else if (a === 'ezrate') { const R = [0.85, 1.0, 1.15], i = R.findIndex(r => Math.abs(r - S.set.rate) < 0.08); S.set.rate = R[(i + 1) % R.length]; render(); }
   else if (a === 'snooze') { const k = S.ring; stopRing(); S.ring = null; S.screen = 'air'; S.note = '10분 뒤에 다시 알려 드릴게요.'; render(); setTimeout(() => { if (!S.talk && !S.ring) { S.ring = k; S.screen = 'call'; startRing(); render(); } }, 600000); }
-  else if (a === 'talknow') { try { localStorage.setItem('kiba-micok', '1'); } catch (x) { } S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
+  else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }
   else if (a === 'accept') accept();
   else if (a === 'decline') decline();
