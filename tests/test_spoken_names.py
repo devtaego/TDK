@@ -41,3 +41,16 @@ def test_prefix_before_fuzzy():
         assert m.resolve_code("콘텐트리 얼마야") == "036420"
     finally:
         mk._listed = old
+
+
+def test_short_name_needs_boundary():
+    from app.services import market as mk
+    m = mk.MarketService()
+    mk._listed, old = {"테스": "095610", "삼성전자": "005930"}, mk._listed
+    try:
+        assert m.resolve_code("아무말 테스트 문장입니다") is None
+        assert m.resolve_code("테스 얼마야") == "095610"
+        assert m.resolve_code("테스얼마야") == "095610"
+        assert m.resolve_code("삼전 얼마야") == "005930"
+    finally:
+        mk._listed = old

@@ -199,7 +199,10 @@ def spoken(s: str) -> str:
     return r
 
 
-def _find(t: str, names: dict[str, str]) -> str | None:
+_AFTER_OK = re.compile(r"^(은|는|이|가|량|수량|평단|평균|을|를|도|의|랑|이랑|하고|만|에|와|과|주|얼마|왜|어때|어떄|뉴스|공시|주가|가격|시세|현재가|지금|오늘|요즘|몇|좀|전망|차트|사|팔|매수|매도|수익|$)")
+
+
+def _find(t: str, names: dict[str, str], raw: str | None = None) -> str | None:
     """긴 이름부터 찾되, 이름 바로 뒤에 '우'가 붙으면(우선주 '삼성전자우') 보통주로 잘못 잡지 않는다.
     글자 그대로 못 찾으면 영문 약자를 읽는 소리로 바꿔 한 번 더 찾는다 (삼성SDS ↔ 삼성에스디에스)."""
     order = sorted(names, key=len, reverse=True)
@@ -207,6 +210,13 @@ def _find(t: str, names: dict[str, str]) -> str | None:
         key = name.replace(" ", "").lower()
         i = t.find(key) if key else -1
         if i >= 0 and not t[i + len(key):].startswith("우"):
+            # 두 글자 한글 이름('테스')은 뒤에 다른 글자가 붙어 있으면 다른 낱말('테스트')이므로 건너뜀
+            if raw is not None and len(key) <= 2 and re.fullmatch(r"[가-힣]+", key):
+                rr = re.sub(r"\s+", " ", raw.lower())
+                ok = any(_AFTER_OK.match(rr[m.end():].lstrip()) or rr[m.end():m.end() + 1] in (" ", "", ",", "?", ".")
+                         for m in re.finditer(re.escape(key), rr))
+                if not ok:
+                    continue
             return names[name]
     ts = spoken(t)
     for name in sorted(names, key=lambda n: len(spoken(n.replace(" ", "").lower())), reverse=True):
@@ -387,11 +397,11 @@ class MarketService:
             names = {**_listed, **names}
         elif settings.dart_enabled or settings.krx_enabled:
             # 목록을 아직 받는 중이면 기다리지 않는다 (서버 전체가 15초 멈추던 문제). 보유 종목·별칭에 없을 때만 받는다
-            hit = _find(t, names)
+            hit = _find(t, names, text)
             if hit:
                 return hit
             names = {**_listed_names(), **names}
-        return _find(t, names)
+        return _find(t, names, text)
 
     async def search(self, q: str, n: int = 8) -> list[dict]:
         """관심 종목 추가용 이름 검색: 상장사 목록·별칭·보유 종목·미국 주요 종목에서 이름에 q가 들어간 것 (앞부분 일치 먼저)."""
@@ -548,7 +558,7 @@ class MarketService:
     # ----- 해외 지수: 지수 추종 ETF 시세로 대신함 (지수 값이 아니라 ETF 가격·등락률이다) -----
     async def overseas(self) -> list[IndexQuote]:
         real = self._us_indices if (self.kiwoom or settings.fred_enabled) else None
-        return await self._cached("overseas", 300, real, [])
+        return await self._cached("overseas", 300, real, [], stale=1800)
 
     async def _us_indices(self) -> list[IndexQuote]:
         """미국 지수: 추종 ETF 시세(나스닥100·S&P500·다우, 같은 시각 기준). ETF를 못 받으면 FRED 실지수 종가."""
@@ -573,10 +583,17 @@ class MarketService:
         res = await asyncio.gather(*(self.kiwoom.us_quote(code, ex) for _, code, ex in US_INDEX_ETFS), return_exceptions=True)
         out = []
         for (name, code, _), r in zip(US_INDEX_ETFS, res):
+            last = getattr(self, "_etf_last", None)
+            if last is None:
+                last = self._etf_last = {}
             if isinstance(r, IndexQuote):
-                out.append(IndexQuote(name=name, value=r.value, change_rate=r.change_rate))
-            else:  # 한 종목이 실패해도 나머지는 보여준다
-                log.warning("%s 미국 ETF 조회 실패: %s", code, r)
+                q = IndexQuote(name=name, value=r.value, change_rate=r.change_rate)
+                last[name] = (time.monotonic(), q)
+                out.append(q)
+            else:  # 한 종목이 실패해도 나머지는 보여준다. 30분 안에 받은 값이 있으면 그 값으로 (서버를 켠 직후 대기 초과 등)
+                log.warning("%s 미국 ETF 조회 실패: %r", code, r)
+                if name in last and time.monotonic() - last[name][0] < 1800:
+                    out.append(last[name][1])
         return out
 
     async def kr_indices(self) -> list[IndexQuote]:
