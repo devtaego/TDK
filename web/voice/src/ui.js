@@ -2036,9 +2036,9 @@ function micDot() {
   return `<i class="kmicdot${on ? ' on' : ''}" title="${on ? '키바야 듣는 중' : '마이크 잠깐 꺼짐'}" aria-label="${on ? '키바야 듣는 중' : '마이크 잠깐 꺼짐'}"></i>`;
 }
 // ---------- 화면용 답변 카드: 말로 들은 문장은 그대로 두고, 다시 볼 때 숫자를 한눈에 (서버 /v1/chat의 view, 없으면 문장을 항목으로 나눔)
-const wonN = n => Math.round(n).toLocaleString('ko-KR');
+const wonN = n => Math.round(n).toLocaleString('ko-KR').replace('-', '−');  // 빼기 기호는 홈과 같은 '−'
 const sgn = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
-const pctS = n => (n > 0 ? '+' : '') + (Math.round(n * 100) / 100).toFixed(2) + '%';
+const pctS = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(Math.round(n * 100) / 100).toFixed(2) + '%';
 function viewCard(v, at) {
   if (!v) return '';
   const when = at ? `<span class="kvat">${esc(at)} 기준</span>` : '';
@@ -2052,7 +2052,7 @@ function viewCard(v, at) {
     const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
     return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
     <div class="kvp"><span>${wonN(v.total)}<small>원</small></span>${v.day != null ? `<em class="kvc ${sgn(v.day)}">${dayW()} ${v.dp > 0 ? '+' : v.dp < 0 ? '−' : ''}${Math.abs(Math.round(v.dp * 100) / 100).toFixed(2)}%</em>` : `<em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em>`}</div>
-    ${v.day != null ? `<div class="kvs">${dayW()} <b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원</b> · 산 값 대비 <b class="${sgn(v.pr)}">${pctS(v.pr)}</b></div>` : ''}
+    ${v.day != null ? `<div class="kvs"><b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원</b> · 산 값 대비 <b class="${sgn(v.pr)}">${pctS(v.pr)}</b></div>` : ''}
     <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
     <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
     <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar kvbar2"><i class="${sgn(r.pr)}" style="width:${Math.max(2, Math.abs(r.pr) / mx * 50)}%;${r.pr >= 0 ? 'left:50%' : 'right:50%'}"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
