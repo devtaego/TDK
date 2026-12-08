@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from . import clock, speech, storage
 from .market_calendar import last_trading_day
-from .analysis import anomaly, cause, importance, precedent, team_anomaly
+from .analysis import anomaly, cause, event_impact, importance, precedent, team_anomaly
 from .analysis.impact import Impact, portfolio_impacts, total_profit_rate
 from .clients.supabase import sector_name
 from .schemas import BriefingItem, BriefingResponse, NewsItem, Quote, ScheduleEvent, Slot, UserSettings
@@ -330,8 +330,12 @@ async def schedule_items(c: Context) -> list[BriefingItem]:
                    for code in ev.codes)
 
     ranked = sorted(evs, key=lambda ev: -score(ev))[:2]  # 점수가 같으면 날짜 순 (안정 정렬)
+
+    def say(ev: ScheduleEvent) -> str:  # 거시 일정이면 내 종목 업종의 과거 반응을 덧붙인다 (공개 문장이 아니다)
+        extra = event_impact.reaction_text(ev.impacts, c.names, c.user.mode) if ev.impacts else ""
+        return speech.schedule_speech(ev) + (" " + extra if extra else "")
     return [BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title, score=score(ev) - n,
-                         speech=speech.schedule_speech(ev), data=ev.model_dump())
+                         speech=say(ev), data=ev.model_dump())
             for n, ev in enumerate(ranked)]
 
 

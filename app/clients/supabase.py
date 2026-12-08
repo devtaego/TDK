@@ -86,7 +86,7 @@ async def scheduled_rows(start: date, end: date, codes: list[str] | None = None)
     rows = [{"date": date.fromisoformat(v["scheduled_date"]),
              "title": re.sub(r"\s*\(\d{4}-\d{2}-\d{2}\)$", "", v["title"]),
              "type_code": v.get("type_code") or "", "codes": mine.get(v["event_version_id"], []),
-             "family": family_of(events[v["event_id"]]["case_key"])} for v in vers]
+             "family": family_of(events[v["event_id"]]["case_key"]), "version_id": v["event_version_id"]} for v in vers]
     return sorted(rows, key=lambda r: (r["date"], r["title"]))
 
 
@@ -131,6 +131,44 @@ async def anomalies(codes: list[str], since: date) -> list[dict]:
         x["bar_time"] = str(r["bar_time"])[:5] if r.get("bar_time") else None
         out.append(x)
     out.sort(key=lambda r: (r["trade_date"], abs(r["z_score"] or 0)), reverse=True)
+    return out
+
+
+# 다가오는 거시 일정 × 내 종목 업종의 과거 반응 (briefing 브랜치에서 가져옴, 2026-12-09)
+async def sector_reactions(version_ids: list[str], codes: list[str]) -> dict[str, list[dict]]:
+    """{event_version_id: [{code, sector, status, samples, reaction, mean_car_bps}]}.
+    근거는 데이터팀 업종 반응 프로필(event_instrument_impacts 1d → event_sector_impact_profiles).
+    reaction = 그 발표 다음 거래일 업종이 시장 대비 평소의 몇 배 움직였나. 예측이 아니라 지난 기록이다."""
+    if not version_ids or not codes:
+        return {}
+    async with httpx.AsyncClient(**settings.supabase_http) as c:
+        sym = {i["instrument_id"]: i["symbol"] for i in await _get(c, "instruments", [
+            ("select", "instrument_id,symbol"), ("symbol", _in(codes))])}
+        if not sym:
+            return {}
+        imps = await _get(c, "event_instrument_impacts", [
+            ("select", "event_version_id,instrument_id,profile_id"), ("horizon", "eq.1d"),
+            ("event_version_id", _in(version_ids)), ("instrument_id", _in(sym))])
+        if not imps:
+            return {}
+        cls = await _get(c, "instrument_classifications", [
+            ("select", "instrument_id,entity_id"), ("scheme", "eq.KRX_SECTOR_INDEX"),
+            ("valid_to", "is.null"), ("known_to", "is.null"), ("instrument_id", _in(sym))])
+        names = {e["entity_id"]: e["name"] for e in await _get(c, "entities", [
+            ("select", "entity_id,name"), ("entity_id", _in({x["entity_id"] for x in cls}))])} if cls else {}
+        sector = {x["instrument_id"]: names.get(x["entity_id"]) or "" for x in cls}
+        pids = {x["profile_id"] for x in imps if x.get("profile_id")}
+        prof = {p["profile_id"]: p for p in await _get(c, "event_sector_impact_profiles", [
+            ("select", "profile_id,estimate_status,sample_count,relative_reaction,mean_signed_car_bps"),
+            ("profile_id", _in(pids))])} if pids else {}
+    out: dict[str, list[dict]] = {}
+    for x in imps:
+        p = prof.get(x.get("profile_id"), {})
+        out.setdefault(x["event_version_id"], []).append({
+            "code": sym[x["instrument_id"]], "sector": sector.get(x["instrument_id"], "").split(" (")[0],
+            "status": p.get("estimate_status") or "", "samples": p.get("sample_count") or 0,
+            "reaction": None if p.get("relative_reaction") is None else float(p["relative_reaction"]),
+            "mean_car_bps": None if p.get("mean_signed_car_bps") is None else float(p["mean_signed_car_bps"])})
     return out
 
 

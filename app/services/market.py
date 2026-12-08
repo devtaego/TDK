@@ -438,6 +438,7 @@ class MarketService:
         if settings.supabase_enabled:
             sources.append(supabase.scheduled_rows(today, end, codes))
         stars = await self.calendar_stars()
+        rows_kr: list[dict] = []
         extra: dict[tuple, dict] = {}  # (날짜, 제목) → 공시 일정의 유형·내 종목, 거시 일정의 달력 별
         for r in await asyncio.gather(*sources, return_exceptions=True):
             if isinstance(r, BaseException):  # 한쪽이 실패해도 나머지 일정은 보여준다
@@ -445,6 +446,7 @@ class MarketService:
                 continue
             for x in r:
                 if isinstance(x, dict):
+                    rows_kr.append(x)
                     found.append((x["date"], x["title"]))
                     if x["codes"]:
                         extra[(x["date"], x["title"])] = {"type_code": x["type_code"], "codes": x["codes"]}
@@ -452,6 +454,16 @@ class MarketService:
                         extra[(x["date"], x["title"])] = {"stars": stars[x["family"]]}
                 else:
                     found.append(x)
+        macro = [x for x in rows_kr if not x["codes"] and x.get("version_id") and today <= x["date"] <= end]
+        if codes and macro:
+            try:
+                reacts = await supabase.sector_reactions([x["version_id"] for x in macro], codes)
+            except Exception as e:  # 업종 반응을 못 읽어도 일정은 말한다
+                log.warning("업종 반응 조회 실패: %s", _reason(e))
+                reacts = {}
+            for x in macro:
+                if reacts.get(x["version_id"]):
+                    extra.setdefault((x["date"], x["title"]), {})["impacts"] = reacts[x["version_id"]]
         found = sorted((f for f in found if today <= f[0] <= end), key=lambda f: f[0])  # 같은 날이면 연준이 먼저
         return [ScheduleEvent(date=spoken_date(d), title=t, **extra.get((d, t), {})) for d, t in found]
 
