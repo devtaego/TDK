@@ -139,3 +139,10 @@ def test_tts_macos_engine(monkeypatch):
     assert runs[0][:3] == ["say", "-v", settings.macos_voice] and "-f" in runs[0]  # 문장은 파일로 넘김
     monkeypatch.setattr(settings, "tts_engine", "off")
     assert c.post("/v1/tts", json={"text": "안녕"}).status_code == 503
+
+
+def test_iphone_shortname_mishearing_fixed():
+    from app.stt_fix import fix_transcript
+    assert fix_transcript("삼 사 얼마야").startswith("삼전")
+    assert fix_transcript("한닉 왜 떨어졌어").startswith("하닉")
+    assert "삼전" not in fix_transcript("삼사월 일정 알려줘")
