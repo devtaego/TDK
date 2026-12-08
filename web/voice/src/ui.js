@@ -181,6 +181,7 @@ if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
     API.on = true; API.src = h.sources || {}; API.tts = /^(clova|macos)/.test(API.src.tts || '');
+    if (NATIVE && !DICT && API.src.stt === 'whisper' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { DICT = whisperDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: Whisper로 받아쓰기
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
     apiFetch('/v1/users/' + API.user + '/settings', {}).then(r => r.ok ? r.json() : null).then(st => {
@@ -597,6 +598,50 @@ function whWav(chunks, n, sr) {
   const buf = new ArrayBuffer(44 + m * 2), v = new DataView(buf), w = (p, t) => { for (let i = 0; i < t.length; i++) v.setUint8(p + i, t.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, m * 2, true);
   new Int16Array(buf, 44).set(pcm); return buf;
+}
+/* 아이폰 앱(WKWebView)에는 Safari 받아쓰기가 없어서, 마이크 하나 + 맥 Whisper(/v1/stt)로 받아쓰는 DICT를 만들어 씀.
+   말소리 구간(VAD)을 잡아 끝나면 보내고, 결과를 onFinal로 넘김 → 기존 '키바야' 대기·듣기·이어 듣기 코드가 그대로 동작 */
+function whisperDict() {
+  const cb = { p: [], f: [], s: [] }, X = { on: false, ctx: null, node: null, src: null, seg: [], n: 0, pre: [], floor: -60, vo: 0, sil: 0, busy: 0 };
+  const emit = (k, v) => cb[k].forEach(f => { try { f(v); } catch (e) { } });
+  const stopAudio = () => { try { X.node && X.node.disconnect(); X.src && X.src.disconnect(); X.ctx && X.ctx.close(); } catch (e) { } X.node = X.src = X.ctx = null; };
+  function send(chunks, n, sr) {
+    const wav = whWav(chunks, n, sr); if (!wav) return;
+    X.busy++; emit('p', { text: '' });
+    fetch('/v1/stt', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'audio/wav' }), body: wav })
+      .then(r => r.ok ? r.json() : null).then(j => { const t = (j && j.text || '').trim(); if (t && X.on) emit('f', { text: t }); })
+      .catch(() => { }).finally(() => { X.busy--; });
+  }
+  return {
+    whisper: true,
+    onPartial: f => cb.p.push(f), onFinal: f => cb.f.push(f), onState: f => cb.s.push(f),
+    start() {
+      if (X.on) return Promise.resolve();
+      const live = WH.keep && WH.keep.getTracks().some(t => t.readyState === 'live');
+      return (live ? Promise.resolve(WH.keep) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).then(st => {
+        WH.keep = st; st.getTracks().forEach(t => { t.enabled = true; });
+        const ctx = new (window.AudioContext || window.webkitAudioContext)(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(2048, 1, 1), sr = ctx.sampleRate;
+        Object.assign(X, { on: true, ctx, src, node, seg: [], n: 0, pre: [], vo: 0, sil: 0 });
+        node.onaudioprocess = e => {
+          if (!X.on) return;
+          const d = new Float32Array(e.inputBuffer.getChannelData(0)); let q = 0; for (let i = 0; i < d.length; i++) q += d[i] * d[i];
+          const db = 10 * Math.log10(q / d.length + 1e-12), dur = d.length / sr;
+          if (S.micNoInput && db > -85) { S.micNoInput = false; renderPhone(); }
+          // 키바가 말하는 동안은 듣지 않음 (자기 목소리를 받아쓰지 않게, 끼어들기는 whStart가 맡음)
+          if (whTalking()) { X.seg = []; X.n = 0; X.vo = 0; X.pre = []; return; }
+          const loud = db > Math.max(-50, X.floor + 12);
+          if (!loud && !X.n) X.floor = X.floor * 0.95 + db * 0.05;
+          if (!X.n) { X.pre.push(d); if (X.pre.length > 6) X.pre.shift(); if (loud) { X.seg = X.pre.slice(); X.n = X.seg.reduce((a, c) => a + c.length, 0); X.vo = dur; X.sil = 0; pulse(); } return; }
+          X.seg.push(d); X.n += d.length; if (loud) { X.vo += dur; X.sil = 0; pulse(); } else X.sil += dur;
+          if ((X.sil > 0.75 && X.vo > 0.35) || X.n / sr > 9) { const c = X.seg, n = X.n; X.seg = []; X.n = 0; X.pre = []; if (X.vo > 0.35) send(c, n, sr); X.vo = 0; }
+          else if (X.sil > 0.75) { X.seg = []; X.n = 0; X.pre = []; X.vo = 0; }
+        };
+        src.connect(node); node.connect(ctx.destination);
+        emit('s', { state: 'listening' });
+      }).catch(e => { const no = e && /NotAllowed|Security/.test(e.name || ''); throw Object.assign(new Error(no ? 'not_granted' : 'mic'), { code: no ? 'not_granted' : 'mic' }); });
+    },
+    stop() { if (!X.on) return Promise.resolve(); X.on = false; stopAudio(); try { WH.keep && WH.keep.getTracks().forEach(t => { t.enabled = false; }); } catch (e) { } emit('s', { state: 'idle', reason: 'viewer_stopped' }); return Promise.resolve(); },
+  };
 }
 function whSend(sr) {
   const wav = whWav(WH.buf, WH.n, sr); WH.last = Date.now();
