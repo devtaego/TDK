@@ -43,4 +43,5 @@ pytest -q
 ## 남은 일 (TODO)
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체
 - 알림 푸시(APNs) 및 사용자별 인증
+- 구조화 브리핑 '시장 전체 외국인·기관 순매수': 오늘 값은 키움 ka10051 을 직접 부른다 (amt_qty_tp=0 이 금액·억원, base_dt 필수, 종합 행 001_AL/101_AL). 1년 분포 기준은 analysis-data evidence/flows/market_investor_check.json. 상세 pipeline/kiwoom_flows/README.md
 - 1년보다 오래된 환율·국고채 질문: Supabase 에는 최근 1년만 있으므로 ECOS 를 그때 불러 답한다 (앱 서버 .env 에 ECOS_API_KEY 필요). 통계표·항목은 pipeline/ecos_market/README.md
