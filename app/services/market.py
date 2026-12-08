@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import date, timedelta
 
-from ..clients import calendar, dart, dart_web, index_fred, krx, news, supabase
+from ..clients import dart, dart_web, fred, krx, news, supabase
 from .. import clock
 from ..analysis import anomaly, disclosure_reaction as dr, precedent
 from ..clients.kiwoom import KiwoomClient
@@ -408,9 +408,9 @@ class MarketService:
         """나스닥은 FRED 실지수 종가(키가 있을 때), S&P500·다우는 추종 ETF 시세."""
         out: list[IndexQuote] = []
         if settings.fred_enabled:
-            res = await asyncio.gather(*(index_fred.fetch_index(n, s, settings.fred_api_key) for n, s in index_fred.SERIES),
+            res = await asyncio.gather(*(fred.fetch_index(n, s, settings.fred_api_key) for n, s in fred.NASDAQ_SERIES),
                                        return_exceptions=True)
-            for (n, s), r in zip(index_fred.SERIES, res):
+            for (n, s), r in zip(fred.NASDAQ_SERIES, res):
                 if isinstance(r, IndexQuote):
                     out.append(r)
                 else:
@@ -500,51 +500,30 @@ class MarketService:
         """원·달러 환율. 팀 DB 의 ECOS 15:30 종가(직전 거래일)가 정본이고, 없으면 FRED DEXKOUS
         (주 1회 공표라 며칠 늦다). as_of 에 기준일. 1시간 동안 재사용."""
         rates = await self.kr_market_rates()
-        ecos = next((q for name, _, q in rates if name == index_fred.FX_SERIES[0]), None)
+        ecos = next((q for name, _, q in rates if name == fred.FX_SERIES[0]), None)
         if ecos:
             return ecos
         if not settings.fred_enabled:
             return None
-        n, sid = index_fred.FX_SERIES
-        return await self._cached("fx", 3600, lambda: index_fred.fetch_index(n, sid, settings.fred_api_key), None)
+        n, sid = fred.FX_SERIES
+        return await self._cached("fx", 3600, lambda: fred.fetch_index(n, sid, settings.fred_api_key), None)
 
-    # ----- 구조화 브리핑용 (FRED 관측일 포함) -----
-    async def us_index_closes(self) -> list[IndexQuote]:
-        """나스닥 종합·나스닥100·S&P500·다우 종가 (FRED). as_of = 관측일. 30분 재사용."""
-        if not settings.fred_enabled:
-            return []
+    async def schedule(self, days: int = 7) -> list[ScheduleEvent]:
+        """앞으로 days일 안의 미국 일정: 연준 금리 결정 + 미국 지표 발표(FRED). 국내 일정은 kr_schedule 이 따로 준다."""
+        return await self._cached(f"schedule:{days}", 6 * 3600, lambda: self._us_schedule(days), [])
 
-        async def real():
-            res = await asyncio.gather(*(index_fred.fetch_index(n, sid, settings.fred_api_key)
-                                         for n, sid in index_fred.CLOSE_SERIES), return_exceptions=True)
-            return [r for r in res if isinstance(r, IndexQuote)]
-        return await self._cached("us_index_closes", 1800, real, [])
-
-    async def us_index_etfs(self) -> list[tuple[str, str, IndexQuote]]:
-        """(지수 이름, ETF 티커, ETF 시세). ETF 가격이지 지수 값이 아니다."""
-        if not self.kiwoom:
-            return []
-
-        async def real():
-            res = await asyncio.gather(*(self.kiwoom.us_quote(code, ex) for _, code, ex in US_INDEX_ETFS),
-                                       return_exceptions=True)
-            return [(n, code, r) for (n, code, _), r in zip(US_INDEX_ETFS, res) if isinstance(r, IndexQuote)]
-        return await self._cached("us_index_etfs", 120, real, [])
-
-    async def fred_macro(self) -> list[tuple[str, str, IndexQuote]]:
-        """(이름, 단위, 값): 미국채·WTI·원달러 (FRED). 공표가 늦다 — as_of 로 판단한다."""
-        if not settings.fred_enabled:
-            return []
-        series = index_fred.MACRO_SERIES + [(index_fred.FX_SERIES[0], index_fred.FX_SERIES[1], "KRW")]
-
-        async def real():
-            res = await asyncio.gather(*(index_fred.fetch_index(n, sid, settings.fred_api_key) for n, sid, _ in series),
-                                       return_exceptions=True)
-            return [(n, u, r) for (n, _, u), r in zip(series, res) if isinstance(r, IndexQuote)]
-        return await self._cached("fred_macro", 1800, real, [])
-
-    async def schedule(self) -> list[ScheduleEvent]:
-        return await self._cached("schedule", 6 * 3600, lambda: calendar.upcoming_events(settings.fred_api_key), [])
+    async def _us_schedule(self, days: int = 7) -> list[ScheduleEvent]:
+        from ..analysis.event_impact import spoken_date
+        today = date.today()
+        found = [(d, "미국 연준 기준금리 결정") for d in fred.FOMC_DECISIONS]
+        if settings.fred_enabled:
+            try:
+                found += await fred.release_dates(settings.fred_api_key)
+            except Exception as e:  # FRED 가 실패해도 연준 일정은 말한다
+                log.warning("FRED 발표 일정 조회 실패: %s", e)
+        found = sorted(((d, t) for d, t in found if today <= d <= today + timedelta(days=days)),
+                       key=lambda f: f[0])  # 같은 날이면 연준이 먼저 (안정 정렬)
+        return [ScheduleEvent(date=spoken_date(d), title=t) for d, t in found]
 
     # ----- 팀 AIR DB: 국내 경제 일정 × 내 종목 업종 반응, 기준금리, 이상치 판정 -----
     async def kr_schedule(self, codes: list[str], days: int = 45) -> list[dict]:

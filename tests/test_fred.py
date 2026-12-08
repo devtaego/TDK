@@ -1,6 +1,6 @@
 import pytest
 
-from app.clients.index_fred import parse_latest
+from app.clients.fred import parse_latest
 
 
 def test_latest_value_and_change_from_two_observations():
