@@ -1030,18 +1030,20 @@ function kbHead(tab, back, extra) {
   const EZ = isEasy(), t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
   // 일반모드(피그마 최신): 뒤로 · KIBA · 일반/간편 토글 · 알림 종, 탭은 홈·브리핑·설정 (대화 목록은 홈 '지난 대화'로 합침)
   const bk = tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : tab === 'talk' && !EZ ? 'data-go="air" data-ktab="home"' : `data-go="${back || 'home'}"`;
-  return `<div class="kstick"><div class="khd"><button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span><button class="ywseg khseg" data-act="easy" aria-label="간편 화면으로 바꾸기"><i class="on">일반</i><i>간편</i></button><button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
+  return `<div class="kstick"><div class="khd"><button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
   <nav class="ktabs${EZ ? '' : ' k3'}">${t.filter(x => x[0] !== 'alert' && (EZ || x[0] !== 'talk')).map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
 const kfab = t => isEasy() ? `<div class="ezdock"><button class="ezbar" data-act="talknow">${ki('mic', 24)} ${t || '말하기'}</button></div>` : `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-talk.png" alt="" width="44" height="44"></button>`;
 /* 간편모드: 글자·버튼을 크게, 상단을 단순하게, 말하기 버튼은 모든 화면 같은 자리에 하나 (시니어용). 이 기기에만 저장 */
-function isEasy() { return !!S.set.easy; }
+// 키바 화면의 간편모드는 뺐음(항상 일반). S.set.easy는 이제 영웅문 홈의 일반/간편만 뜻함
+function isEasy() { return false; }
+const ywEasy = () => !!S.set.easy;
 try { S.set.whisper = localStorage.getItem('kiba-wh') !== '0'; } catch (e) { }
 try { S.set.easy = /[?&]easy=1/.test(location.search) || localStorage.getItem('kiba-easy') === '1'; } catch (e) { }
 function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy', on ? '1' : '0'); } catch (e) { } uiSave(); }
 /* 일반↔간편 전환: 새로 불러오지 않고 그 자리에서. 되는 브라우저(사파리 18+, 크롬)는 View Transition으로 부드럽게, '동작 줄이기'면 바로 */
 function easySwitch(on) {
-  const go = () => { setEasy(on); try { if (on && S.mode !== 'easy') { localStorage.setItem('kiba-premode', S.mode); setMode('easy', true); } else if (!on) { const m = localStorage.getItem('kiba-premode'); if (m && m !== S.mode && ML[m]) setMode(m, true); } } catch (e) { } render(); easyToast(on ? '큰 글자 화면으로 바꿨어요' : '일반 화면으로 바꿨어요'); };
+  const go = () => { setEasy(on); render(); };
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 영웅문 홈에서 바꿀 때는 실제 앱처럼 모드 전환 화면(∞ 고리)을 잠깐 보여 주고 그 뒤에서 바꿈
   const ph = document.getElementById('phone');
@@ -1089,7 +1091,7 @@ function scrMenu() {
   </div>`;
 }
 function scrHome() {
-  if (isEasy()) {
+  if (ywEasy()) {
     // 간편 영웅문 '탐색' 홈 (실제 앱 간편모드 구성). 순위 데이터는 없으므로 내 종목을 기준으로 보여 줌
     const sn = snap(), wt = pfWait(), rk = S.ezRank || 'chg', P = A.portfolio(sn);
     const list = A.HOLD.slice().sort((x, y) => rk === 'val' ? y.qty * A.priceAt(y, sn) - x.qty * A.priceAt(x, sn) : Math.abs(A.chgAt(y, sn)) - Math.abs(A.chgAt(x, sn))).slice(0, 5);
@@ -1829,7 +1831,7 @@ document.addEventListener('click', e => {
   }
   const a = d.act;
   if (a === 'mic') { S.autoMiss = 0; listen(); }
-  else if (a === 'easy') { easySwitch(!isEasy()); }
+  else if (a === 'easy') { easySwitch(!ywEasy()); }
   else if (a === 'micok') micAsk();
   else if (a === 'micback') { S.micGuide = null; S.screen = 'home'; render(); }
   else if (a === 'micx') { S.micGuide = null; render(); }
