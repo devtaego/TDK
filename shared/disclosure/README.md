@@ -3,7 +3,7 @@
 ## 실행
 ```powershell
 python collect_dart_all.py        # DART 전체 공시 목록 (날짜만)
-python collect_dart_web_time.py --db <AIR_DUCKDB_ROOT>\dart_web_time.duckdb --start 2025-12-07 --end 2026-12-06 --newest-first   # 공시 시각 (분 단위)
+python collect_dart_web_time.py --db <AIR_DUCKDB_ROOT>\dart_web_time.duckdb --start 2023-12-07 --end 2026-12-06 --newest-first   # 공시 시각 (분 단위, 3년)
 python collect_disclosure_schedule.py   # KIND 결산실적공시 예고 → 공시 예정일 (기본: 최근 30일)
 python kind_full_mapping.py       # KIND 회사코드 → 종목코드 매핑
 ```
@@ -13,7 +13,7 @@ python kind_full_mapping.py       # KIND 회사코드 → 종목코드 매핑
 | 원천 | 건수 | 기간 | 시각 |
 |---|---:|---|---|
 | DART 전체 공시 목록 | 1,230,244 | 2021-12-06~2026-12-04 (61개월) | **날짜만** |
-| DART 웹 '최근공시' 목록 (`dart_web_time`) | 1년치 수집 중 + KIND 시드 75,846 | 2023-12-06~ | **분 단위** (시장 공개 시각) |
+| DART 웹 '최근공시' 목록 (`dart_web_time`) | 3년치 수집 중 (2023-12-07~2026-12-06) + KIND 시드 75,846 | 2023-12-06~ | **분 단위** (시장 공개 시각) |
 | KIND (실적, 배당, 유상증자·감자, 공급계약, 자기주식, 결산실적공시예고, 주주총회관련, 정정공시 요구, 기업설명회(IR)) | 79,172 | 2023-12-01~2026-12-07 | 분 단위. **수집기 삭제.** 시각은 DART 웹 시각의 KIND 시드로 옮겼다 |
 | KIND 회사코드 매핑 | 4,024 | - | - |
 
@@ -27,14 +27,15 @@ OpenDART API(`list.json`)에는 날짜만 있다. DART 웹 '최근공시' 목록
 - **시각은 게시 시각이다.** 전날 저녁 접수분은 다음 날 07:30 에 올라온다. 반응 분석에는 이 값이 맞다
 - 테이블: `dart_web_list` (기본키 접수번호+목록 날짜, `source` = `dart_web` | `kind`), `dart_web_day` (날짜별 웹 수집 상태),
   뷰 `dart_web_time` (접수번호당 한 행, **웹 출처 우선**, 그 안에서 가장 이른 시각)
-- 웹으로 하루를 받으면 그 날짜 행을 출처와 상관없이 지우고 넣는다. 같은 접수번호의 `kind` 행은 다른 날짜에 있어도 지운다 (덮어쓰기)
-- 이어받기는 `done` 이 아닌 날짜만 받는다. `kind` 시드는 `dart_web_day` 에 적지 않으므로 시드만 있는 날짜도 받는다
+- **이미 있는 값은 건너뛴다 (2026-12-07).** `done` 인 날짜는 다시 요청하지 않고, 받은 날짜에서도 이미 있는 접수번호(출처·날짜 무관)는 그대로 두고 새 접수번호만 넣는다.
+  `--overwrite` 를 주면 그 날짜 행을 지우고 받은 것으로 바꾼다 (예전 방식)
+- `kind` 시드는 `dart_web_day` 에 적지 않으므로 시드만 있는 날짜도 웹 수집 대상이다. 다만 시드에 있는 접수번호는 건너뛰므로, **웹 시각을 먼저 쓰려면 시드를 수집이 끝난 뒤에 넣는다**
 - 속도 제한: 막히면 302 가 온다. 10/20/40/80/160초 대기 후 재시도, 끝내 안 되면 그 날짜를 `failed` 로 두고 멈춘다. 기본 간격 3초
 - 화면 건수 = 저장 건수일 때만 `done`
 
 ### KIND 시드 (`build_kind_time_seed.py` → `analysis-data/parquet/disclosure/kind_time_seed.parquet`)
 
-KIND 분 단위 시각(2023-12~2026-12)을 DART 접수번호에 붙여 `source='kind'` 로 넣는다. DART 웹을 아직 받지 않은 날짜를 채운다.
+KIND 분 단위 시각(2023-12~2026-12)을 DART 접수번호에 붙여 `source='kind'` 로 넣는다. 웹 목록에 없는 접수번호를 채운다 (웹 수집이 끝난 뒤에 넣는다).
 ```powershell
 python collect_dart_web_time.py --db <AIR_DUCKDB_ROOT>\dart_web_time.duckdb --seed-kind <analysis-data>\parquet\disclosure\kind_time_seed.parquet
 ```

@@ -10,13 +10,13 @@ OpenDART API(list.json)에는 날짜만 있다. 웹 목록(dsac001)에는 HH:MM 
 
 테이블
     dart_web_list  (rcept_no, list_date) 기본키. source = dart_web | kind.
-                   dart_web: 웹 목록 원본. 날짜를 받으면 그 날짜의 행을 출처와 상관없이 지우고 새로 넣는다 (덮어쓰기).
-                             같은 접수번호의 kind 행은 다른 날짜에 있어도 지운다.
-                   kind:     KIND 분 단위 시각 시드 (--seed-kind). 2023-12 ~ 2026-12, DART 웹을 아직 받지 않은
-                             날짜를 채운다. 웹에 이미 있는 접수번호는 넣지 않는다. 다시 넣으면 kind 행만 갈아끼운다.
+                   dart_web: 웹 목록 원본. **이미 있는 접수번호는 건너뛴다** (출처·날짜 무관, 기존 값 유지).
+                             새 접수번호만 넣는다. --overwrite 를 주면 예전처럼 그 날짜를 지우고 새로 넣는다.
+                   kind:     KIND 분 단위 시각 시드 (--seed-kind). 웹에 이미 있는 접수번호는 넣지 않는다.
+                             다시 넣으면 kind 행만 갈아끼운다. 웹 시각을 먼저 쓰려면 수집이 끝난 뒤에 넣는다
+                             (먼저 넣으면 그 접수번호는 웹 수집이 건너뛰어 kind 시각이 남는다).
     dart_web_day   날짜별 진행 상황 (웹 수집만). status = done | mismatch | failed.
-                   이어받기는 done이 아닌 날짜만 받는다. kind 시드는 여기에 적지 않으므로
-                   시드만 있는 날짜도 웹 수집 대상이고, 받으면 덮어쓴다.
+                   이어받기는 done이 아닌 날짜만 받는다 (done 인 날짜는 다시 요청하지 않는다).
     dart_web_time  (뷰) 접수번호당 한 행. dart_web 출처를 먼저, 그 안에서 가장 이른 시각.
 
 속도 제한
@@ -34,7 +34,7 @@ OpenDART API(list.json)에는 날짜만 있다. 웹 목록(dsac001)에는 HH:MM 
     python collect_dart_web_time.py --db dart_web_time.duckdb --start 2023-12-06 --end 2026-12-04 --max-seconds 3000
     python collect_dart_web_time.py --db dart_web_time.duckdb --dates 2024-01-02 2025-06-02
     python collect_dart_web_time.py --db dart_web_time.duckdb --status
-    python collect_dart_web_time.py --db dart_web_time.duckdb --seed-kind kind_time_seed.parquet   # KIND 시드 넣기 (1회)
+    python collect_dart_web_time.py --db dart_web_time.duckdb --seed-kind kind_time_seed.parquet   # KIND 시드 (수집 끝난 뒤)
 
 정본은 dev-handoff/shared/disclosure/collect_dart_web_time.py 다.
 """
@@ -143,17 +143,33 @@ def seed_kind(con, path: str) -> dict:
 
 
 def save_day(con, day: dt.date, rows: list[tuple], status: str, total: int, pages: int,
-             throttled: int, note, now) -> None:
-    """웹에서 받은 하루치를 덮어쓴다. 그 날짜 행(출처 무관)과, 같은 접수번호의 kind 행을 지운다."""
+             throttled: int, note, now, overwrite: bool = False) -> tuple[int, int]:
+    """웹에서 받은 하루치를 저장한다. 반환 (새로 넣은 수, 이미 있어 건너뛴 수).
+
+    기본: 이미 있는 접수번호(출처·날짜 무관)는 건너뛰고 새 접수번호만 넣는다.
+    overwrite=True: 그 날짜 행(출처 무관)과 같은 접수번호의 kind 행을 지우고 받은 것으로 바꾼다.
+    """
     con.execute("begin")
-    con.execute("delete from dart_web_list where list_date = ?", [day])
+    if overwrite:
+        con.execute("delete from dart_web_list where list_date = ?", [day])
+        con.execute("delete from dart_web_list where source = 'kind' and rcept_no in (select unnest(?))",
+                    [[r[0] for r in rows]])
+    con.execute(f"create temp table if not exists _day as select {WEB_COLS} from dart_web_list limit 0")
+    con.execute("delete from _day")
     if rows:
-        con.executemany(f"insert into dart_web_list ({WEB_COLS}, source) values (?,?,?,?,?,?,?,?,?,?,?,?,'dart_web')", rows)
-        con.execute("""delete from dart_web_list where source = 'kind' and rcept_no in
-                       (select rcept_no from dart_web_list where list_date = ? and source = 'dart_web')""", [day])
+        con.executemany(f"insert into _day ({WEB_COLS}) values (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    before = con.execute("select count(*) from dart_web_list").fetchone()[0]
+    con.execute(f"""insert into dart_web_list ({WEB_COLS}, source)
+                    select {WEB_COLS}, 'dart_web' from _day d
+                    where not exists (select 1 from dart_web_list w where w.rcept_no = d.rcept_no)""")
+    inserted = con.execute("select count(*) from dart_web_list").fetchone()[0] - before
+    kept = len(rows) - inserted
+    if kept:
+        note = ((note + "; ") if note else "") + f"이미 있던 접수번호 {kept}건은 그대로 둠"
     con.execute("insert or replace into dart_web_day values (?,?,?,?,?,?,?,?)",
-                [day, status, total, len(rows), pages, throttled, note, now])
+                [day, status, total, inserted, pages, throttled, note, now])
     con.execute("commit")
+    return inserted, kept
 
 
 def text(s: str) -> str:
@@ -238,7 +254,7 @@ def get_with_retry(day, page, sleep, backoff, counter) -> str:
     raise Throttled(f"{day} p{page}: 재시도 {len(backoff)}회 후에도 실패 ({last})")
 
 
-def collect_day(con, day: dt.date, sleep: float, backoff: list[int]) -> str:
+def collect_day(con, day: dt.date, sleep: float, backoff: list[int], overwrite: bool = False) -> str:
     now = dt.datetime.now().replace(microsecond=0)
     counter = [0]
     body = get_with_retry(day, 1, sleep, backoff, counter)
@@ -250,8 +266,8 @@ def collect_day(con, day: dt.date, sleep: float, backoff: list[int]) -> str:
     uniq = {r[0]: r for r in rows}
     status = "done" if len(uniq) == total else "mismatch"
     note = None if status == "done" else f"받은 {len(uniq)} / 화면 {total} (중복 {len(rows) - len(uniq)})"
-    save_day(con, day, list(uniq.values()), status, total, pages, counter[0], note, now)
-    return f"{day} {status:8s} 화면 {total:5d} 저장 {len(uniq):5d} 쪽 {pages:3d} 막힘 {counter[0]}"
+    ins, kept = save_day(con, day, list(uniq.values()), status, total, pages, counter[0], note, now, overwrite)
+    return f"{day} {status:8s} 화면 {total:5d} 저장 {ins:5d} 기존 {kept:5d} 쪽 {pages:3d} 막힘 {counter[0]}"
 
 
 def daterange(a: dt.date, b: dt.date):
@@ -272,7 +288,8 @@ def main(argv=None) -> int:
     ap.add_argument("--end", type=dt.date.fromisoformat)
     ap.add_argument("--dates", nargs="*", type=dt.date.fromisoformat, default=[])
     ap.add_argument("--newest-first", action="store_true", help="최근 날짜부터 받는다")
-    ap.add_argument("--redo", action="store_true", help="done인 날짜도 다시 받는다")
+    ap.add_argument("--redo", action="store_true", help="done인 날짜도 다시 받는다 (이미 있는 접수번호는 그래도 건너뜀)")
+    ap.add_argument("--overwrite", action="store_true", help="받은 날짜의 기존 행을 지우고 새로 넣는다 (기본은 건너뜀)")
     ap.add_argument("--allow-today", action="store_true", help="오늘 날짜 허용 (목록이 계속 늘어 검증이 흔들린다)")
     ap.add_argument("--sleep", type=float, default=3.0, help="요청 간격(초)")
     ap.add_argument("--backoff", default="10,20,40,80,160", help="막혔을 때 대기(초) 목록")
@@ -323,7 +340,7 @@ def main(argv=None) -> int:
             con.close()
             return 2
         try:
-            print(f"[{i}/{len(days)}] " + collect_day(con, d, a.sleep, backoff), flush=True)
+            print(f"[{i}/{len(days)}] " + collect_day(con, d, a.sleep, backoff, a.overwrite), flush=True)
         except Throttled as e:
             con.execute("insert or replace into dart_web_day values (?,?,?,?,?,?,?,?)",
                         [d, "failed", None, None, None, None, str(e), dt.datetime.now().replace(microsecond=0)])

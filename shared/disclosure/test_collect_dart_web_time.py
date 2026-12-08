@@ -54,10 +54,25 @@ class TestDartWebTime(unittest.TestCase):
         self.seed([("A", D0, "09:11"), ("B", D0, "10:00")])
         self.assertEqual(self.times(), {"A": ("dart_web", "2025-03-03 09:10"), "B": ("kind", "2025-03-03 10:00")})
 
-    def test_웹_수집은_그날과_같은_접수번호의_kind_행을_덮어쓴다(self):
+    def test_웹_수집은_이미_있는_접수번호를_건너뛴다(self):
+        self.seed([("B", D1, "10:00"), ("C", D0, "18:40")])
+        save_day(self.con, D0, [web_row("A", D0, "09:10")], "done", 1, 1, 0, None, NOW)
+        got = save_day(self.con, D1, [web_row("A", D1, "09:30"), web_row("B", D1, "10:01"), web_row("C", D1, "07:30"),
+                                      web_row("D", D1, "13:00")], "done", 4, 1, 0, None, NOW)
+        self.assertEqual(got, (1, 3))                                            # D 만 새로
+        self.assertEqual(self.times(), {"A": ("dart_web", "2025-03-03 09:10"),   # 웹 값 유지 (다른 날짜라도)
+                                        "B": ("kind", "2025-03-04 10:00"),       # kind 값 유지
+                                        "C": ("kind", "2025-03-03 18:40"),
+                                        "D": ("dart_web", "2025-03-04 13:00")})
+        day = self.con.execute("select status, rows_saved, note from dart_web_day where list_date = ?", [D1]).fetchone()
+        self.assertEqual(day, ("done", 1, "이미 있던 접수번호 3건은 그대로 둠"))
+        self.assertEqual(save_day(self.con, D1, [web_row("D", D1, "13:00")], "done", 1, 1, 0, None, NOW), (0, 1))
+
+    def test_overwrite_는_그날과_같은_접수번호의_kind_행을_덮어쓴다(self):
         self.seed([("B", D1, "10:00"), ("C", D0, "18:40"), ("X", D1, "11:00"), ("Y", D0, "09:00")])
         # C 는 전날 저녁 접수분이 다음 날 07:30 에 게시됐다
-        save_day(self.con, D1, [web_row("B", D1, "10:01"), web_row("C", D1, "07:30")], "done", 2, 1, 0, None, NOW)
+        save_day(self.con, D1, [web_row("B", D1, "10:01"), web_row("C", D1, "07:30")], "done", 2, 1, 0, None, NOW,
+                 overwrite=True)
         self.assertEqual(self.times(), {"B": ("dart_web", "2025-03-04 10:01"),   # 같은 날짜 kind → 웹
                                         "C": ("dart_web", "2025-03-04 07:30"),   # 다른 날짜 kind 도 지움
                                         "Y": ("kind", "2025-03-03 09:00")})      # 안 받은 날짜는 kind 유지
