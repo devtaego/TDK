@@ -33,7 +33,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 | 메서드 | 경로 | 용도 (기획서 기능) |
 |---|---|---|
 | GET | `/v1/briefing?slot=morning` | ① 예약 브리핑. slot을 비우면 현재 시각으로 자동 선택 |
-| GET | `/v1/briefing/structured?slot=lunch` | ① 구조화 브리핑: 시장 전체 / 내 종목 / 확인할 것, 문장마다 근거 사실 id, 못 가져온 것(`missing`). [docs/data-sync-review.md](docs/data-sync-review.md) |
+| GET | `/v1/briefing/structured?slot=lunch` | ① 구조화 브리핑: 시장 전체 / 내 종목 / 확인할 것, 문장마다 근거 사실 id, 못 가져온 것(`missing`). [docs/structured-briefing.md](docs/structured-briefing.md) |
 | POST | `/v1/chat` | ② 음성 대화 한 턴. `session_id`로 이어서 질문 |
 | GET | `/v1/alerts` | ③ 중요 변화 알림 (한 번 알린 건 다시 안 보냄) |
 | GET/PUT | `/v1/users/{id}/settings` | 개인 설정 (알람 시간·관심 종목·설명 방식·목소리·속도·알림 여부) |
@@ -62,11 +62,12 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 | 파일 | 분석 | 방법 |
 |---|---|---|
 | `impact.py` | 개인 자산 영향도 | 종목별 오늘 평가금액 변화(원) = 보유 비중 × 등락률. 큰 순으로 정렬 |
-| `anomaly.py` | 이상 변동 감지 | 최근 20일 일간 수익률의 표준편차 대비 오늘 등락률이 **2.5배 이상 & 3% 이상**이면 이상 |
-| `importance.py` | 뉴스·공시 중요도 | 공시 유형 키워드 가중치(유상증자·합병 등 1.0 / 공급계약·실적 등 0.7) × (0.5 + 보유 비중) |
-| `cause.py` | 왜 움직였나 | 오늘 공시(중요도 0.7 이상) > 관련 뉴스 > 시장 전체 흐름(다른 보유 종목 60% 이상이 같은 방향) > 평소 범위 안 순으로 근거 하나를 골라 "~로 보여요"로 말함 |
-| `precedent.py` | 과거 비슷한 공시 뒤 반응 | 같은 회사의 최근 3년 공시 중 같은 유형(공급계약·유상증자 등)마다 공시 전날 종가 → 3거래일째 종가 수익률. 2건 이상일 때만 평균·상승 횟수를 말하고, 예측이 아니라 과거 기록이라고 붙임 (DART corp_code 조회 + 키움 ka10081) |
-| `event_impact.py` | 다가오는 경제 일정 × 내 종목 | 팀 AIR DB(`data_analysis` 브랜치 파이프라인이 채움)의 예정 일정(한국은행 금리 결정, 물가·국제수지 발표 등)과, 그 발표 다음 거래일 내 종목이 속한 업종이 시장 대비 평소보다 몇 배 움직였는지(업종 반응 프로필, 결합 별점). 근거가 충분한(`ready`, 표본 10회 이상) 것만 숫자로 말하고, 지난 기록이지 예측이 아니라고 붙임 |
+| `anomaly.py` | 이상 변동 감지 (자체) | 정본은 데이터팀 판정(`air.anomaly_signals`). 팀 판정이 없는 종목만, **장 마감 뒤 종가로** 시장 지수 등락을 뺀 초과 등락이 최근 20일 변동폭의 **2.5배 이상 & 종목 등락 3% 이상**이면 이상. 문장에 "자체 판정"을 붙임 |
+| `importance.py` | 중요도 (0~1) | 거시 일정은 **달력 중요도**(별 1~3). 공시는 데이터팀이 잰 **주가 반응 크기**를 점수로 (확실히 1.3배 이상 0.7~1.0 / 약함 0.5 / 구분 안 됨 0.3), 측정 안 한 회사 상태 사건(합병·거래정지 등)은 1.0. 뉴스·공시 점수 = 기본 점수 × (0.5 + 보유 비중) |
+| `cause.py` | 왜 움직였나 | 움직임보다 **먼저** 나온 공시(중요도 0.7 이상) > 관련 뉴스 > 시장 전체 흐름(그 종목 시장 지수가 같은 방향 1% 이상, 종목 등락의 절반 이상) > 보통 크게 안 움직이는 공시 > 평소 범위 안 순으로 근거 하나를 골라 "~로 보여요"로 말함. 게시 시각을 모르는 공시는 원인으로 단정하지 않음 |
+| `precedent.py` | 과거 비슷한 공시 뒤 반응 | 데이터팀 공시 반응 측정 v1(`air.disclosure_reaction_*`)을 읽음: 같은 회사의 같은 유형 공시 최근 3건의 반영일 시장조정 초과수익률 + 그 유형(× 업종·규모) 칸의 전형값. 예측이 아니라 지나간 예시라고 붙임 |
+| `event_impact.py` | 다가오는 경제 일정 × 내 종목 | 팀 AIR DB(`data_analysis` 브랜치 파이프라인이 채움)의 예정 일정(한국은행 금리 결정, 물가·국제수지 발표 등)과, 그 발표 다음 거래일 내 종목이 속한 업종이 시장 대비 평소보다 몇 배 움직였는지(업종 반응 프로필). 일정 정렬은 달력 중요도. 근거가 충분한(`ready`, 표본 10회 이상) 것만 숫자로 말하고, 지난 기록이지 예측이 아니라고 붙임 |
+| `flow.py` | 수급 문장 | 외국인·기관 순매수 금액을 말하는 기준은 **종목 하루 평균 거래대금(60일)의 3%**, 못 구하면 1억 |
 | `storage.py` | 정보 중복 | 24시간 안에 전달한 뉴스·공시는 빼고, 알림으로 알린 이상 변동은 "앞서 알려드린 대로"로 짧게 |
 
 브리핑 항목은 이 점수로 정렬해 **최대 7개**만 읽습니다 (음성은 길면 끝까지 안 들으니까요).
@@ -130,7 +131,7 @@ http://localhost:8000/app/voice/ 에서 열리는 음성 중심 화면이에요.
 
 키움 키가 있으면 서버가 키움 웹소켓(주식체결 `0B`)에 보유·관심 종목을 등록하고, 체결이 올 때마다 앱으로 밀어줘요 (SSE).
 - 앱: 가격이 체결마다 바뀌고 오른 칸은 빨강, 내린 칸은 파랑으로 잠깐 깜빡여요. 상단에 "실시간 체결 · 체결 시각".
-- 장중 이상 변동: 등락률이 평소 하루 변동폭(최근 20일)의 2.5배 이상이고 3% 이상이면 알림이 떠요 (종목·방향별 하루 한 번).
+- 장중 이상 변동: 데이터팀 흐름 6(5분봉) 판정을 1분마다 읽어 알림으로만 보내요. 브리핑에는 넣지 않고, 이 서버가 장중에 따로 판정하지는 않아요.
 - **하루 알림은 최대 2개** (`alerts_daily_max`, 기본 2). `/v1/alerts`와 실시간 알림이 같은 예산을 써요. 첫 칸은 기준만 넘으면 쓰고, **마지막 칸은 아껴 둬요**: 오늘 보낸 알림보다 점수가 1.2배 이상 클 때만 쓰고, 14:30 이후엔 아끼지 않아요. 동시에 여러 종목이 크게 움직이면 알림 하나로 묶어요. 못 보낸 건 다음 브리핑에서 들려줘요 (`app/analysis/alert_budget.py`). "듣고 이유 묻기"를 누르면 "왜 올랐어?"로 이어져요.
 - 스트림이 끊기면 5초 간격 조회로 자동 대체, 스트림이 살아 있으면 잔고 조회는 30초 간격.
 - 앱이 아무도 안 보고 있으면 1분 뒤 웹소켓을 닫아요. `API_TOKEN`을 켰다면 `?token=`으로 인증.
@@ -139,7 +140,7 @@ http://localhost:8000/app/voice/ 에서 열리는 음성 중심 화면이에요.
 ## 6. 실데이터 연결 시 체크
 
 - **팀 AIR DB (Supabase, 스키마 `air`)**: `.env`에 `AIR_DATABASE_URL`(서버 측 Postgres 연결 문자열)을 넣으면 켜져요. `/health`의 `air_db`가 `real`로 바뀝니다.
-  - 읽는 표: `event_versions`·`events`(예정 일정), `event_instrument_impacts`→`event_sector_impact_profiles`(업종 반응·별점), `instrument_classifications`·`entities`(업종명), `economic_observations`(기준금리 `BOK_BASE_RATE`), `anomaly_signals`(흐름 5 이상치 판정. 아직 0건).
+  - 읽는 표: `event_versions`·`events`(예정 일정), `event_instrument_impacts`→`event_sector_impact_profiles`(업종 반응·달력 중요도 `calendar_stars`), `instrument_classifications`·`entities`(업종명), `economic_observations`(기준금리 `BOK_BASE_RATE`), `anomaly_signals`(흐름 5 종가·흐름 6 장중 이상치 판정), `disclosure_reaction_cells`·`_stocks`·`_recent`(공시 반응 측정 v1).
   - `air` 스키마는 RLS로 anon 접근이 막혀 있어서 공개 키로는 못 읽어요. 연결은 **읽기 전용 트랜잭션**으로 열고 쓰기는 하지 않아요.
   - 대화: "금통위 언제야?", "물가 발표 언제야?", "하이닉스 금리 발표 영향 있어?", "기준금리 지금 몇이야?" / 브리핑: 아침·주말에 7일 안의 국내 일정.
   - 종목 중요도는 지금 예정 일정 3건(생산자물가 12/22, 소비자물가 12/31, 금통위 1/14)에만 적재돼 있어요. 나머지 일정은 날짜만 말해요.
@@ -196,7 +197,7 @@ app/
   services/market.py 데이터 소스 통합 + 캐시 (키 없으면 빈 값)
   clients/           kiwoom.py · dart.py · krx.py · news.py
   tests/fixtures.py  테스트 전용 고정 데이터 (앱 코드에는 목업 없음)
-  analysis/          impact.py · anomaly.py · importance.py
+  analysis/          impact · anomaly · importance · disclosure_reaction · cause · precedent · event_impact · flow · alert_budget · team_anomaly
 tests/               pytest
 ```
 

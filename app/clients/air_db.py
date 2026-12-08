@@ -2,7 +2,8 @@
 
 데이터 파이프라인(data_analysis 브랜치)이 채우는 표를 음성 답변에 쓴다.
 - 예정 일정: air.event_versions (stage='scheduled') + air.events.case_key
-- 일정이 종목에 주는 영향: air.event_instrument_impacts → air.event_sector_impact_profiles (업종 반응, 별점)
+- 일정이 종목에 주는 영향: air.event_instrument_impacts → air.event_sector_impact_profiles (업종 반응 배율, 달력 중요도)
+- 공시 반응: air.disclosure_reaction_cells·_stocks·_recent (데이터팀 공시 반응 측정 v1)
 - 기준금리: air.economic_observations (BOK_BASE_RATE)
 - 이상치 판정: air.anomaly_signals — 흐름 5(signal_scope='close', 시장모형 β, 마이그레이션 18)와
   흐름 6(signal_scope='intraday', 5분봉 v4b, 마이그레이션 21)이 같은 표에 쓴다. 판정은 데이터팀 것이 정본이고,
