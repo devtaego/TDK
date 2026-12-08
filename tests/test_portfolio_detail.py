@@ -39,3 +39,28 @@ def test_common_words_not_listed_name(monkeypatch):
     assert fix_transcript("수익률 제일 나쁜 종목은") == "수익률 제일 나쁜 종목은"
     assert fix_transcript("제일 약품 얼마야") == "제일약품 얼마야"
     assert fix_transcript("알테 오젠 왜 올랐어") == "알테오젠 왜 올랐어"
+
+
+def test_stt_off_and_bad_input(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.config import settings
+    c = TestClient(app)
+    monkeypatch.setattr(settings, "whisper_url", "")
+    assert c.post("/v1/stt", content=b"RIFF0000").status_code == 503
+    monkeypatch.setattr(settings, "whisper_url", "http://127.0.0.1:1/inference")
+    assert c.post("/v1/stt", content=b"nope").status_code == 400
+    assert c.post("/v1/stt", content=b"RIFF0000WAVE").status_code == 503
+    assert c.get("/health").json()["sources"]["stt"] == "whisper"
+
+
+def test_stt_ok(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app, stt_whisper
+    from app.config import settings
+    monkeypatch.setattr(settings, "whisper_url", "http://x/inference")
+    async def fake(wav, prompt=""):
+        assert "키바야" in prompt
+        return "키바야 멈춰"
+    monkeypatch.setattr(stt_whisper, "transcribe", fake)
+    assert TestClient(app).post("/v1/stt", content=b"RIFF0000WAVE").json() == {"text": "키바야 멈춰"}

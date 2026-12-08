@@ -25,6 +25,7 @@ from .services.market import market
 from .services.realtime import realtime
 from .analysis import alert_budget
 from . import tts
+from . import stt_whisper
 from . import budget
 
 @asynccontextmanager
@@ -72,6 +73,7 @@ async def health():
             "air_db": "real" if settings.air_db_enabled else "off",
             "realtime": realtime.status if settings.kiwoom_enabled else "off",
             "order": "mock" if settings.order_ready else "off",
+            "stt": "whisper" if settings.whisper_url else "off",
         },
     }
 
@@ -112,6 +114,23 @@ async def speak(body: TTSRequest):
     except Exception:
         raise HTTPException(status_code=503, detail="음성 합성에 실패했어요")
     return Response(content=audio, media_type=tts.media_type(), headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/v1/stt", dependencies=[Depends(auth)])
+async def stt(request: Request):
+    """짧은 음성(16kHz 모노 WAV, 최대 약 1MB)을 맥 Whisper로 받아 적어 돌려준다. 키바가 말하는 중 '키바야' 확인용.
+    소리는 저장하지 않는다. Whisper가 없거나 실패하면 503."""
+    if not settings.whisper_url:
+        raise HTTPException(status_code=503, detail="Whisper가 꺼져 있어요")
+    body = await request.body()
+    if not body or len(body) > 1_200_000 or body[:4] != b"RIFF":
+        raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
+    names = " ".join(sorted({h.name for h in (await market.holdings())[:8]})) if settings.kiwoom_enabled else ""
+    try:
+        text = await stt_whisper.transcribe(body, prompt=("키바야. " + names).strip())
+    except Exception:
+        raise HTTPException(status_code=503, detail="받아쓰기에 실패했어요")
+    return {"text": text}
 
 
 @app.get("/v1/alerts", response_model=AlertsResponse, dependencies=[Depends(auth)])

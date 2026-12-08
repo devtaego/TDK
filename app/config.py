@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     clova_speaker: str = "vyuna"  # vyuna 유나, vara 아라, vgoeun 고은, vdaeseong 대성 등
     daily_tts_chars: int = 20000  # 하루 클로바 합성 글자 상한 (비용 관리). 넘으면 맥 목소리·기기 음성. 0이면 무제한
 
+    # 맥에서 돌리는 Whisper(whisper.cpp server) 받아쓰기 주소. 예: http://127.0.0.1:8178/inference
+    # 키바가 말하는 동안(아이폰 받아쓰기가 멈추는 때) 들린 소리에 '키바야'가 있는지 확인하는 데 쓴다. 비우면 꺼짐
+    whisper_url: str = ""
+
     # 팀 AIR 데이터베이스 (Supabase Postgres, 스키마 air). 서버 측 연결 문자열. 읽기 전용으로만 연다
     # 예정 경제 일정 × 내 종목 업종 반응(별점), 기준금리, 이상치 판정을 여기서 읽는다
     air_database_url: str = ""
