@@ -91,7 +91,6 @@ def test_week_card_shows_reaction_not_stars_for_my_disclosure_schedule(monkeypat
     pay = out["키움증권 유상증자 납입일"]
     assert pay["imp"] is None and pay["kind"] == "disclosure"
     assert pay["react"] == {"level": "strong", "times": 1.64, "text": "평소의 1.6배"}
-    assert pay["mine"] is True  # 보유 종목이 드러나는 일정 (외부 음성 합성 금지)
     assert out["키움증권 임시주주총회"]["react"]["text"] == "반응 측정 전"
 
 
@@ -101,21 +100,3 @@ def test_week_card_uses_calendar_stars(monkeypatch):
     out = asyncio.run(main.schedule())["events"]
     kr = {e["n"]: e["imp"] for e in out}
     assert kr["국제수지 발표"] == 2 and kr["소비자물가 발표"] == 3
-
-
-def test_my_disclosure_schedule_item_is_marked_mine(monkeypatch):
-    """backend 공개 문장 규칙에서 옮김 (12-09): 브리핑 일정 항목 중 내 종목 공시 일정은 data.mine=True, 거시 일정은 False."""
-    from datetime import timedelta
-    from app.services.market import market
-    install(monkeypatch)
-    t = date.today()
-    mine = {"date": t + timedelta(days=1), "case_key": "KR:KIND:1:payment_date", "title": "키움증권 유상증자 납입일",
-            "type_code": "CAPITAL.EQUITY_ISSUE", "targets": ["039490"], "impacts": [], "calendar_stars": None}
-
-    async def kr_schedule(codes, days=45):
-        return [mine]
-
-    monkeypatch.setattr(market, "kr_schedule", kr_schedule)
-    r = asyncio.run(briefing.build_briefing("demo", "morning", mark=False))
-    it = next(i for i in r.items if i.key.startswith("krsched:KR:KIND"))
-    assert it.data["mine"] is True

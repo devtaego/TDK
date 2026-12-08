@@ -59,9 +59,6 @@ class ScheduleEvent(BaseModel):
     date: str
     title: str
     related_codes: list[str] = []
-    # 내 보유 종목의 공시 일정(유상증자·주총·IR). 회사 이름으로 보유 종목이 드러나므로 공개 문장이 아니다
-    # (backend 와 같은 필드: 외부 음성 합성으로 보내지 않는다)
-    mine: bool = False
 
 
 # ---------- 사용자 설정 ----------

@@ -485,8 +485,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             items.append(BriefingItem(key=f"krsched:{ev['case_key']}", kind="schedule", title=ev["title"],
                                       score=scores[ev["case_key"]] - i,
                                       speech=event_speech(ev, names, mode, codes=codes),
-                                      # mine: 보유 종목이 드러나는 일정 → 외부 음성 합성 금지 (backend 공개 문장 규칙)
-                                      data={**ev, "date": ev["date"].isoformat(), "mine": bool(ev.get("targets"))}))
+                                      data={**ev, "date": ev["date"].isoformat()}))
         for i, ev in enumerate(sched[:2]):
             items.append(BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title,
                                       # 연준 금리 결정은 국내 증시에도 크게 영향을 주는 일정이라 항목 수 제한에 밀리지 않게
