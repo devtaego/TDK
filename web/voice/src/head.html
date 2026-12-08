@@ -802,6 +802,75 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kma .ksayit{margin-top:10px;height:38px;font-size:14px}
 /* '대기 중' 표시가 가운데 KIBA 글자와 겹치지 않게 작게 (점만, 듣는 중일 때만 글자) */
 .kwk{padding:0;width:30px;justify-content:center;font-size:0;gap:0}.kwk.hot{width:auto;padding:0 10px;font-size:12px;gap:5px}
+
+/* ===== 가독성 정리 (12/8): 분홍 배경·그라데이션·광택 그림자를 걷어내고 글자 대비를 올림. 강조색은 한 가지만 ===== */
+.scr.kb{--k-ink:#111318;--k-mut:#4a505a;--k-line:#e6e8ec;--k-soft:#f1f2f5;--k-soft2:#eceef2;--k-hi:#c4005f;--k-sh:none;background:#f5f6f8!important}
+.kb .card{border-color:#e6e8ec;box-shadow:none;border-radius:20px}
+.kb .body{gap:14px}
+.kbtn{background:var(--k-a1);box-shadow:none;font-weight:700;letter-spacing:-.01em}
+.kbtn:active{background:var(--k-a2)}
+.kbtn.w{box-shadow:none;border-color:#dfe2e7;font-weight:700}
+.kib{box-shadow:none;border-color:#e3e5ea}
+.klive{background:#fff;border:1px solid #e6e8ec;border-radius:20px}
+.klive p{color:var(--k-mut)}
+.kwel h1{font-size:22px}
+.ksec{font-size:20px}
+/* 탭: 검은 알약 대신 굵은 글자 + 밑줄 */
+.ktabs button{font-size:16px;color:#6b7280;font-weight:600}
+.ktabs button.on{color:var(--k-ink);font-weight:800}
+.ktabs button.on::before{display:none}
+.ktabs button.on::after{display:block;width:44px;margin-left:-22px;height:3px;bottom:-1px;background:var(--k-ink)}
+/* 작은 글씨 대비 */
+.kli small,.knext span,.klbl,.kvs,.kvat{color:var(--k-mut)}
+.kli small{font-size:14px;line-height:1.4}
+.kli b{font-size:17px}
+.klbl{font-size:14px}
+/* 꼬리표·아이콘 칩: 무채색 */
+.ktag{background:#f1f2f5;color:#3d434d;font-weight:600}
+.kchip{background:#f1f2f5;color:var(--k-ink)}
+.kchip.up{background:#fdeceb;color:var(--k-up)}.kchip.dn{background:#e9f0fc;color:var(--k-dn)}
+.kbslot button{box-shadow:none}
+/* 브리핑 미리보기: 두 줄까지, 줄 간격 */
+.kpvr .t{line-height:1.45;color:var(--k-ink)}
+/* 답 카드 */
+.kcap{box-shadow:none!important}
+.kq>div{box-shadow:none;border-color:#e6e8ec}
+.kfoot{background:linear-gradient(180deg,rgba(245,246,248,0) 0,#f5f6f8 28%)!important}
+.kbcs .kbc{background:#f5f6f8}
+
+.kstop{background:var(--k-a1);box-shadow:none}
+.kstat{box-shadow:none;border-color:#e3e5ea}
+.kb .tg{background:#d9dce2}
+.kb .row .k{font-size:14px;color:var(--k-mut);line-height:1.45}
+.kb .row{font-size:16px}
+/* 브리핑 미리보기: 꼬리표를 문장 위 작은 글씨로, 문장은 두 줄까지 넓게 */
+.kpvr{display:grid;grid-template-columns:1fr auto;column-gap:10px;row-gap:3px;padding:11px 0}
+.kpvr .ktag{grid-column:1;justify-self:start;min-width:0;height:auto;padding:2px 7px;font-size:12px;border-radius:6px}
+.kpvr .t{grid-column:1;font-size:15px}
+.kpvr .kplay{grid-column:2;grid-row:1/span 2;align-self:center}
+
+.scr.kb{word-break:keep-all;overflow-wrap:anywhere}
+.kacct{padding:18px 18px 16px!important}
+.kah{display:flex;justify-content:space-between;align-items:center}
+.kat{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.kad{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;padding:3px 0;color:var(--k-mut)}
+.kad b{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kamv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+.kamv span{background:#f5f6f8;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.kamv small{font-size:12px;color:var(--k-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kamv b{font-size:15px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kamvl{font-size:12px;color:var(--k-mut);margin-top:6px}
+.kasay{width:100%;margin-top:12px;height:44px;font-size:15px}
+.klive{min-height:0;padding:16px!important}.klive b{font-size:19px}.klive p{margin-top:6px}.klive img{width:60px;height:60px;top:14px}
+.klive .kbtns2{margin-top:16px}
+
+/* 답 카드 머리줄: 듣기·글로 쓰기를 한 묶음으로 (같은 높이·색·테두리, 가운데 구분선) */
+.khbtns{gap:0;border:1px solid #dfe2e7;border-radius:18px;background:#fff;overflow:hidden;height:36px;align-items:stretch}
+.khbtns .kkbd2{height:34px;border:0;border-radius:0;background:none;color:var(--k-ink);font-size:14px;font-weight:600;padding:0 12px}
+.khbtns .kkbd2+.kkbd2{border-left:1px solid #e6e8ec}
+.khbtns .kkbd2.ksayit{color:var(--k-ink)}
+.khbtns .kkbd2.ksayit svg{color:var(--k-a1)}
+.khbtns .kkbd2[aria-pressed=true]{background:#f1f2f5}
 </style>
 </head>
 <body>
