@@ -62,3 +62,13 @@ def test_sessions_and_windows_on_holidays():
     # 연휴 다음 날 움직임의 공시 창은 연휴 전 마지막 거래일 15:30 부터
     start, _ = cause.window(date(2026, 9, 28), datetime(2026, 9, 28, 16, 0, tzinfo=K))
     assert start == datetime(2026, 9, 23, 15, 30, tzinfo=K)
+
+
+def test_year_end_holiday_disclosures_count_for_next_session():
+    """연말 휴장일(12-31)은 증시만 쉬고 DART 는 연다 (2021~2025 해마다 상장사 공시 250~430건).
+    그 공시는 새해 첫 거래일 움직임의 원인 창과 아침 공시 조회 범위에 들어가야 한다."""
+    start, end = cause.window(date(2026, 1, 2), datetime(2026, 1, 2, 16, 0, tzinfo=K))
+    t = datetime(2025, 12, 31, 16, 10, tzinfo=K)
+    assert start == datetime(2025, 12, 30, 15, 30, tzinfo=K) and start < t <= end
+    assert slots.previous_kr_close(datetime(2026, 1, 2, 8, 0, tzinfo=K)) == datetime(2025, 12, 30, 15, 30, tzinfo=K)
+    assert (date(2026, 1, 2) - mc.prev_trading_day(date(2026, 1, 2))).days == 3  # market.disclosures 조회 일수
