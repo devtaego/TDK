@@ -12,7 +12,7 @@ from .analysis import anomaly, cause, importance, precedent, team_anomaly
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, NewsItem, Slot
 from .services.market import market
-from .speech import disclosure_title, gain, headline, krw_approx, move, pct, signed_krw
+from .speech import disclosure_title, gain, headline, krw_approx, market_rates_speech, move, pct, signed_krw
 
 KST = ZoneInfo("Asia/Seoul")
 
@@ -285,7 +285,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     impacts, total, day_delta = portfolio_impacts(holdings)
     weights = {i.holding.code: i.weight for i in impacts}
 
-    histories, discs, news, indices, sched, watch_quotes, kr_sched, macro_rows, team_rows = await asyncio.gather(
+    histories, discs, news, indices, sched, watch_quotes, kr_sched, macro_rows, team_rows, rates = await asyncio.gather(
         asyncio.gather(*(market.history(c) for c in codes)),
         market.timed_disclosures(codes + s.watchlist),
         market.news_for([(h.code, h.name) for h in holdings]),
@@ -295,6 +295,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         market.kr_schedule(codes),
         market.macro() if "macro" in kinds else asyncio.sleep(0, []),
         market.anomaly_signals(codes, days=5),
+        market.kr_market_rates() if "macro" in kinds else asyncio.sleep(0, []),
     )
     for q in watch_quotes:
         if q:
@@ -422,11 +423,16 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         items.append(BriefingItem(key=f"overseas:{today}:{slot}", kind="overseas", title="미국 증시", score=90,
                                   speech=sp, data={"indices": [i.model_dump() for i in indices]}))
 
-    # 국내 주요 지표 (팀 DB에 값이 있을 때만, 아침에)
-    if "macro" in kinds and macro_rows:
-        items.append(BriefingItem(key=f"macro:{today}", kind="macro", title="국내 주요 지표", score=40,
-                                  speech=macro_speech(mode, macro_rows),
-                                  data={"items": [{**r, "period_end": str(r["period_end"])} for r in macro_rows]}))
+    # 국내 주요 지표 (팀 DB에 값이 있을 때만, 아침에): 기준금리·실업률·성장률 + 원·달러 환율·국고채 3년·10년
+    if "macro" in kinds and (macro_rows or rates):
+        sp = macro_speech(mode, macro_rows) if macro_rows else ""
+        if rates:
+            head = "환율과 국고채 금리도 볼게요. " if mode == "easy" else ""
+            sp = (sp + " " if sp else "") + head + market_rates_speech(rates) + "."
+        items.append(BriefingItem(key=f"macro:{today}", kind="macro", title="국내 주요 지표", score=40, speech=sp,
+                                  data={"items": [{**r, "period_end": str(r["period_end"])} for r in macro_rows],
+                                        "rates": [{"label": n, "unit": u, "value": q.value, "as_of": q.as_of}
+                                                  for n, u, q in rates]}))
 
     # 관심 종목
     if "watch" in kinds:

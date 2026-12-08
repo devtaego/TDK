@@ -100,3 +100,9 @@ def signed_krw(amount: float) -> str:
     if abs(amount) < 1:
         return "0원"
     return ("플러스 " if amount > 0 else "마이너스 ") + krw_approx(amount)
+
+
+def market_rates_speech(rates) -> str:
+    """환율·국고채 문장 (backend speech.market_rates_speech 와 같은 말투).
+    rates: market.kr_market_rates() 의 [(이름, 단위, IndexQuote)] → '원·달러 환율 1,432.5원, 국고채 3년 2.91%'"""
+    return ", ".join(f"{name} {q.value:,.1f}원" if unit == "KRW" else f"{name} {q.value:g}%" for name, unit, q in rates)
