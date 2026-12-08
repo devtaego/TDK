@@ -1922,7 +1922,7 @@ function livePoll(force) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && API.on && API.src.kiwoom === 'real') livePoll(); });
 // 백그라운드 듣기: 꺼 두면(기본) 다른 앱으로 가거나 화면을 끄는 순간 음성 인식·말하기를 멈추고, 돌아오면 "키바야" 대기만 다시 켬
-try { S.set.bgListen = localStorage.getItem('kiba-bg') === '1'; } catch (e) { S.set.bgListen = false; }
+try { S.set.bgListen = localStorage.getItem('kiba-bg') === '1'; S.set.aec = localStorage.getItem('kiba-aec') === '1'; } catch (e) { S.set.bgListen = false; }
 document.addEventListener('visibilitychange', () => {
   if (S.set.bgListen) return;
   if (document.visibilityState === 'hidden') {
@@ -1975,7 +1975,7 @@ function uiRestore(ui) {
   let ch = false;
   for (const k of UI_KEYS) { if (ui[k] == null) continue; try { if (localStorage.getItem(k) == null) { localStorage.setItem(k, ui[k]); ch = true; } } catch (e) { } }
   if (!ch) return;
-  try { S.set.easy = localStorage.getItem('kiba-easy') === '1'; S.set.whisper = localStorage.getItem('kiba-wh') !== '0'; S.set.bgListen = localStorage.getItem('kiba-bg') === '1'; FAV = JSON.parse(localStorage.getItem('kiba-fav') || '{}') || {}; } catch (e) { }
+  try { S.set.easy = localStorage.getItem('kiba-easy') === '1'; S.set.whisper = localStorage.getItem('kiba-wh') !== '0'; S.set.bgListen = localStorage.getItem('kiba-bg') === '1'; S.set.aec = localStorage.getItem('kiba-aec') === '1'; FAV = JSON.parse(localStorage.getItem('kiba-fav') || '{}') || {}; } catch (e) { }
   render();
 }
 function uiSave() {
@@ -2537,11 +2537,12 @@ function nativeDict() {
 }
 // 질문을 듣는 동안은 애플 서버 인식(종목명이 더 정확), '키바야' 대기는 기기 안. 앱 3판부터 (옛 앱은 모르는 명령이면 듣기를 멈춤)
 let nsMode = null;
-let wakeAsked = false;
+let wakeAsked = false, nsAec = false;
 setInterval(() => {
   if (!NSTT || !(window.KIBA_APPV >= 3)) return;
   if (!wakeAsked && window.KIBA_APPV >= 4 && API.on) { wakeAsked = true; try { NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }
   if (S.wrec && !(S.screen === 'setup' && S.ssub === 'wake')) wrecStop();
+  if (window.KIBA_APPV >= 5 && !!S.set.aec !== nsAec) { nsAec = !!S.set.aec; try { NSTT.postMessage({ cmd: 'aec', on: nsAec }); } catch (e) { } }
   const want = !!(S.listening || S.awake || (S.screen === 'order' && S.order));
   if (want === nsMode) return; nsMode = want;
   try { NSTT.postMessage({ cmd: 'mode', srv: want }); } catch (e) { }
@@ -3474,7 +3475,7 @@ function scrSetup() {
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리">${API.evs && API.evs.length ? `<option value="b:" ${/^(b:|e:)$/.test(S.set.voice) || S.set.voice === 'e:' + API.evDef ? 'selected' : ''}>기본 · ${esc((API.evs.find(v => v.id === API.evDef) || {}).name || 'AI 목소리')}</option>${API.evs.filter(v => v.id !== API.evDef).map(v => `<option value="e:${esc(v.id)}" ${S.set.voice === 'e:' + v.id ? 'selected' : ''}>${esc(v.name)}${v.desc ? ' · ' + esc(v.desc) : ''}</option>`).join('')}<option value="device" ${S.set.voice === 'device' ? 'selected' : ''}>휴대폰 기본 음성</option>` : `<option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>`}${API.evs && API.evs.length ? '' : vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   ${IOS || NATIVE || /[?&]micguide=1/.test(location.search) ? (() => { const ok = micOk(), den = NATIVE ? micDen() : MICPERM === 'denied';
     return `<div class="card"><div class="row"><span>${nsrNeed() ? '마이크·음성 인식' : '마이크'} <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b><br><span class="k">${ok ? '“키바야”를 바로 들을 수 있어요' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span>${ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`}</div></div>`; })() : ''}
-  <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${NATIVE ? `<div class="row"><span>“키바야” 목소리 녹음<br><span class="k">내 목소리로 녹음하면 더 잘 알아들어요</span></span><button class="btn g" data-act="ssub" data-sub="wake" style="height:44px;font-size:14px">녹음하기</button></div>` : ''}${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중에도 잘 알아듣기<br><span class="k">키바가 말하는 동안에도 “키바야”를 한 번 더 확인해요 · 소리는 저장 안 해요</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
+  <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${NATIVE ? `<div class="row"><span>“키바야” 목소리 녹음<br><span class="k">내 목소리로 녹음하면 더 잘 알아들어요</span></span><button class="btn g" data-act="ssub" data-sub="wake" style="height:44px;font-size:14px">녹음하기</button></div>` : ''}${NATIVE && window.KIBA_APPV >= 5 ? `<div class="row"><span>말하는 중에도 “키바야” 잘 듣기<br><span class="k">키바 목소리를 마이크에서 빼요 · 소리가 조금 작아질 수 있어요</span></span>${tg(!!S.set.aec, 'opt', 'aec')}</div>` : ''}${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중에도 잘 알아듣기<br><span class="k">키바가 말하는 동안에도 “키바야”를 한 번 더 확인해요 · 소리는 저장 안 해요</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
   <details class="kmore"><summary><span class="kmorep">더 보기 ${ki('cd', 16)}</span><span class="kmorec">접기 ${ki('cd', 16)}</span></summary>
   <div class="ksec">브리핑 내용</div>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
@@ -4049,7 +4050,7 @@ document.addEventListener('click', e => {
   if (d.act === 'alesave' && S.alEdit) { const e = S.alEdit, al = S.set.alarms[e.k]; al.t = e.t; al.days = e.days.slice(); al.call = e.call; al.snooze = e.snooze; al.on = true; S.alEdit = null; S.note = SL[e.k].label + ' 알람을 ' + e.t + '로 저장했어요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; render(); return; }
-  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
+  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'aec') { try { localStorage.setItem('kiba-aec', S.set.aec ? '1' : '0'); } catch (x) { } } if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
   if (d.act === 'wledit') { S.wlEdit = !S.wlEdit; render(); return; }
   if (d.hx) { S.hx = S.hx === d.hx ? null : d.hx; render(); return; }
   if (d.pvs) { playOne(d.pvs); return; }

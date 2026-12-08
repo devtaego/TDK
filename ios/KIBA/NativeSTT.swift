@@ -35,6 +35,7 @@ final class NativeSTT {
     // '키바야' 전용 모델 (서버에서 받음, 없으면 꺼진 채로) + 설정 › 호출어 녹음 중이면 모든 문장의 소리를 웹에 넘김
     let wake = KibaWake()
     private var recording = false
+    private var aec = false  // 에코 제거(voice processing): 키바 목소리를 마이크에서 빼서 말하는 중 "키바야"를 더 잘 들음. 웹 설정으로 켬
 
     static var state: String {
         switch SFSpeechRecognizer.authorizationStatus() {
@@ -105,6 +106,13 @@ final class NativeSTT {
     }
 
     // '말하기 끝'으로 웹이 지금 문장을 가져갔으면, 같은 문장이 final로 또 오지 않게 새로 시작
+    func echo(_ want: Bool) {
+        guard want != aec else { return }
+        aec = want
+        send(["type": "log", "text": "aec \(want)"])
+        if on { restartEngine() }
+    }
+
     func record(_ want: Bool) { recording = want; send(["type": "log", "text": "rec \(want)"]) }
 
     func reset() { guard on else { return }; silence?.invalidate(); silence = nil; newTask() }
@@ -130,6 +138,9 @@ final class NativeSTT {
         try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
         try? s.setActive(true)
         let input = engine.inputNode
+        if input.isVoiceProcessingEnabled != aec {
+            do { try input.setVoiceProcessingEnabled(aec) } catch { send(["type": "log", "text": "aec fail \(error.localizedDescription)"]) }
+        }
         let fmt = input.outputFormat(forBus: 0)
         guard fmt.sampleRate > 0, fmt.channelCount > 0 else { return false }
         conv = AVAudioConverter(from: fmt, to: outFmt)
