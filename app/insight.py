@@ -26,7 +26,7 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
         prec = await market.precedent(code, c.item.title, today)
         if prec:
             text += " " + precedent.speech(prec, mode)
-    fl = flow.flow_speech(flows)
+    fl = flow.flow_speech(flows, easy=mode == "easy")
     if fl:  # 수급은 원인 단정이 아니라 사실로 덧붙인다
         text += " " + fl
     return {"cause": c.kind, "text": text, "precedent": prec.__dict__ if prec else None, "flow": fl,

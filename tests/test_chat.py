@@ -39,3 +39,16 @@ def test_llm_failure_falls_back_to_rules(monkeypatch):
     assert "나스닥100" in res.reply  # 규칙 기반 답변으로 대체됨
     assert res.tools_used == ["get_overseas_market"]
     assert "t-fallback" not in chat._sessions or not chat._sessions["t-fallback"]
+
+
+def test_easy_and_detailed_modes_sound_different(monkeypatch):
+    import asyncio
+    from tests.fixtures import install
+    install(monkeypatch)
+    from app.chat import rule_based
+    run = lambda q, m: asyncio.run(rule_based(q, m))[0]
+    for q in ["삼성전자 얼마야", "내 수익률 어때", "종목별 수익률 알려줘", "기준금리 얼마야"]:
+        e, d = run(q, "easy"), run(q, "investor")
+        assert e != d, q
+    assert "평균 단가" in run("삼성전자 얼마야", "investor") and "산 값보다" in run("삼성전자 얼마야", "easy")
+    assert "%" not in run("종목별 수익률 알려줘", "easy")

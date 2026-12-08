@@ -365,7 +365,7 @@
       return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
     }
     if (/(다시|한\s?번\s?더|뭐라고)/.test(t) && st.lastSay) return { say: st.lastSay, intent: 'repeat' };
-    var m2 = /(쉽게|쉬운|어려워)/.test(t) ? 'easy' : /(자세히|전문|투자자\s?모드|숫자로)/.test(t) ? 'pro' : /(보통|일반\s?모드)/.test(t) ? 'normal' : null;
+    var m2 = /(쉽게|쉬운|어려워)/.test(t) ? 'easy' : /(자세히|전문|투자자\s?모드|숫자로)/.test(t) ? 'pro' : /(보통|일반\s?모드)/.test(t) ? 'easy' : null;
     if (m2 && !/뭐야|뜻/.test(t)) {
       var again = st.last && st.last.q ? converse0(st.last.q, Object.assign({}, st, { mode: m2, pendingResume: false, last: st.last.ref ? { ref: st.last.ref } : null })) : null;
       var lab = { easy: '쉬움', normal: '일반', pro: '투자자' }[m2];

@@ -98,5 +98,9 @@ def base_rate_speech(b: dict, mode: str = "normal") -> str:
         d = b["since"]
         diff = b["rate"] - b["before"]
         verb = "올린" if diff > 0 else "내린"
+        if mode == "investor":  # 자세히: 짧게 숫자 위주
+            return f"기준금리 연 {rate}, {d.month}월 {d.day}일 {round(abs(diff) * 100)}bp {'인상' if diff > 0 else '인하'}, 직전 {b['before']:g}%."
         msg += f" {d.month}월 {d.day}일에 {b['before']:g}%에서 {abs(diff):g}%포인트 {verb} 거예요."
+    if mode == "easy":  # 쉽게: 기준금리가 무엇과 이어지는지 한 문장 (예측 아님)
+        msg += " 기준금리는 은행 예금과 대출 이자의 기준이 되는 금리예요."
     return msg
