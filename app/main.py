@@ -16,6 +16,27 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+
+import logging as _logging
+import re as _re
+
+# 로그에 API 키가 남지 않게: 외부 호출 주소의 키 값(api_key=…, crtfc_key=… 등)은 가림 (팀 backend 브랜치의 키 노출 수정과 같은 목적)
+_KEY_RE = _re.compile(r"((?:api_?key|crtfc_key|servicekey|appkey|secretkey|client_secret|token)=)[^&\s'\"]+", _re.I)
+_old_factory = _logging.getLogRecordFactory()
+
+
+def _redact_factory(*a, **kw):
+    rec = _old_factory(*a, **kw)
+    try:
+        msg = rec.getMessage()
+        if _KEY_RE.search(msg):
+            rec.msg, rec.args = _KEY_RE.sub(r"\1***", msg), None
+    except Exception:
+        pass
+    return rec
+
+
+_logging.setLogRecordFactory(_redact_factory)
 from fastapi.staticfiles import StaticFiles
 
 from . import storage

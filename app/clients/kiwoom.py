@@ -68,6 +68,7 @@ class KiwoomClient:
         self.secretkey = secretkey
         self.base = MOCK if use_mock_server else REAL
         self._token: str | None = None
+        self._us_ex: dict[str, str] = {}  # 미국 티커 → 찾아낸 거래소
         self._token_exp: datetime | None = None
         self._lock = asyncio.Lock()
         self._call_sem = asyncio.Semaphore(1)  # 모의서버는 동시 요청에 429를 주므로 모든 호출을 한 번에 하나씩
@@ -138,17 +139,32 @@ class KiwoomClient:
         d = await self._post("/api/dostk/sect", "ka20001", {"mrkt_tp": mrkt_tp, "inds_cd": inds_cd})
         return IndexQuote(name=name, value=abs(_num(d.get("cur_prc"))), change_rate=_num(d.get("flu_rt")))
 
-    async def us_quote(self, code: str, exchange: str) -> IndexQuote:
-        """미국 종목 현재가. exchange: ND=NASDAQ, NY=NYSE, NA=AMEX (QQQ=ND, SPY/DIA=NY로 확인됨)."""
-        d = await self._post("/api/us/mrkcond", "usa20100", {"stex_tp": exchange, "stk_cd": code})
+    async def _us_post(self, path: str, api_id: str, code: str, exchange: str | None, **body) -> dict:
+        """미국 종목 조회에는 거래소가 필요하다. 모르면 나스닥·뉴욕·아멕스 차례로 찾아보고 찾은 거래소를 기억한다 (팀 backend 브랜치 방식)."""
+        known = exchange or self._us_ex.get(code)
+        last: Exception | None = None
+        for ex in [known] if known else ["ND", "NY", "NA"]:
+            try:
+                d = await self._post(path, api_id, {"stex_tp": ex, "stk_cd": code, **body})
+            except KiwoomError as e:
+                if "1903" in str(e) and not known:  # 이 거래소에 없는 종목
+                    last = e
+                    continue
+                raise
+            self._us_ex[code] = ex
+            return d
+        raise last or KiwoomError(f"{code}: 미국 거래소에서 찾지 못함")
+
+    async def us_quote(self, code: str, exchange: str | None = None) -> IndexQuote:
+        """미국 종목 현재가. exchange: ND=NASDAQ, NY=NYSE, NA=AMEX. 비우면 자동으로 찾음."""
+        d = await self._us_post("/api/us/mrkcond", "usa20100", code, exchange)
         return IndexQuote(name=d.get("stk_nm", code), value=abs(_num(d.get("cur_prc"))), change_rate=_num(d.get("flu_rt")))
 
-    async def us_daily_closes(self, ticker: str, days: int = 20, exchange: str = "ND") -> list[float]:
+    async def us_daily_closes(self, ticker: str, days: int = 20, exchange: str | None = None) -> list[float]:
         """미국 종목 일별 종가 (usa06012 미국주식 일봉, 오늘 제외, 오래된 것 → 최근). 팀 backend 브랜치에서 모의 서버 응답 확인."""
-        d = await self._post("/api/us/chart", "usa06012",
-                             {"stex_tp": exchange, "stk_cd": ticker, "base_dt": date.today().strftime("%Y%m%d")})
-        rows = d.get("result_list", []) or []
         today = date.today().strftime("%Y%m%d")
+        d = await self._us_post("/api/us/chart", "usa06012", ticker, exchange, base_dt=today)
+        rows = d.get("result_list", []) or []
         rows = sorted((r for r in rows if r.get("dt") != today), key=lambda r: r.get("dt", ""))
         return [abs(_num(r.get("cur_prc"))) for r in rows][-days:]
 

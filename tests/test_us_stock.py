@@ -21,7 +21,7 @@ def test_us_ticker_is_routed_like_domestic_stock(monkeypatch):
 
     assert asyncio.run(market.disclosures(["NVDA"])) == []  # 미국 종목은 DART로 보내지 않는다
 
-    async def fake_us_quote(self, code, exchange):
+    async def fake_us_quote(self, code, exchange=None):
         return IndexQuote(name="엔비디아", value=137.05, change_rate=-1.27)
 
     monkeypatch.setattr(KiwoomClient, "us_quote", fake_us_quote)
@@ -74,3 +74,22 @@ async def _q(code, fq):
     from app.schemas import Quote
     iq = await fq(code)
     return Quote(code=code, name=iq.name, price=iq.value, change_rate=iq.change_rate, currency="USD")
+
+
+def test_us_exchange_auto_detect(monkeypatch):
+    import asyncio
+    from app.clients.kiwoom import KiwoomClient, KiwoomError
+    tried = []
+
+    async def fake_post(self, path, api_id, body):
+        tried.append(body["stex_tp"])
+        if body["stex_tp"] != "NY":
+            raise KiwoomError("[1903] 종목 없음")
+        return {"stk_nm": "Coca-Cola", "cur_prc": "+61.20", "flu_rt": "+0.5"}
+
+    monkeypatch.setattr(KiwoomClient, "_post", fake_post)
+    k = KiwoomClient("k", "s")
+    q = asyncio.run(k.us_quote("KO"))
+    assert q.value == 61.2 and tried == ["ND", "NY"]
+    asyncio.run(k.us_quote("KO"))
+    assert tried == ["ND", "NY", "NY"]  # 찾은 거래소를 기억

@@ -183,3 +183,18 @@ def test_diag_masks_latin_heard_text(caplog):
         client.post("/v1/diag", json={"m": "ns final 시험 문장 test A"})
         client.post("/v1/diag", json={"m": "ns state listening"})
     assert "test" not in caplog.text and "ns final [" in caplog.text and "ns state listening" in caplog.text
+
+
+def test_log_redacts_api_keys(caplog):
+    import logging
+    with caplog.at_level(logging.WARNING):
+        logging.getLogger("x").warning("실패: %s", "https://api.stlouisfed.org/x?series_id=A&api_key=SECRET123&file_type=json")
+    assert "SECRET123" not in caplog.text and "api_key=***" in caplog.text
+
+
+def test_news_filter_drops_forecast_and_unrelated():
+    from app.services.market import news_ok
+    assert news_ok("삼성전자, 3분기 실적 발표", "005930", "삼성전자")
+    assert not news_ok("삼성전자 목표가 상향…투자의견 매수", "005930", "삼성전자")
+    assert not news_ok("코스피 마감 시황", "005930", "삼성전자")
+    assert not news_ok("메타버스 관련주 급등", "META", "메타")

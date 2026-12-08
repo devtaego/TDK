@@ -44,8 +44,37 @@ US_STOCKS = {
     "애플": "AAPL", "apple": "AAPL", "aapl": "AAPL",
     "마이크로소프트": "MSFT", "마소": "MSFT", "microsoft": "MSFT", "msft": "MSFT",
     "아마존": "AMZN", "amazon": "AMZN", "amzn": "AMZN",
-    "구글": "GOOGL", "알파벳": "GOOGL", "googl": "GOOGL",
+    "구글": "GOOGL", "알파벳": "GOOGL", "googl": "GOOGL", "유튜브": "GOOGL",
+    # 팀 backend 브랜치의 30개 목록 (거래소는 kiwoom._us_post가 자동으로 찾음)
+    "메타": "META", "페이스북": "META", "인스타그램": "META",
+    "넷플릭스": "NFLX", "스타벅스": "SBUX", "코스트코": "COST", "월마트": "WMT", "펩시": "PEP",
+    "에어비앤비": "ABNB", "어도비": "ADBE", "인텔": "INTC", "AMD": "AMD", "팔란티어": "PLTR",
+    "코카콜라": "KO", "맥도날드": "MCD", "나이키": "NKE", "디즈니": "DIS", "쿠팡": "CPNG",
+    "비자": "V", "마스터카드": "MA", "우버": "UBER", "스포티파이": "SPOT", "로블록스": "RBLX",
+    "화이자": "PFE", "보잉": "BA", "TSMC": "TSM",
 }
+# 이름이 흔한 낱말이라 뉴스가 섞이는 종목 (메타버스, 여행 비자): 코드 → (검색어, 제목에 있어야 하는 말)
+NEWS_FILTER = {
+    "META": ("메타플랫폼", re.compile(r"메타\s?플랫폼|(?<![가-힣])메타(?![가-힣])")),
+    "V": ("비자카드", re.compile(r"비자\s?카드|비자[·,]\s?마스터")),
+}
+# 투자 추천이나 주가 예측으로 들리는 기사 제목은 읽지 않는다 (팀 backend 브랜치)
+FORECAST = re.compile(r"목표가|목표주가|적정주가|투자의견|매수로|매수의견|매도의견|추천|유망주|상승여력|주가전망|뛴다|오른다|오를까|반등할|사야|팔아야")
+
+
+def _mentions(title: str, code: str, name: str) -> bool:
+    """기사 제목에 종목 이름이나 별칭(예: 'SK하이닉스' → '하이닉스')이 들어 있는지."""
+    if code in NEWS_FILTER:
+        return bool(NEWS_FILTER[code][1].search(title))
+    t = title.replace(" ", "").lower()
+    names = {name} | {a for a, c in {**NAME_TO_CODE, **US_STOCKS}.items() if c == code}
+    return any(n.replace(" ", "").lower() in t for n in names if n and len(n) >= 2)
+
+
+def news_ok(title: str, code: str, name: str) -> bool:
+    """음성으로 읽을 기사: 종목이 제목에 나오고, 추천·예측으로 들리지 않는 것."""
+    return _mentions(title, code, name) and not FORECAST.search(title.replace(" ", ""))
+
 
 
 def is_us(code: str) -> bool:
@@ -224,7 +253,7 @@ class MarketService:
         return _find(text.replace(" ", "").lower(), US_STOCKS)
 
     async def us_quote(self, ticker: str) -> IndexQuote | None:
-        real = (lambda: self.kiwoom.us_quote(ticker, "ND")) if self.kiwoom else None
+        real = (lambda: self.kiwoom.us_quote(ticker)) if self.kiwoom else None
         return await self._cached(f"usq:{ticker}", 60, real, None)
 
     async def _all_holdings(self) -> list[Holding]:
@@ -330,12 +359,16 @@ class MarketService:
 
     # ----- 뉴스·공시 -----
     async def news(self, code: str, name: str) -> list[NewsItem]:
+        query = name
+        if is_us(code):  # 미국 종목은 이름만 찾으면 신메뉴·광고 기사가 많아 주가 기사로 좁힘
+            query = (NEWS_FILTER[code][0] if code in NEWS_FILTER else name) + " 주가"
         real = (
-            (lambda: news.search_news(settings.naver_client_id, settings.naver_client_secret, code, name))
+            (lambda: news.search_news(settings.naver_client_id, settings.naver_client_secret, code, query, 50 if is_us(code) else 15))
             if settings.naver_enabled
             else None
         )
-        return await self._cached(f"news:{code}", 300, real, [])
+        items = await self._cached(f"news:{code}", 300, real, [])
+        return [i for i in items if news_ok(i.title, code, name)]
 
     async def disclosures(self, codes: list[str]) -> list[NewsItem]:
         codes = [c for c in codes if not is_us(c)]  # 미국 종목 공시(SEC)는 아직 연결하지 않았다
