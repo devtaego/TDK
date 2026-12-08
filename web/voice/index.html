@@ -1413,7 +1413,7 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 {
 const A = window.Air, SL = A.SLOTS;
 // 말투: 설명 방식 '쉽게'는 올랐어요·떨어졌어요, 그 외는 상승했어요·하락했어요 (서버 speech.tone과 같은 규칙)
-const TONE = [['올랐어요', '상승했어요'], ['떨어졌어요', '하락했어요'], ['내렸어요', '하락했어요'], ['올랐고', '상승했고'], ['떨어졌고', '하락했고'], ['내렸고', '하락했고'], ['올랐습니다', '상승했습니다'], ['떨어졌습니다', '하락했습니다'], ['내렸습니다', '하락했습니다'], ['올랐는데', '상승했는데'], ['떨어졌는데', '하락했는데'], ['올랐지만', '상승했지만'], ['떨어졌지만', '하락했지만']];
+const TONE = [['올랐어요', '상승했어요'], ['떨어졌어요', '하락했어요'], ['내렸어요', '하락했어요'], ['올랐고', '상승했고'], ['떨어졌고', '하락했고'], ['내렸고', '하락했고'], ['올랐습니다', '상승했습니다'], ['떨어졌습니다', '하락했습니다'], ['내렸습니다', '하락했습니다'], ['올랐는데', '상승했는데'], ['떨어졌는데', '하락했는데'], ['올랐지만', '상승했지만'], ['떨어졌지만', '하락했지만'], ['% 올라 ', '% 상승해 '], ['% 떨어져 ', '% 하락해 '], ['% 내려 ', '% 하락해 ']];
 function toneC(t) { if (!t || (typeof S !== 'undefined' && S.mode === 'easy')) return t; for (const [x, y] of TONE) t = t.split(x).join(y); return t; }
 { const c0 = A.converse, b0 = A.briefing; A.converse = function () { const r = c0.apply(this, arguments); if (r && r.say) r.say = toneC(r.say); return r; }; A.briefing = function () { const b = b0.apply(this, arguments); if (b && b.segs) b.segs.forEach(g => { g.t = toneC(g.t); }); return b; }; }
 const ORDER = ['morning', 'commute', 'work', 'lunch', 'evening', 'night', 'sat', 'sun'];

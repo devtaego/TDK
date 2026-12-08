@@ -78,7 +78,7 @@ def easy_move(rate: float) -> str:
     """퍼센트 대신 '조금/꽤/많이'."""
     if abs(rate) < 0.05:
         return "거의 그대로예요"
-    size = "조금" if abs(rate) < 1 else "꽤" if abs(rate) < 3 else "많이"
+    size = "조금" if abs(rate) < 2 else "꽤" if abs(rate) < 5 else "많이"  # 하루 1%대는 '조금'이 자연스러움
     return f"{size} {'올랐어요' if rate > 0 else '떨어졌어요'}"
 
 
