@@ -72,3 +72,13 @@ def test_drop_prompt_echo():
     assert drop_prompt_echo("SK하이닉스", "KT&G SK하이닉스") == ""
     assert drop_prompt_echo("키바야", "KT&G") == "키바야"
     assert drop_prompt_echo("SK하이닉스 왜 떨어졌어", "SK하이닉스") == "SK하이닉스 왜 떨어졌어"
+
+
+def test_settings_ui_roundtrip(tmp_path, monkeypatch):
+    from app import storage
+    from app.schemas import UserSettings
+    monkeypatch.setattr(storage.settings, "db_path", str(tmp_path / "s.db"))
+    s = UserSettings(ui={"kiba-easy": "1", "kiba-wh": "0"})
+    storage.save_settings("ui-test", s)
+    assert storage.get_settings("ui-test").ui == {"kiba-easy": "1", "kiba-wh": "0"}
+    assert UserSettings().ui == {}

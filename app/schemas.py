@@ -67,6 +67,8 @@ class UserSettings(BaseModel):
     wake_word: bool = False  # "키바야" 호출어 대기
     work_quiet: bool = True  # 근무 시간엔 소리 대신 진동·알림만
     work_hours: list[str] = Field(default_factory=lambda: ["09:00", "18:00"])
+    # 화면 표시 설정(간편모드, Whisper 끊기 등). 주소·기기가 바뀌어도 유지되게 서버에도 둠. 대화 기록은 넣지 않음(기기에만)
+    ui: dict[str, str] = Field(default_factory=dict, max_length=20)
 
 
 # ---------- API 응답 ----------

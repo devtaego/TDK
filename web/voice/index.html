@@ -1391,6 +1391,7 @@ if (location.protocol.indexOf('http') === 0) {
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
     apiFetch('/v1/users/' + API.user + '/settings', {}).then(r => r.ok ? r.json() : null).then(st => {
       if (st) { S.mode = ({ easy: 'easy', normal: 'normal', investor: 'pro' })[st.mode] || 'normal'; if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
+      if (st && st.ui) uiRestore(st.ui);
       render();
     }).catch(() => render());
     if (API.src.kiwoom === 'real') { livePoll(); liveStream(); } else { API.pf = true; render(); }
@@ -1487,6 +1488,24 @@ function apiMode(m) {
     if (!cur) return; cur.mode = API_MODE[m] || 'normal'; cur.speech_rate = S.set.rate; cur.handsfree = !!S.set.handsfree; cur.wake_word = !!S.wakeOn; cur.work_quiet = !!S.set.workQuiet; cur.work_hours = [S.set.workFrom, S.set.workTo]; cur.alerts_enabled = !!S.set.alertOn;
     return fetch('/v1/users/' + API.user + '/settings', { method: 'PUT', headers: apiH(), body: JSON.stringify(cur) });
   }).catch(() => { });
+}
+// 화면 표시 설정은 서버에도 저장: 주소(사이트)나 기기가 바뀌어도 간편모드·끊기 설정 등이 그대로
+const UI_KEYS = ['kiba-easy', 'kiba-premode', 'kiba-wh', 'kiba-bg', 'kiba-fav'];
+function uiRestore(ui) {
+  let ch = false;
+  for (const k of UI_KEYS) { if (ui[k] == null) continue; try { if (localStorage.getItem(k) == null) { localStorage.setItem(k, ui[k]); ch = true; } } catch (e) { } }
+  if (!ch) return;
+  try { S.set.easy = localStorage.getItem('kiba-easy') === '1'; S.set.whisper = localStorage.getItem('kiba-wh') !== '0'; S.set.bgListen = localStorage.getItem('kiba-bg') === '1'; FAV = JSON.parse(localStorage.getItem('kiba-fav') || '{}') || {}; } catch (e) { }
+  render();
+}
+function uiSave() {
+  if (!API.on) return; clearTimeout(uiSave.t);
+  uiSave.t = setTimeout(() => {
+    const ui = {}; try { for (const k of UI_KEYS) { const v = localStorage.getItem(k); if (v != null && v.length < 2000) ui[k] = v; } } catch (e) { return; }
+    fetch('/v1/users/' + API.user + '/settings', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(cur => {
+      if (!cur) return; cur.ui = ui; return fetch('/v1/users/' + API.user + '/settings', { method: 'PUT', headers: apiH(), body: JSON.stringify(cur) });
+    }).catch(() => { });
+  }, 800);
 }
 const TTSA = { au: null, url: null };
 // 아이폰(특히 홈 화면 앱)은 손으로 누른 순간에 한 번 재생해 둔 오디오만 나중에 소리를 낼 수 있음 → 첫 터치 때 무음을 재생해 두고 그 오디오 하나를 계속 다시 씀
@@ -2224,7 +2243,7 @@ const kfab = t => isEasy() ? `<div class="ezdock"><button class="ezbar" data-act
 function isEasy() { return !!S.set.easy; }
 try { S.set.whisper = localStorage.getItem('kiba-wh') !== '0'; } catch (e) { }
 try { S.set.easy = /[?&]easy=1/.test(location.search) || localStorage.getItem('kiba-easy') === '1'; } catch (e) { }
-function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy', on ? '1' : '0'); } catch (e) { } }
+function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy', on ? '1' : '0'); } catch (e) { } uiSave(); }
 /* 일반↔간편 전환: 새로 불러오지 않고 그 자리에서. 되는 브라우저(사파리 18+, 크롬)는 View Transition으로 부드럽게, '동작 줄이기'면 바로 */
 function easySwitch(on) {
   const go = () => { setEasy(on); try { if (on && S.mode !== 'easy') { localStorage.setItem('kiba-premode', S.mode); setMode('easy', true); } else if (!on) { const m = localStorage.getItem('kiba-premode'); if (m && m !== S.mode && ML[m]) setMode(m, true); } } catch (e) { } render(); easyToast(on ? '큰 글자 화면으로 바꿨어요' : '일반 화면으로 바꿨어요'); };
@@ -2589,7 +2608,7 @@ function favLearn(text, intent) {
   const k = favKey(text), now = Date.now(), f = FAV[k] || { t: text.trim().replace(/[.]+$/, ''), n: 0, at: now };
   const age = (now - f.at) / 864e5; f.n = f.n * Math.pow(0.5, age / 14) + 1; f.at = now; f.t = text.trim().replace(/[.]+$/, ''); if (!/[?？]$/.test(f.t)) f.t += '?';
   FAV[k] = f; const ks = Object.keys(FAV); if (ks.length > 40) { ks.sort((a, b) => FAV[a].n - FAV[b].n); delete FAV[ks[0]]; }
-  try { localStorage.setItem('kiba-fav', JSON.stringify(FAV)); } catch (e) { }
+  try { localStorage.setItem('kiba-fav', JSON.stringify(FAV)); } catch (e) { } uiSave();
 }
 function quick() {
   const base = quickBase(), T = S.talk; if (T.pendingResume || T.playing) return base;
@@ -2940,7 +2959,7 @@ document.addEventListener('click', e => {
   if (d.relog != null && S.talk) { bargeIn(); const m = S.talk.log[+d.relog]; if (m && m.a) { S.talk.cap = m.a; render(); say(m.a, render); } return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; render(); return; }
-  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
+  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
   if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
   if (d.order) { openOrder(d.order); return; }
@@ -2960,7 +2979,7 @@ document.addEventListener('click', e => {
   else if (a === 'micok') micAsk();
   else if (a === 'micback') { S.micGuide = null; S.screen = 'home'; render(); }
   else if (a === 'micguide') { S.micGuide = 'deny'; render(); }
-  else if (a === 'whisper') { S.set.whisper = S.set.whisper === false; try { localStorage.setItem('kiba-wh', S.set.whisper ? '1' : '0'); } catch (x) { } if (!S.set.whisper) whStop(); render(); }
+  else if (a === 'whisper') { S.set.whisper = S.set.whisper === false; try { localStorage.setItem('kiba-wh', S.set.whisper ? '1' : '0'); } catch (x) { } uiSave(); if (!S.set.whisper) whStop(); render(); }
   else if (a === 'reheard') { S.interim = ''; render(); }
   else if (a === 'ezmode') { const ks = Object.keys(ML); setMode(ks[(ks.indexOf(S.mode) + 1) % ks.length]); }
   else if (a === 'ezrate') { const R = [0.85, 1.0, 1.15], i = R.findIndex(r => Math.abs(r - S.set.rate) < 0.08); S.set.rate = R[(i + 1) % R.length]; render(); }
