@@ -1715,14 +1715,16 @@ function kibaBarge(rest, fin) {
 }
 // ---------- 키바가 말하는 동안 '키바야' 확인 (맥 Whisper): 아이폰은 키바 목소리가 나오는 동안 받아쓰기가 꺼져서,
 // 그동안만 마이크 소리(울림 제거)를 2초씩 잘라 서버 /v1/stt(맥 Whisper)로 보내 '키바야'가 있는지 봄. 소리는 저장하지 않음
-const WH = { on: false, starting: false, st: null, ctx: null, node: null, src: null, buf: [], n: 0, busy: false, last: 0, denied: false };
+const WH = { on: false, starting: false, keep: null, st: null, ctx: null, node: null, src: null, buf: [], n: 0, busy: false, last: 0, denied: false };
 const whOk = () => API.on && API.src && API.src.stt === 'whisper' && S.set.whisper !== false && S.set.voiceBarge && S.sound && !WH.denied && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const whTalking = () => !!(S.speaking || (S.talk && S.talk.playing));
 function whStart() {
   if (WH.on || WH.starting) return; WH.starting = true;
-  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(st => {
-    WH.starting = false;
-    if (!whTalking()) { st.getTracks().forEach(t => t.stop()); return; }
+  // 한 번 받은 마이크는 화면을 떠날 때까지 다시 씀: 매번 새로 열면 아이폰이 그때마다 '마이크 허용'을 다시 물음
+  const live = WH.keep && WH.keep.getTracks().some(t => t.readyState === 'live');
+  (live ? Promise.resolve(WH.keep) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).then(st => {
+    WH.starting = false; WH.keep = st; st.getTracks().forEach(t => { t.enabled = true; });
+    if (!whTalking()) { st.getTracks().forEach(t => { t.enabled = false; }); return; }
     const ctx = new (window.AudioContext || window.webkitAudioContext)(), src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(4096, 1, 1);
     Object.assign(WH, { st, ctx, src, node, buf: [], n: 0, on: true });
     node.onaudioprocess = e => {
@@ -1737,9 +1739,11 @@ function whStop() {
   WH.on = false; WH.buf = []; WH.n = 0;
   try { WH.node && WH.node.disconnect(); WH.src && WH.src.disconnect(); } catch (e) { }
   try { WH.ctx && WH.ctx.close(); } catch (e) { }
-  try { WH.st && WH.st.getTracks().forEach(t => t.stop()); } catch (e) { }
+  try { WH.st && WH.st.getTracks().forEach(t => { t.enabled = false; }); } catch (e) { }  // 끄지 않고 잠시 멈춤 (다시 허용 묻지 않게)
   WH.node = WH.src = WH.ctx = WH.st = null;
 }
+function whRelease() { whStop(); try { WH.keep && WH.keep.getTracks().forEach(t => t.stop()); } catch (e) { } WH.keep = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') whRelease(); });  // 앱을 내리면 마이크를 완전히 놓음
 function whWav(chunks, n, sr) {
   const all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
   const r = sr / 16000, m = Math.floor(n / r), pcm = new Int16Array(m); let e = 0;
@@ -1762,7 +1766,7 @@ function whSend(sr) {
       S.wakeAt = Date.now(); whStop(); kibaBarge(rest, !!rest); if (!S.contOn) standbyOn(); else contEnsure();
     }).catch(() => { }).finally(() => { WH.busy = false; });
 }
-setInterval(() => { const talk = whTalking(); if (talk && !WH.on && whOk() && (IOS || !S.contLive)) whStart(); else if (!talk && (WH.on || WH.st)) whStop(); }, 250);
+setInterval(() => { const talk = whTalking(); if (talk && !WH.on && whOk() && (IOS || !S.contLive)) whStart(); else if (!talk && (WH.on || WH.st)) whStop(); else if (WH.keep && !whOk()) whRelease(); }, 250);
 // "키바야"(세 글자)로 부른 경우만: 키바가 스스로 말하는 "키바예요·키바의"와 헷갈리지 않게
 // 키바가 말하는 동안 "키바야" 찾기: 받아쓰기에 키바 목소리가 섞여 붙어 적혀도(…올랐어요키바야) 찾도록 띄어쓰기 무시하고 세 글자씩 자모로 비교.
 // 키바가 지금 읽는 문장에 있는 글자 조각은 제외하고, '키바' 두 글자는 지금 읽는 문장에 '키바'가 없을 때만 받음
