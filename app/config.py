@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     clova_speaker: str = "vyuna"  # vyuna 유나, vara 아라, vgoeun 고은, vdaeseong 대성 등
     # ElevenLabs 음성 합성 (키가 있으면 클로바·맥보다 먼저). 실패·상한 초과·키 만료면 기기 음성으로
     elevenlabs_api_key: str = ""
-    eleven_voice_id: str = "21m00Tcm4TlvDq8ikWAM"  # 한국어 목소리 ID로 바꿔 쓰기 (GET /v1/voices)
+    eleven_voice_id: str = "aiUUgjHa4mpHf6UenZuf"  # 기본: 미나(차분한 젊은 여성). 바꾸려면 .env ELEVEN_VOICE_ID
     eleven_model: str = "eleven_flash_v2_5"  # 한국어 지원, 가장 빠른 모델
     eleven_format: str = "mp3_22050_32"
     daily_tts_chars: int = 20000  # 하루 클로바 합성 글자 상한 (비용 관리). 넘으면 맥 목소리·기기 음성. 0이면 무제한
