@@ -29,7 +29,7 @@ from .analysis.event_impact import base_rate_speech
 END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고맙", "수고", "잘자", "바이바이"]  # "바이"는 "바이오"와 겹쳐서 제외
 QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가지|들고|샀)|주\s?(갖고|가지고|들고)\s?있|(갖고|가지고|들고)\s?있는|[가-힣](?<!거래)(?<!물)(?<!판매)(?<!생산)량(\s|$|[?.!])|(^|\s)양(\s|$|[?.!])")
 # 수익률 '분석' 질문: 종목별 수익률, 비중, 제일 손해·이익 본 종목 (띄어쓰기 뺀 문장에서 찾음)
-PF_RE = re.compile(r"손해\s?(보는|본|난|중)|손실\s?(난|중|인|보는)|마이너스인|종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|내린|빠진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
+PF_RE = re.compile(r"(손해|손실)\s?(보는|본|난|중|인)?\s?(종목|주식|거)|손해\s?(보는|본|난|중)|손실\s?(난|중|인|보는)|마이너스인|종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|내린|빠진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
 
 
 def _pnl(h) -> float:
@@ -437,7 +437,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             items += [f"{spoken_date(e['date'])} {e['title']}" for e in kr if 0 <= (e["date"] - _date.today()).days <= 7 and macro_or_mine(e)][:3 - len(items)]
             if not items:
                 return "이번 주에는 큰 경제 발표 일정이 없어요.", ["get_schedule"]
-            return "이번 주 중요한 일정은 " + ", ".join(items) + "이에요.", ["get_schedule"]
+            return "이번 주 중요한 일정은 " + ieyo(", ".join(items)) + ".", ["get_schedule"]
         if re.search(r"미국|연준|fomc|파월", t.lower()):
             allev = await market.schedule()
             ev = ([e for e in allev if re.search(r"금리|FOMC|연준", e.title)] if "금리" in t else []) or [e for e in allev if re.search(r"미국|연준|FOMC|CPI|고용", e.title)] or allev
@@ -475,8 +475,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         name = q.name if q else market.name_of(code)
         if not n:
             return f"{name} 관련 새 소식은 아직 없어요.", ["get_news"]
-        return f"{name} 최신 소식이에요. {headline(n[0].title)}.", ["get_news"]
-    if not code and any(k in t for k in ["뉴스", "소식", "이슈"]) and any(k in t for k in ["내", "보유", "갖고", "종목"]):
+        h = headline(n[0].title)
+        if name and h.replace(" ", "").startswith(name.replace(" ", "")):  # "삼성전자 최신 소식이에요. 삼성전자, …" 이름이 두 번 나오던 것
+            h = h[len(name):].lstrip(" ,.:·-") or h
+        return f"{name} 최신 소식이에요. {h}.", ["get_news"]
+    if not code and any(k in t for k in ["뉴스", "소식", "이슈"]) and (any(k in t for k in ["내", "보유", "갖고", "종목"]) or re.fullmatch(r"(오늘|요즘|최근|새)?(뉴스|소식|이슈)(알려줘|알려줄래|뭐있어|있어|있나|좀|해줘)?\??", t)):
         hs = await market.holdings(stale_ok=30)
         if not hs:
             return "보유 종목을 아직 불러오지 못했어요.", ["get_news"]

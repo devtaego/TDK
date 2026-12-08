@@ -164,3 +164,25 @@ def test_tone_by_mode():
     from app.speech import tone
     assert tone("삼성전자는 0.8% 떨어졌어요. 코스피는 올랐고", "normal") == "삼성전자는 0.8% 하락했어요. 코스피는 상승했고"
     assert tone("0.8% 떨어졌어요", "easy") == "0.8% 떨어졌어요"
+
+
+def _ask(monkeypatch, q):
+    install(monkeypatch)
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    return asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message=q, session_id="t-" + q))).reply
+
+
+def test_loss_stock_short_question(monkeypatch):
+    assert "NAVER" in _ask(monkeypatch, "손해 종목 있어")
+
+
+def test_bare_news_means_my_stocks(monkeypatch):
+    assert _ask(monkeypatch, "뉴스 알려줘").startswith("내 종목 소식")
+
+
+def test_stock_news_no_double_name(monkeypatch):
+    assert "이에요. 삼성전자," not in _ask(monkeypatch, "삼성전자 뉴스")
+
+
+def test_week_schedule_copula(monkeypatch):
+    assert "발표이에요" not in _ask(monkeypatch, "이번 주 일정")
