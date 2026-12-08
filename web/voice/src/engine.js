@@ -360,7 +360,7 @@
       if (oh && !oh.us) {
         var oc = orderCmd(t, { side: /(팔|매도)/.test(t) ? 'sell' : 'buy', type: 'limit', qty: 0, price: 0, hold: oh.s.qty || 0, tick: 1 });
         var fill = oc.patch.qty > 0;
-        return { say: oh.s.name + ' 주문 화면을 열게요. ' + (fill ? '말씀하신 대로 채워 둘 테니 확인 버튼은 직접 눌러 주세요.' : '수량과 가격을 말로 하거나 눌러서 정해 주세요. 마지막 확인은 직접 눌러 주세요.'), intent: 'order', act: 'order', ref: oh.s.al[0], q: t, code: oh.s.code, side: /(팔|매도)/.test(t) ? 'sell' : 'buy', fill: oc.patch, confirm: fill };
+        return { say: oh.s.name + ' 주문 화면을 열게요. ' + (fill ? '말씀하신 대로 채워 둘 테니 확인 버튼은 직접 눌러 주세요.' : '수량과 가격을 말로 하거나 눌러서 정해 주세요. 마지막 확인은 직접 눌러 주세요.'), intent: 'order', act: 'order', ref: oh.s.al[0], q: t, code: oh.s.code, side: /(팔|매도)/.test(t) ? 'sell' : 'buy', fill: oc.patch, confirm: oc.act === 'confirm' };
       }
       return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
     }

@@ -495,7 +495,7 @@ function echoPool() {
   return hangul((S.echoTxt || '') + ' ' + segs + ' ' + (T ? T.cap + ' ' + clean(T.cap || '') : ''));
 }
 function isEcho(t) {
-  const h = hangul(t); if (h.length < 3) return !/^(잠깐|멈춰|스톱|그만|정지)/.test(h);
+  const h = hangul(t); if (h.length < 3) return !/\d/.test(t) && S.screen !== 'order' && !/^(잠깐|멈춰|스톱|그만|정지)/.test(h);
   const e = echoPool(); if (!e) return false;
   let cov = 0, i = 0, run = 0;
   while (i < h.length) { let k = 0; for (let L = Math.min(h.length - i, 30); L >= 3; L--) if (e.includes(h.slice(i, i + L))) { k = L; break; } if (k) { cov += k; i += k; run = Math.max(run, k); } else i++; }
@@ -1079,7 +1079,15 @@ async function submit(text, conf) {
   if (r.act === 'mode') setMode(r.mode, true);
   if (r.q && r.intent !== 'mode') T.last = { q: r.q, ref: r.ref };
   if (r.act === 'end') { T.resumeAt = null; answer(r.say, () => setTimeout(endTalk, 300)); return; }
-  if (r.act === 'order') { T.resumeAt = null; T.miss = 0; answer(r.say, () => { if (S.talk === T) openOrder(r.code, r.side, r.fill, r.confirm); }); return; }
+  if (r.act === 'order') {  // 주문 화면을 바로 열고, 그 화면에서 짧게 안내한 뒤 이어서 들음 (말이 끝날 때까지 기다리지 않음)
+    T.resumeAt = null; T.miss = 0; T.log.push({ a: r.say }); openOrder(r.code, r.side, r.fill, r.confirm);
+    const o = S.order, st = o && A.find(o.code); if (!o || !st) { answer(r.say); return; }
+    const sell = o.side === 'sell', ez = S.mode === 'easy';
+    const line = o.sheet === 'confirm' ? '확인 창을 열었어요. 내용을 보고 확인 버튼을 직접 눌러 주세요.'
+      : o.qty > 0 ? `${st.name} ${o.qty}주 ${sell ? (ez ? '팔기' : '매도') : (ez ? '사기' : '매수')}로 채워 뒀어요. 맞으면 "주문해 줘"라고 말씀해 주세요.`
+      : `${st.name} 주문 화면이에요. 몇 주 ${sell ? '팔지' : '살지'} 말씀해 주세요.`;
+    o.say = line; renderPhone(); say(line, orderListen); return;
+  }
   if (r.intent === 'unknown') {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
@@ -1785,8 +1793,9 @@ function openOrder(code, side, fill, confirm) {
   S.order = { code, side: side || 'buy', type: 'limit', price: px, qty: 0, sheet: null, taps: 1, typed: false, back: S.screen === 'order' ? (S.order && S.order.back) : S.screen };
   if (fill) oFill(S.order, fill, s);
   if (confirm && S.order.qty > 0) S.order.sheet = 'confirm';  // 확인 창까지만. 보내기는 사람이 확인 버튼을 눌러야 함
-  S.screen = 'order'; render();
-  if (API.on && API.src.kiwoom === 'real') {  // 서버 연결 시 실제 10단 호가
+  const fromKiba = S.screen !== 'order'; S.screen = 'order'; render();
+  if (fromKiba) { const sc = $('scr'); if (sc) { sc.classList.remove('oin'); void sc.offsetWidth; sc.classList.add('oin'); setTimeout(() => sc.classList.remove('oin'), 300); } }
+  if (API.on) {  // 서버 연결 시 호가: 말로 가격을 안 했으면 매수는 매도 1호가, 매도는 매수 1호가  // 서버 연결 시 실제 10단 호가
     const o = S.order;
     apiFetch('/v1/orderbook/' + code, {}).then(r => r.ok ? r.json() : null).then(b => { if (b && S.order === o && (b.ask.length || b.bid.length)) { o.book = b; if (!o.typed && b.ask.length && b.bid.length) o.price = o.side === 'buy' ? b.ask[0][0] : b.bid[0][0]; renderPhone(); } }).catch(() => { });
   }
@@ -1807,7 +1816,11 @@ function orderVoice(text) {
   if (o.sheet === 'confirm' && r.act === 'confirm' && !Object.keys(r.patch).length) { o.say = '마지막 확인은 화면의 확인 버튼을 직접 눌러 주세요.'; renderPhone(); say(o.say); return; }
   oFill(o, r.patch, s); o.taps++;
   if (r.act === 'confirm' && o.qty > 0) o.sheet = 'confirm'; else if (Object.keys(r.patch).length) o.sheet = null;
-  o.say = r.say; renderPhone(); if (r.say) say(r.say);
+  o.say = r.say; renderPhone(); if (r.say) say(r.say, orderListen); else orderListen();
+}
+// 주문 화면에서는 말한 뒤 바로 다시 들음: 수량·가격을 이어서 말로 고칠 수 있게 (확인 버튼은 사람이 직접)
+function orderListen() {
+  setTimeout(() => { if (S.screen === 'order' && S.order && S.order.sheet !== 'sending' && S.order.sheet !== 'done' && !S.listening && !S.speaking && micOk() && S.sound) { S.auto = true; listen(); } }, IOS || NATIVE ? 300 : 150);
 }
 const OMOCK = () => API.on && API.src.order === 'mock';  // 모의계좌 주문이 켜져 있으면 확인 창에서 실제로 모의 주문을 넣음
 async function oSend() {
@@ -2095,7 +2108,7 @@ document.addEventListener('click', e => {
   else if (a === 'decline') decline();
   else if (a === 'end') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
   else if (a === 'livelisten') { const L = S.live; S.live = null; if (!S.talk) openTalk(null); submit(L.name + ' 왜 ' + (L.change_rate > 0 ? '올랐어' : '내렸어')); }
-  else if (a === 'oback') { const b = S.order && S.order.back; S.order = null; S.screen = b === 'talk' && S.talk ? 'talk' : b && b !== 'order' ? b : 'air'; render(); }
+  else if (a === 'oback') { const b = S.order && S.order.back; S.order = null; if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); } catch (x) { } } S.screen = b === 'talk' && S.talk ? 'talk' : b && b !== 'order' ? b : 'air'; render(); setTimeout(standbyOn, 300); }  // 키바로 돌아오면 다시 "키바야" 대기
   else if (a === 'oconfirm') { if (S.order.qty > 0) { S.order.sheet = 'confirm'; renderPhone(); } }
   else if (a === 'osheetx') { S.order.sheet = null; renderPhone(); }
   else if (a === 'osend') { if (OMOCK()) oSend(); else { S.order.sheet = 'done'; renderPhone(); } }
