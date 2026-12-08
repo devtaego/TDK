@@ -233,7 +233,7 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
                 as_of=now.isoformat(timespec="seconds"), provisional=session_open))
 
         # 이상 변동: 데이터팀 판정이 정본, 장중에 팀 기준이 있으면 '신호 없음 = 정상'
-        t = team_anomaly.pick(team_rows, code, now.date(), slot) if not is_us(code) else None
+        t = team_anomaly.pick(team_rows, code, now.date(), slot, intraday=False) if not is_us(code) else None
         if t:
             ids["anomaly"].append(book.add(
                 "A", f"A:{t.get('signal_id') or code}", kind="anomaly", subject=code, source="데이터팀 흐름 5·6",

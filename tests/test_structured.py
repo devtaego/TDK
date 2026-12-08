@@ -141,9 +141,18 @@ def test_team_signal_replaces_local_anomaly(monkeypatch):
                  "bar_time": "10:35", "z_score": 6.1, "raw_return": 0.068, "stock_return": 0.041, "excess_return": 0.037,
                  "index_code": "001", "index_return": 0.01, "beta": 0.9, "threshold_on": 4.99}]
     monkeypatch.setattr(market, "anomaly_signals", sig)
+    # 장중(5분봉) 판정은 브리핑에 넣지 않는다 — 실시간 알림으로만 (12-08)
     ctx = run(build_context("demo", "lunch", NOON))
+    assert not [f for f in ctx["facts"].values() if f["kind"] == "anomaly"]
+
+    async def close_sig(codes, days=3):
+        return [{"symbol": "000660", "signal_id": "s8", "trade_date": DAY, "direction": "up", "signal_scope": "close",
+                 "bar_time": None, "z_score": 4.2, "raw_return": 0.068, "stock_return": 0.0658, "excess_return": 0.051,
+                 "index_code": "001", "index_return": 0.012, "beta": 0.9, "threshold_on": 3.5}]
+    monkeypatch.setattr(market, "anomaly_signals", close_sig)
+    ctx = run(build_context("demo", "close", CLOSE))
     a = [f for f in ctx["facts"].values() if f["kind"] == "anomaly" and f["subject"] == "000660"]
-    assert len(a) == 1 and a[0]["source"] == "데이터팀 흐름 5·6" and "10:35" in a[0]["display"]
+    assert len(a) == 1 and a[0]["source"] == "데이터팀 흐름 5·6" and "자체 판정" not in a[0]["display"]
 
 
 def test_news_outside_window_is_dropped():

@@ -88,6 +88,17 @@ def test_covered_stock_during_session_has_no_local_alert(monkeypatch):
     assert not any(i.kind == "anomaly" and i.data.get("code") == "000660" for i in r.items)
 
 
+def test_intraday_team_signal_goes_to_alerts_not_briefing(monkeypatch):
+    """장중(5분봉) 판정은 브리핑에 넣지 않고 실시간 알림으로만 (12-08 사용자 결정)."""
+    _with_team(monkeypatch, [intraday_signal()])
+    r = asyncio.run(briefing.build_briefing("demo", "close", mark=False))
+    assert not any(i.kind == "anomaly" and i.data.get("source") == "team" for i in r.items)
+    from app import storage
+    storage.reset_delivered("demo")
+    a = asyncio.run(briefing.build_alerts("demo", mark=False))
+    assert any(x.data.get("scope") == "intraday" for x in a)
+
+
 def test_alerts_carry_team_signal(monkeypatch):
     _with_team(monkeypatch, [intraday_signal()])
     from app import storage

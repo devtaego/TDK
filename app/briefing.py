@@ -266,9 +266,9 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         session_open = team_anomaly.kr_session_open(clock.now_kst())
         for imp, hist in zip(impacts_by_code(impacts, codes), histories):
             h = imp.holding
-            # 데이터팀 판정(흐름 5·6)이 정본. 없을 때만 서버 자체 규칙으로 대신한다.
-            # 장중에 흐름 6 기준이 있는 종목은 팀 판정이 '정상'이라는 뜻이므로 자체 규칙도 돌리지 않는다.
-            t = team_anomaly.pick(team_rows, h.code, date.today(), slot)
+            # 데이터팀 종가 판정(흐름 5)이 정본. 없을 때만 서버 자체 규칙(장 마감 뒤)으로 대신한다.
+            # 장중 판정(흐름 6, 5분봉)은 브리핑에 넣지 않는다 — 실시간 알림(/v1/stream, /v1/alerts)으로만 보낸다.
+            t = team_anomaly.pick(team_rows, h.code, date.today(), slot, intraday=False)  # 장중 판정은 실시간 알림으로만
             if t:
                 z, sp_core, src, score = t["z_score"] or 0.0, team_anomaly.speech(t, h.name, mode, date.today()), "team", team_anomaly.score(t)
                 key = f"anomaly:{h.code}:{t['trade_date']}"
