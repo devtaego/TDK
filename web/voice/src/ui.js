@@ -209,7 +209,12 @@ function liveDraw() {
   }, 250);
 }
 function liveAlert(a) {
-  S.live = a; S.liveLog = [a].concat((S.liveLog || []).filter(x => x.code !== a.code)).slice(0, 5); buzz(); try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch (e) { }
+  // 서버는 다시 연결할 때마다 오늘 마지막 알림을 한 번 더 보냄: 이미 띄운 알림이면 목록만 갱신하고 다시 울리지 않음
+  const key = 'kiba-al:' + (a.date || '') + ':' + a.code + ':' + (a.change_rate > 0 ? 'u' : 'd');
+  let seen = false; try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (e) { }
+  S.liveLog = [a].concat((S.liveLog || []).filter(x => x.code !== a.code)).slice(0, 5);
+  if (seen) { if (S.screen !== 'talk' && S.screen !== 'call') renderPhone(); return; }
+  S.live = a; buzz(); try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch (e) { }
   if (S.screen !== 'talk' && S.screen !== 'call') renderPhone();
   clearTimeout(liveAlert.t); liveAlert.t = setTimeout(() => { if (S.live === a) { S.live = null; renderPhone(); } }, 8000);  // 8초 뒤 닫힘 (알림 목록·종 아이콘에 남음)
 }
@@ -1326,7 +1331,7 @@ function scrSetup() {
   <div class="ksec">빠른 접근</div>
   <div class="card klist">${[['watch', '시계 페이스에 추가', '시계 화면에서 바로 대화'], ['bolt', 'Ultra 동작 버튼', '한 번 눌러 키바 부르기'], ['type', '워치 글자 크기', '특대 · 크게 · 중간 · 작게'], ['msg', '워치 대화 시작 방식', '새로 · 이어서 · 바로 질문']].map(([i, t, d]) => `<button class="kli" data-act="watchset"><span class="kchip s">${ki(i)}</span><span class="tx"><b>${t}</b><small>${d}</small></span>${ki('cr')}</button>`).join('')}</div>
   ${S.note ? `<div class="kinfo" role="status">${ki('info', 15)}${esc(S.note)}</div>` : ''}
-  </div>${kfab()}`;
+  </div>`;
   return sb() + `<div class="body set kpad">
   ${kbHead('setup', 'air')}
   <div class="card knext" style="padding:14px 13px!important"><span class="kchip s">${ki('link')}</span><span style="flex:1"><b style="font-size:18px">${real ? '영웅문 계좌 연결됨' : '영웅문 계좌 미연결'}</b><span>${real ? '실시간 키움 데이터' + (OMOCK() ? ' · 모의투자 주문' : '') : '가상 데이터로 보여 드려요'}</span></span></div>
@@ -1345,7 +1350,7 @@ function scrSetup() {
   <div class="card"><div class="row"><span>대화 기록<br><span class="k">이 기기에만 저장 · 최근 50개 · ${PAST_DAYS}일 뒤 자동 삭제</span></span><button class="btn g" data-act="${S.delAsk === 'all' ? 'delyes' : 'delall'}" style="height:44px;font-size:14px">${S.delAsk === 'all' ? '정말 삭제' : '전체 삭제'}</button></div></div>
   <div class="card"><div class="k" style="margin-bottom:6px">최근 받아쓰기 원문 (호출어 빼기 전 · 이 기기에만)</div>${(S.rawLog || []).length ? S.rawLog.map(r => `<div style="font-size:14px;padding:3px 0">“${esc(r)}”</div>`).join('') : '<div class="k">아직 없어요</div>'}</div>
   </details>
-  </div>${kfab()}`;
+  </div>`;
 }
 function scrCall() {
   if (isEasy()) return scrCallEz();
@@ -1583,7 +1588,7 @@ function notiHTML() {
 }
 function liveHTML() {
   const a = S.live;
-  return `<div class="noti" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 장중 이상 변동 · 실시간</div><b>${esc(a.name)} ${sign(a.change_rate, v => v.toFixed(1) + '%')}, 평소의 ${Math.abs(a.z).toFixed(1)}배</b><div style="font-size:13px;color:#55515b">${esc(a.speech)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="livelisten">듣고 이유 묻기</button><button class="btn" style="height:36px;font-size:13px;flex:1;background:#eee;color:#17151a" data-act="liveclose">닫기</button></div></div></div>`;
+  return `<div class="noti lv" role="alert"><img src="kiba-face.png" alt="키바" class="av " width="36" height="36"><div style="flex:1"><div class="k">키바 · 장중 이상 변동 · 실시간</div><b>${esc(a.name)} ${sign(a.change_rate, v => v.toFixed(1) + '%')}, 평소의 ${Math.abs(a.z).toFixed(1)}배</b><div style="font-size:13px;color:#55515b">${esc(a.speech)}</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="height:36px;font-size:13px;flex:1" data-act="livelisten">듣고 이유 묻기</button><button class="btn" style="height:36px;font-size:13px;flex:1;background:#eee;color:#17151a" data-act="liveclose">닫기</button></div></div></div>`;
 }
 // 새 HTML(to)을 지금 화면(from)에 맞춰 넣기: 같은 자리 같은 태그면 속성·글자만 바꾸고 아니면 그 칸만 교체
 function morph(from, to) {
