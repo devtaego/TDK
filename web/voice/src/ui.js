@@ -1016,6 +1016,7 @@ const KI = {
   msg: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>', doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5M8 13h8M8 17h8M8 9h2"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/>',
   dots: '<circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/>',
+  pie: '<path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>', grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>', chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>', spk: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>', pause: '<path d="M8 5v14M16 5v14"/>', ok: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>', kb: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>', call: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'
 };
@@ -1042,6 +1043,21 @@ function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy'
 function easySwitch(on) {
   const go = () => { setEasy(on); try { if (on && S.mode !== 'easy') { localStorage.setItem('kiba-premode', S.mode); setMode('easy', true); } else if (!on) { const m = localStorage.getItem('kiba-premode'); if (m && m !== S.mode && ML[m]) setMode(m, true); } } catch (e) { } render(); easyToast(on ? '큰 글자 화면으로 바꿨어요' : '일반 화면으로 바꿨어요'); };
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 영웅문 홈에서 바꿀 때는 실제 앱처럼 모드 전환 화면(∞ 고리)을 잠깐 보여 주고 그 뒤에서 바꿈
+  const ph = document.getElementById('phone');
+  if (S.screen === 'home' && ph && !calm && !document.querySelector('.kmode')) {
+    const el = document.createElement('div'); el.className = 'kmode ' + (on ? 'to-ez' : 'to-nm'); el.setAttribute('role', 'status'); el.setAttribute('aria-label', (on ? '간편' : '일반') + ' 모드로 바꾸는 중');
+    el.innerHTML = `<div class="kmh"><small>말로 듣는 투자 비서 키바와 함께</small><b>AI 경험도 키움!</b></div>
+    <svg class="kmi" viewBox="0 0 300 140" aria-hidden="true"><defs><linearGradient id="kmg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0"><stop offset="0" stop-color="#5ef2e6"/><stop offset="1" stop-color="#4f8bff"/></linearGradient></defs>
+    <path class="kmp0" d="M150 70C120 30 85 15 60 15 30 15 8 40 8 70s22 55 52 55c25 0 60-15 90-55s65-55 90-55c30 0 52 25 52 55s-22 55-52 55c-25 0-60-15-90-55z"/>
+    <path class="kmp" pathLength="100" d="M150 70C120 30 85 15 60 15 30 15 8 40 8 70s22 55 52 55c25 0 60-15 90-55s65-55 90-55c30 0 52 25 52 55s-22 55-52 55c-25 0-60-15-90-55z"/></svg>
+    <div class="kml"><span class="${on ? 'on' : ''}">간편</span><span class="${on ? '' : 'on'}">일반</span></div>
+    <p class="kmt">취향따라, 모드 ON</p><p class="kmf">키움증권 <em>×</em> 키바</p>`;
+    ph.appendChild(el);
+    setTimeout(go, 750);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 350); }, 1500);
+    return;
+  }
   if (document.startViewTransition && !calm) { try { document.startViewTransition(go); return; } catch (e) { } }
   go();
 }
@@ -1073,9 +1089,23 @@ function scrMenu() {
   </div>`;
 }
 function scrHome() {
-  if (isEasy()) return sb() + `<div class="body kyw ezb ezyw">
-  <div class="ywtop"><b class="ywname">키움<small>영웅문S#</small></b><span class="sp" style="flex:1"></span><button class="ywseg" data-act="easy" aria-label="일반 화면으로 바꾸기"><i>일반</i><i class="on">간편</i></button></div>
-  <div class="ezbc ezent"><span class="ezic w">${ki('audio', 22)}</span><b>투자 소식을 말로 들어요</b><button class="ezbar in" data-go="air">${ki('cr', 20)} KIBA 열기</button></div></div>`;
+  if (isEasy()) {
+    // 간편 영웅문 '탐색' 홈 (실제 앱 간편모드 구성). 순위 데이터는 없으므로 내 종목을 기준으로 보여 줌
+    const sn = snap(), wt = pfWait(), rk = S.ezRank || 'chg', P = A.portfolio(sn);
+    const list = A.HOLD.slice().sort((x, y) => rk === 'val' ? y.qty * A.priceAt(y, sn) - x.qty * A.priceAt(x, sn) : Math.abs(A.chgAt(y, sn)) - Math.abs(A.chgAt(x, sn))).slice(0, 5);
+    const idx = API.idx || [], av = s => esc(String(s.name || '').replace(/[^가-힣A-Za-z]/g, '').slice(0, 2));
+    return sb() + `<div class="body ezx">
+  <div class="ezxt"><span class="ezxk" aria-hidden="true">K</span><h1>탐색</h1><span class="sp" style="flex:1"></span><button class="ywseg" data-act="easy" aria-label="일반 화면으로 바꾸기"><i>일반</i><i class="on">간편</i></button><button class="ywic" aria-label="알림" data-go="air" data-ktab="alert">${ki('bell', 24)}</button></div>
+  <div class="ezxc" aria-hidden="true"><span class="on">국내</span><span>미국</span><span>ETF</span></div>
+  ${idx.length ? `<div class="ezxi">${idx.map(x => `<div><small>${esc(x.name)}</small><b>${x.value.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><em class="${cls(x.change_rate)}">${sign(x.change_rate, v => v.toFixed(2) + '%')}</em></div>`).join('')}</div>` : ''}
+  <button class="ezxkb" data-act="talknow"><img src="kiba-hello.png" alt="" width="76" height="75"><span><b>키바에게 말로 물어보세요</b><small>“내 종목 어때?” 한마디면 돼요</small></span><span class="ezxmic">${ki('mic', 26)}</span></button>
+  <div class="ezxr">
+    <div class="ezxrh"><b>내 종목 TOP5</b><small>${wt ? '' : '평가금액 ' + (S.hideAmt ? '••••' : A.won(P.val))}</small></div>
+    <div class="ezxtab" role="tablist"><button role="tab" data-act="ezrank" data-v="chg" aria-selected="${rk === 'chg'}" class="${rk === 'chg' ? 'on' : ''}">많이 움직인</button><button role="tab" data-act="ezrank" data-v="val" aria-selected="${rk === 'val'}" class="${rk === 'val' ? 'on' : ''}">많이 가진</button></div>
+    ${wt ? '<p class="ezp0">불러오는 중…</p>' : list.length ? list.map((s, i) => { const c = A.chgAt(s, sn); return `<button class="ezxrow" data-say="${esc(s.name)} 어때?"><span class="n">${i + 1}</span><span class="av">${av(s)}</span><b>${esc(s.name)}</b><span class="r"><strong class="${cls(c)}">${A.won(A.priceAt(s, sn))}</strong><em class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</em></span><span class="ezxsp" aria-label="키바에게 묻기">${ki('spk', 20)}</span></button>`; }).join('') : '<p class="ezp0">보유 종목이 없어요.</p>'}
+  </div>
+  </div><nav class="nav ezxn"><button class="on">${ki('globe', 24)}탐색</button><button>${ki('star', 24)}관심</button><button class="ezxkiba" data-go="air"><img src="kiba-face.png" alt="" width="30" height="30">키바</button><button>${ki('pie', 24)}자산</button><button data-go="menu">${ki('grid', 24)}메뉴</button></nav>`;
+  }
   const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt;
   const amt = v => hide ? '••••••원' : A.won(v);
   // '지금 이 순간': 실시간 순위 데이터는 없으므로 내 보유·관심 종목을 등락이 큰 순서로 보여 줌
@@ -1824,6 +1854,7 @@ document.addEventListener('click', e => {
   else if (a === 'vptest') { if (!(VP.test && VP.test.rec)) vpTest(); }
   else if (a === 'vpdel') vpDel();
   else if (a === 'kstop') { if (S.speaking || (S.talk && S.talk.playing)) { bargeIn(); if (S.talk) S.talk.cap = S.talk.cap; render(); } else { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); } }
+  else if (a === 'ezrank') { S.ezRank = d.v; render(); }
   else if (a === 'acct') { S.acctOpen = !S.acctOpen; render(); }
   else if (a === 'hideamt') { S.hideAmt = !S.hideAmt; render(); }
   else if (a === 'kend') { if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } } endTalk(); }
