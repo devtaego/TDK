@@ -86,7 +86,8 @@ def intraday_alert(name: str, rate: float, daily_vol: float) -> str | None:
     z = rate / daily_vol
     if abs(z) < anomaly.Z_THRESHOLD or abs(rate) < anomaly.MIN_MOVE:
         return None
-    return f"{josa_ga(name)} 지금 {move(rate)}. 평소 하루 변동폭의 약 {abs(z):.1f}배로 크게 움직이고 있어요."
+    return (f"{josa_ga(name)} 지금 {move(rate)}. 평소 하루 변동폭의 약 {abs(z):.1f}배로 크게 움직이고 있어요. "
+            + anomaly.local_note("normal"))
 
 
 class Realtime:

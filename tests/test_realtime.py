@@ -22,7 +22,8 @@ def test_parse_real_0b():
 
 
 def test_intraday_alert_threshold():
-    assert intraday_alert("SK하이닉스", 6.8, 2.0) == "SK하이닉스가 지금 6.8% 올랐어요. 평소 하루 변동폭의 약 3.4배로 크게 움직이고 있어요."
+    assert intraday_alert("SK하이닉스", 6.8, 2.0) == ("SK하이닉스가 지금 6.8% 올랐어요. 평소 하루 변동폭의 약 3.4배로 크게 움직이고 있어요. "
+                                                    "데이터팀 판정이 없는 종목이라 키바 자체 기준(최근 20일 변동폭)으로 본 거예요.")
     assert intraday_alert("삼성전자", -2.0, 0.5) is None  # 3% 미만
     assert intraday_alert("NAVER", 3.5, 2.0) is None  # 평소의 1.75배
 

@@ -182,3 +182,14 @@ def test_briefing_merges_cause_disclosure_into_anomaly(monkeypatch):
     assert "시장 움직임을 빼고" in anomaly_items[0].speech
     # 같은 공시를 별도 항목으로 또 읽지 않는다
     assert not [i for i in b.items if i.kind == "disclosure" and i.data["code"] == "000660"]
+
+
+def test_local_anomaly_is_labelled_as_own_rule(monkeypatch):
+    install(monkeypatch)
+    b = asyncio.run(briefing.build_briefing("label-test", "close", mark=False))
+    a = next(i for i in b.items if i.kind == "anomaly")
+    assert a.data["source"] == "local" and a.title.endswith("· 자체 판정")
+    assert "키바 자체 기준(최근 20일 변동폭)으로 본 거예요" in a.speech
+    alerts = asyncio.run(briefing.build_alerts("label-test", mark=False))
+    for x in (x for x in alerts if x.kind == "anomaly" and x.data.get("source") == "local"):
+        assert "자체 판정" in x.title and "자체 기준" in x.speech
