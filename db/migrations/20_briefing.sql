@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 20. 정기 브리핑 (흐름 7) — 아침·점심·장마감·취침 전 4회
 --
--- 작성: 2026-12-07. **운영 DB 미적용.** BEGIN/ROLLBACK 으로 문법만 확인했다.
+-- 작성: 2026-12-07. 운영 적용 2026-12-08 (Supabase 마이그레이션 이름 20_briefing).
 -- 설계: flows/07-briefing/README.md
 --
 -- 왜 필요한가
@@ -251,3 +251,12 @@ as $$
 $$;
 
 revoke all on function air.match_briefing_chunks(text, extensions.vector, uuid[], timestamptz, timestamptz, integer, boolean) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 9. 서비스 롤 권한 (2026-12-08 적용 때 더함) — 앱 서버 REST 경로(PostgREST, service_role)가 읽을 수 있게.
+--    air 스키마는 기본 권한이 없어 표마다 준다 (공시 반응 표와 같은 방식).
+-- ---------------------------------------------------------------------------
+grant select on air.instrument_profiles, air.market_quotes, air.market_flows,
+                air.briefing_chunks, air.briefing_runs to service_role;
+grant execute on function air.match_briefing_chunks(text, extensions.vector, uuid[], timestamptz, timestamptz, integer, boolean)
+  to service_role;
