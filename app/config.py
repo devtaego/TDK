@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     llm_model: str = "claude-haiku-5-5"  # 종류만 고르므로 가장 가벼운 모델
 
+    # ElevenLabs (elevenlabs.io) - 모의투자면 모두, 실서버면 잔고 없는 공개 문장만 읽는다. 키가 없으면 모두 서버 안에서 읽는다
+    elevenlabs_api_key: str = ""
+    elevenlabs_voice_female: str = "uyVNoMrnUku1dZyVEXwD"  # Anna Kim
+    elevenlabs_voice_male: str = "0mlAtfsvMzFpppUuNWkV"  # Seunghyeon
+
     # 앱 → 서버 인증 토큰. 비워두면 인증 없이 열림(로컬 개발용)
     api_token: str = ""
 

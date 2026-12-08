@@ -3,7 +3,7 @@
 iOS 앱이 음성 인식(STT)으로 받은 문장을 보내면, 필요한 데이터를 조회해 짧은 답변을 돌려준다.
 1) 규칙으로 질문 종류를 고른다 (rules.py)
 2) 규칙이 모르면 Claude에 종류만 물어본다 (clients/claude.py. 키가 있을 때, 가린 문장만 보냄)
-3) 답변 문장은 항상 서버가 만든다 (answer). 잔고와 답변은 외부 AI로 나가지 않는다
+3) 답변 문장은 항상 서버가 만든다 (answer). 잔고와 답변은 Claude로 나가지 않는다
 음성 주문·자동매매는 기획상 제외 범위라 요청이 와도 실행하지 않는다.
 """
 import asyncio
@@ -16,27 +16,28 @@ from .analysis.impact import portfolio_impacts, total_profit_rate
 from .briefing import build_briefing
 from .clients import claude
 from .config import settings
-from .rules import CALL_NAME, MINE, compact, rule_intent
+from .rules import CALL_NAME, FOLLOW_UP, MINE, US_WORD, compact, rule_intent
 from .schemas import ChatRequest, ChatResponse, Holding, Mode, UserSettings
 from .services.market import US_STOCKS, is_us, market
-from .speech import (clean_title, disclosure_speech, josa, josa_ro, krw, krw_approx, macro_speech, move, news_speech,
-                     overseas_speech, pct, price_text, schedule_speech, summary_speech)
+from .speech import (clean_title, disclosure_speech, domestic_speech, josa, josa_ro, krw, krw_approx, macro_speech, move,
+                     news_speech, overseas_speech, pct, price_text, public, schedule_speech, summary_speech)
 
 # 자산 질문에서 무엇을 묻는지
 WORST = re.compile(r"내린|떨어진|떨어졌|빠진|걱정|최악|하락")
 LIST = re.compile(r"뭐있|뭐가있|목록|어떤종목|무슨종목|종목뭐|종목알려|몇개")
 
 TOOL = {"news": "get_news", "disclosure": "get_disclosures", "price": "get_quote", "index": "get_overseas_market",
+        "kr_index": "get_domestic_market",
         "schedule": "get_schedule", "portfolio": "get_portfolio",
         "macro": "get_macro", "briefing": "get_briefing"}
-CALL_REPLY = "네, 말씀하세요."
-END_REPLY = "네, 브리핑을 마칠게요. 좋은 하루 보내세요."
-ORDER_REPLY = "음성 주문은 아직 지원하지 않아요. 주문은 영웅문 앱에서 직접 해 주세요. 시세나 뉴스는 바로 알려드릴 수 있어요."
-ADVICE_REPLY = "사고파는 판단이나 주가 예측은 도와드리지 않아요. 시세나 뉴스, 공시는 알려드릴 수 있어요."
+CALL_REPLY = public("네, 말씀하세요.")
+END_REPLY = public("네, 브리핑을 마칠게요. 좋은 하루 보내세요.")
+ORDER_REPLY = public("음성 주문은 아직 지원하지 않아요. 주문은 영웅문 앱에서 직접 해 주세요. 시세나 뉴스는 바로 알려드릴 수 있어요.")
+ADVICE_REPLY = public("사고파는 판단이나 주가 예측은 도와드리지 않아요. 시세나 뉴스, 공시는 알려드릴 수 있어요.")
 US_DISCLOSURE_REPLY = "미국 종목 공시는 아직 연결되어 있지 않아요."
 FIXED_REPLY = {"advice": ADVICE_REPLY, "order": ORDER_REPLY, "end": END_REPLY}  # 조회 없이 바로 답하는 종류
 NO_HOLDINGS_REPLY = "보유 종목을 확인하지 못했어요. 잔고가 비어 있거나 조회가 잠시 안 되고 있어요."
-UNKNOWN_REPLY = "죄송해요, 잘 못 알아들었어요. 종목 이름이나 '내 수익률', '미국 증시'처럼 말씀해 주세요."
+UNKNOWN_REPLY = public("죄송해요, 그건 제가 답해드릴 수 없어요. 국내와 미국 종목, 코스피, 미국 증시, 내 수익률은 알려드릴 수 있어요.")
 
 _last_code: dict[str, str] = {}  # 세션별 마지막 종목 ("그럼 뉴스는?"에 쓰임. 메모리, 운영 시 Redis 등으로)
 
@@ -124,6 +125,9 @@ async def answer(intent: str | None, message: str, code: str | None, mode: Mode,
     if intent == "macro":
         rows = await market.macro()
         return macro_speech(rows) if rows else "금리 같은 경제 지표를 가져오지 못했어요."
+    if intent == "kr_index":
+        idx = await market.domestic()
+        return domestic_speech(idx) if idx else "코스피와 코스닥 지수를 가져오지 못했어요."
     if intent == "index":
         idx = await market.overseas()
         return overseas_speech(mode, idx) if idx else "미국 증시 데이터는 아직 연결되어 있지 않아요."
@@ -131,7 +135,7 @@ async def answer(intent: str | None, message: str, code: str | None, mode: Mode,
         if code:
             return "종목별 실적 발표 일정은 아직 연결되어 있지 않아요. 종목 뉴스나 공시는 알려드릴 수 있어요."
         ev = await market.schedule()
-        return " ".join(schedule_speech(e) for e in ev[:2]) or "앞으로 일주일 안에 확인된 경제 일정이 없어요."
+        return public(" ".join(schedule_speech(e) for e in ev[:2]) or "앞으로 일주일 안에 확인된 경제 일정이 없어요.")
     if intent not in ("news", "disclosure", "price"):
         return UNKNOWN_REPLY
     if code:
@@ -152,13 +156,18 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
     intent = rule_intent(text, code)
     if intent is None and settings.llm_enabled:
         intent = await claude.classify(text, [*market.names(), *US_STOCKS], settings.anthropic_api_key, settings.llm_model)
+        if intent == "index" and not US_WORD.search(compact(text)):
+            intent = None
     if intent is None and code:
         intent = "price"  # 종목 이름만 말한 경우
 
     if code:
         _last_code[session_id] = code
     elif intent in ("news", "disclosure", "price") and not MINE.search(compact(text)):
-        code = _last_code.get(session_id)
+        if FOLLOW_UP.match(compact(text)):
+            code = _last_code.get(session_id)
+        else:
+            intent = None  # 모르는 대상("축구 소식")에 앞 종목으로 답하지 않는다
     if intent == "end":
         _last_code.pop(session_id, None)
     user = await asyncio.to_thread(storage.or_default, UserSettings(), storage.get_settings, req.user_id)

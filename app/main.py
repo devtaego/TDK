@@ -9,16 +9,16 @@ from datetime import datetime
 from pathlib import Path
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import storage
+from . import storage, tts
 from .briefing import KST, build_alerts, build_briefing
 from .chat import handle_chat
 from .clients.supabase import impacts_for
 from .config import settings
-from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
+from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, TTSRequest, UserSettings
 from .services.market import market
 
 
@@ -64,6 +64,7 @@ async def health():
             "naver_news": "real" if settings.naver_enabled else "off",
             "fred": "real" if settings.fred_enabled else "off",
             "supabase": "real" if settings.supabase_enabled else "off",
+            "elevenlabs": "real" if settings.elevenlabs_api_key else "off",
             "llm": settings.llm_model if settings.llm_enabled else "rule-based",
         },
     }
@@ -87,6 +88,21 @@ async def chat(req: ChatRequest):
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="message가 비어 있어요")
     return await handle_chat(req)
+
+
+# 음성 합성 API
+@app.post("/v1/tts", response_class=Response, responses={200: {"content": {"audio/wav": {}}}},
+          dependencies=[Depends(auth)])
+def speak(req: TTSRequest):
+    """문장을 WAV로. 길수록 오래 걸리므로 브리핑은 script 전체보다 items의 speech를 하나씩 보내는 편이 빨리 시작된다."""
+    s = storage.or_default(UserSettings(), storage.get_settings, req.user_id)
+    try:
+        audio = tts.speak(req.text, req.voice or s.voice, req.tone or s.tone, req.pitch or s.pitch, s.speech_rate)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail="읽을 글자가 없어요") from e
+    except tts.TTSUnavailable as e:
+        raise HTTPException(status_code=503, detail="지금은 음성을 만들 수 없어요") from e
+    return Response(audio, media_type="audio/wav")
 
 
 # 알림 API
@@ -124,7 +140,7 @@ def get_settings(user_id: str):
 # 사용자 설정 저장 API
 @app.put("/v1/users/{user_id}/settings", response_model=UserSettings, dependencies=[Depends(auth)])
 def put_settings(user_id: str, body: UserSettings):
-    """보내지 않은 항목은 기본값으로 바뀌므로 전체 설정을 보낸다. 알람 시간, 관심 종목, 설명 방식, 목소리·속도, 알림 수신 여부 저장."""
+    """보내지 않은 항목은 기본값으로 바뀌므로 전체 설정을 보낸다. 알람 시간, 관심 종목, 설명 방식, 목소리·말투·음정·속도, 알림 수신 여부 저장."""
     return storage.save_settings(user_id, body)
 
 

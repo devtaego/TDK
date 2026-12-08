@@ -97,3 +97,11 @@ def test_claude_is_the_only_exit_and_cannot_see_customer_data():
     hosts = ("import anthropic", "from anthropic", "api.anthropic.com", "generativelanguage", "openai")
     users = [p.name for p in APP.rglob("*.py") if any(h in p.read_text(encoding="utf-8") for h in hosts)]
     assert users == ["claude.py"]
+
+
+@pytest.mark.parametrize("intent, message", [("index", "중국 증시 어때"), ("index", "니케이 올랐어?"), ("news", "축구 소식 있어?"), ("price", "비트코인 얼마야"), ("news", "비트코인 왜 떨어졌어")])
+def test_unsupported_topics_are_refused_even_if_ai_is_wrong(api, intent, message):
+    api["intent"] = intent
+    ask("삼성전자 얼마야", "cut")
+    assert ask(message, "cut").reply == chat.UNKNOWN_REPLY
+    assert "삼성전자" in ask("그럼 뉴스는?", "cut").reply  # 이어 묻기는 그대로 된다

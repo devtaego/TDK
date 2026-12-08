@@ -94,13 +94,17 @@ async def overseas() -> list[IndexQuote]:
     return [IndexQuote(name=n, value=v, change_rate=r, as_of="2026-12-04") for n, v, r in OVERSEAS]
 
 
+async def domestic() -> list[IndexQuote]:
+    return [IndexQuote(name="코스피", value=5328.41, change_rate=2.0), IndexQuote(name="코스닥", value=729.53, change_rate=-3.15)]
+
+
 async def schedule() -> list[ScheduleEvent]:
     return [ScheduleEvent(date="12월 10일", title="미국 고용보고서 발표")]
 
 
 def install(monkeypatch) -> None:
     """외부 API 호출을 고정 데이터로 바꾸고, 키를 비워 실제 네트워크 호출이 나가지 않게 한다."""
-    for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "schedule"):
+    for attr in ("holdings", "quote", "history", "news", "disclosures", "overseas", "domestic", "schedule"):
         monkeypatch.setattr(market, attr, globals()[attr])
     for key in ("kiwoom_appkey", "kiwoom_secretkey", "dart_api_key", "krx_api_key",
                 "naver_client_id", "naver_client_secret", "anthropic_api_key", "supabase_key"):

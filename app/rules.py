@@ -15,9 +15,14 @@ MY_ASSET = re.compile(MY_STOCK.pattern + r"|잔고|자산|계좌|포트폴리오
 NEWS_WORD = re.compile(r"뉴스|소식|이슈")
 WHY = re.compile(r"왜.*(?:올랐|오르|올라|내렸|내리|내려|떨어|빠졌|빠지|급등|급락)")
 SCHEDULE = re.compile(r"일정|발표|실적.*언제|언제.*실적")
-INDEX = re.compile(r"나스닥|다우|s&p|(?:미국|해외|뉴욕).*(?:증시|시장|주식|지수|장|어때|어땠|어떻게)")
+KR_INDEX = re.compile(r"코스피(?!200)|코스닥(?!150)|(?:한국|국내|우리나라)(?:주식)?(?:증시|시장|지수)|^(?:오늘|지금)?증시")
+INDEX = re.compile(r"나스닥|다우|s&p|(?:미국|해외|뉴욕)(?:.*(?:증시|시장|주식|지수|장)|[은는]?(?:어때|어땠|어떻게))")  # "미국 날씨 어때"는 제외
+US_WORD = re.compile(r"미국|미장|뉴욕|월가|간밤|밤사이|밤새|어젯밤")  # AI가 다른 나라 증시를 index로 골라도 이 말이 없으면 답하지 않는다
 MACRO = re.compile(r"금리|실업률|성장률")
 PRICE = re.compile(r"얼마|주가|시세|가격|현재가")
+# 종목 이름 없이 앞에서 말한 종목을 이어 묻는 말. "축구 소식 있어?"처럼 다른 말로 시작하면 이어 묻는 것이 아니다
+FOLLOW_UP = re.compile(r"(?:그럼|그러면|그거|그건|그|거기|근데|혹시|지금|현재|오늘|어제|최근|요즘|갑자기|새로운|새|다른|또|더|좀|관련|무슨|어떤|종목|회사|많이|은|는)*"
+                       rf"(?:{NEWS_WORD.pattern}|{PRICE.pattern}|공시|왜|몇|올랐|올라|오르|내렸|내려|떨어|빠졌|실적|발표|분위기|일있|어때|어떻게)")
 
 
 # 띄어쓰기를 없애고 소문자로
@@ -44,6 +49,8 @@ def rule_intent(message: str, code: str | None) -> str | None:
         return "news"
     if (MY_STOCK if code else MY_ASSET).search(t):
         return "portfolio"
+    if KR_INDEX.search(t) and not code and not SCHEDULE.search(t):
+        return "kr_index"
     if INDEX.search(t) and not code and not SCHEDULE.search(t):  # "다우기술 얼마야"는 종목 질문
         return "index"
     if has_news or WHY.search(t) or (code and re.search(r"왜|발표|실적", t) and not re.search(r"일정|언제", t)):

@@ -34,8 +34,9 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 |---|---|---|
 | GET | `/v1/briefing?slot=morning` | ① 예약 브리핑. slot을 비우면 현재 시각으로 자동 선택 |
 | POST | `/v1/chat` | ② 음성 대화 한 턴. `session_id`로 이어서 질문 |
+| POST | `/v1/tts` | 문장을 음성(WAV)으로. 고객 정보가 있는 문장은 서버 안에서만 만듦 |
 | GET | `/v1/alerts` | ③ 중요 변화 알림 (한 번 알린 건 다시 안 보냄) |
-| GET/PUT | `/v1/users/{id}/settings` | 개인 설정 (알람 시간·관심 종목·설명 방식·목소리·속도·알림 여부). 저장할 때는 전체를 보냄 |
+| GET/PUT | `/v1/users/{id}/settings` | 개인 설정 (알람 시간·관심 종목·설명 방식·목소리·말투·음정·속도·알림 여부). 저장할 때는 전체를 보냄 |
 | GET | `/v1/portfolio` | 영웅문 AIR 화면용 보유 종목 |
 | GET | `/v1/impacts/{code}` | 종목별 사건 영향 별점 (Supabase 읽기 전용) |
 | POST | `/v1/users/{id}/reset-delivered` | 시연용: 전달 기록 초기화 |
@@ -75,10 +76,30 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 - 공시 제목의 `ㆍ`, 괄호 제거
 - 설명 방식 3단계: **쉬움**(공시 뜻풀이 추가) / **일반** / **투자자**(숫자 위주)
 
+### 음성 합성 — `app/tts.py`
+
+`POST /v1/tts`에 `{"text": "..."}`를 보내면 WAV를 돌려줍니다 (서버 안 44.1kHz, ElevenLabs 24kHz). 앱 내장 TTS 대신 쓸 수 있습니다.
+
+| 항목 | 값 |
+|---|---|
+| `voice` | `female`(기본) / `male` |
+| `tone` | `calm` 차분하게(기본) / `bright` 밝게 / `urgent` 긴급하게 |
+| `pitch` | `low` / `normal`(기본) / `high` |
+
+- 비운 항목은 사용자 설정을 씁니다. 속도는 설정의 `speech_rate`를 씁니다.
+- `ELEVENLABS_API_KEY`가 있고 모의투자(`KIWOOM_USE_MOCK_SERVER=true`)면 **모든 문장**을 ElevenLabs로 읽습니다. 보낸 문장은 ElevenLabs에 저장됩니다.
+- 실서버(`false`)에서는 **공개 문장만** ElevenLabs로 읽습니다: 미국 증시, 국내 지표, 경제 일정, 정해진 안내말. 서버가 만든 문장과 글자까지 같아야 하고, 자산·종목 문장과 그 밖의 문장은 모두 서버 안에서 읽습니다.
+- 실서버에서 브리핑 `script`는 자산 이야기가 섞여 있어 통째로 서버 안에서 읽습니다. ElevenLabs 목소리를 쓰려면 `items`의 `speech`를 하나씩 보내세요.
+- ElevenLabs가 실패하면 서버 안의 목소리로 읽습니다. ElevenLabs에는 음정 조절이 없습니다.
+- 말투는 속도와 음정을 묶은 프리셋입니다. 실제 감정 연기는 아닙니다.
+- 첫 요청 때 모델(약 385MB)을 내려받습니다. 그 뒤에는 인터넷 없이 동작합니다.
+- i7-1355U 노트북(배터리 사용)에서 음성 길이의 0.3~1.2배가 걸렸습니다 (7초 답변에 4~8초). 브리핑은 `items`의 `speech`를 하나씩 보내면 더 빨리 시작됩니다.
+- 모델 가중치는 OpenRAIL-M 라이선스입니다. 서비스에 넣기 전에 사용 조건을 확인하세요.
+
 ## 5. 음성 대화 — `app/chat.py`
 
 - 먼저 규칙(`rules.py`)으로 질문 종류를 고르고, 규칙이 모르는 질문만 Claude(`clients/claude.py`)에 종류를 물어봅니다 (`ANTHROPIC_API_KEY`가 있을 때)
-- 답변 문장은 항상 서버가 만듭니다. **잔고·설정·대화 기록·답변은 외부 AI로 보내지 않습니다**
+- 답변 문장은 항상 서버가 만듭니다. **잔고·설정·대화 기록·답변은 Claude로 보내지 않습니다** (음성은 위의 ElevenLabs 규칙을 따릅니다)
 - 보내는 문장은 종목명을 가리고, 본인 이야기·숫자·개인정보로 보이는 말이 있으면 아예 보내지 않습니다 (`clients/claude.py`)
 - 음성이 외부로 나가지 않도록 iOS 앱은 음성 인식을 `requiresOnDeviceRecognition = true`로 맞춰야 합니다
 - "그만", "고마워" 등 종료 발화와 "사줘", "팔아" 등 **주문 요청은 LLM 없이 즉시 처리**
@@ -89,15 +110,15 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 ## 6. 실데이터 연결 시 체크
 
 - **키움**: `KIWOOM_USE_MOCK_SERVER=true`면 모의투자 도메인(mockapi.kiwoom.com, KRX만 지원).
-  사용 API: 토큰 `au10001`, 잔고 `kt00018`, 시세 `ka10001`, 일봉 `ka10081`.
+  사용 API: 토큰 `au10001`, 잔고 `kt00018`, 시세 `ka10001`, 일봉 `ka10081`, 코스피·코스닥 `ka20001`.
   응답 필드명(`acnt_evlt_remn_indv_tot`, `stk_dt_pole_chart_qry` 등)은 **공식 문서로 꼭 재확인**하세요.
   토큰은 캐싱해서 재사용합니다 (매번 발급하면 호출 제한에 걸려요).
-- **해외 지수·미국 경제 일정**은 FRED(`FRED_API_KEY`), 한국 발표 일정·거시 지표는 Supabase에서 읽습니다. 코스피·환율은 아직 연결되지 않았어요.
+- **해외 지수·미국 경제 일정**은 FRED(`FRED_API_KEY`), 한국 발표 일정·거시 지표는 Supabase에서 읽습니다. 환율은 아직 연결되지 않았어요.
 - 종목명은 서버를 켤 때 DART·KRX 목록을 받아 인식합니다 (약 20초). 미국 종목은 `market.py`의 `US_STOCKS`에 있는 30개를 인식해요 (이름과 티커만 적으면 추가됩니다).
 
 ## 7. 보안
 
-- 키움·DART·네이버·Claude 키는 **서버 `.env`에만** 둡니다. 앱에 넣지 마세요.
+- 키움·DART·네이버·Claude·ElevenLabs 키는 **서버 `.env`에만** 둡니다. 앱에 넣지 마세요.
 - `API_TOKEN`을 설정하면 모든 `/v1` API에 `Authorization: Bearer <토큰>`이 필요해요.
   (실서비스라면 영웅문 로그인 세션과 연동한 사용자별 인증으로 바꿔야 해요.)
 - 주문 API(`/api/dostk/ordr`)는 의도적으로 구현하지 않았습니다.
@@ -137,6 +158,7 @@ app/
   schemas.py         요청·응답 모델
   storage.py         Supabase 또는 SQLite: 사용자 설정, 전달 기록
   speech.py          소리 내어 읽을 문장 (숫자 표현, 조사, 항목별 문장)
+  tts.py             음성 합성 (성별·말투·음정)
   rules.py           규칙으로 질문 종류 고르기
   briefing.py        예약 브리핑 · 중요 변화 알림 생성
   chat.py            음성 대화 (종류 고르기 → 조회 → 답변)

@@ -4,6 +4,7 @@
 - 잔고: kt00018 계좌평가잔고내역요청, POST /api/dostk/acnt
 - 시세: ka10001 주식기본정보요청, POST /api/dostk/stkinfo
 - 일봉: ka10081 주식일봉차트조회요청, POST /api/dostk/chart
+- 코스피·코스닥: ka20001 업종현재가요청, POST /api/dostk/sect
 - 미국 종목 시세: usa20100 미국주식 현재가 종목정보, POST /api/us/mrkcond
 
 주의: 응답 필드명은 키움 공식 문서(openapi.kiwoom.com) 기준으로 꼭 다시 확인할 것.
@@ -15,7 +16,7 @@ from datetime import date, datetime, timedelta
 
 import httpx
 
-from ..schemas import Holding, Quote
+from ..schemas import Holding, IndexQuote, Quote
 
 log = logging.getLogger("air.kiwoom")
 
@@ -117,6 +118,14 @@ class KiwoomClient:
             price=abs(_num(d.get("cur_prc"))),
             change_rate=_num(d.get("flu_rt")),
         )
+
+    async def indices(self) -> list[IndexQuote]:
+        """코스피와 코스닥 지수. 모의 서버에서 응답 확인."""
+        out = []
+        for name, market_type, code in (("코스피", "0", "001"), ("코스닥", "1", "101")):
+            d = await self._post("/api/dostk/sect", "ka20001", {"mrkt_tp": market_type, "inds_cd": code})
+            out.append(IndexQuote(name=name, value=abs(_num(d["cur_prc"])), change_rate=_num(d["flu_rt"])))
+        return out
 
     async def _us_post(self, path: str, api_id: str, code: str, **body) -> dict:
         """미국 종목 조회에는 거래소가 필요하다. 모르면 차례로 찾아보고, 찾은 거래소를 기억한다."""

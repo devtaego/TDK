@@ -9,4 +9,5 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "db_path", str(tmp_path / "test.db"))
     monkeypatch.setattr(settings, "api_token", "")
     monkeypatch.setattr(settings, "supabase_key", "")
+    monkeypatch.setattr(settings, "elevenlabs_api_key", "")
     monkeypatch.setattr(settings, "anthropic_api_key", "")  # 테스트 문장이 실제 Claude로 나가지 않도록

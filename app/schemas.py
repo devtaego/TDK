@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, PlainSerializer
 
 Mode = Literal["easy", "normal", "investor"]  # 설명 방식: 쉬움 / 일반 / 투자자
+Tone = Literal["calm", "bright", "urgent"]  # 말투: 차분하게 / 밝게 / 긴급하게
+Pitch = Literal["low", "normal", "high"]  # 음정
 Slot = Literal["morning", "lunch", "close", "night", "weekend"]
 # 초 단위 시각. Swift ISO8601 디코더가 마이크로초를 못 읽는다
 Seconds = Annotated[datetime, PlainSerializer(lambda v: v.isoformat(timespec="seconds"), return_type=str)]
@@ -65,7 +67,9 @@ class UserSettings(BaseModel):
     weekend_alarms: list[str] = Field(default_factory=lambda: ["10:00"])
     watchlist: list[str] = Field(default_factory=lambda: ["373220"])
     mode: Mode = "normal"
-    voice: str = "default"
+    voice: str = "default"  # female / male. default는 여성
+    tone: Tone = "calm"
+    pitch: Pitch = "normal"
     speech_rate: float = 1.0
     alerts_enabled: bool = True
 
@@ -102,6 +106,15 @@ class ChatResponse(BaseModel):
     reply: str
     end_conversation: bool
     tools_used: list[str]
+
+
+# 음성 합성 요청. 비운 항목은 저장된 사용자 설정을 쓴다
+class TTSRequest(BaseModel):
+    user_id: str = "demo"
+    text: str = Field(max_length=2000)
+    voice: Literal["female", "male"] | None = None
+    tone: Tone | None = None
+    pitch: Pitch | None = None
 
 
 # 알림 응답

@@ -10,6 +10,21 @@ from .analysis.anomaly import Anomaly
 from .schemas import IndexQuote, Mode, ScheduleEvent
 
 
+_public: set[str] = set()  # shortcut: 서버를 켠 동안 쌓인다(하루 수십 문장), 오래 켜 둘 때는 개수 제한으로 upgrade
+
+
+# 외부 음성 서비스로 보내도 되는 문장으로 표시
+def public(sentence: str) -> str:
+    """고객 정보 없이 만든 문장에만 쓴다. 실서버에서는 표시하지 않은 문장을 모두 서버 안에서만 읽는다."""
+    _public.add(sentence)
+    return sentence
+
+
+# 공개로 표시한 문장과 글자까지 똑같은지 확인
+def is_public(sentence: str) -> bool:
+    return sentence in _public
+
+
 # 날짜를 '12월 10일' 형태로
 def spoken_date(d: date) -> str:
     return f"{d.month}월 {d.day}일"
@@ -174,7 +189,7 @@ def anomaly_speech(mode: Mode, name: str, rate: float, a: Anomaly, delta: float,
 
 # 거시 지표(금리, 실업률, 성장률) 문장
 def macro_speech(rows: list[tuple[str, float]]) -> str:
-    return "최근 한국 주요 지표예요. " + ", ".join(f"{label} {rate_pct(v)}" for label, v in rows) + "."
+    return public("최근 한국 주요 지표예요. " + ", ".join(f"{label} {rate_pct(v)}" for label, v in rows) + ".")
 
 
 # 공시 알림 문장
@@ -195,7 +210,12 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
 
 # 경제 일정 문장
 def schedule_speech(ev: ScheduleEvent) -> str:
-    return f"{ev.date}에 {ev.title} 일정이 있어요."
+    return public(f"{ev.date}에 {ev.title} 일정이 있어요.")
+
+
+# 코스피·코스닥 문장
+def domestic_speech(indices: list[IndexQuote]) -> str:
+    return public("전 거래일과 비교해 " + " ".join(f"{josa(i.name, '은는')} {i.value:,.2f}, {move(i.change_rate)}." for i in indices))
 
 
 # 미국 증시 요약 문장
@@ -209,4 +229,4 @@ def overseas_speech(mode: Mode, indices: list[IndexQuote]) -> str:
     if mode == "easy" and len(days) == 1:  # 날짜가 섞이면 '대체로 올랐다'고 묶어 말할 수 없다
         ups = sum(1 for i in indices if i.change_rate > 0)
         tone = "대체로 올랐어요. " if ups > len(indices) / 2 else "대체로 내렸어요. " if ups < len(indices) / 2 else "혼조세예요. "
-    return f"미국 증시는 {tone}" + ", ".join(parts) + "을 기록했어요."
+    return public(f"미국 증시는 {tone}" + ", ".join(parts) + "을 기록했어요.")

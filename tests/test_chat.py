@@ -43,6 +43,8 @@ QUESTIONS = [
     ("브리핑 해줘", "briefing"), ("기준금리 얼마야", "macro"), ("금리 어떻게 됐어", "macro"), ("금리 발표 언제야", "schedule"),
     ("나스닥 뉴스", "index"), ("삼성전자 갖고 있어?", "portfolio"), ("삼성전자 얼마에 샀지", "portfolio"), ("내가 산 거 얼마야", "portfolio"),
     ("성장률 높은 종목", None), ("예금 금리 얼마야", None), ("뉴욕 증시 왜 떨어졌어", "index"),
+    ("코스피 어때", "kr_index"), ("코스닥 지수 알려줘", "kr_index"), ("오늘 우리나라 증시 어때", "kr_index"), ("증시 어때", "kr_index"),
+    ("일본 증시 어때", None), ("코스피 오를까", "advice"),
 ]
 
 
@@ -55,6 +57,17 @@ def test_names_that_look_like_an_index(monkeypatch):
     monkeypatch.setattr(market, "names", lambda: {"스피어": "347700", "다우기술": "023590"})
     assert market.resolve_code("코스피 어때") is None
     assert chat.rule_intent("다우기술 얼마야", market.resolve_code("다우기술 얼마야")) == "price"
+
+
+def test_one_letter_names_are_not_found_inside_words(monkeypatch):
+    monkeypatch.setattr(market, "names", lambda: {"원": "205500"})
+    assert market.resolve_code("원달러 환율") is None
+    assert market.resolve_code("205500") == "205500"
+
+
+def test_domestic_index():
+    assert chat.rule_intent("코스피200 얼마야", None) is None  # 다른 지수를 코스피로 답하지 않는다
+    assert ask("코스피 어때").reply == "전 거래일과 비교해 코스피는 5,328.41, 2.0% 올랐어요. 코스닥은 729.53, 3.1% 내렸어요."
 
 
 def ask(message, session="s"):

@@ -105,10 +105,11 @@ def _is_recent(published: str) -> bool:
 
 # 문장에서 종목명을 찾아 코드 반환 (우선주 제외)
 def _find(t: str, names: dict[str, str]) -> str | None:
-    """긴 이름부터 찾되, 이름 바로 뒤에 '우'가 붙으면(우선주 '삼성전자우') 보통주로 잘못 잡지 않는다."""
+    """긴 이름부터 찾되, 이름 바로 뒤에 '우'가 붙으면(우선주 '삼성전자우') 보통주로 잘못 잡지 않는다.
+    한 글자 이름('원', '젬')은 '원달러 환율' 같은 말에 잡히므로 찾지 않는다 (종목코드로는 조회된다)."""
     for name in sorted(names, key=len, reverse=True):
         key = name.replace(" ", "").lower()
-        i = t.find(key) if key else -1
+        i = t.find(key) if len(key) > 1 else -1
         if i >= 0 and not t[i + len(key):].startswith("우"):
             return names[name]
     return None
@@ -218,6 +219,10 @@ class MarketService:
     async def news_for(self, codes_names: list[tuple[str, str]]) -> list[NewsItem]:
         results = await asyncio.gather(*(self.news(c, n) for c, n in codes_names))
         return list({i.title: i for r in results for i in r}.values())  # 두 종목이 함께 나온 기사는 한 번만
+
+    # ----- 코스피·코스닥 -----
+    async def domestic(self) -> list[IndexQuote]:
+        return await self._cached("domestic", 10, self.kiwoom.indices if self.kiwoom else None, [])
 
     # ----- 해외 지수: 전부 FRED 일간 종가 (실지수) -----
     async def overseas(self) -> list[IndexQuote]:
