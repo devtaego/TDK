@@ -306,7 +306,9 @@
   US.forEach(function (u) { u.al.forEach(function (a) { ALIAS.push({ a: norm(a), s: u, us: true }); }); });
   ALIAS.sort(function (x, y) { return y.a.length - x.a.length; });
   function hangulCount(t) { return (String(t).match(/[가-힣]/g) || []).length; }
-  function findStock(t) { var n = norm(t); for (var i = 0; i < ALIAS.length; i++) if (n.indexOf(ALIAS[i].a) >= 0) return ALIAS[i]; return null; }
+  // '삼성'처럼 두 글자 별칭은 뒤에 다른 회사 이름이 이어지면(삼성SDS·삼성물산·삼성바이오…) 그 종목으로 보지 않음
+  var SUF2 = /^([a-z&]|전기|물산|생명|화재|중공업|바이오|에스|카드|증권|엔지|씨앤|웰스|메디|이앤|중|건설|화학|우)/;
+  function findStock(t) { var n = norm(t); for (var i = 0; i < ALIAS.length; i++) { var a = ALIAS[i].a, j = n.indexOf(a); if (j < 0) continue; if (a.length <= 2 && SUF2.test(n.slice(j + a.length))) continue; return ALIAS[i]; } return null; }
   // ---------- 받아쓰기 보정: 자모 단위로 비슷한 말을 종목명·핵심어로 바꿈 (삼천→삼전, 하이닉쓰→하이닉스, 엔비디야→엔비디아)
   var CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
   function jamo(w) { var o = ''; for (var i = 0; i < w.length; i++) { var c = w.charCodeAt(i) - 0xAC00; if (c < 0 || c > 11171) { o += w[i]; continue; } o += CHO[Math.floor(c / 588)] + JUNG[Math.floor(c % 588 / 28)] + (c % 28 ? JONG[c % 28] : ''); } return o; }

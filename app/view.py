@@ -20,7 +20,7 @@ async def build_view(text: str, used: list[str]) -> dict | None:
             q = await market.quote(code)
             if not q:
                 return None
-            v: dict = {"kind": "quote", "name": q.name, "price": q.price, "cur": q.currency, "chg": round(q.change_rate, 2)}
+            v: dict = {"kind": "quote", "code": code, "name": q.name, "price": q.price, "cur": q.currency, "chg": round(q.change_rate, 2)}
             h = next((x for x in await market.holdings(stale_ok=120) if x.code == code), None)
             if h:
                 v.update(qty=h.qty, avg=h.avg_price, pr=round(h.profit_rate, 2), pnl=round(h.qty * (h.price - h.avg_price)))

@@ -78,3 +78,18 @@ def test_questions_do_not_open_order(t):
 def test_no_stock_uses_previous_only_when_pointed():
     assert conv("사 줘", last="삼전")["act"] != "order"
     assert conv("그거 3주 사 줘", last="삼전")["act"] == "order"
+
+
+def find(text: str):
+    js = f"const A=require({json.dumps(str(ENGINE))});const h=A.findStock({json.dumps(text)});console.log(JSON.stringify(h?h.s.name:null))"
+    return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+
+
+@pytest.mark.parametrize("t", ["삼성SDS 얼마야", "삼성 sds 3주 사 줘", "삼성바이오 왜 올랐어", "삼성물산 얼마", "삼성 에스디에스 얼마야"])
+def test_other_samsung_companies_are_not_samsung_electronics(t):
+    assert find(t) != "삼성전자"
+
+
+@pytest.mark.parametrize("t", ["삼성 얼마야", "삼전 얼마야", "삼성전자 왜 떨어졌어"])
+def test_samsung_electronics_still_found(t):
+    assert find(t) == "삼성전자"

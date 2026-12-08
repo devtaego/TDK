@@ -1885,7 +1885,17 @@ function quickBase() {
 function stockCard() {
   const dup = S.talk && !S.talk.playing && !S.speaking && S.talk.me && S.talk.cap === S.talk.lastSay && !!((S.talk.view && S.talk.view.kind !== 'quote') || (!S.talk.view && sentList(S.talk.cap)));  // 답변 카드에 같은 값이 있으면 종목 줄은 빼고 버튼만
   if (S.talk && S.talk.view && S.talk.view.kind === 'pf' && dup) return '';
-  const apiH = API.on && S.talk && !S.talk.playing && S.talk.me ? A.findStock(S.talk.me) : null;
+  // 서버가 답한 종목(view)이 있으면 그 종목으로: 화면이 따로 찾으면 '삼성SDS'를 '삼성전자'로 잘못 잡을 수 있음
+  const sv = S.talk && !S.talk.playing && S.talk.view && S.talk.view.kind === 'quote' && S.talk.view.code ? S.talk.view : null;
+  if (sv && sv.cur !== 'USD') {
+    const ls = A.find(sv.code);
+    return `<div>${`<div class="kstock"><span class="lg">${esc(sv.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(sv.name)}</b><span>${esc(sv.code)}${ls && ls.qty ? ` · 보유 ${ls.qty}주` : ''}</span></span>${spark(sv.code, +sv.price)}<span class="px"><b>${owon(+sv.price)}</b><span class="${cls(+sv.chg)}">${sign(+sv.chg, v => v.toFixed(2) + '%')}</span></span></div>`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${esc(sv.code)}" aria-expanded="${S.chart && S.chart.code === sv.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === sv.code ? '차트 닫기' : '차트 보기'}</button>${ls ? `<button class="kbtn" data-order="${esc(sv.code)}">주문하기 ${ki('ar', 18)}</button>` : ''}</div>${S.chart && S.chart.code === sv.code ? kchart(S.chart, +sv.price) : ''}</div>`;
+  }
+  let apiH = API.on && S.talk && !S.talk.playing && S.talk.me ? A.findStock(S.talk.me) : null;
+  // 서버 연결 중엔 질문에 종목 이름(또는 별칭)이 그대로 들어 있을 때만 종목 줄을 보여 줌 ('삼성SDS' → '삼성전자' 같은 어림짐작 방지)
+  if (apiH && !apiH.us) { const q = S.talk.me.replace(/\s/g, '').toLowerCase(), ns = [apiH.s.name].concat(apiH.s.al || []).map(x => String(x).replace(/\s/g, '').toLowerCase()); const raw = S.talk.me.toLowerCase(), SUF = /^\s*([a-z&]|전기|물산|생명|화재|중공업|바이오|에스|카드|증권|엔지니어링|씨앤티|웰스토리|메디슨|이앤에이|중|건설|화학|전자우|우)/;
+    const hit = n => { if (n.length < 2 || !q.includes(n)) return false; if (n.length > 2) return true; const i = raw.indexOf(n); return i >= 0 && !SUF.test(raw.slice(i + n.length)); };  // '삼성'처럼 짧은 별칭은 뒤에 삼성SDS·삼성물산 같은 이름이 이어지면 아님
+    if (!ns.some(hit)) apiH = null; }
   if (API.on && (!apiH || apiH.us)) return '';
   const T = S.talk, g = T.playing ? T.segs[T.i] : null;
   let st = g && g.ref ? A.find(g.ref) : null;
