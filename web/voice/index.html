@@ -525,6 +525,35 @@ html.app:not(.scr-talk) .kbdbtn,html.app.scr-talk .kbdbtn{display:none}html.app 
 .kptr{position:absolute;left:0;right:0;top:calc(52px + env(safe-area-inset-top));text-align:center;font-size:13px;font-weight:600;color:var(--k-mut);pointer-events:none;z-index:3}
 .knew{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px;border-radius:18px;border:0;background:#1d1f5e;color:#fff;font-size:13px;font-weight:600;box-shadow:0 6px 14px -6px rgba(29,31,94,.4)}.knew svg{transform:rotate(90deg)}
 html.kbup .kcomp{transform:translateY(calc(-1 * var(--kb) + env(safe-area-inset-bottom)));transition:transform .2s}html.kbup .knew{display:none}html.kbup.app .nav{visibility:hidden}
+/* 간편모드(시니어): 본문 17px+, 보조 글자 15px+ 진하게, 누르는 곳 48px+, 말하기는 모든 화면 같은 자리 큰 버튼 하나 */
+html.easy .scr.kb{--k-mut:#4f4552}
+html.easy .ktabs button{font-size:18px;height:50px;font-weight:700}
+html.easy .ktabs button.on::before{height:44px}
+html.easy .kezsw{height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--k-line);background:#fff;font-size:15px;font-weight:700;color:var(--k-ink)}
+html.easy .kwel h1{font-size:28px}
+html.easy .kwel p,html.easy .klive p,html.easy .knext span,html.easy .kli small,html.easy .kalc small,html.easy .kmet small,html.easy .kma em,html.easy .kmu small,html.easy .kma small,html.easy .k{font-size:15px}
+html.easy .knext b{font-size:22px}
+html.easy .kli{min-height:72px}html.easy .kli b{font-size:19px}
+html.easy .kalc b{font-size:19px}
+html.easy .kpvr{min-height:60px}html.easy .kpvr .t{font-size:17px}html.easy .ktag{font-size:15px;height:30px}
+html.easy .kplay,html.easy .kplay3{width:52px;height:52px}
+html.easy .kmu{font-size:20px}html.easy .kma>div{font-size:19px}
+html.easy .cap{font-size:23px;line-height:1.5}
+html.easy .kbtn{height:58px;font-size:19px}
+html.easy .kmet b{font-size:21px}
+html.easy .ksec{font-size:24px}
+html.easy .kezh{text-align:center;padding-top:6px}html.easy .kezh img{display:block;margin:0 auto 8px;border-radius:50%}html.easy .kezh p{font-size:18px;line-height:1.45}
+html.easy .kezm{display:flex;flex-direction:column;gap:4px}html.easy .kezm small{font-size:15px;color:var(--k-mut);font-weight:600}html.easy .kezm b{font-size:26px;font-weight:800}html.easy .kezm span{font-size:17px;font-weight:700}
+.kfab.ez{left:16px;right:16px;height:64px;border-radius:20px;border:0;background:linear-gradient(180deg,var(--k-a1),var(--k-a2));color:#fff;font-size:21px;font-weight:800;padding:0;justify-content:center;gap:8px;box-shadow:0 8px 16px -6px rgba(204,0,98,.45)}
+.kfab.ez span{display:inline!important}
+.kfab.ez.mini{left:16px;right:16px;width:auto;height:64px;border-radius:20px;bottom:calc(22px + env(safe-area-inset-bottom))}
+html.easy .scr .body.kpad{padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
+.kyw~.kfab.ez,.kyw~.kfab.ez.mini{bottom:calc(84px + env(safe-area-inset-bottom))}
+button.ywseg{border:0;cursor:pointer;flex:none}.kyw .ywname{white-space:nowrap}.kyw .ywseg i{padding:5px 9px}
+html.easy .scr .body.kyw.kpad{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
+#kezt{position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translate(-50%,-12px);opacity:0;pointer-events:none;z-index:99;background:#221a25;color:#fff;font-size:16px;font-weight:700;padding:12px 18px;border-radius:14px;transition:opacity .2s,transform .2s;white-space:nowrap}
+#kezt.show{opacity:1;transform:translate(-50%,0)}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.25s}
 </style>
 </head>
 <body>
@@ -1871,7 +1900,7 @@ function answer(t, after) {
   const T = S.talk; let full = t;
   contEnsure();
   if (!after && T.resumeAt != null && T.resumeAt < T.segs.length) { full += ' 브리핑 이어서 들을까요?'; T.pendingResume = true; }
-  T.cap = full; T.lastSay = t; T.log.push({ a: full }); render();
+  T.cap = full; T.lastSay = t; T.at = new Date().toTimeString().slice(0, 5); T.log.push({ a: full }); render();
   say(full, () => { render(); if (after) after(); else maybeAuto(); });
 }
 // 답을 찾는 데 시간이 걸리면 먼저 "잠시만요"라고 말해 두고, 답이 오면 그 말이 끝난 뒤 이어서 말함
@@ -1911,6 +1940,9 @@ async function submit(text, conf) {
   T.me = text; T.log.push({ u: text }); S.interim = ''; T.askedMore = false; S.autoMiss = 0;
   // 대화를 끝내는 말: "종료·그만·끝·됐어…"는 언제나, "없어·아니·괜찮아" 같은 짧은 거절은 "더 궁금한 거 있으세요?" 뒤일 때만
   if (endWords(text, asked) && !T.playing) { T.resumeAt = null; answer('네, 대화를 마칠게요. 언제든 다시 불러 주세요.', () => setTimeout(() => { endTalk(); S.ktab = 'home'; render(); }, 300)); return; }
+  // 화면 전환 말: "글씨 크게 해 줘 / 간편모드" ↔ "글씨 작게 / 일반 화면"
+  const ezCmd = /(글씨|글자).{0,6}(크게|키워|커)|간편\s*(모드|화면)|큰\s*글(씨|자)/.test(text) ? true : /(글씨|글자).{0,6}(작게|줄여)|일반\s*(모드|화면)/.test(text) ? false : null;
+  if (ezCmd != null && text.length <= 20) { if (ezCmd !== isEasy()) easySwitch(ezCmd); answer(ezCmd ? '네, 큰 글자 화면으로 바꿨어요. 원래대로 하려면 일반 화면이라고 말해 주세요.' : '네, 일반 화면으로 바꿨어요.'); return; }
   if (conf != null && conf > 0 && conf < (noisy() ? 0.3 : 0.45) && A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot }).intent === 'unknown') { answer('잘 못 알아들었어요. 한 번만 다시 말씀해 주세요.'); return; }
   const r = A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay, pendingResume: T.pendingResume, hasRest: T.resumeAt != null && T.resumeAt < T.segs.length });
   T.pendingResume = false;
@@ -2049,11 +2081,33 @@ const pfWait = () => location.protocol.indexOf('http') === 0 && !API.pf && !API.
 const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만 원';
 // 키바 화면 공통 머리: 뒤로 · KIBA · 음성 · 내 정보 · 메뉴, 그 아래 탭 (홈·대화·브리핑·알림·설정)
 function kbHead(tab, back, extra) {
-  const t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
-  return `<div class="kstick"><div class="khd"><button class="kib" ${tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : `data-go="${back || 'home'}"`} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b><span class="kbadge">음성</span><span class="sp"></span><button class="kib" data-go="setup" aria-label="내 설정">${ki('user')}</button><button class="kib" data-go="menu" aria-label="영웅문 메뉴">${ki('menu')}</button></div>
+  const EZ = isEasy(), t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', EZ ? '소식' : '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
+  return `<div class="kstick"><div class="khd"><button class="kib" ${tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : `data-go="${back || 'home'}"`} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b><span class="kbadge">${EZ ? '간편' : '음성'}</span><span class="sp"></span>${EZ ? `<button class="kezsw" data-act="easy" aria-label="일반 화면으로 바꾸기">일반 화면</button>` : `<button class="kib" data-go="setup" aria-label="내 설정">${ki('user')}</button><button class="kib" data-go="menu" aria-label="영웅문 메뉴">${ki('menu')}</button>`}</div>
   <nav class="ktabs">${t.map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
-const kfab = () => `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-talk.png" alt="" width="44" height="44"></button>`;
+const kfab = t => isEasy() ? `<button class="kfab ez" data-act="talknow">${ki('mic', 26)}<span>${t || '말하기'}</span></button>` : `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-talk.png" alt="" width="44" height="44"></button>`;
+/* 간편모드: 글자·버튼을 크게, 상단을 단순하게, 말하기 버튼은 모든 화면 같은 자리에 하나 (시니어용). 이 기기에만 저장 */
+function isEasy() { return !!S.set.easy; }
+try { S.set.easy = /[?&]easy=1/.test(location.search) || localStorage.getItem('kiba-easy') === '1'; } catch (e) { }
+function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy', on ? '1' : '0'); } catch (e) { } }
+/* 일반↔간편 전환: 새로 불러오지 않고 그 자리에서. 되는 브라우저(사파리 18+, 크롬)는 View Transition으로 부드럽게, '동작 줄이기'면 바로 */
+function easySwitch(on) {
+  const go = () => { setEasy(on); render(); easyToast(on ? '큰 글자 화면으로 바꿨어요' : '일반 화면으로 바꿨어요'); };
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (document.startViewTransition && !calm) { try { document.startViewTransition(go); return; } catch (e) { } }
+  go();
+}
+function easyToast(t) {
+  let el = document.getElementById('kezt'); if (!el) { el = document.createElement('div'); el.id = 'kezt'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = t; el.className = 'show'; clearTimeout(easyToast.t); easyToast.t = setTimeout(() => { el.className = ''; }, 2000);
+}
+/* 알림에 '내 돈'으로 얼마인지: 보유 수량 × 현재가 × 등락률 */
+function myWon(code, rate) {
+  const h = A.HOLD.find(x => x.code === code); if (!h || !h.qty || !isFinite(rate) || !rate) return '';
+  const px = A.priceAt(h, snap()), w = Math.abs(h.qty * (px - px / (1 + rate / 100)));
+  if (!isFinite(w) || w < 1) return '';
+  return ' · 내 돈 ' + (w < 1e4 ? Math.round(w).toLocaleString('ko-KR') + '원' : eok(w)) + (rate > 0 ? ' 늘었어요' : ' 줄었어요');
+}
 /* 영웅문 상단: 이름 · 일반/간편 · 알림 · 설정 (메뉴 화면에선 닫기) */
 function ywTop(menu) {
   return `<div class="ywtop"><b class="ywname">${esc(A.ME)}님 <span style="color:#777">›</span></b><span class="ywseg"><i class="on">일반</i><i>간편</i></span><button class="ywic" aria-label="알림">${IC.bell}</button><button class="ywic" aria-label="설정" data-go="setup">${IC.gear}</button>${menu ? `<button class="ywic" aria-label="메뉴 닫기" data-go="home">${IC.x}</button>` : ''}</div>`;
@@ -2073,7 +2127,7 @@ function scrMenu() {
 function scrHome() {
   const sn = snap(), P = A.portfolio(sn);
   return sb() + `<div class="body kyw kpad">
-  <div class="ywtop"><b class="ywname">키움<small>영웅문S#</small></b><button class="ywic" aria-label="검색">${ki('search', 22)}</button><button class="ywic" aria-label="알림">${ki('bell', 22)}</button><button class="ywic" aria-label="설정" data-go="setup">${ki('user', 22)}</button></div>
+  <div class="ywtop"><b class="ywname">키움<small>영웅문S#</small></b><button class="ywseg" data-act="easy" aria-label="${isEasy() ? '일반' : '간편'} 화면으로 바꾸기"><i class="${isEasy() ? '' : 'on'}">일반</i><i class="${isEasy() ? 'on' : ''}">간편</i></button><button class="ywic" aria-label="검색">${ki('search', 22)}</button><button class="ywic" aria-label="알림">${ki('bell', 22)}</button><button class="ywic" aria-label="설정" data-go="setup">${ki('user', 22)}</button></div>
   <div class="kytabs"><span class="on">주식</span><span>커뮤니티</span><span>상품</span><span>혜택</span></div>
   <div class="card kyasset">${pfHead('위탁종합 · 평가금액')}${pfWait() ? '<div class="big kwait">불러오는 중…</div>' : `<div class="big">${A.won(P.val)}</div><div style="font-size:14px;font-weight:600" class="${cls(P.d)}">오늘 ${sign(Math.round(P.d), A.won)} (${sign(P.dp, v => v.toFixed(2) + '%')})</div>`}</div>
   <button class="kyban" data-go="air"><img src="kiba-wave.png" alt="" width="62" height="62"><span style="flex:1"><em>NEW</em><b>키바 음성 비서</b><small>키바가 내 투자를 말로 알려드려요</small><small style="white-space:nowrap">다음 브리핑 · ${esc(nextBrief())}</small></span></button>
@@ -2211,7 +2265,7 @@ function pvItems(kind) {
   if (API.on) { pvLoad(kind); const c = PV[kind]; return c && c.items ? c.items.filter(x => x.kind !== 'summary' || kind === 'alert') : null; }
   if (kind === 'brief') return A.briefing(pvSlot(), opts(), {}).segs.filter(g => g.k !== '인사').slice(0, 4).map(g => ({ kind: '', tag: g.k, title: String(g.t).split(/(?<=[.?!요])\s/)[0], speech: g.t }));
   const ch = A.sinceChanges(snap(), {}).filter(x => Math.abs(x.d) >= 2).slice(0, 3);
-  return ch.map(x => ({ kind: 'anomaly', title: x.s.name + (x.d > 0 ? '가 크게 올랐어요' : '가 크게 내렸어요'), sub: '오늘 ' + sign(x.d, v => v.toFixed(2) + '%'), speech: x.s.name + ' 오늘 ' + (x.d > 0 ? '올랐어요' : '내렸어요') + ', ' + Math.abs(x.d).toFixed(1) + '퍼센트예요.' }));
+  return ch.map(x => ({ kind: 'anomaly', title: x.s.name + (x.d > 0 ? '가 크게 올랐어요' : '가 크게 내렸어요'), sub: '오늘 ' + sign(x.d, v => v.toFixed(2) + '%') + myWon(x.s.code, x.d), speech: x.s.name + ' 오늘 ' + (x.d > 0 ? '올랐어요' : '내렸어요') + ', ' + Math.abs(x.d).toFixed(1) + '퍼센트예요.' }));
 }
 // 한 줄만 바로 듣기: 대화 화면으로 가서 그 문장만 읽어 줌
 function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); answer(t); }
@@ -2231,7 +2285,7 @@ function scrAir() {
       main = `${S.delAsk === S.thread ? `<div class="card kdelc"><b>이 대화를 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">삭제</button></div></div>` : ''}
       <div class="kmsgs">${th.log.map(m => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바</small>${esc(m.a)}<em>키움 데이터 · 설명 ${ML[S.mode]}</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
       return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home', thd)}${main}</div>${S.newMsg ? `<button class="knew" data-act="tonew">${ki('ar', 16)} 새 메시지</button>` : ''}
-      <form class="kcomp" id="kcomp"><button type="button" class="kmic" data-act="talknow" aria-label="말로 묻기">${ki('mic', 22)}</button><input id="kctxt" placeholder="메시지…" autocomplete="off" enterkeyhint="send" aria-label="메시지"><button class="ksend" aria-label="보내기">${ki('up', 22)}</button></form>`;
+      ${isEasy() ? kfab('이어서 말하기') : `<form class="kcomp" id="kcomp"><button type="button" class="kmic" data-act="talknow" aria-label="말로 묻기">${ki('mic', 22)}</button><input id="kctxt" placeholder="메시지…" autocomplete="off" enterkeyhint="send" aria-label="메시지"><button class="ksend" aria-label="보내기">${ki('up', 22)}</button></form>`}`;
     }
     main = `<div class="kwel"><h1>지난 대화</h1><p>대화는 이 기기에만 저장되고, ${PAST_DAYS}일이 지나면 자동으로 지워져요.</p></div>
     ${list.length ? `<div class="card klist">${list.map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>`
@@ -2257,12 +2311,18 @@ function scrAir() {
     ${wk ? `<div class="kdays" aria-label="평일 요일">${DAYS.slice(0, 5).map(d => `<button data-dayc="${d}" class="${S.set.days.includes(d) ? 'on' : ''}" aria-pressed="${S.set.days.includes(d)}">${d}</button>`).join('')}</div>` : ''}
     <button class="kbtn w kfull" data-slot="${wk ? 'morning' : 'sat'}">${ki('alarm', 20)} 알람 미리보기</button>`;
   } else if (tab === 'alert') {
-    const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', title: a.name + (a.change_rate > 0 ? '가 크게 올랐어요' : '가 크게 내렸어요'), sub: '평소 하루 변동의 ' + Math.abs(a.z).toFixed(1) + '배 · ' + sign(a.change_rate, v => v.toFixed(2) + '%'), speech: a.speech }));
+    const live = (S.liveLog || []).map(a => ({ kind: 'anomaly', title: a.name + (a.change_rate > 0 ? '가 크게 올랐어요' : '가 크게 내렸어요'), sub: '평소 하루 변동의 ' + Math.abs(a.z).toFixed(1) + '배 · ' + sign(a.change_rate, v => v.toFixed(2) + '%') + myWon(a.code, a.change_rate), speech: a.speech }));
     const it = S.set.alertOn ? live.concat(pvItems('alert') || []) : [];
     const AIC = { anomaly: 'trend', disclosure: 'doc', news: 'news' };
     main = `<div class="ksec">지금 확인된 변화</div>
     ${!S.set.alertOn ? `<div class="card kemptyc"><b>중요 변화 알림이 꺼져 있어요</b><p>설정에서 켜면 큰 변화를 알려 드려요.</p><button class="kbtn w" data-go="setup">설정으로</button></div>` : API.on && !PV.alert && !live.length ? '<p class="kempty">확인하는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => `<div class="card kalc"><span class="kchip">${ki(AIC[x.kind] || 'bell', 21)}</span><div class="tx"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><button class="kplay3" data-pv="alert:${i}" aria-label="${esc(x.title)} 음성으로 듣기">${ki('play', 18)}</button></div>`).join('') : '<p class="kempty">지금은 큰 변화가 없어요.</p>'}`;
     PV._alert = it;
+  } else if (isEasy()) {
+    const wt = pfWait();
+    main = `<div class="kwel kezh"><img src="kiba-wave.png" alt="" width="120" height="120" class="${S.speaking ? 'bob' : ''}"><h1>무엇이 궁금하세요?</h1><p>아래 분홍 버튼을 누르고 말씀하세요.<br>예) “삼성전자 얼마야?”</p></div>
+  ${S.talk ? `<button class="kbtn w kfull" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : ''}
+  <button class="card knext" data-replay="${pvSlot()}"><span class="kchip">${ki('play', 24)}</span><span style="flex:1"><b>오늘 소식 듣기</b><span>해외 증시 · 내 종목 · 오늘 일정</span></span>${ki('cr')}</button>
+  <div class="card kezm"><small>내 주식 ${wt ? '' : '· 오늘'}</small>${wt ? '<b>불러오는 중…</b>' : `<b>${A.won(P.val)}</b><span class="${cls(P.d)}">오늘 ${P.d >= 0 ? '▲' : '▼'} ${owon(Math.abs(Math.round(P.d)))}원 ${P.d >= 0 ? '늘었어요' : '줄었어요'}</span>`}</div>`;
   } else {
     main = `<div class="kwel"><h1>KIBA에 오신 것을 환영합니다</h1><p>휴대폰·워치·이어폰으로 내 투자를 듣고 물어보세요</p></div>
   <div class="klive"><b>라이브 대화</b><p>${S.talk ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${S.talk ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
@@ -2283,6 +2343,7 @@ function scrSetup() {
   return sb() + `<div class="body set kpad">
   ${kbHead('setup', 'air')}
   <div class="card knext" style="padding:14px 13px!important"><span class="kchip s">${ki('link')}</span><span style="flex:1"><b style="font-size:18px">${real ? '영웅문 계좌 연결됨' : '영웅문 계좌 미연결'}</b><span>${real ? '실시간 키움 데이터' + (OMOCK() ? ' · 모의투자 주문' : '') : '가상 데이터로 보여 드려요'}</span></span></div>
+  <div class="card knext kalt"><span class="kchip">${ki('type', 21)}</span><span style="flex:1"><b>간편모드</b><span>글자와 버튼을 크게, 화면은 단순하게</span></span>${tg(isEasy(), 'act', 'easy')}</div>
   <div class="card knext kalt"><span class="kchip">${ki('bell', 21)}</span><span style="flex:1"><b>중요 변화 알림</b><span>이상 변동·주요 공시를 알려드려요</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div>
   <button class="card knext" data-act="ssub" data-sub="device"><span class="kchip s">${ki('watch')}</span><span style="flex:1"><b style="font-size:18px">워치·기기 설정</b><span>시계 페이스 · 동작 버튼 · 글자 크기</span></span>${ki('cr')}</button>
   <div class="ksec">듣는 방식</div>
@@ -2378,7 +2439,7 @@ function micDot() {
 function scrTalk() {
   const T = S.talk, hear = S.listening || S.awake, brief = T.playing && T.segs.length;
   const think = (/^생각하는 중/.test(T.cap || '') || HOLD_LINES.includes(T.cap)) && !S.speaking;
-  const stat = think ? `${ki('dots', 23)}생각하는 중` : hear ? `<span class="wave">${'<i></i>'.repeat(7)}</span>듣는 중` : brief ? `${ki('audio', 21)}${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? `${ki('dots', 23)}말하는 중${micDot()}` : S.wakeOn ? `${ki('audio', 21)}“키바야” 대기` : `${ki('audio', 21)}키바`;
+  const stat = think ? `${ki('dots', 23)}생각하는 중` : hear ? `<span class="wave">${'<i></i>'.repeat(7)}</span>듣는 중` : brief ? `${ki('audio', 21)}${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? `${ki('dots', 23)}말하는 중${micDot()}` : S.wakeOn ? `${ki('audio', 21)}“키바야” 대기` : `${ki('audio', 21)}기다리는 중`;
   const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“키바야”라고 부르면 들어요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중 · 화면을 누르면 멈추고 들어요' : T.pendingResume ? '대답을 기다려요' : S.contOn ? '“키바야”라고 부르면 바로 들어요' : '아래 버튼을 눌러 말하세요';
   const asked = T.me && !hear && !brief;
   const act = hear ? `<button class="kact on" data-act="mic"><span class="kchip s">${ki('mic', 20)}</span><span class="txt"><b>말하기 끝</b><small>탭하면 바로 답해요</small></span>${ki('cr')}</button>`
@@ -2390,7 +2451,7 @@ function scrTalk() {
   ${T.segs.length ? `<div class="kprog" aria-label="브리핑 ${T.segs.length}개 중 ${Math.min(T.i + 1, T.segs.length)}번째">${T.segs.map((g, i) => `<i class="${i === T.i && T.playing ? 'on' : i < T.i || (T.resumeAt != null && i < T.resumeAt) ? 'done' : ''}" title="${esc(g.k)}"></i>`).join('')}</div>` : ''}
   ${asked ? `<div class="kq"><img src="kiba-talk.png" alt="키바" width="98" height="98" class="${S.speaking ? 'bob' : ''}"><div><small>내 질문</small>${esc(T.me)}</div></div>` : `<div class="kmas${T.segs.length ? ' s' : ''}"><img src="${brief || S.speaking ? 'kiba-talk.png' : 'kiba-wave.png'}" alt="키바" width="176" height="176" class="${S.speaking ? 'bob' : ''}"></div>`}
   <div class="card kcap">
-    <div class="klbl">키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : ''}</div>
+    <div class="klbl">키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : T.at && !hear ? ' · ' + esc(T.at) + ' 기준' : ''}</div>
     <div class="cap" aria-live="polite"${S.speaking || T.playing ? ' data-act="tapstop" role="button" title="눌러서 멈추고 말하기"' : ''}>${emNum(T.cap)}</div>
     ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? liveCap(S.interim) : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="color:#c27a00;font-size:13px">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
@@ -2609,7 +2670,7 @@ function useSnap(raw, save) {
   if (save) { try { localStorage.setItem('kiba-snap', JSON.stringify(o)); } catch (e) { } }
   render();
 }
-function render() { document.documentElement.classList.toggle('scr-order', S.screen === 'order'); document.documentElement.classList.toggle('scr-talk', S.screen === 'talk'); renderPhone(); renderWatch(); renderDay(); renderRank(); renderEng(); snapStatus(); }
+function render() { document.documentElement.classList.toggle('easy', isEasy()); document.documentElement.classList.toggle('scr-order', S.screen === 'order'); document.documentElement.classList.toggle('scr-talk', S.screen === 'talk'); renderPhone(); renderWatch(); renderDay(); renderRank(); renderEng(); snapStatus(); }
 
 // ---------- 이벤트
 document.addEventListener('click', e => {
@@ -2647,6 +2708,7 @@ document.addEventListener('click', e => {
   }
   const a = d.act;
   if (a === 'mic') { S.autoMiss = 0; listen(); }
+  else if (a === 'easy') { easySwitch(!isEasy()); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }
   else if (a === 'accept') accept();

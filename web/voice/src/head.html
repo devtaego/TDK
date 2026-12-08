@@ -525,6 +525,35 @@ html.app:not(.scr-talk) .kbdbtn,html.app.scr-talk .kbdbtn{display:none}html.app 
 .kptr{position:absolute;left:0;right:0;top:calc(52px + env(safe-area-inset-top));text-align:center;font-size:13px;font-weight:600;color:var(--k-mut);pointer-events:none;z-index:3}
 .knew{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px;border-radius:18px;border:0;background:#1d1f5e;color:#fff;font-size:13px;font-weight:600;box-shadow:0 6px 14px -6px rgba(29,31,94,.4)}.knew svg{transform:rotate(90deg)}
 html.kbup .kcomp{transform:translateY(calc(-1 * var(--kb) + env(safe-area-inset-bottom)));transition:transform .2s}html.kbup .knew{display:none}html.kbup.app .nav{visibility:hidden}
+/* 간편모드(시니어): 본문 17px+, 보조 글자 15px+ 진하게, 누르는 곳 48px+, 말하기는 모든 화면 같은 자리 큰 버튼 하나 */
+html.easy .scr.kb{--k-mut:#4f4552}
+html.easy .ktabs button{font-size:18px;height:50px;font-weight:700}
+html.easy .ktabs button.on::before{height:44px}
+html.easy .kezsw{height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--k-line);background:#fff;font-size:15px;font-weight:700;color:var(--k-ink)}
+html.easy .kwel h1{font-size:28px}
+html.easy .kwel p,html.easy .klive p,html.easy .knext span,html.easy .kli small,html.easy .kalc small,html.easy .kmet small,html.easy .kma em,html.easy .kmu small,html.easy .kma small,html.easy .k{font-size:15px}
+html.easy .knext b{font-size:22px}
+html.easy .kli{min-height:72px}html.easy .kli b{font-size:19px}
+html.easy .kalc b{font-size:19px}
+html.easy .kpvr{min-height:60px}html.easy .kpvr .t{font-size:17px}html.easy .ktag{font-size:15px;height:30px}
+html.easy .kplay,html.easy .kplay3{width:52px;height:52px}
+html.easy .kmu{font-size:20px}html.easy .kma>div{font-size:19px}
+html.easy .cap{font-size:23px;line-height:1.5}
+html.easy .kbtn{height:58px;font-size:19px}
+html.easy .kmet b{font-size:21px}
+html.easy .ksec{font-size:24px}
+html.easy .kezh{text-align:center;padding-top:6px}html.easy .kezh img{display:block;margin:0 auto 8px;border-radius:50%}html.easy .kezh p{font-size:18px;line-height:1.45}
+html.easy .kezm{display:flex;flex-direction:column;gap:4px}html.easy .kezm small{font-size:15px;color:var(--k-mut);font-weight:600}html.easy .kezm b{font-size:26px;font-weight:800}html.easy .kezm span{font-size:17px;font-weight:700}
+.kfab.ez{left:16px;right:16px;height:64px;border-radius:20px;border:0;background:linear-gradient(180deg,var(--k-a1),var(--k-a2));color:#fff;font-size:21px;font-weight:800;padding:0;justify-content:center;gap:8px;box-shadow:0 8px 16px -6px rgba(204,0,98,.45)}
+.kfab.ez span{display:inline!important}
+.kfab.ez.mini{left:16px;right:16px;width:auto;height:64px;border-radius:20px;bottom:calc(22px + env(safe-area-inset-bottom))}
+html.easy .scr .body.kpad{padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
+.kyw~.kfab.ez,.kyw~.kfab.ez.mini{bottom:calc(84px + env(safe-area-inset-bottom))}
+button.ywseg{border:0;cursor:pointer;flex:none}.kyw .ywname{white-space:nowrap}.kyw .ywseg i{padding:5px 9px}
+html.easy .scr .body.kyw.kpad{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
+#kezt{position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translate(-50%,-12px);opacity:0;pointer-events:none;z-index:99;background:#221a25;color:#fff;font-size:16px;font-weight:700;padding:12px 18px;border-radius:14px;transition:opacity .2s,transform .2s;white-space:nowrap}
+#kezt.show{opacity:1;transform:translate(-50%,0)}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.25s}
 </style>
 </head>
 <body>
