@@ -486,7 +486,7 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kb .cap em.kn{font-style:normal;color:var(--k-hi);font-weight:700}.kb .cap em.kn.up{color:var(--up)}.kb .cap em.kn.dn{color:var(--dn)}
 .kb mark.ks{background:var(--k-soft);color:var(--k-hi);border-radius:6px;padding:0 4px}
 .kfull{width:100%;height:52px;font-size:17px}
-.kbar{gap:8px}img[src="kiba-face.png"]{border-radius:50%;object-fit:cover;object-position:60% 60%}html.app.kbd .ktalk .kfoot{padding-bottom:calc(86px + env(safe-area-inset-bottom))}.kpad>.kempty:last-child{margin-bottom:64px}
+.kbar{gap:8px}img[src="kiba-face.png"]{border-radius:50%;object-fit:cover;object-position:60% 60%}.kpad>.kempty:last-child{margin-bottom:64px}
 .kbar .kact>svg:last-child{display:none}.kbar .kact small{white-space:nowrap}.kkbd{width:54px}
 @media (max-height:700px){.ktalk .ktime{display:none}}
 .kplay3{width:44px;height:44px;border-radius:50%;border:0;background:var(--k-soft);color:var(--k-a1);display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center}
@@ -751,6 +751,15 @@ details.kfull{height:auto;font-size:14px;color:var(--k-mut)}details.kfull summar
 .khrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .kkbd2{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 11px;border-radius:16px;border:1px solid var(--k-line);background:#fff;color:var(--k-ink);font:600 13px/1 inherit;white-space:nowrap;flex:none}
 .kkbd2[aria-pressed="true"]{background:var(--k-a1);border-color:var(--k-a1);color:#fff}
+/* 글로 쓰기: 아래 버튼 밑에 붙지 않고, 화면을 살짝 어둡게 한 뒤 아래에서 올라오는 팝업으로 */
+.kbdbg,.kbdh{display:none}
+html.app .bar{flex-wrap:wrap;border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(45,22,48,.18);padding:14px 16px calc(14px + env(safe-area-inset-bottom))!important;background:#fff!important}
+html.app .kbdh{display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:4px}
+html.app .kbdh b{font-size:17px;font-weight:800}
+html.app .kbdx{width:36px;height:36px;border:0;border-radius:50%;background:#f4f1f5;color:#333;font-size:15px;padding:0!important}
+html.app .bar input{height:50px;border-radius:16px;font-size:17px}
+html.app .bar button[type=submit]{height:50px;border-radius:16px;background:var(--k-a1,#e60076);color:#fff}
+html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:rgba(20,10,25,.35)}
 </style>
 </head>
 <body>
@@ -759,7 +768,8 @@ details.kfull{height:auto;font-size:14px;color:var(--k-mut)}details.kfull summar
 <main class="wrap">
   <section class="phonecol" aria-label="휴대폰 화면">
     <div class="phone" id="phone"><div class="scr" id="scr"></div></div>
-    <form class="bar" id="form" autocomplete="off"><input id="txt" placeholder="글자로 말하기: 하이닉스 왜 올랐어?" aria-label="키바에게 말하기"><button type="submit">말하기</button></form>
+    <div class="kbdbg" data-act="kbd" aria-hidden="true"></div>
+    <form class="bar" id="form" autocomplete="off"><div class="kbdh"><b>키바에게 글로 물어보기</b><button type="button" class="kbdx" data-act="kbd" aria-label="닫기">✕</button></div><input id="txt" placeholder="예: 하이닉스 왜 올랐어?" aria-label="키바에게 글로 물어보기"><button type="submit">보내기</button></form>
     <div class="hint" id="vnote"></div>
   </section>
   <section class="side">
