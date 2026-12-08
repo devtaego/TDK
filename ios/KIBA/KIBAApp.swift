@@ -1,0 +1,128 @@
+// 키바 시연용 iOS 껍데기: 고정 주소의 키바 웹 화면을 WKWebView로 띄운다.
+// - 마이크는 앱 권한(처음 한 번)으로 처리하고, 웹의 마이크 허용 창은 자동 허용
+// - 키바 대화(음성·LLM)는 주문을 하지 않는다. 주문은 웹의 주문 화면에서 사람이 확인 창까지 직접 누른 모의투자만 (CLAUDE.md 규칙 그대로)
+import SwiftUI
+import WebKit
+import AVFoundation
+
+@main
+struct KIBAApp: App {
+    init() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+        try? s.setActive(true)
+        if #available(iOS 17.0, *) {
+            AVAudioApplication.requestRecordPermission { _ in }
+        } else {
+            s.requestRecordPermission { _ in }
+        }
+        UIApplication.shared.isIdleTimerDisabled = true  // 시연 중 화면 꺼짐 방지
+    }
+    var body: some Scene {
+        WindowGroup { RootView().ignoresSafeArea().statusBarHidden(false) }
+    }
+}
+
+struct RootView: View {
+    @State private var offline = false
+    var body: some View {
+        ZStack {
+            KibaWebView(offline: $offline)
+            if offline {
+                VStack(spacing: 16) {
+                    Image("LaunchKiba").resizable().scaledToFit().frame(width: 140)
+                    Text("서버에 연결하는 중…").font(.system(size: 19, weight: .bold))
+                    Text("맥 서버와 인터넷 연결을 확인해 주세요").font(.system(size: 15)).foregroundColor(.secondary)
+                    ProgressView()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white)
+            }
+        }
+    }
+}
+
+enum Config {
+    static var url: URL {
+        let base = (Bundle.main.object(forInfoDictionaryKey: "KIBABaseURL") as? String) ?? ""
+        let token = (Bundle.main.object(forInfoDictionaryKey: "KIBAToken") as? String) ?? ""
+        var c = URLComponents(string: base.isEmpty ? "https://node.taila69fc5.ts.net/app/voice/" : base)!
+        var q = [URLQueryItem(name: "app", value: "1"), URLQueryItem(name: "native", value: "1")]
+        if !token.isEmpty, !token.hasPrefix("$(") { q.append(URLQueryItem(name: "token", value: token)) }
+        c.queryItems = q
+        return c.url!
+    }
+}
+
+struct KibaWebView: UIViewRepresentable {
+    @Binding var offline: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.allowsInlineMediaPlayback = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.userContentController.add(context.coordinator, name: "haptic")
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.navigationDelegate = context.coordinator
+        wv.uiDelegate = context.coordinator
+        wv.scrollView.bounces = false
+        wv.scrollView.contentInsetAdjustmentBehavior = .never
+        wv.allowsLinkPreview = false
+        wv.allowsBackForwardNavigationGestures = false
+        wv.isOpaque = false
+        wv.backgroundColor = .white
+        if #available(iOS 16.4, *) { wv.isInspectable = true }  // 맥 Safari 개발자 메뉴로 확인 가능
+        context.coordinator.web = wv
+        wv.load(URLRequest(url: Config.url))
+        return wv
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+        let parent: KibaWebView
+        weak var web: WKWebView?
+        private var retry: Timer?
+        init(_ p: KibaWebView) { parent = p }
+
+        // 웹의 마이크 요청은 앱 권한으로 이미 받았으므로 바로 허용 (Safari식 허용 창 없음)
+        @available(iOS 15.0, *)
+        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                     initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                     decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+            decisionHandler(.grant)
+        }
+
+        func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+            let style: UIImpactFeedbackGenerator.FeedbackStyle = (m.body as? String) == "heavy" ? .heavy : .medium
+            UIImpactFeedbackGenerator(style: style).impactOccurred()
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            retry?.invalidate(); retry = nil
+            DispatchQueue.main.async { self.parent.offline = false }
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed() }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed() }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+
+        private func failed() {
+            DispatchQueue.main.async { self.parent.offline = true }
+            guard retry == nil else { return }
+            retry = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
+                self?.web?.load(URLRequest(url: Config.url))
+            }
+        }
+
+        // 외부 링크는 Safari로
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if let u = action.request.url, action.navigationType == .linkActivated, u.host != Config.url.host {
+                UIApplication.shared.open(u); decisionHandler(.cancel); return
+            }
+            decisionHandler(.allow)
+        }
+    }
+}

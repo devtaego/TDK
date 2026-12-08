@@ -1,0 +1,6 @@
+// 공통 설정. 토큰은 여기 넣지 않는다: 같은 폴더에 Secrets.xcconfig(커밋 안 됨)를 만들어
+//   KIBA_TOKEN = (서버 .env의 API_TOKEN)
+// 한 줄을 넣으면 빌드 때 들어간다. 없으면 토큰 없이 연다.
+KIBA_BASE_URL = https:/$()/node.taila69fc5.ts.net/app/voice/
+KIBA_TOKEN =
+#include? "Secrets.xcconfig"

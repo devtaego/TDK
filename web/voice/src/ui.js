@@ -33,7 +33,7 @@ function ac() { if (!AC) AC = new (window.AudioContext || window.webkitAudioCont
 function tone(f, t0, d, v) { const c = AC, o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v || .1, t0 + .02); g.gain.setValueAtTime(v || .1, t0 + d - .05); g.gain.linearRampToValueAtTime(0, t0 + d); o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + d); }
 function startRing() { stopRing(); if (!S.sound) return; try { ac(); const once = () => { const t = AC.currentTime; [0, .45].forEach(o => { tone(880, t + o, .32); tone(1320, t + o, .32, .05); }); }; once(); ringT = setInterval(once, 2000); } catch (e) { } }
 function stopRing() { clearInterval(ringT); ringT = null; }
-function buzz() { if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(150, t, .16, .25); tone(150, t + .26, .16, .25); } catch (e) { } }
+function buzz() { try { if (NATIVE && window.webkit.messageHandlers.haptic) window.webkit.messageHandlers.haptic.postMessage('heavy'); } catch (e) { } if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(150, t, .16, .25); tone(150, t + .26, .16, .25); } catch (e) { } }
 
 // ---------- 파형: 소리가 있을 때만 움직임
 let pulseT = null, spkT = null;
@@ -69,7 +69,9 @@ function bargeTick(db) {
 }
 // 말소리 감지 시 잠깐 낮추기: 키바가 말하는 중 마이크 소리가 키바 목소리 울림보다 확 커지면 1.6초 동안 소리를 줄이거나 멈춰서
 // 받아쓰기가 "키바야"를 깨끗하게 듣게 함. 그 사이 "키바야"가 안 들리면 그대로 이어서 말함 (아이폰은 소리·마이크 충돌이 있어 제외)
-function micOk() { try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } }
+// iOS 앱 껍데기(ios/)로 열면 ?native=1: 마이크는 앱 권한으로 받았으니 웹의 허용 안내를 건너뜀
+const NATIVE = window.KIBA_NATIVE = /[?&]native=1/.test(location.search) && !!(window.webkit && window.webkit.messageHandlers);
+function micOk() { if (NATIVE) return true; try { return localStorage.getItem('kiba-micok') === '1'; } catch (e) { return false; } }
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));  // 홈 화면 아이콘으로 연 경우 (주소창 가가 버튼이 없음)
 function duckTick(db) {
@@ -1417,7 +1419,7 @@ function scrSetup() {
   <div class="ksec">듣는 방식</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '어려운 말을 풀고, 내 계좌로 얼마인지 알려줘요.', normal: '가격과 등락, 핵심 소식만 짧게.', pro: '변동성 대비 배수, 포트폴리오 기여도, 공시 수치까지.' }[S.mode]}</div></div>
   <div class="card"><div class="row"><span>목소리</span><select id="voice" aria-label="목소리"><option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>${vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select></div><div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  ${IOS || /[?&]micguide=1/.test(location.search) ? `<div class="card"><div class="row"><span>마이크 허용<br><span class="k">${micOk() ? '허용됨 · 허용 창이 자주 뜨면 설정에서 바꾸는 방법 보기' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span><button class="btn g" data-act="${micOk() ? 'micguide' : 'micok'}" style="height:44px;font-size:14px">${micOk() ? '방법 보기' : '허용하기'}</button></div></div>` : ''}
+  ${(IOS && !NATIVE) || /[?&]micguide=1/.test(location.search) ? `<div class="card"><div class="row"><span>마이크 허용<br><span class="k">${micOk() ? '허용됨 · 허용 창이 자주 뜨면 설정에서 바꾸는 방법 보기' : '한 번 허용하면 “키바야”를 바로 들어요'}</span></span><button class="btn g" data-act="${micOk() ? 'micguide' : 'micok'}" style="height:44px;font-size:14px">${micOk() ? '방법 보기' : '허용하기'}</button></div></div>` : ''}
   <div class="card"><div class="row"><span>“키바야”로 부르기<br><span class="k">켜 두면 부르는 말만 듣고 바로 대화를 시작해요</span></span>${tg(!!S.wakeOn, 'act', 'wake')}</div><div class="row"><span>대답한 뒤 이어서 듣기<br><span class="k">대답이 없으면 잠시 뒤 쉬어요</span></span>${tg(S.set.handsfree, 'opt', 'handsfree')}</div><div class="row"><span>말하는 중 “키바야”로 멈추기</span>${tg(S.set.voiceBarge, 'opt', 'voiceBarge')}</div>${API.src && API.src.stt === 'whisper' ? `<div class="row"><span>말하는 중 더 잘 알아듣기<br><span class="k">키바가 말하는 동안만 맥 Whisper로 “키바야”를 확인해요 · 소리는 저장 안 함</span></span>${tg(S.set.whisper !== false, 'act', 'whisper')}</div>` : ''}<div class="row"><span>백그라운드에서도 듣기<br><span class="k">끄면 다른 앱으로 가거나 화면을 끌 때 음성 인식을 멈춰요</span></span>${tg(!!S.set.bgListen, 'opt', 'bgListen')}</div></div>
   <details class="kmore"><summary>더 보기 · 브리핑 내용, 관심 종목, 목소리 등록, 근무 시간, 대화 기록</summary>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
