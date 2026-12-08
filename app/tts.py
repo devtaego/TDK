@@ -55,11 +55,14 @@ def _disk_get(key: str) -> bytes | None:
         return None
 
 
-def _disk_put(key: str, audio: bytes) -> None:
+def _disk_put(key: str, audio: bytes, text: str = "") -> None:
     try:
         os.makedirs(_DISK, exist_ok=True)
         with open(os.path.join(_DISK, key + ".mp3"), "wb") as f:
             f.write(audio)
+        # 호출어 학습용 표시: 키바가 "키바야"라고 직접 읽은 소리는 '아니다' 자료에서 빼야 함 (문장 내용은 남기지 않고 표시만)
+        with open(os.path.join(_DISK, key + ".txt"), "w", encoding="utf-8") as f:
+            f.write("wake" if re.search(r"[키기]\s?바\s?야", text) else "")
     except OSError:
         pass
 
@@ -148,7 +151,7 @@ async def _eleven(text: str, rate: float, voice: str | None = None) -> bytes:
             _eleven_off_day = datetime.date.today().isoformat()
         r.raise_for_status()
         audio = r.content
-        _disk_put(key, audio)
+        _disk_put(key, audio, text)
     _cache[key] = audio
     if len(_cache) > _CACHE_MAX:
         _cache.popitem(last=False)
