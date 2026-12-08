@@ -67,7 +67,7 @@ class Context:
     user: UserSettings
     slot: str
     today: str
-    delivered: set[str]  # 최근 3일 안에 이미 전달한 항목 키
+    delivered: set[str]  # 최근 4일 안에 이미 전달한 항목 키
     impacts: list[Impact]  # 보유 종목 (자산 영향이 큰 순)
     total: float
     day_delta: float
@@ -188,18 +188,25 @@ async def watch_items(c: Context) -> list[BriefingItem]:
 async def weekly_items(c: Context) -> list[BriefingItem]:
     if not c.impacts:
         return []
-    holdings = [i.holding for i in c.impacts]
+    monday = date.today() - timedelta(days=date.today().weekday())
     weekly = []  # (종목 이름, 주간 등락률, 주간 손익)
-    for h, hist in zip(holdings, await asyncio.gather(*(market.history(h.code) for h in holdings))):
-        base = hist[-5] if len(hist) >= 5 else h.price
-        weekly.append((h.name, (h.price / base - 1) * 100, h.qty * (h.price - base)))
+    for h in [i.holding for i in c.impacts]:
+        # 지난주 마지막 종가와 비교한다. 미국 종목은 잔고가 원화라서 같은 달러인 시세로 등락률을 구한다 (환율 변화는 빠진다)
+        q, hist = await market.quote(h.code), await market.history(h.code, monday)
+        if q and hist:
+            ratio = q.price / hist[-1]
+            weekly.append((h.name, (ratio - 1) * 100, h.value - h.value / ratio))
+    if not weekly:
+        return []
+    unknown = len(c.impacts) - len(weekly)
     delta = sum(w[2] for w in weekly)
     best, worst = max(weekly, key=lambda w: w[1]), min(weekly, key=lambda w: w[1])
     return [BriefingItem(
         key=f"weekly:{c.today}", kind="weekly", title="이번 주 자산 변화", score=95,
         speech=(f"이번 주 자산은 {speech.gain(delta)}. "
                 f"가장 강했던 종목은 {speech.josa_ro(best[0])}, {speech.move(best[1])}. "
-                f"가장 약했던 종목은 {speech.josa_ro(worst[0])}, {speech.move(worst[1])}."),
+                f"가장 약했던 종목은 {speech.josa_ro(worst[0])}, {speech.move(worst[1])}."
+                + (f" {unknown}개 종목은 확인하지 못했어요." if unknown else "")),
         data={"weekly_delta": delta})]
 
 

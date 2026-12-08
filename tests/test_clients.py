@@ -78,6 +78,7 @@ def test_naver_news_uses_api_hub_headers_and_cleans_title(monkeypatch):
         assert request.headers["X-NCP-APIGW-API-KEY-ID"] == "myid"
         assert request.headers["X-NCP-APIGW-API-KEY"] == "mysecret"
         assert request.url.params["sort"] == "date"
+        assert request.url.params["display"] == "100"
         return httpx.Response(200, json={"items": [
             {"title": "<b>삼성</b>전자 &amp; 테스트", "originallink": "https://origin", "link": "https://naver", "pubDate": "d"},
         ]})

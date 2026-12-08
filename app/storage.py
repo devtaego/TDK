@@ -89,8 +89,8 @@ def save_settings(user_id: str, s: UserSettings) -> UserSettings:
 
 # 최근에 이미 전달한 항목 키
 def delivered_keys(user_id: str) -> set[str]:
-    """3일: 금요일 장에서 알린 것을 월요일 개장 전까지 기억한다."""
-    since = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    """4일: 금요일 공시를 월요일에도 찾으므로(dart.py) 금요일에 알린 것을 월요일 밤까지 기억한다."""
+    since = (datetime.now(timezone.utc) - timedelta(days=4)).isoformat()
     if settings.supabase_enabled:
         rows = _sb("GET", "delivered_items", params={
             "user_id": f"eq.{_uid(user_id)}", "delivered_at": f"gte.{since}", "select": "item_key"}).json()

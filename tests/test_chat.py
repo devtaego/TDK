@@ -45,6 +45,9 @@ QUESTIONS = [
     ("성장률 높은 종목", None), ("예금 금리 얼마야", None), ("뉴욕 증시 왜 떨어졌어", "index"),
     ("코스피 어때", "kr_index"), ("코스닥 지수 알려줘", "kr_index"), ("오늘 우리나라 증시 어때", "kr_index"), ("증시 어때", "kr_index"),
     ("일본 증시 어때", None), ("코스피 오를까", "advice"),
+    ("안녕", "greet"), ("안녕하세요!", "greet"), ("안녕히 계세요", "end"), ("안녕 삼성전자 얼마야", "price"), ("안녕 코스피 어때", "kr_index"),
+    ("삼성전자 PER 얼마야", "metric"), ("삼성전자 52주 최고가", "metric"), ("삼성전자 배당 얼마야", "metric"), ("삼성전자 매출 얼마야", "metric"),
+    ("삼성전자 신고가 뉴스", "news"), ("AMD PER", "metric"), ("오늘 이상 변동 있어?", "anomaly"), ("내 종목 중에 이상하게 움직인 거 있어?", "anomaly"),
 ]
 
 
@@ -144,3 +147,64 @@ def test_failure_log_has_no_api_key():
     with pytest.raises(httpx.HTTPStatusError) as e:
         r.raise_for_status()
     assert _reason(e.value) == "HTTP 403"
+
+
+@pytest.mark.parametrize("message, days", [
+    ("다음 금리 결정은 언제야", ["1월 14일", "1월 27일"]), ("한국은행 금리 결정 언제야", ["1월 14일"]),
+    ("금통위 언제야", ["1월 14일"]), ("미국 금리 발표 언제야", ["1월 27일"]), ("이번 주 일정 뭐 있어", ["12월 10일"]),
+])
+def test_next_rate_decision(message, days):
+    reply = ask(message).reply
+    assert [d for d in ("12월 10일", "1월 14일", "1월 27일") if d in reply] == days
+
+
+def test_greeting_does_not_end_the_conversation():
+    r = ask("안녕")
+    assert r.reply == chat.GREET_REPLY and not r.end_conversation
+    assert ask("안녕히 계세요").end_conversation
+
+
+def test_why_says_the_real_move_and_only_matching_articles(monkeypatch):
+    titles = ["삼성전자 채용 설명회", "삼성전자 급락", "삼성전자, 하락 딛고 상승", "삼성전자우 급등", "삼성전자 1.2% 상승 마감"]
+
+    async def news(code, name, price=False):
+        return [NewsItem(code=code, source="news", title=t) for t in titles]
+
+    monkeypatch.setattr(market, "news", news)
+    reply = ask("삼성전자 왜 떨어졌어").reply  # 실제로는 올랐다
+    assert reply == "삼성전자는 오늘 1.2% 올랐어요. 관련 기사로는 이런 제목이 있어요. 삼성전자 1.2% 상승 마감."
+    titles.pop()
+    assert ask("삼성전자 왜 올랐어").reply.endswith("이유를 다룬 기사는 아직 찾지 못했어요.")
+
+
+def test_metric_is_not_answered_with_the_price(monkeypatch):
+    async def stats(code):
+        return {"per": 28.52, "cap": 1_094_423_400_000_000, "high": 374_500}
+
+    monkeypatch.setattr(market, "stats", stats)
+    assert ask("삼성전자 PER 얼마야", "m").reply == "삼성전자 PER은 28.52배예요."
+    assert ask("그럼 시가총액은?", "m").reply == "삼성전자 시가총액은 약 1094.4조 원이에요."
+    assert ask("삼성전자 52주 최고가").reply == "삼성전자 최근 250거래일 최고가는 37만 4천500 원이에요."
+    assert "PBR은 확인되지 않았어요" in ask("삼성전자 PBR").reply
+    for q in ("삼성전자 배당 얼마야", "삼성전자 역대 최고가", "삼성전자 매출 얼마야"):
+        assert "아직 알려드리지 못해요" in ask(q).reply
+
+
+def test_several_stocks_at_once():
+    r = ask("현대차랑 카카오 얼마야").reply
+    assert r.index("현대차는 지금") < r.index("카카오는 지금")
+    assert "세 종목까지" in ask("현대차, 카카오, 네이버, 삼성전자 얼마야").reply
+
+
+def test_only_names_said_together_count(monkeypatch):
+    monkeypatch.setattr(market, "names", lambda: {"카카오": "035720", "카카오뱅크": "323410", "기아": "000270", "대상": "001680"})
+    assert market.resolve_codes("카카오뱅크랑 카카오 얼마야") == ["323410", "035720"]
+    assert market.resolve_codes("기아 뉴스 중에 투자자 대상 설명회") == ["000270"]
+    assert market.resolve_codes("안녕") == []
+
+
+def test_anomaly_by_voice():
+    r = ask("오늘 이상 변동 있어?").reply
+    assert "SK하이닉스가 6.8% 올랐어요" in r and "삼성전자" not in r
+    assert "크게 움직였어요" in ask("하이닉스 이상 변동 있어?").reply
+    assert "이상 변동은 아니에요" in ask("삼성전자 이상 변동 있어?").reply

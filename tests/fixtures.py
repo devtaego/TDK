@@ -62,7 +62,7 @@ async def quote(code: str) -> Quote | None:
     return _quote(code)
 
 
-async def history(code: str) -> list[float]:
+async def history(code: str, before: date | None = None) -> list[float]:
     """오늘을 제외한 과거 종가(오래된 것 → 최근). 종목별로 항상 같은 값이 나오도록 시드 고정."""
     if code not in QUOTES:
         return []
@@ -76,7 +76,7 @@ async def history(code: str) -> list[float]:
     return list(reversed(closes))
 
 
-async def news(code: str, name: str) -> list[NewsItem]:
+async def news(code: str, name: str, price: bool = False) -> list[NewsItem]:
     today = date.today().strftime("%Y%m%d")
     return [NewsItem(code=code, source="news", title=t, published=today) for t in NEWS.get(code, [])]
 
@@ -98,8 +98,9 @@ async def domestic() -> list[IndexQuote]:
     return [IndexQuote(name="코스피", value=5328.41, change_rate=2.0), IndexQuote(name="코스닥", value=729.53, change_rate=-3.15)]
 
 
-async def schedule() -> list[ScheduleEvent]:
-    return [ScheduleEvent(date="12월 10일", title="미국 고용보고서 발표")]
+async def schedule(days: int = 7) -> list[ScheduleEvent]:
+    later = [ScheduleEvent(date="1월 14일", title="한국은행 기준금리 결정"), ScheduleEvent(date="1월 27일", title="미국 연준 기준금리 결정")]
+    return [ScheduleEvent(date="12월 10일", title="미국 고용보고서 발표")] + (later if days > 30 else [])
 
 
 def install(monkeypatch) -> None:

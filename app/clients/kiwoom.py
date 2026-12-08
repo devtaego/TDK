@@ -88,7 +88,7 @@ class KiwoomClient:
                 self._token_exp = datetime.now() + timedelta(hours=1)
             return self._token
 
-    async def _post(self, path: str, api_id: str, body: dict) -> dict:
+    async def _post(self, path: str, api_id: str, body: dict, retry: bool = True) -> dict:
         token = await self._get_token()
         async with self._call_sem:
             for attempt in range(3):  # 429(요청 과다)면 잠시 쉬고 재시도
@@ -107,17 +107,32 @@ class KiwoomClient:
         r.raise_for_status()
         data = r.json()
         if str(data.get("return_code", "0")) != "0":
+            if retry and "[8005:" in str(data.get("return_msg")):  # 만료 전에 무효가 된 토큰은 새로 받아 한 번만 더 해본다
+                if self._token == token:  # 다른 요청이 이미 새로 받았으면 그대로 쓴다
+                    self._token = None
+                return await self._post(path, api_id, body, retry=False)
             raise KiwoomError(f"{api_id} 실패: {data.get('return_msg')}")
         return data
 
     async def stock_info(self, code: str) -> Quote:
         d = await self._post("/api/dostk/stkinfo", "ka10001", {"stk_cd": code})
+        if not d.get("stk_nm"):  # 없는 종목코드도 오류 없이 빈 값으로 온다
+            raise KiwoomError(f"{code}: 없는 종목")
         return Quote(
             code=code,
-            name=d.get("stk_nm", code),
+            name=d["stk_nm"],
             price=abs(_num(d.get("cur_prc"))),
             change_rate=_num(d.get("flu_rt")),
         )
+
+    async def stock_stats(self, code: str) -> dict[str, float]:
+        """PER 같은 수치 (ka10001). 시가총액은 억 원 단위로 온다. 적자 기업의 PER처럼 빈 값은 뺀다. 모의 서버에서 응답 확인."""
+        d = await self._post("/api/dostk/stkinfo", "ka10001", {"stk_cd": code})
+        out = {k: _num(d.get(k)) for k in ("per", "pbr", "eps", "roe") if str(d.get(k) or "").strip()}
+        out |= {name: abs(_num(d.get(k))) for name, k in (("high", "250hgst"), ("low", "250lwst")) if _num(d.get(k))}
+        if _num(d.get("mac")):
+            out["cap"] = _num(d["mac"]) * 100_000_000
+        return out
 
     async def indices(self) -> list[IndexQuote]:
         """코스피와 코스닥 지수. 모의 서버에서 응답 확인."""
@@ -147,12 +162,13 @@ class KiwoomClient:
         return Quote(code=code, name=d.get("stk_nm", code), price=abs(_num(d.get("cur_prc"))),
                      change_rate=_num(d.get("flu_rt")), currency="USD")
 
-    async def us_daily_closes(self, code: str, days: int = 20) -> list[float]:
-        """미국 종목 일별 종가 (usa06012 미국주식 일봉, 오늘 제외, 오래된 것 → 최근). 모의 서버에서 응답 확인."""
+    async def us_daily_closes(self, code: str, days: int = 20, before: date | None = None) -> list[float]:
+        """미국 종목 일별 종가 (usa06012 미국주식 일봉, before 전날까지, 비우면 오늘 제외, 오래된 것 → 최근). 모의 서버에서 응답 확인."""
         today = date.today().strftime("%Y%m%d")
         d = await self._us_post("/api/us/chart", "usa06012", code, base_dt=today)
         rows = d.get("result_list", []) or []
-        rows = sorted((r for r in rows if r.get("dt") != today), key=lambda r: r.get("dt", ""))
+        end = before.strftime("%Y%m%d") if before else today
+        rows = sorted((r for r in rows if r.get("dt", "") < end), key=lambda r: r.get("dt", ""))
         return [abs(_num(r.get("cur_prc"))) for r in rows][-days:]
 
     async def us_balance(self) -> list[Holding]:
@@ -200,16 +216,16 @@ class KiwoomClient:
                 log.warning("%s 등락률 조회 실패: %s", h.code, q)
         return holdings
 
-    async def daily_closes(self, code: str, days: int = 20) -> list[float]:
-        """오늘을 제외한 과거 종가 (오래된 것 → 최근)."""
+    async def daily_closes(self, code: str, days: int = 20, before: date | None = None) -> list[float]:
+        """before 전날까지의 종가 (비우면 오늘 제외, 오래된 것 → 최근)."""
         d = await self._post(
             "/api/dostk/chart",
             "ka10081",
             {"stk_cd": code, "base_dt": date.today().strftime("%Y%m%d"), "upd_stkpc_tp": "1"},
         )
         rows = d.get("stk_dt_pole_chart_qry", []) or []  # 최신 → 과거 순
-        today = date.today().strftime("%Y%m%d")
-        closes = [abs(_num(r.get("cur_prc"))) for r in rows if r.get("dt") != today]
+        end = (before or date.today()).strftime("%Y%m%d")
+        closes = [abs(_num(r.get("cur_prc"))) for r in rows if r.get("dt", "") < end]
         return list(reversed(closes[:days]))
 
     async def aclose(self):

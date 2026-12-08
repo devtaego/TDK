@@ -3,6 +3,7 @@
 사용자 설정과 전달 기록은 storage.py가 맡는다.
 """
 import logging
+import re
 from datetime import date
 
 import httpx
@@ -22,7 +23,8 @@ def latest_scheduled(rows: list[dict]) -> list[tuple[date, str]]:
         cur = latest.get(r["event_id"])
         if cur is None or r["revision_no"] > cur["revision_no"]:
             latest[r["event_id"]] = r
-    return [(date.fromisoformat(r["scheduled_date"]), r["title"])
+    # 제목 끝의 날짜("기준금리 결정 (2027-01-14)")는 앞에서 이미 읽으므로 뺀다
+    return [(date.fromisoformat(r["scheduled_date"]), re.sub(r"\s*\(\d{4}-\d{2}-\d{2}\)$", "", r["title"]))
             for r in latest.values() if r["stage"] == "scheduled"]
 
 

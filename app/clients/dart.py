@@ -32,9 +32,12 @@ def listed_names(api_key: str) -> dict[str, str]:
 
 
 # 최근 공시를 종목 코드 기준으로 가져옴
-async def recent_disclosures(api_key: str, codes: list[str], days: int = 1) -> list[NewsItem]:
+async def recent_disclosures(api_key: str, codes: list[str]) -> list[NewsItem]:
+    """오늘과 바로 전 평일부터의 공시. 일요일과 월요일에도 금요일 공시를 놓치지 않는다."""
     end = date.today()
-    begin = end - timedelta(days=days)
+    begin = end - timedelta(days=1)
+    while begin.weekday() >= 5:
+        begin -= timedelta(days=1)  # shortcut: 공휴일은 모른다(연휴 전 공시를 놓침), 휴장일 목록이 생기면 upgrade
     wanted = set(codes)
     out: list[NewsItem] = []
     async with httpx.AsyncClient(timeout=10) as http:

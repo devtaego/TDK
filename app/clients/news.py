@@ -16,11 +16,12 @@ def _clean(s: str) -> str:
 
 
 # 네이버 뉴스 검색 결과를 받음
-async def search_news(client_id: str, client_secret: str, code: str, query: str, limit: int = 20) -> list[NewsItem]:
+async def search_news(client_id: str, client_secret: str, code: str, query: str) -> list[NewsItem]:
     async with httpx.AsyncClient(timeout=10) as http:
         r = await http.get(
             URL,
-            params={"query": query, "display": limit, "sort": "date"},
+            # 본문에만 이름이 나오는 기사가 많아 한 번에 받을 수 있는 최대로 받는다
+            params={"query": query, "display": 100, "sort": "date"},
             headers={"X-NCP-APIGW-API-KEY-ID": client_id, "X-NCP-APIGW-API-KEY": client_secret},
         )
         r.raise_for_status()

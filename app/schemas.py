@@ -96,7 +96,7 @@ class BriefingResponse(BaseModel):
 # 대화 요청
 class ChatRequest(BaseModel):
     user_id: str = "demo"
-    message: str
+    message: str = Field(max_length=500)  # 아주 긴 문장은 규칙 검사가 오래 걸려 서버가 멈춘다
     session_id: str | None = None
 
 

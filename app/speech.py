@@ -68,6 +68,8 @@ def krw(amount: float) -> str:
 def krw_approx(amount: float) -> str:
     """대략적인 금액(평가손익 등). 1234567 -> '약 123만 원'"""
     n = abs(amount)
+    if n >= 1_000_000_000_000:
+        return f"약 {round(n / 1_000_000_000_000, 1):g}조 원"
     if n >= 100_000_000:
         v = round(n / 100_000_000, 1)
         return f"약 {v:g}억 원"

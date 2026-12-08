@@ -1,8 +1,8 @@
 # KIWOOM AIR 백엔드
 
 영웅문 내 음성 기반 증권 인터페이스 **AIR**의 서버입니다.
-iOS 앱(SwiftUI)·애플워치는 음성 인식(STT)·음성 합성(TTS)·알람(AlarmKit)을 맡고,
-이 서버는 **데이터 조회 → 분석 → 말할 문장 생성**을 맡습니다.
+iOS 앱(SwiftUI)·애플워치는 음성 인식(STT)·음성 재생·알람(AlarmKit)을 맡고,
+이 서버는 **데이터 조회 → 분석 → 말할 문장과 음성 생성**을 맡습니다.
 
 ```
 [iPhone / Apple Watch]  STT → 질문 텍스트 ──▶  POST /v1/chat     ──▶ 답변 텍스트 → TTS
@@ -17,7 +17,7 @@ iOS 앱(SwiftUI)·애플워치는 음성 인식(STT)·음성 합성(TTS)·알람
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env                                  # 키는 나중에 채워도 됨
+cp .env.example .env                                  # .env가 없을 때만. 키는 나중에 채워도 됨
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -26,14 +26,14 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
   `/health`에서 어떤 소스가 real/off인지 확인할 수 있어요.
 - 테스트: `pytest -q`
 
-> 아이폰 실기기에서 접속하려면 Mac과 같은 와이파이에서 `http://<Mac의 IP>:8000` 으로 호출하세요.
+> 아이폰 실기기에서 접속하려면 서버 컴퓨터와 같은 와이파이에서 `http://<서버 컴퓨터의 IP>:8000` 으로 호출하세요. 먼저 `API_TOKEN`을 설정하세요. 비어 있으면 같은 와이파이의 누구나 잔고를 볼 수 있어요.
 
 ## 2. API
 
 | 메서드 | 경로 | 용도 (기획서 기능) |
 |---|---|---|
 | GET | `/v1/briefing?slot=morning` | ① 예약 브리핑. slot을 비우면 현재 시각으로 자동 선택 |
-| POST | `/v1/chat` | ② 음성 대화 한 턴. `session_id`로 이어서 질문 |
+| POST | `/v1/chat` | ② 음성 대화 한 턴 (500자까지). `session_id`로 이어서 질문 |
 | POST | `/v1/tts` | 문장을 음성(WAV)으로. 고객 정보가 있는 문장은 서버 안에서만 만듦 |
 | GET | `/v1/alerts` | ③ 중요 변화 알림 (한 번 알린 건 다시 안 보냄) |
 | GET/PUT | `/v1/users/{id}/settings` | 개인 설정 (알람 시간·관심 종목·설명 방식·목소리·말투·음정·속도·알림 여부). 저장할 때는 전체를 보냄 |
@@ -63,8 +63,8 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 |---|---|---|
 | `impact.py` | 개인 자산 영향도 | 종목별 오늘 평가금액 변화(원) = 보유 비중 × 등락률. 큰 순으로 정렬 |
 | `anomaly.py` | 이상 변동 감지 | 최근 20일 일간 수익률의 표준편차 대비 오늘 등락률이 **2.5배 이상 & 3% 이상**이면 이상 |
-| `importance.py` | 뉴스·공시 중요도 | 공시 유형 키워드 가중치(유상증자·합병 등 1.0 / 공급계약·실적 등 0.7) × (0.5 + 보유 비중) |
-| `storage.py` | 정보 중복 | 3일 안에 전달한 뉴스·공시는 빼고, 알림으로 알린 이상 변동은 "앞서 알려드린 대로"로 짧게 |
+| `importance.py` | 뉴스·공시 중요도 | 제목 키워드 점수(공급계약·실적 공시 등 0.7) × (0.5 + 보유 비중). 유상증자·합병 같은 중대 공시는 2 + 보유 비중으로 항상 먼저 |
+| `storage.py` | 정보 중복 | 4일 안에 전달한 뉴스·공시는 빼고, 알림으로 알린 이상 변동은 "앞서 알려드린 대로"로 짧게 |
 
 브리핑 항목은 이 점수로 정렬해 **최대 7개**만 읽습니다 (음성은 길면 끝까지 안 들으니까요).
 같은 종목이 이상 변동이면 영향도 항목과 합쳐 한 번만 말해요.
@@ -104,13 +104,16 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 - 음성이 외부로 나가지 않도록 iOS 앱은 음성 인식을 `requiresOnDeviceRecognition = true`로 맞춰야 합니다
 - "그만", "고마워" 등 종료 발화와 "사줘", "팔아" 등 **주문 요청은 LLM 없이 즉시 처리**
   → 음성 주문은 기획상 제외 범위라 실행하지 않고 영웅문 앱으로 안내
-- "브리핑 해줘", "기준금리 얼마야", "내 종목 뉴스 있어?"도 말로 물을 수 있습니다
+- "브리핑 해줘", "기준금리 얼마야", "금리 결정 언제야", "내 종목 뉴스 있어?", "오늘 이상 변동 있어?"도 말로 물을 수 있습니다
+- "삼성전자 PER 얼마야": PER·PBR·ROE·주당순이익·시가총액·최근 250거래일 최고가와 최저가 (국내 종목만)
+- "이마트 왜 올랐어": 실제 등락률과 같은 방향의 하루 안 기사 제목을 말합니다. 원인이라고 단정하지 않습니다
+- "현대차랑 기아 얼마야": 나란히 말한 종목은 한 번에 3개까지 답합니다
 - 투자 추천·주가 예측을 물으면 정해진 안내 문장으로만 답합니다
 
 ## 6. 실데이터 연결 시 체크
 
 - **키움**: `KIWOOM_USE_MOCK_SERVER=true`면 모의투자 도메인(mockapi.kiwoom.com, KRX만 지원).
-  사용 API: 토큰 `au10001`, 잔고 `kt00018`, 시세 `ka10001`, 일봉 `ka10081`, 코스피·코스닥 `ka20001`.
+  사용 API: 토큰 `au10001`, 잔고 `kt00018`, 시세·PER 등 `ka10001`, 일봉 `ka10081`, 코스피·코스닥 `ka20001`, 미국 시세 `usa20100`, 미국 일봉 `usa06012`, 미국 잔고 `ust21070`.
   응답 필드명(`acnt_evlt_remn_indv_tot`, `stk_dt_pole_chart_qry` 등)은 **공식 문서로 꼭 재확인**하세요.
   토큰은 캐싱해서 재사용합니다 (매번 발급하면 호출 제한에 걸려요).
 - **해외 지수·미국 경제 일정**은 FRED(`FRED_API_KEY`), 한국 발표 일정·거시 지표는 Supabase에서 읽습니다. 환율은 아직 연결되지 않았어요.
@@ -163,7 +166,7 @@ app/
   briefing.py        예약 브리핑 · 중요 변화 알림 생성
   chat.py            음성 대화 (종류 고르기 → 조회 → 답변)
   services/market.py 데이터 소스 통합 + 캐시 (키 없으면 빈 값)
-  clients/           외부 API별 파일 (키움·DART·KRX·네이버·FRED·Supabase·Claude)
+  clients/           외부 API별 파일 (키움·DART·KRX·네이버·FRED·Supabase·Claude·ElevenLabs)
   analysis/          impact.py · anomaly.py · importance.py
 tests/               pytest (fixtures.py: 테스트 전용 고정 데이터, 앱 코드에는 목업 없음)
 ```
