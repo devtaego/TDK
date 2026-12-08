@@ -2915,7 +2915,8 @@ try { navigator.permissions && navigator.permissions.query({ name: 'microphone' 
 function micAsk() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { S.micGuide = 'deny'; render(); return; }
   navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(st => {
-    st.getTracks().forEach(t => { t.enabled = false; }); WH.keep = st; WH.denied = false;  // 이 마이크를 키바가 말하는 동안 '키바야' 확인에 다시 씀
+    // 권한만 확인하고 바로 닫음: 아이폰은 이 마이크를 잡아 둔 채면 Safari 받아쓰기('키바야' 대기)가 막혀 not-allowed가 남
+    st.getTracks().forEach(t => t.stop()); WH.denied = false;
     try { localStorage.setItem('kiba-micok', '1'); } catch (e) { }
     S.micGuide = null; S.note = '마이크가 켜졌어요. “키바야”라고 불러 보세요.'; render(); setTimeout(standbyOn, 50); setTimeout(() => { S.note = ''; render(); }, 3000);
   }).catch(err => {
