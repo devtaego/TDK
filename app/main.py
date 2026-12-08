@@ -84,7 +84,9 @@ async def lifespan(_app: FastAPI):
                 await market.prefetch_quotes([h.code for h in hs][:12])
             except Exception:
                 pass
-            await asyncio.sleep(25)
+            # 국내 시세가 멈춘 시간(평일 20시~8시, 주말)엔 5분마다만: 밤엔 미국 시세 요청이 키움 대기열에서 밀리지 않게
+            n = datetime.now(KST)
+            await asyncio.sleep(25 if n.weekday() < 5 and 8 <= n.hour < 20 else 300)
     wq = asyncio.create_task(_warm_quotes())
     wp = asyncio.create_task(_warm_prices())
     yield

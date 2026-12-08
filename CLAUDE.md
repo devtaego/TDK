@@ -24,7 +24,7 @@ pytest -q
 - app/speech.py: TTS용 숫자 표현
 - app/stt_fix.py: 받아쓰기 보정 (자모 비교로 종목·핵심어 맞춤)
 - app/tts.py: 서버 음성 합성 (/v1/tts). 클로바 키가 있으면 클로바 mp3, 없고 맥이면 say(Yuna) m4a, 둘 다 없으면 503
-- 호출어: ios/KIBA/KibaWake.swift가 서버 /v1/wake/model(맥에서 tools/wake/build.sh로 학습한 Create ML 소리 분류)을 받아 기기 안에서 "키바야"를 잡는다. 모델이 없으면 받아쓰기 방식만. 설정 › "키바야" 목소리 녹음은 data/wake/rec와 ~/Documents/KIBA-wake에 저장(학습용, 커밋 안 함, 지우지 않음). 결정·앱 버전·측정 기록은 docs/WAKE.md (호출어 작업 전에 먼저 읽고, 바꾸면 기록)
+- 호출어: ios/KIBA/KibaWake.swift가 서버 /v1/wake/model(맥에서 학습한 발음 전용 모델: tools/wake/kws, 로그멜+CNN → Core ML. 자료는 tools/wake/make_data.py)과 기준값(KibaWake.json → /health wake_thr)을 받아 기기 안에서 "키바야"를 잡는다 (앱 6판부터). 모델이 없으면 받아쓰기 방식만. 설정 › "키바야" 목소리 녹음은 data/wake/rec와 ~/Documents/KIBA-wake에 저장(학습용, 커밋 안 함, 지우지 않음). 결정·앱 버전·측정 기록은 docs/WAKE.md (호출어 작업 전에 먼저 읽고, 바꾸면 기록)
 - web/voice/: 음성 화면(키바). 서버에서 열면 /v1 API 사용, 파일로 열면 내장 가상 엔진. 소스는 web/voice/src (head.html·engine.js·ui.js), 수정 후 build.sh로 index.html 생성. 휴대폰에선 html.app 전체 화면 모드 + PWA(manifest.webmanifest, sw.js)
 
 ## 규칙
