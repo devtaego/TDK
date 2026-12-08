@@ -518,8 +518,9 @@
     if (/(매도|팔)/.test(t)) patch.side = 'sell'; else if (/(매수|사\s?줘|살래|사자|사\b|살게)/.test(t)) patch.side = 'buy';
     if (/시장가/.test(n)) patch.type = 'market';
     else if (/(지정가|현재가)/.test(n)) { patch.type = 'limit'; if (/현재가/.test(n) && o.px) patch.price = o.px; }
-    var side = patch.side || o.side, max = side === 'sell' ? (o.hold || 0) : (o.buyMax || 9999), ez = !!o.easy;
+    var side = patch.side || o.side, ez = !!o.easy, max = side === 'sell' ? (o.hold || 0) : (o.buyMax == null ? 9999 : o.buyMax);
     // 질문: 몇 주까지 살·팔 수 있는지, 지금 몇 주인지, 모두 얼마인지 (값은 바꾸지 않음)
+    if (side === 'buy' && o.buyMax == null && (/(몇\s?주|얼마|최대).{0,6}(살|팔)\s?수/.test(t) || /(최대|전부|다\s?사)/.test(t))) return { patch: patch, say: '살 수 있는 돈을 아직 못 불러왔어요. 몇 주 ' + (ez ? '살지' : '매수할지') + ' 말씀해 주세요.', act: null };
     if (/(몇\s?주|얼마|최대).{0,6}(살|팔)\s?수/.test(t)) return { patch: patch, say: '최대 ' + max + '주까지 ' + (side === 'sell' ? '팔' : '살') + ' 수 있어요.', act: null };
     if (/(지금|현재)\s?몇\s?주/.test(t)) return { patch: patch, say: '지금 ' + (o.qty || 0) + '주로 넣어 뒀어요.', act: null };
     if (/(총|전체|모두|다\s?해서|합계|금액).{0,4}얼마/.test(t)) { var p0 = o.type === 'market' ? (o.px || o.price || 0) : (o.price || o.px || 0); return { patch: patch, say: (o.qty || 0) + '주, 모두 ' + won((o.qty || 0) * p0) + (o.type === 'market' ? '쯤' : '') + '이에요.', act: null }; }
@@ -551,7 +552,7 @@
     var wantSend = /(주문|넣어|보내|진행|체결|확인\s?창|ㄱㄱ)/.test(t) && !/(얼마|뭐|어떻게)/.test(t);
     if (!changed && !wantSend) return { patch: patch, say: '주문 화면에서는 "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로"처럼 말해 주세요.', act: null };
     var f = Object.assign({}, o, patch), parts = [];
-    if (patch.side) parts.push(ez ? (f.side === 'sell' ? '파는 걸' : '사는 걸') : (f.side === 'sell' ? '매도' : '매수'));
+    if (patch.side) parts.push(ez ? (f.side === 'sell' ? '파는 주문' : '사는 주문') : (f.side === 'sell' ? '매도' : '매수'));
     if (patch.type || patch.price != null) parts.push(f.type === 'market' ? (ez ? '지금 가격' : '시장가') : (ez ? kmoney(f.price) : won(f.price) + ' 지정가'));
     if (patch.qty != null) parts.push(f.qty + '주');
     var lastP = parts.length ? parts[parts.length - 1] : '', lc = lastP.charCodeAt(lastP.length - 1) - 0xAC00, ro = lc >= 0 && lc < 11172 && lc % 28 && lc % 28 !== 8 ? '으로' : '로';  // 받침 있으면 '으로' (ㄹ 받침은 '로')

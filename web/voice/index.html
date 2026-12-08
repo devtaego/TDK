@@ -1262,8 +1262,9 @@ html.easy .scr .body.kyw.kpad{padding-bottom:calc(170px + env(safe-area-inset-bo
     if (/(매도|팔)/.test(t)) patch.side = 'sell'; else if (/(매수|사\s?줘|살래|사자|사\b|살게)/.test(t)) patch.side = 'buy';
     if (/시장가/.test(n)) patch.type = 'market';
     else if (/(지정가|현재가)/.test(n)) { patch.type = 'limit'; if (/현재가/.test(n) && o.px) patch.price = o.px; }
-    var side = patch.side || o.side, max = side === 'sell' ? (o.hold || 0) : (o.buyMax || 9999), ez = !!o.easy;
+    var side = patch.side || o.side, ez = !!o.easy, max = side === 'sell' ? (o.hold || 0) : (o.buyMax == null ? 9999 : o.buyMax);
     // 질문: 몇 주까지 살·팔 수 있는지, 지금 몇 주인지, 모두 얼마인지 (값은 바꾸지 않음)
+    if (side === 'buy' && o.buyMax == null && (/(몇\s?주|얼마|최대).{0,6}(살|팔)\s?수/.test(t) || /(최대|전부|다\s?사)/.test(t))) return { patch: patch, say: '살 수 있는 돈을 아직 못 불러왔어요. 몇 주 ' + (ez ? '살지' : '매수할지') + ' 말씀해 주세요.', act: null };
     if (/(몇\s?주|얼마|최대).{0,6}(살|팔)\s?수/.test(t)) return { patch: patch, say: '최대 ' + max + '주까지 ' + (side === 'sell' ? '팔' : '살') + ' 수 있어요.', act: null };
     if (/(지금|현재)\s?몇\s?주/.test(t)) return { patch: patch, say: '지금 ' + (o.qty || 0) + '주로 넣어 뒀어요.', act: null };
     if (/(총|전체|모두|다\s?해서|합계|금액).{0,4}얼마/.test(t)) { var p0 = o.type === 'market' ? (o.px || o.price || 0) : (o.price || o.px || 0); return { patch: patch, say: (o.qty || 0) + '주, 모두 ' + won((o.qty || 0) * p0) + (o.type === 'market' ? '쯤' : '') + '이에요.', act: null }; }
@@ -1295,7 +1296,7 @@ html.easy .scr .body.kyw.kpad{padding-bottom:calc(170px + env(safe-area-inset-bo
     var wantSend = /(주문|넣어|보내|진행|체결|확인\s?창|ㄱㄱ)/.test(t) && !/(얼마|뭐|어떻게)/.test(t);
     if (!changed && !wantSend) return { patch: patch, say: '주문 화면에서는 "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로"처럼 말해 주세요.', act: null };
     var f = Object.assign({}, o, patch), parts = [];
-    if (patch.side) parts.push(ez ? (f.side === 'sell' ? '파는 걸' : '사는 걸') : (f.side === 'sell' ? '매도' : '매수'));
+    if (patch.side) parts.push(ez ? (f.side === 'sell' ? '파는 주문' : '사는 주문') : (f.side === 'sell' ? '매도' : '매수'));
     if (patch.type || patch.price != null) parts.push(f.type === 'market' ? (ez ? '지금 가격' : '시장가') : (ez ? kmoney(f.price) : won(f.price) + ' 지정가'));
     if (patch.qty != null) parts.push(f.qty + '주');
     var lastP = parts.length ? parts[parts.length - 1] : '', lc = lastP.charCodeAt(lastP.length - 1) - 0xAC00, ro = lc >= 0 && lc < 11172 && lc % 28 && lc % 28 !== 8 ? '으로' : '로';  // 받침 있으면 '으로' (ㄹ 받침은 '로')
@@ -1725,8 +1726,8 @@ let rec = null, buf = '', bufT = null;
 function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMiss = 0; buf = ''; S.listening = false; S.interim = ''; clearTimeout(S.contT); if (!S.contOn) { try { DICT && DICT.stop().catch(() => { }); } catch (e) { } } if (t && !heardVoice()) { noiseOnly(); return; } if (t) submit(t); else render(); }
 function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDrop = (S.noiseDrop || 0) + 1; T.cap = '주변 소리만 들리고 말소리는 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말씀해 주세요.'; render(); say(T.cap, render); }
 function wireDict() {
-  DICT.onPartial(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = dropWake(buf + ' ' + text); renderPhone(); });
-  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = dropWake(buf); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, DICT && DICT.native ? (hangul(dropWake(buf)).length <= 3 ? 900 : 150) : 650); });
+  DICT.onPartial(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text) || orderEcho(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = dropWake(buf + ' ' + text); renderPhone(); });
+  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text) || orderEcho(text))) return; if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = dropWake(buf); renderPhone(); clearTimeout(bufT); bufT = setTimeout(flushDict, DICT && DICT.native ? (hangul(dropWake(buf)).length <= 3 ? 900 : 150) : 650); });
  DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') {
     S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); }
     // 받아쓰기가 저절로 멈추면(침묵·시간 제한) 대화 중인 동안 다시 켬. 사용자가 끈 경우·너무 잦으면 멈춤
@@ -2034,6 +2035,8 @@ function nativeDict() {
     if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
     if (!on) return;
     if (whTalking()) {  // 키바가 말하는 중: 키바 목소리가 들어오므로 "키바야"일 때만 끼어들기
+      // 주문 화면: 안내 중에도 주문 말("5주 더", "한 호가 올려", "주문해 줘", "뒤로")은 바로 받음. 안내 문장을 다시 들은 것은 버림
+      if (o.type === 'final' && S.screen === 'order' && S.order && !orderEcho(o.text) && ORDW.test(o.text)) { diag('ns order ' + o.text.slice(0, 30)); hush(); S.speaking = false; S.listening = false; buf = ''; clearTimeout(bufT); orderVoice(o.text); return; }
       if (o.type !== 'final') return; const rest = speechWake(o.text);
       if (rest == null || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) return;
       diag('ns barge ' + o.text.slice(0, 30)); S.wakeAt = Date.now(); kibaBarge(rest, !!rest); if (!S.contOn) standbyOn(); else contEnsure(); return;
@@ -2397,11 +2400,11 @@ async function submit(text, conf) {
   if (r.act === 'order') {  // 주문 화면을 바로 열고, 그 화면에서 짧게 안내한 뒤 이어서 들음 (말이 끝날 때까지 기다리지 않음)
     T.resumeAt = null; T.miss = 0; T.log.push({ a: r.say }); openOrder(r.code, r.side, r.fill, r.confirm);
     const o = S.order, st = o && A.find(o.code); if (!o || !st) { answer(r.say); return; }
-    const sell = o.side === 'sell', ez = S.mode === 'easy';
+    const sell = o.side === 'sell', ez = isEasy();
     const line = o.sheet === 'confirm' ? '확인 창을 열었어요. 내용을 보고 확인 버튼을 직접 눌러 주세요.'
       : o.qty > 0 ? `${st.name} ${o.qty}주 ${sell ? (ez ? '팔기' : '매도') : (ez ? '사기' : '매수')}로 채워 뒀어요. 맞으면 "주문해 줘"라고 말씀해 주세요.`
       : `${st.name} 주문 화면이에요. 몇 주 ${sell ? '팔지' : '살지'} 말씀해 주세요.`;
-    o.say = line; renderPhone(); say(line, orderListen); return;
+    o.say = line; renderPhone(); say(line, orderListen); orderEar(); return;
   }
   if (r.intent === 'unknown') {
     T.cap = '생각하는 중…'; render();
@@ -3112,7 +3115,8 @@ function openOrder(code, side, fill, confirm) {
   if (fromKiba) { const sc = $('scr'); if (sc) { sc.classList.remove('oin'); void sc.offsetWidth; sc.classList.add('oin'); setTimeout(() => sc.classList.remove('oin'), 300); } }
   if (API.on) {  // 서버 연결 시 호가: 말로 가격을 안 했으면 매수는 매도 1호가, 매도는 매수 1호가  // 서버 연결 시 실제 10단 호가
     const o = S.order;
-    apiFetch('/v1/orderbook/' + code, {}).then(r => r.ok ? r.json() : null).then(b => { if (b && S.order === o && (b.ask.length || b.bid.length)) { o.book = b; if (!o.typed && b.ask.length && b.bid.length) o.price = o.side === 'buy' ? b.ask[0][0] : b.bid[0][0]; renderPhone(); } }).catch(() => { });
+    const pull = () => { if (S.order !== o || S.screen !== 'order') return; apiFetch('/v1/orderbook/' + code, {}).then(r => r.ok ? r.json() : null).then(b => { if (b && S.order === o && (b.ask.length || b.bid.length)) { o.book = b; if (!o.typed && b.ask.length && b.bid.length) o.price = o.side === 'buy' ? b.ask[0][0] : b.bid[0][0]; if (o.sheet !== 'confirm') renderPhone(); } }).catch(() => { }).finally(() => setTimeout(pull, 5000)); };  // 5초마다 새 호가, 가격을 말·손으로 안 바꿨으면 매수=매도 1호가, 매도=매수 1호가
+    pull();
   }
 }
 function oFill(o, patch, s) {
@@ -3125,15 +3129,24 @@ function oFill(o, patch, s) {
 function orderVoice(text) {
   const o = S.order, s = A.find(o.code); if (!s) return;
   S.interim = ''; o.heard = text;
-  const r = A.orderCmd(text, { easy: S.mode === 'easy', side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()) });
+  const r = A.orderCmd(text, { easy: isEasy(), side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: API.on ? null : oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()) });
   if (r.act === 'back') { o.say = ''; document.querySelector('[data-act=oback]') && document.querySelector('[data-act=oback]').click(); return; }
   if (r.act === 'close') { o.sheet = null; o.say = '확인 창을 닫았어요.'; renderPhone(); say(o.say); return; }
   if (o.sheet === 'confirm' && r.act === 'confirm' && !Object.keys(r.patch).length) { o.say = '마지막 확인은 화면의 확인 버튼을 직접 눌러 주세요.'; renderPhone(); say(o.say); return; }
   oFill(o, r.patch, s); o.taps++;
   if (r.act === 'confirm' && o.qty > 0) o.sheet = 'confirm'; else if (Object.keys(r.patch).length) o.sheet = null;
-  o.say = r.say; renderPhone(); if (r.say) say(r.say, orderListen); else orderListen();
+  o.say = r.say; renderPhone(); if (r.say) { say(r.say, orderListen); orderEar(); } else orderListen();
 }
 // 주문 화면에서는 말한 뒤 바로 다시 들음: 수량·가격을 이어서 말로 고칠 수 있게 (확인 버튼은 사람이 직접)
+// 주문 화면: 키바가 안내하는 동안에도 들음(앱 받아쓰기만). 안내 문장을 그대로 다시 들은 말은 버리고, 다른 말이 들리면 안내를 끊고 바로 반영
+const ORDW = /(\d|하나|둘|셋|넷|다섯|열|한|두|세|주|개|호가|칸|틱|원|시장가|지정가|현재가|매수|매도|사|팔|주문|넣어|뒤로|취소|닫아|그만|얼마|더|줄여|빼|최대|절반|반)/;
+const onorm = t => String(t || '').replace(/[^가-힣0-9]/g, '');
+function orderEcho(t) { const o = S.order; if (S.screen !== 'order' || !o || !S.speaking) return false; const h = onorm(t); return !h || onorm(o.say).includes(h); }
+function orderEar() {
+  if (!(DICT && DICT.native) || S.listening || S.screen !== 'order' || !S.order || !micOk() || !S.sound) return;
+  buf = ''; S.listening = true; let p; try { p = DICT.start(); } catch (e) { p = Promise.reject(e); }
+  Promise.resolve(p).catch(() => { S.listening = false; });
+}
 function orderListen() {
   setTimeout(() => { if (S.screen === 'order' && S.order && S.order.sheet !== 'sending' && S.order.sheet !== 'done' && !S.listening && !S.speaking && micOk() && S.sound) { S.auto = true; listen(); } }, IOS || NATIVE ? 300 : 150);
 }

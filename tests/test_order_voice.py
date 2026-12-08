@@ -44,3 +44,14 @@ def test_explicit_order_opens_confirm_only():
 
 def test_easy_wording():
     assert "파는 걸로" in oc("매도로", easy=True)["say"]
+
+
+def test_unknown_buy_cash_not_read_as_9999():
+    r = oc("몇 주 살 수 있어", buyMax=None)
+    assert "9999" not in r["say"] and "못 불러" in r["say"]
+    assert oc("2개 더", buyMax=None)["patch"]["qty"] == 7
+
+
+def test_easy_side_words():
+    s = oc("매도로 2주", easy=True)["say"]
+    assert "매도" not in s and "파는" in s
