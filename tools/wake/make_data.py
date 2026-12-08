@@ -192,7 +192,8 @@ def eleven_voices(key: str, n: int) -> list[str]:
     import httpx
     r = httpx.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": key}, timeout=20)
     r.raise_for_status()
-    return [v["voice_id"] for v in r.json().get("voices", [])][:n]
+    kv = kiba_voice()  # 키바 자신의 목소리는 '키바야' 정답에서 뺌
+    return [v["voice_id"] for v in r.json().get("voices", []) if v["voice_id"] != kv][:n]
 
 
 def eleven(text: str, voice: str, stab: float, key: str, cache: Path) -> Path | None:
@@ -218,6 +219,24 @@ def eleven(text: str, voice: str, stab: float, key: str, cache: Path) -> Path | 
     return p
 
 
+# 키바가 실제로 하는 말 (키바 목소리로 만들어 '아니다'로 많이 넣음: 자기 목소리에 깨지 않게)
+KIBA_SAYS = ["네, 말씀하세요", "키바예요", "키바가 알려 드릴게요", "필요하면 언제든 불러 주세요", "오늘 브리핑을 시작할게요",
+             "삼성전자는 지금 7만 2천 원이에요", "어제보다 1.2퍼센트 올랐어요", "다음 소식이에요", "공시가 하나 있어요",
+             "보유하신 종목 중에 SK하이닉스가 가장 많이 올랐어요", "미국 증시는 나스닥이 0.8퍼센트 내렸어요",
+             "주문 화면을 열었어요", "확인 버튼을 눌러 주세요", "생각하는 중이에요", "잘 못 들었어요, 다시 말씀해 주세요",
+             "오늘 내 계좌는 12만 원 늘었어요", "환율은 1380원이에요", "여기까지예요", "키바의 오늘 브리핑이었어요"]
+
+
+def kiba_voice() -> str:
+    env = ROOT / ".env"
+    for line in env.read_text(encoding="utf-8").splitlines() if env.exists() else []:
+        if line.strip().startswith("ELEVEN_VOICE_ID="):
+            v = line.split("=", 1)[1].strip().strip('"').strip("'")
+            if v:
+                return v
+    return "aiUUgjHa4mpHf6UenZuf"  # app/config.py 기본 목소리
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-eleven", action="store_true")
@@ -241,6 +260,35 @@ def main() -> None:
                 if (p := say(t, v, r, cache)): src["other"].append(("mac", read_wav(p)))
 
     key = "" if a.no_eleven else eleven_key()
+    if key:  # 키바 목소리 (앱에서 실제로 나오는 목소리)
+        kv = kiba_voice()
+        for t in KIBA_SAYS + NEG[:12]:
+            for stab in (0.4, 0.7):
+                if (p := eleven(t, kv, stab, key, cache)): src["other"].append(("kiba", read_wav(p)))
+        print("키바 목소리 문장:", sum(1 for s, _ in src["other"] if s == "kiba"))
+    # 키바가 실제로 말했던 소리 (서버 음성 캐시 data/tts_cache, 맥 afconvert로 16kHz 변환). 20%는 시험용으로 빼서 '스스로 깨는 비율'을 잰다
+    kiba_test: list[list[float]] = []
+    tts = sorted(p for p in (ROOT / "data" / "tts_cache").glob("*") if p.suffix.lower() in (".mp3", ".m4a", ".wav"))
+    for i, p in enumerate(tts):
+        w = cache / "ttsc" / (p.stem + ".wav")
+        if not w.exists():
+            w.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(p), str(w)], check=True, capture_output=True, timeout=30)
+            except Exception:
+                continue
+        try:
+            x = read_wav(w)
+        except Exception:
+            continue
+        if i % 5 == 0:
+            kiba_test.append(x)
+        else:
+            src["other"].append(("kiba", x))
+    print("키바 실제 음성:", len(tts), "개 (시험용", len(kiba_test), "개)")
+    for v in vs:  # 맥 목소리로도 키바 문장 (기기 음성으로 읽을 때)
+        for t in KIBA_SAYS:
+            if (p := say(t, v, 190, cache)): src["other"].append(("kiba", read_wav(p)))
     if key:
         try:
             ev = eleven_voices(key, a.eleven_voices)
@@ -276,7 +324,7 @@ def main() -> None:
     if not src["kibaya"]:
         sys.exit("'키바야' 재료가 없어요. 맥 한국어 음성(유나)을 내려받거나 일레븐랩스 키·녹음을 확인해 주세요.")
 
-    for d in (out, test):
+    for d in (out, test, WAKE / "test_kiba"):
         if d.exists():
             shutil.rmtree(d)
     for lb, xs in held.items():
@@ -284,6 +332,9 @@ def main() -> None:
             w = trim(x)
             if w:
                 write_wav(test / lb / f"{i:04d}.wav", place(norm(w, 0.5), SR) if len(w) < SR else norm(w, 0.5))
+    for i, x in enumerate(kiba_test):  # 키바 목소리 시험: 1초씩 잘라 모두 'other'여야 함
+        for j in range(0, max(1, len(x) - SR), SR // 2):
+            write_wav(WAKE / "test_kiba" / "other" / f"{i:03d}_{j // (SR // 2):03d}.wav", x[j:j + SR])
     if held["kibaya"]:
         print("시험용(처음 듣는 목소리):", {k: len(v) for k, v in held.items()}, "→", test)
     beds = [x for _, x in src["other"] if len(x) > SR]  # 뒤에 깔 말소리 (키바가 말하는 중 부르는 경우)
@@ -314,7 +365,7 @@ def main() -> None:
         w = trim(x)
         if not w:
             continue
-        for k in range(max(1, a.aug // 2) * (2 if s == "rec" else 1)):
+        for k in range(max(1, a.aug // 2) * (2 if s in ("rec", "kiba") else 1)):  # 내 녹음·키바 목소리는 더 많이
             y = norm(w, random.uniform(0.15, 0.9))
             y = place(y, SR) if len(y) < SR else y
             if k % 2 == 0:

@@ -24,6 +24,13 @@ if FileManager.default.fileExists(atPath: testDir.appendingPathComponent("kibaya
     print(String(format: "처음 듣는 목소리 시험 정확도 %.1f%%", (1 - ev.classificationError) * 100))
     print("시험 혼동표:\n\(ev.confusion)")
 }
+// 키바 자기 목소리(학습에 안 쓴 실제 음성)를 '키바야'로 잘못 보는 비율: 0%가 목표
+let kibaDir = setDir.deletingLastPathComponent().appendingPathComponent("test_kiba", isDirectory: true)
+if FileManager.default.fileExists(atPath: kibaDir.appendingPathComponent("other").path) {
+    let ev = model.evaluation(on: .labeledDirectories(at: kibaDir))
+    // 정답은 모두 other. background로 본 건 괜찮고, Predicted가 kibaya인 줄만 '스스로 깸'
+    print("키바 목소리 시험 혼동표 (Predicted=kibaya인 개수가 스스로 깨는 경우, 0이 목표):\n\(ev.confusion)")
+}
 let meta = MLModelMetadata(author: "KIBA", shortDescription: "키바야 호출어 소리 분류 (kibaya/other/background)", version: ISO8601DateFormatter().string(from: Date()))
 let tmp = out.deletingLastPathComponent().appendingPathComponent("KibaWake.tmp.mlmodel")
 try? FileManager.default.removeItem(at: tmp)

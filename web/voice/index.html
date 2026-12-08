@@ -2276,13 +2276,15 @@ function kibaBarge(rest, fin) {
 const WAKE_THR = { idle: 0.8, talk: 0.92 };
 let mwLog = 0;
 function modelWake(c) {
-  const talking = whTalking(), thr = talking ? WAKE_THR.talk : WAKE_THR.idle;
-  if (c < thr || S.listening || S.awake || S.screen === 'order' || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) {
-    if (c >= 0.7 && Date.now() - mwLog > 1000) { mwLog = Date.now(); diag('ns wake model skip c=' + c.toFixed(2) + (talking ? ' talk' : '')); }
+  // 키바 목소리로 스스로 깨지 않게: 말하는 중과 말이 끝난 뒤 1초(스피커 울림·모델 지연)는 '말하는 중' 기준, 키바가 방금 "키바야"가 든 문장을 읽었으면 무시
+  const talking = whTalking() || Date.now() - (S.spokeAt || 0) < 1000, thr = talking ? WAKE_THR.talk : WAKE_THR.idle;
+  const selfSaid = talking && /[키기]\s?바\s?야/.test(String(S.echoTxt || '').slice(-120));
+  if (c < thr || selfSaid || S.listening || S.awake || S.screen === 'order' || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) {
+    if (c >= 0.7 && Date.now() - mwLog > 1000) { mwLog = Date.now(); diag('ns wake model skip c=' + c.toFixed(2) + (talking ? ' talk' : '') + (selfSaid ? ' self' : '')); }
     return;
   }
   diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
-  if (talking) { S.wakeAt = Date.now(); kibaBarge('', false); if (!S.contOn) standbyOn(); else contEnsure(); return; }
+  if (whTalking()) { S.wakeAt = Date.now(); kibaBarge('', false); if (!S.contOn) standbyOn(); else contEnsure(); return; }
   S.mwKeep = true;
   try { if (S.wakeOn) wakeHear('키바야', false); else contHear('키바야', false); } finally { S.mwKeep = false; }
 }
