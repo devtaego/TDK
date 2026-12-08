@@ -266,7 +266,10 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     # 이상 변동 (이상 종목은 영향도 항목과 합쳐 한 번만 말한다)
     anomaly_codes: set[str] = set()
     cause_disc: dict[str, BriefingItem] = {}  # 이상 변동의 원인이 공시인 종목 → 그 이상 변동 항목 (공시를 따로 또 읽지 않게)
-    anomaly_keys = {f"anomaly:{c}:{today}" for c in codes}
+    # 이상 변동 키는 '움직인 거래일' 로 (데이터팀 판정 키 trade_date 와 같은 기준). 오늘 날짜로 하면
+    # 어제 장 마감 뒤 알린 움직임을 다음 날 아침에 새 일로 다시 알린다
+    move_day = clock.move_day(clock.now_kst()).isoformat()
+    anomaly_keys = {f"anomaly:{c}:{move_day}" for c in codes}
     alerted = storage.already_delivered(user_id, list(anomaly_keys))
     if "anomaly" in kinds:
         session_open = team_anomaly.kr_session_open(clock.now_kst())
@@ -284,7 +287,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                 a = await market.local_anomaly(h.code, h.change_rate, hist)
                 if not a.is_anomaly:
                     continue
-                key = f"anomaly:{h.code}:{today}"
+                key = f"anomaly:{h.code}:{move_day}"
                 z, src, score = a.z, "local", 50 + abs(a.z) * 5
                 sp_core = _end(anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted, day)) \
                     + " " + anomaly.local_note(mode, a.adjusted)
@@ -467,6 +470,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
     )
     alerts: list[BriefingItem] = []
     session_open = team_anomaly.kr_session_open(clock.now_kst())
+    move_day, day = clock.move_day(clock.now_kst()).isoformat(), clock.move_word()
     for imp, hist in zip(impacts_by_code(impacts, codes), histories):
         h = imp.holding
         t = team_anomaly.pick(team_rows, h.code, date.today())
@@ -484,9 +488,10 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
         a = await market.local_anomaly(h.code, h.change_rate, hist)
         if a.is_anomaly:
             alerts.append(BriefingItem(
-                key=f"anomaly:{h.code}:{today}", kind="anomaly",
+                key=f"anomaly:{h.code}:{move_day}", kind="anomaly",
                 title=f"{h.name} {h.change_rate:+.1f}% 평소보다 큰 움직임 · 자체 판정", score=50 + abs(a.z) * 5,
-                speech=_end(anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False)) + " " + anomaly.local_note(mode, a.adjusted),
+                speech=_end(anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False, day))
+                + " " + anomaly.local_note(mode, a.adjusted),
                 data={"code": h.code, "name": h.name, "change_rate": h.change_rate, "z": round(a.z, 2),
                       "source": "local", "market_adjusted": a.adjusted},
             ))

@@ -67,18 +67,26 @@ def save_settings(user_id: str, s: UserSettings) -> UserSettings:
     return s
 
 
+# 키 안에 날짜가 든 항목(이상 변동 'anomaly:{code}:{거래일}')은 같은 키가 다른 날 다시 나올 일이 없어 오래 기억한다.
+# 24시간만 보면 금요일 장 마감 뒤 알린 움직임을 토·일·월요일 아침에 키움 '직전 등락률' 그대로 다시 알린다.
+DATED_KEY_HOURS = 24 * 7
+
+
 def already_delivered(user_id: str, keys: list[str], within_hours: int = 24) -> set[str]:
-    """최근 within_hours 안에 전달한 키 집합."""
+    """최근 within_hours 안에 전달한 키 집합 (날짜가 든 이상 변동 키는 7일)."""
     if not keys:
         return set()
-    since = (datetime.now() - timedelta(hours=within_hours)).isoformat()
+    now = datetime.now()
     marks = ",".join("?" * len(keys))
     with _lock, _db() as conn:
         rows = conn.execute(
-            f"SELECT item_key FROM delivered WHERE user_id = ? AND delivered_at >= ? AND item_key IN ({marks})",
-            (user_id, since, *keys),
+            f"SELECT item_key, delivered_at FROM delivered WHERE user_id = ? AND delivered_at >= ? AND item_key IN ({marks})",
+            (user_id, (now - timedelta(hours=max(within_hours, DATED_KEY_HOURS))).isoformat(), *keys),
         ).fetchall()
-    return {r[0] for r in rows}
+    def since(k: str) -> str:
+        hours = max(within_hours, DATED_KEY_HOURS) if k.startswith("anomaly:") else within_hours
+        return (now - timedelta(hours=hours)).isoformat()
+    return {k for k, at in rows if at >= since(k)}
 
 
 def mark_delivered(user_id: str, keys: list[str]) -> None:
