@@ -3151,7 +3151,7 @@ function scrOrder() {
   ${S.listening || o.heard ? `<div class="ovoice">${S.listening ? `<span class="k">듣는 중…</span> ${esc(S.interim || '')}` : `<span class="k">들은 말</span> ${esc(o.heard)}${o.say ? `<br><b>${esc(o.say)}</b>` : ''}`}</div>` : `<div class="ovoice k">“10주”, “5주 더”, “18만 5천 원”, “한 호가 올려”, “시장가로”, “매도로”처럼 말해도 돼요. 주문은 확인 버튼을 직접 눌러야 나가요.</div>`}
   <div class="ofrom"><img src="kiba-face.png" alt="" width="22" height="22"><span>키바에서 <b>${esc(s.name)}</b>${ojosa(s.name)} 불러왔어요 · 종목 검색 없이 바로 주문</span></div>
   <div class="ohead"><b>${esc(s.name)}</b><span class="k">${s.code} · 코스피</span><span style="margin-left:auto;text-align:right"><b class="${cls(c)}">${owon(px)}</b> <span class="${cls(c)}" style="font-size:12px">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>
-  <div class="otabs">${[['buy', '매수'], ['sell', '매도']].map(([k, n]) => `<button data-oside="${k}" class="${o.side === k ? 'on ' + k : ''}">${n}</button>`).join('')}<button class="off" disabled>정정·취소</button><button class="off" disabled>잔고</button></div>
+  <div class="otabs">${(S.mode === 'easy' ? [['buy', '사기'], ['sell', '팔기']] : [['buy', '매수'], ['sell', '매도']]).map(([k, n]) => `<button data-oside="${k}" class="${o.side === k ? 'on ' + k : ''}">${n}</button>`).join('')}<button class="off" disabled>정정·취소</button><button class="off" disabled>잔고</button></div>
   <div class="ogrid">
     <div class="obook" aria-label="호가">${API.on && !o.book ? `<div class="k" style="padding:24px 6px;text-align:center;line-height:1.5">호가 없음<br>장이 열려 있을 때<br>키움 실시세로 보여요</div>` : B.ask.map(x => row(x, 'ask')).join('') + B.bid.map(x => row(x, 'bid')).join('')}</div>
     <div class="oform">
@@ -3162,12 +3162,12 @@ function scrOrder() {
       <label class="k">가격</label>
       ${o.type === 'market' ? `<div class="ostep"><input value="시장가" disabled aria-label="주문 가격"></div>` : `<div class="ostep"><button data-op="-1" aria-label="가격 내리기">−</button><input id="oprice" inputmode="numeric" value="${owon(o.price)}" aria-label="주문 가격"><button data-op="1" aria-label="가격 올리기">+</button></div>`}
       <div class="oamt"><span class="k">주문금액</span><b id="oamt">${owon(amt)}원</b></div>
-      <button class="obtn ${o.side}" data-act="oconfirm" ${o.qty > 0 ? '' : 'disabled'}>${buy ? '현금매수' : '현금매도'}</button>
+      <button class="obtn ${o.side}" data-act="oconfirm" ${o.qty > 0 ? '' : 'disabled'}>${S.mode === 'easy' ? (buy ? '살게요' : '팔게요') : (buy ? '현금매수' : '현금매도')}</button>
     </div>
   </div>
   <div class="k" style="text-align:center">호가를 누르면 그 가격이 들어가요 · ${OMOCK() ? '<b style="color:var(--p-ink)">모의투자 계좌</b>로 실제 주문이 들어가요 (실전 계좌 아님)' : '시연 화면이라 실제 주문은 나가지 않아요'}${API.on && o.book ? ' · 호가는 키움 실시세' : ''}</div>
-  ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수' : '매도'} 주문 확인</h3>
-    <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수' : '매도'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>
+  ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수(사기)' : '매도(팔기)'} 주문 확인</h3>
+    <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수(사기)' : '매도(팔기)'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>
     ${OMOCK() ? '<p class="k" style="margin:8px 0 0">모의투자 계좌로 주문이 나가요.</p>' : ''}<div class="obtns"><button data-act="osheetx">취소</button><button class="obtn ${o.side}" data-act="osend">확인</button></div></div></div>` : ''}
   ${o.sheet === 'sending' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>키움 모의계좌로 보내는 중…</h3></div></div>` : ''}
   ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}

@@ -52,3 +52,22 @@ def test_easy_and_detailed_modes_sound_different(monkeypatch):
         assert e != d, q
     assert "평균 단가" in run("삼성전자 얼마야", "investor") and "처음 샀을 때보다" in run("삼성전자 얼마야", "easy")
     assert "%" not in run("종목별 수익률 알려줘", "easy")
+
+
+def test_easy_mode_has_no_advice_or_prediction_words(monkeypatch):
+    """쉽게 모드도 사실만: 권유·예측·평가 말이 섞이지 않는다 (자본시장법상 투자권유 오인 방지)."""
+    import asyncio
+    import re
+    from tests.fixtures import install
+    install(monkeypatch)
+    from app.briefing import build_briefing
+    from app.chat import rule_based
+    from app import storage
+    bad = re.compile(r"사세요|파세요|사 보세요|팔아 보세요|오를 거|내릴 거|떨어질 거|떨어질 수|추천|기회예요|싸요|비싸요|지금 사면|지금 팔면")
+    for q in ["삼성전자 얼마야", "내 수익률 어때", "SK하이닉스 왜 올랐어", "종목별 수익률 알려줘", "제일 손해 본 종목 뭐야", "기준금리 얼마야"]:
+        r = asyncio.run(rule_based(q, "easy"))[0]
+        assert not bad.search(r), (q, r)
+    storage.save_settings("easytest", storage.get_settings("easytest").model_copy(update={"mode": "easy"}))
+    b = asyncio.run(build_briefing("easytest", mark=False))
+    assert b.script and not bad.search(b.script), b.script
+    assert "%" not in b.script.split("미국 증시")[0], b.script

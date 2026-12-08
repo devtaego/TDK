@@ -10,6 +10,7 @@ import re
 import uuid
 from collections import defaultdict
 
+from .plain import easy_move
 from .view import build_view
 from . import storage
 from .analysis import flow
@@ -27,14 +28,6 @@ END_WORDS = ["그만", "종료", "끝내", "끝낼", "됐어", "고마워", "고
 QTY_RE = re.compile(r"몇\s?주|몇\s?개|수량|보유량|얼마나\s?(갖|가지|들고|샀)|주\s?(갖고|가지고|들고)\s?있|(갖고|가지고|들고)\s?있는|[가-힣](?<!거래)(?<!물)(?<!판매)(?<!생산)량(\s|$|[?.!])|(^|\s)양(\s|$|[?.!])")
 # 수익률 '분석' 질문: 종목별 수익률, 비중, 제일 손해·이익 본 종목 (띄어쓰기 뺀 문장에서 찾음)
 PF_RE = re.compile(r"종목별|각각|하나씩|비중|쏠|분석|(제일|가장|젤|어떤|어느|뭐가|최고|최악|많이).{0,8}(손해|손실|잃|이익|수익|벌|나쁜|좋은|잘된|못된|오른|떨어진|많이가진|많이산|많이들고|크게)|(손해|손실|이익|수익).{0,4}(제일|가장|큰|많은)|많이(가진|갖고|가지고|들고)")
-
-
-def easy_move(rate: float) -> str:
-    """쉽게(초등학생 수준): 퍼센트 대신 '조금/꽤/많이'."""
-    if abs(rate) < 0.05:
-        return "거의 그대로예요"
-    size = "조금" if abs(rate) < 1 else "꽤" if abs(rate) < 3 else "많이"
-    return f"{size} {'올랐어요' if rate > 0 else '내렸어요'}"
 
 
 def _pnl(h) -> float:
@@ -63,12 +56,16 @@ def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
         w = by_pr[0]
         if w.profit_rate >= 0:
             return "지금 손실인 종목은 없어요. " + f"수익률이 제일 낮은 건 {one(w)}이에요."
-        return f"산 가격 대비 가장 손해인 종목은 {josa_ro(w.name)}, {pct(w.profit_rate)} 손실이에요." + ("" if mode == "easy" else f" 금액으로는 {krw_approx(abs(_pnl(w)))} 줄었어요.")
+        if mode == "easy":
+            return f"처음 샀을 때보다 가장 많이 줄어든 건 {w.name}예요. {gain(_pnl(w))}."
+        return f"산 가격 대비 가장 손해인 종목은 {josa_ro(w.name)}, {pct(w.profit_rate)} 손실이에요. 금액으로는 {krw_approx(abs(_pnl(w)))} 줄었어요."
     if re.search(r"이익|수익|벌|좋은|잘된|오른|최고", t) and re.search(r"제일|가장|젤|어떤|어느|뭐가|최고|많이", t) and not re.search(r"종목별|각각|하나씩|분석", t):
         b = by_pr[-1]
         if b.profit_rate <= 0:
             return "지금 수익인 종목은 없어요. " + f"손실이 제일 적은 건 {one(b)}이에요."
-        return f"산 가격 대비 가장 수익이 큰 종목은 {josa_ro(b.name)}, {pct(b.profit_rate)} 수익이에요." + ("" if mode == "easy" else f" 금액으로는 {krw_approx(_pnl(b))} 늘었어요.")
+        if mode == "easy":
+            return f"처음 샀을 때보다 가장 많이 늘어난 건 {b.name}예요. {gain(_pnl(b))}."
+        return f"산 가격 대비 가장 수익이 큰 종목은 {josa_ro(b.name)}, {pct(b.profit_rate)} 수익이에요. 금액으로는 {krw_approx(_pnl(b))} 늘었어요."
     rows = sorted(hs, key=lambda h: abs(_pnl(h)), reverse=True)[:5]
     cost = sum(h.value - _pnl(h) for h in hs)
     tot = (total / cost - 1) * 100 if cost else 0.0
@@ -321,7 +318,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         else:  # 자세히: 자연스러운 문장에 퍼센트·평균 단가·내 돈
             msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {move(q.change_rate)}."
             if h:
-                msg += f" 갖고 계신 {h.qty}주는 평균 {krw(h.avg_price)}에 사셨고, 수익률은 {pct(h.profit_rate)}, {gain(_pnl(h))}."
+                msg += f" 갖고 계신 {h.qty}주는 평균 {krw(h.avg_price)}에 사셨고, 수익률은 {'플러스' if h.profit_rate >= 0 else '마이너스'} {pct(h.profit_rate)}, {gain(_pnl(h))}."
         return msg, ["get_quote"]
     if any(k in t for k in ["수익", "잔고", "보유", "내주식", "내종목", "자산", "계좌", "포트폴리오", "움직인"]):
         hs = await market.holdings()

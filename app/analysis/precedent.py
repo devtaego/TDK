@@ -65,7 +65,7 @@ def speech(p: Precedent, mode: str = "normal") -> str:
         return (f"과거 동일 유형 공시 {p.n}건, 3거래일 평균 {'+' if p.avg >= 0 else '-'}{a}, "
                 f"상승 {p.ups}건, 범위 {p.worst:+.1f}~{p.best:+.1f}%.")
     if mode == "easy":
-        return (f"예전에 이 회사가 비슷한 공시를 {p.n}번 냈을 때, 사흘 뒤 주가는 {p.ups}번 올랐고 {avg}. "
+        return (f"예전에 이 회사가 비슷한 발표를 {p.n}번 했을 때, 사흘 뒤 주가는 {p.n}번 중 {p.ups}번 올랐어요. "
                 f"앞으로도 그렇다는 뜻은 아니에요.")
     return (f"지난 3년간 같은 종류의 공시가 {p.n}번 있었는데, 3거래일 동안 {p.ups}번 올랐고 {avg}. "
             f"참고용 과거 기록이에요.")

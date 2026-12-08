@@ -12,6 +12,7 @@ from .analysis import anomaly, cause, importance, precedent
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
 from .services.market import market
+from .plain import easy_cause, easy_move, plain_disclosure, plain_news
 from .speech import gain, headline, krw_approx, move, pct, signed_krw
 
 KST = ZoneInfo("Asia/Seoul")
@@ -99,8 +100,7 @@ def _signed(rate: float) -> str:
 def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str) -> str:
     when, day = ("어제 마감 기준", "어제") if slot == "morning" else ("지금", "오늘")
     if mode == "easy":
-        pr = f"산 가격보다 {pct(profit_rate)} {'올라 있어요' if profit_rate >= 0 else '내려 있어요'}"
-        return f"{when} 보유하신 주식은 모두 {krw_approx(total)}이에요. {day} 하루 {gain(day_delta)}. 전체로 보면 {pr}."
+        return f"{when} 갖고 계신 주식을 다 합치면 {krw_approx(total)}이에요. {day} 하루 동안 {gain(day_delta)}."
     if mode == "investor":
         return (f"총 평가 {krw_approx(total)}, {'전일' if slot == 'morning' else '당일'} "
                 f"{'수익' if day_delta >= 0 else '손실'} {krw_approx(day_delta)}, 누적 수익률 {_signed(profit_rate)}.")
@@ -111,7 +111,7 @@ def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: floa
 def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: float) -> str:
     w = round(weight * 100)
     if mode == "easy":
-        return f"{josa(name)} {move(rate)}. 이 종목 때문에 자산이 {gain(delta)}."
+        return f"{josa(name)} {easy_move(rate)}. 그래서 내 돈이 {gain(delta)}."
     if mode == "investor":
         return f"{name} {_signed(rate)}, 비중 {w}%, 손익 기여 {signed_krw(delta)}."
     return f"{josa(name)} {move(rate)}. 비중이 {w}%라 자산이 {gain(delta)}."
@@ -120,8 +120,7 @@ def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: floa
 def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta: float, repeated: bool) -> str:
     pre = "앞서 알려드린 대로 " if repeated else ""
     if mode == "easy":
-        return (f"{pre}{josa(name)} 오늘 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
-                f"보통 하루에 {a.daily_vol:.1f}% 정도 움직이는 종목이에요. 자산은 {gain(delta)}.")
+        return f"{pre}{josa(name)} 오늘 평소보다 훨씬 크게 {'올랐어요' if rate > 0 else '내렸어요'}. 그래서 내 돈이 {gain(delta)}."
     if mode == "investor":
         return f"{pre}{name} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {signed_krw(delta)}."
     return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
@@ -162,7 +161,7 @@ def disclosure_speech(mode: Mode, name: str, title: str) -> str:
     t = _clean_title(title)
     if mode == "easy":
         extra = next((v for k, v in EASY_EXPLAIN.items() if k in title.replace(" ", "")), "")
-        return f"{name}에서 공시가 나왔어요. {t}. {extra}".strip()
+        return f"{name}에서 {plain_disclosure(title)} 발표가 있었어요."
     if mode == "investor":
         return f"{name} 공시, {t}."
     return f"{name} 공시가 나왔어요. {t}입니다."
@@ -172,6 +171,8 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
     t = headline(title)
     if t.replace(" ", "").startswith(name.replace(" ", "")):  # "KT&G 뉴스, KT&G, 무역의 날…" 처럼 이름을 두 번 읽지 않게
         t = t[len(name):].lstrip(" ,.:·-") or t
+    if mode == "easy":
+        return f"{name} 관련 뉴스가 있었어요. {plain_news(t)}."
     return f"{name} 소식이에요. {t}." if mode != "investor" else f"{name} 뉴스, {t}."
 
 
@@ -181,7 +182,7 @@ def overseas_speech(mode: Mode, indices, slot: str) -> str:
     if mode == "easy":
         ups = sum(1 for i in indices if i.change_rate > 0)
         tone = "대체로 올랐어요" if ups > len(indices) / 2 else "대체로 내렸어요" if ups < len(indices) / 2 else "혼조세예요"
-        return f"{head} {tone}. " + ", ".join(parts) + "을 기록했어요."
+        return f"{head} {tone}."
     return f"{head} " + ", ".join(parts) + "을 기록했어요."
 
 
@@ -243,7 +244,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                                   [x.change_rate for x in holdings if x.code != h.code])
                 sp = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted)
                 if mode != "investor" or c.kind in ("disclosure", "news"):
-                    sp = _end(sp) + " " + c.text
+                    sp = _end(sp) + " " + (easy_cause(c.kind, c.item.title if c.item else None, c.text) if mode == "easy" else c.text)
                 item = BriefingItem(
                     key=key, kind="anomaly", title=f"{h.name} {'급등' if h.change_rate > 0 else '급락'}",
                     score=50 + abs(a.z) * 5, speech=sp,
