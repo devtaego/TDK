@@ -724,6 +724,23 @@ html.easy .scr .body.kyw.kpad{padding-bottom:calc(170px + env(safe-area-inset-bo
 details.kfull{height:auto;font-size:14px;color:var(--k-mut)}details.kfull summary{cursor:pointer;font-weight:700;padding:4px 0}details.kfull div{margin-top:6px;line-height:1.55;color:var(--k-ink);font-size:15px}
 .kma .kv{margin:4px 0 2px}.kma .kvp span{font-size:24px}
 .kv em.kn,details.kfull em.kn,.kma em.kn{font-style:normal;font-weight:700;color:var(--k-hi)}.kv em.kn.up,details.kfull em.kn.up,.kma em.kn.up{color:var(--k-up)}.kv em.kn.dn,details.kfull em.kn.dn,.kma em.kn.dn{color:var(--k-dn)}
+/* 듣는 중: 화면 테두리·키바·자막 카드·상태 칩이 분홍으로 바뀌어 평소와 한눈에 구분 (목소리 크기에 따라 링이 커짐) */
+.ktalk.hearing{position:relative}
+.ktalk.hearing::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;box-shadow:inset 0 0 0 3px rgba(230,0,118,.55),inset 0 0 28px rgba(230,0,118,.22);animation:khear 1.6s ease-in-out infinite}
+@keyframes khear{50%{box-shadow:inset 0 0 0 3px rgba(230,0,118,.3),inset 0 0 14px rgba(230,0,118,.1)}}
+.ktalk.hearing .kstat{background:var(--k-a1);border-color:var(--k-a1);color:#fff}
+.ktalk.hearing .kstat .wave i{background:#fff}
+.ktalk.hearing .kmas{position:relative}.ktalk.hearing .kmas img{position:relative}
+.ktalk.hearing .kmas::before{content:"";position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;background:rgba(230,0,118,.10);box-shadow:0 0 0 calc(8px + var(--lv,0) * 16px) rgba(230,0,118,.12),0 0 0 calc(18px + var(--lv,0) * 26px) rgba(230,0,118,.06);transition:box-shadow .08s linear}
+.ktalk.hearing .kcap{border:2px solid var(--k-a1)!important;background:#fff6fb!important}
+.eztalk.hearing .ezmic{background:var(--k-a1);color:#fff;box-shadow:0 0 0 calc(8px + var(--lv,0) * 18px) rgba(230,0,118,.18);transition:box-shadow .08s linear}
+.eztalk.hearing .ezst{color:var(--k-a1)}
+.eztalk.hearing .ezcard{border:2px solid var(--k-a1)!important;background:#fff6fb!important}
+@media (prefers-reduced-motion:reduce){.ktalk.hearing::after{animation:none}}
+.kwk{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;margin-right:6px;border-radius:15px;border:1px solid #d7efe0;background:#f1fbf5;color:#14713a;font:600 13px/1 inherit;white-space:nowrap}
+.kwk i{width:8px;height:8px;border-radius:50%;background:#14a44d;animation:kmp 1.6s ease-in-out infinite}
+.kwk.hot{background:var(--k-a1);border-color:var(--k-a1);color:#fff}.kwk.hot i{background:#fff}
+@media (prefers-reduced-motion:reduce){.kwk i{animation:none}}
 </style>
 </head>
 <body>
