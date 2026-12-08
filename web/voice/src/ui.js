@@ -1821,7 +1821,7 @@ try { speechSynthesis.onvoiceschanged = () => { renderEng(); if (S.screen === 's
   S.screen = 'home';
   const el = document.createElement('div'); el.className = 'ksplash'; el.setAttribute('aria-label', '영웅문S# 시작 화면');
   el.innerHTML = `<div class="ksp-top"><p>바쁜 출근길, 화면 대신 <b>귀로!</b></p><h1>투자 비서 <em>키바</em></h1></div>
-  <div class="ksp-art"><span class="ksp-say"><span class="ksp-wv" aria-hidden="true"><i></i><i></i><i></i></span>오늘 내 종목, 들려드릴게요</span><img src="kiba-run.png" alt="" width="190" height="222"></div>
+  <div class="ksp-art"><span class="ksp-say"><span class="ksp-wv" aria-hidden="true"><i></i><i></i><i></i></span>오늘 내 종목, 들려드릴게요</span><img src="kiba-hello.png" alt="" width="230" height="227"></div>
   <div class="ksp-bot"><b>키움증권</b></div>`;
   $('phone').appendChild(el);
   const go = () => { if (el.dataset.out) return; el.dataset.out = '1'; el.classList.add('out'); setTimeout(() => el.remove(), 260); };
