@@ -85,8 +85,9 @@ struct KibaWebView: UIViewRepresentable {
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.userContentController.add(context.coordinator, name: "haptic")
         cfg.userContentController.add(context.coordinator, name: "mic")
+        cfg.userContentController.add(context.coordinator, name: "stt")  // 아이폰 자체 음성 인식 (NativeSTT)
         // 페이지가 시작될 때 마이크 권한 상태를 알려 줌 (웹의 micOk가 이 값을 봄)
-        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';",
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';",
                                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator
@@ -99,6 +100,7 @@ struct KibaWebView: UIViewRepresentable {
         wv.backgroundColor = .white
         if #available(iOS 16.4, *) { wv.isInspectable = true }  // 맥 Safari 개발자 메뉴로 확인 가능
         context.coordinator.web = wv
+        context.coordinator.stt.web = wv
         // 설정에서 마이크를 바꾸고 돌아오면 바로 반영
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak coord = context.coordinator] _ in
             coord?.pushMic()
@@ -112,6 +114,7 @@ struct KibaWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         let parent: KibaWebView
         weak var web: WKWebView?
+        let stt = NativeSTT()
         private var retry: Timer?
         init(_ p: KibaWebView) { parent = p }
 
@@ -124,10 +127,19 @@ struct KibaWebView: UIViewRepresentable {
         }
 
         func pushMic() {
-            web?.evaluateJavaScript("window.kibaMic && window.kibaMic('\(Mic.state)')", completionHandler: nil)
+            web?.evaluateJavaScript("window.KIBA_SR='\(NativeSTT.state)';window.kibaMic && window.kibaMic('\(Mic.state)')", completionHandler: nil)
         }
 
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+            if m.name == "stt" {
+                let o = m.body as? [String: Any] ?? [:]
+                switch o["cmd"] as? String {
+                case "start": stt.start(words: o["words"] as? [String] ?? [])
+                case "reset": stt.reset()
+                default: stt.stop()
+                }
+                return
+            }
             if m.name == "mic" {
                 if (m.body as? String) == "settings" {
                     if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }

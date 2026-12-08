@@ -1,0 +1,146 @@
+// 앱 안 받아쓰기: 아이폰 자체 음성 인식(SFSpeechRecognizer, 한국어)으로 마이크를 직접 받아 웹에 실시간 전달한다.
+// - 웹(WKWebView) 마이크 + 맥 Whisper 방식은 느리고, 키바 목소리 재생 뒤 마이크 입력이 0이 되는 문제가 있어서 바꿈
+// - 말하는 동안 중간 결과(partial)를 보내고, 말이 0.6초 멈추면 최종 결과(final)로 보내고 다음 문장을 바로 이어 들음
+// - 소리는 저장하지 않는다. 웹은 window.kibaStt({type, text|state|error})로 받는다
+import AVFoundation
+import Speech
+import WebKit
+
+final class NativeSTT {
+    weak var web: WKWebView?
+    private let rec = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR"))
+    private let engine = AVAudioEngine()
+    private var req: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var words: [String] = []
+    private var last = ""
+    private var gen = 0
+    private var silence: Timer?
+    private var on = false
+    private var tapped = false
+    private var errs = 0  // 기기 안 인식이 연달아 실패하면(한국어 모델 없음 등) 애플 서버 인식으로 바꿈
+
+    static var state: String {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: return "granted"
+        case .denied, .restricted: return "denied"
+        default: return "undetermined"
+        }
+    }
+
+    init() {
+        // 키바 목소리 재생 등으로 오디오 장치 설정이 바뀌면 엔진이 멈추므로 다시 켬
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            guard let self, self.on else { return }
+            self.send(["type": "log", "text": "engine config change"])
+            self.restartEngine()
+        }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+            guard let self, self.on,
+                  let t = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, t == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            self.restartEngine()
+        }
+    }
+
+    func start(words: [String]) {
+        self.words = words
+        if on { send(["type": "state", "state": "listening"]); return }
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .notDetermined:
+            SFSpeechRecognizer.requestAuthorization { _ in DispatchQueue.main.async { self.start(words: words) } }
+            return
+        case .authorized: break
+        default:
+            send(["type": "error", "error": "sr_denied"]); return
+        }
+        guard Mic.state == "granted" else { send(["type": "error", "error": "not_granted"]); return }
+        guard let rec, rec.isAvailable else { send(["type": "error", "error": "unavailable"]); return }
+        on = true
+        guard restartEngine() else { on = false; send(["type": "error", "error": "mic"]); return }
+        send(["type": "state", "state": "listening"])
+    }
+
+    // '말하기 끝'으로 웹이 지금 문장을 가져갔으면, 같은 문장이 final로 또 오지 않게 새로 시작
+    func reset() { guard on else { return }; silence?.invalidate(); silence = nil; newTask() }
+
+    func stop() {
+        guard on else { return }
+        on = false
+        silence?.invalidate(); silence = nil
+        gen += 1
+        task?.cancel(); task = nil
+        req?.endAudio(); req = nil
+        engine.stop()
+        if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
+        send(["type": "state", "state": "idle", "reason": "viewer_stopped"])
+    }
+
+    @discardableResult
+    private func restartEngine() -> Bool {
+        engine.stop()
+        if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+        try? s.setActive(true)
+        let input = engine.inputNode
+        let fmt = input.outputFormat(forBus: 0)
+        guard fmt.sampleRate > 0, fmt.channelCount > 0 else { return false }
+        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] b, _ in self?.req?.append(b) }
+        tapped = true
+        engine.prepare()
+        do { try engine.start() } catch { send(["type": "log", "text": "engine start fail \(error.localizedDescription)"]); return false }
+        newTask()
+        return true
+    }
+
+    // 문장 하나마다 새 인식 작업: 말이 멈추면 final을 보내고 바로 다음 작업으로 이어 들음
+    private func newTask() {
+        guard on, let rec else { return }
+        gen += 1
+        let g = gen
+        task?.cancel(); req?.endAudio()
+        last = ""
+        let r = SFSpeechAudioBufferRecognitionRequest()
+        r.shouldReportPartialResults = true
+        r.contextualStrings = words
+        if rec.supportsOnDeviceRecognition && errs < 4 { r.requiresOnDeviceRecognition = true }  // 기기 안에서 처리: 빠르고 1분 제한 없음
+        if #available(iOS 16.0, *) { r.addsPunctuation = false }
+        req = r
+        task = rec.recognitionTask(with: r) { [weak self] res, err in
+            DispatchQueue.main.async {
+                guard let self, self.on, g == self.gen else { return }
+                if let res {
+                    self.errs = 0
+                    let t = res.bestTranscription.formattedString
+                    if res.isFinal { self.finish(t); return }
+                    if t != self.last {
+                        self.last = t
+                        self.send(["type": "partial", "text": t])
+                        self.silence?.invalidate()
+                        self.silence = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
+                            guard let self, g == self.gen else { return }
+                            self.finish(self.last)
+                        }
+                    }
+                } else if let err {
+                    self.errs += 1
+                    if self.errs == 4 { self.send(["type": "log", "text": "on-device fail, server \((err as NSError).code)"]) }
+                    // 말이 없어서 끝난 경우 등: 잠깐 쉬고 다시 들음
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if self.on && g == self.gen { self.newTask() } }
+                }
+            }
+        }
+    }
+
+    private func finish(_ t: String) {
+        silence?.invalidate(); silence = nil
+        let text = t.trimmingCharacters(in: .whitespaces)
+        if !text.isEmpty { send(["type": "final", "text": text]) }
+        newTask()
+    }
+
+    private func send(_ o: [String: String]) {
+        guard let d = try? JSONSerialization.data(withJSONObject: o), let j = String(data: d, encoding: .utf8) else { return }
+        DispatchQueue.main.async { self.web?.evaluateJavaScript("window.kibaStt && window.kibaStt(\(j))", completionHandler: nil) }
+    }
+}

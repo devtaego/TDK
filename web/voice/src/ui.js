@@ -183,8 +183,9 @@ if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
     API.on = true; API.src = h.sources || {}; API.tts = /^(clova|macos)/.test(API.src.tts || '');
-    if (NATIVE) diag('boot stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
-    if (NATIVE && !DICT && API.src.stt === 'whisper' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { DICT = whisperDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: Whisper로 받아쓰기
+    if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
+    if (NATIVE && !DICT && NSTT && window.KIBA_SR !== 'denied') { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
+    else if (NATIVE && !DICT && API.src.stt === 'whisper' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { DICT = whisperDict(); wireDict(); setTimeout(standbyOn, 300); }  // 예전 앱(음성 인식 없음)·권한 거절: Whisper로 받아쓰기
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
     apiFetch('/v1/users/' + API.user + '/settings', {}).then(r => r.ok ? r.json() : null).then(st => {
@@ -565,7 +566,7 @@ function kibaBarge(rest, fin) {
 // ---------- 키바가 말하는 동안 '키바야' 확인 (맥 Whisper): 아이폰은 키바 목소리가 나오는 동안 받아쓰기가 꺼져서,
 // 그동안만 마이크 소리(울림 제거)를 2초씩 잘라 서버 /v1/stt(맥 Whisper)로 보내 '키바야'가 있는지 봄. 소리는 저장하지 않음
 const WH = { on: false, starting: false, keep: null, st: null, ctx: null, node: null, src: null, buf: [], n: 0, busy: false, last: 0, denied: false };
-const whOk = () => (!IOS || micOk()) && API.on && API.src && API.src.stt === 'whisper' && S.set.whisper !== false && S.set.voiceBarge && S.sound && !WH.denied && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const whOk = () => !(DICT && DICT.native) && (!IOS || micOk()) && API.on && API.src && API.src.stt === 'whisper' && S.set.whisper !== false && S.set.voiceBarge && S.sound && !WH.denied && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const whTalking = () => !!(S.speaking || (S.talk && S.talk.playing));
 function whStart() {
   if (WH.on || WH.starting) return; WH.starting = true;
@@ -680,6 +681,47 @@ function whisperDict() {
       return Promise.all(all).then(ts => { X.hold = false; return ts.filter(Boolean).join(' ').trim(); });
     },
     stop() { if (!X.on) return Promise.resolve(); X.on = false; stopAudio(); try { WH.keep && WH.keep.getTracks().forEach(t => { t.enabled = false; }); } catch (e) { } emit('s', { state: 'idle', reason: 'viewer_stopped' }); return Promise.resolve(); },
+  };
+}
+/* 아이폰 앱: 아이폰 자체 음성 인식(앱의 NativeSTT, 한국어)을 DICT로 씀. 말하는 동안 자막이 바로 뜨고 말이 멈추면 0.6초 뒤 final.
+   키바가 말하는 동안 들린 건 버리고, "키바야"로 시작할 때만 끼어들기. 음성 인식 권한이 거절되면 Whisper DICT로 바꿈 */
+const NSTT = NATIVE && window.webkit.messageHandlers.stt;
+function nativeDict() {
+  const cb = { p: [], f: [], s: [] }; let on = false, pend = null, lastP = '';
+  const emit = (k, v) => cb[k].forEach(f => { try { f(v); } catch (e) { } });
+  const words = () => ['키바야', '키바'].concat(...((typeof A !== 'undefined' && A.HOLD) || []).map(x => [x.name].concat(x.al || []))).filter(Boolean).slice(0, 60);
+  window.kibaStt = o => {
+    if (!o) return;
+    if (o.type === 'log') { diag('ns ' + o.text); return; }
+    if (o.type === 'error') {
+      diag('ns err ' + o.error); on = false; const code = o.error === 'not_granted' ? 'not_granted' : o.error;
+      if (pend) { pend.rej(Object.assign(new Error(code), { code })); pend = null; } else emit('s', { state: 'idle', reason: code });
+      if (o.error === 'sr_denied' && DICT && DICT.native) { DICT = whisperDict(); wireDict(); S.contOn = false; setTimeout(standbyOn, 300); }  // 음성 인식 권한 없음 → 맥 Whisper로
+      return;
+    }
+    if (o.type === 'state') { on = o.state === 'listening'; if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
+    if (!on) return;
+    if (whTalking()) {  // 키바가 말하는 중: 키바 목소리가 들어오므로 "키바야"일 때만 끼어들기
+      if (o.type !== 'final') return; const rest = speechWake(o.text);
+      if (rest == null || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) return;
+      diag('ns barge ' + o.text.slice(0, 30)); S.wakeAt = Date.now(); kibaBarge(rest, !!rest); if (!S.contOn) standbyOn(); else contEnsure(); return;
+    }
+    if (o.type === 'partial') { lastP = o.text; emit('p', { text: o.text }); }
+    else { lastP = ''; diag('ns final ' + o.text.slice(0, 30)); emit('f', { text: o.text }); }
+  };
+  return {
+    native: true,
+    onPartial: f => cb.p.push(f), onFinal: f => cb.f.push(f), onState: f => cb.s.push(f),
+    start() {
+      if (on) return Promise.resolve(); if (pend) return pend.p;
+      let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); pend = { p, res, rej };
+      NSTT.postMessage({ cmd: 'start', words: words() });
+      setTimeout(() => { if (pend && pend.p === p) { pend = null; rej(Object.assign(new Error('mic'), { code: 'mic' })); } }, 10000);  // 처음엔 음성 인식 허용 창이 떠서 넉넉히
+      return p;
+    },
+    stop() { if (!on) return Promise.resolve(); on = false; try { NSTT.postMessage({ cmd: 'stop' }); } catch (e) { } return Promise.resolve(); },
+    // '말하기 끝': 지금까지 들린 문장(중간 결과)을 바로 가져가고, 같은 문장이 final로 또 오지 않게 새로 시작
+    flush() { const t = lastP; lastP = ''; diag('tap-end ns ' + t.slice(0, 30)); try { NSTT.postMessage({ cmd: 'reset' }); } catch (e) { } return Promise.resolve(t); },
   };
 }
 function whSend(sr) {
