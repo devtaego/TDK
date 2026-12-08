@@ -1101,7 +1101,7 @@ function scrHome() {
   </div>
   </div>
   ${ix ? `<div class="kyidx"><span class="kychip">지수</span><b>${esc(ix.name)}</b><span class="sp" style="flex:1"></span><span class="${cls(ix.change_rate)}">${ix.value.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="${cls(ix.change_rate)}">${sign(ix.change_rate, v => v.toFixed(2) + '%')}</span></div>` : ''}
-  <nav class="nav kynav"><button class="kymenu" data-go="menu">${ki('menu', 22)}메뉴</button><button>주식분석</button><button>투자자별</button><button>빅데이터</button><button>조건검색</button></nav>`;
+  <nav class="nav kynav"><button class="kymenu" data-go="menu">${ki('menu', 22)}메뉴</button><div class="kynavs"><button class="kykiba" data-go="air"><img src="kiba-face.png" alt="" width="26" height="26">키바</button><button>관심종목</button><button>현재가</button><button>주문</button><button>차트</button><button>계좌</button><button>주식</button></div></nav>`;
 }
 // 설명 수준 바: 눌러도 되고, 손잡이를 끌어서 골라도 됨
 function seg(cur, attr) { const ks = Object.keys(ML), i = Math.max(0, ks.indexOf(cur)); return `<div class="seg drag" data-seg="${attr}" role="slider" tabindex="0" aria-label="설명 수준" aria-valuemin="0" aria-valuemax="${ks.length - 1}" aria-valuenow="${i}" aria-valuetext="${ML[ks[i]]}"><span class="thumb" style="--i:${i}"></span>${ks.map(m => `<button data-${attr}="${m}" class="${cur === m ? 'on' : ''}" tabindex="-1">${ML[m]}</button>`).join('')}</div>`; }
