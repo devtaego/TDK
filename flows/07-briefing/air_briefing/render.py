@@ -62,7 +62,11 @@ def fallback_output(ctx: dict) -> dict:
     for h in ctx["holdings"]:
         ids = h["fact_ids"]
         lines = [line(f) for f in ids["quotes"] + ids["flows"] + ids["anomalies"]]
-        lines += [line(f) for f in ids["events"][:2]]
+        for eid in ids["events"][:2]:   # 공시 반응 측정·업종 반응이 있으면 다음 줄에 (해석이 아니라 측정값)
+            lines.append(line(eid))
+            impact = (facts[eid].get("links", {}).get(h["symbol"]) or {}).get("impact")
+            for part in (impact.split(" · ") if impact else []):   # 한 줄이 너무 길지 않게 측정값마다 한 줄
+                lines.append({"text": f"└ {part}", "cite": [eid], "kind": "fact"})
         for sid in ids.get("schedule", [])[:2]:
             impact = facts[sid]["links"][h["symbol"]]["impact"]
             lines.append({"text": f"{facts[sid]['display']} — {impact}", "cite": [sid], "kind": "fact"})

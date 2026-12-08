@@ -40,10 +40,10 @@ class DemoRepository:
             _q("instrument", "034020", "close", t(15, 30, -1), 21450, 21000, "KRW", False, U_DOOSAN, 6_100_000, 5_200_000),
             _q("instrument", "034020", "regular", t(12, 25), 22100, 21450, "KRW", True, U_DOOSAN, 9_800_000, 5_200_000),
             # 미국: 전일 정규장 종가
-            _q("index", "SPX", "close", t(6, 0), 6012.30, 6040.85, "pt", False),
-            _q("index", "NDX", "close", t(6, 0), 21480.10, 21655.40, "pt", False),
-            _q("index", "SOX", "close", t(6, 0), 5120.70, 5233.10, "pt", False),
-            _q("future", "NQ", "overnight", t(12, 20), 21530.25, 21510.00, "pt", True),
+            _q("index", "SPY", "close", t(6, 0), 601.23, 604.08, "USD", False),
+            _q("index", "QQQ", "close", t(6, 0), 523.40, 527.66, "USD", False),
+            _q("index", "SOXX", "close", t(6, 0), 212.07, 216.73, "USD", False),
+            _q("index", "QQQ", "overnight", t(12, 20), 524.10, 523.40, "USD", True),
             _q("rate", "UST10Y", "close", t(6, 0), 4.412, 4.385, "%", False),
             _q("instrument", "NVDA", "close", t(6, 0), 141.20, 144.05, "USD", False, U_NVDA, 210_000_000, 240_000_000),
         ]
@@ -68,9 +68,21 @@ class DemoRepository:
              "estimate_status": None, "relative_reaction": None},
         ]
         self._schedule = [
-            {"event_version_id": "sv-demo-1", "type_code": "MACRO_RELEASE.GROWTH", "label_ko": "성장 통계",
+            {"event_version_id": "sv-demo-1", "case_key": "KR:BOK:GDP:2026Q3:preliminary",
+             "type_code": "MACRO_RELEASE.GROWTH", "label_ko": "성장 통계",
              "title": "국내총생산(GDP) 잠정치 (가상)", "scope_kind": "market", "time_precision": "minute",
              "scheduled_at": t(8, 0, 1), "date_only": False, "schedule_source_url": None},
+            {"event_version_id": "sv-demo-2", "case_key": "KR:BOK:M2:2026-10:release",
+             "type_code": "MACRO_RELEASE.MONEY_SUPPLY", "label_ko": "통화량",
+             "title": "통화 및 유동성 (가상)", "scope_kind": "market", "time_precision": "minute",
+             "scheduled_at": t(7, 0, 1), "date_only": False, "schedule_source_url": None},
+        ]
+        # ECOS 일별 (economic_observations). 국고채 10년만 넣었다 — 실시간 시세가 없는 지표의 대체 경로
+        self._daily = [
+            {"series_id": "KR_KTB_10Y", "period_end": d - timedelta(days=1), "value": 3.105, "unit": "연%"},
+            {"series_id": "KR_KTB_10Y", "period_end": d - timedelta(days=4), "value": 3.122, "unit": "연%"},
+            {"series_id": "KR_USDKRW_CLOSE", "period_end": d - timedelta(days=1), "value": 1388.10, "unit": "원"},
+            {"series_id": "KR_USDKRW_CLOSE", "period_end": d - timedelta(days=4), "value": 1381.60, "unit": "원"},
         ]
 
     def holdings(self, user_id):
@@ -123,8 +135,30 @@ class DemoRepository:
                      "impact_score": None, "estimate_status": "ready", "relative_reaction": 1.376}]
         return []
 
-    def anomalies(self, ids, since, cutoff):
+    def anomalies(self, ids, since, cutoff, scope):
         return []
+
+    def daily_rates(self, series_ids, cutoff):
+        last = {}
+        for r in self._daily:
+            if r["series_id"] in series_ids and r["period_end"] <= cutoff.date():
+                last.setdefault(r["series_id"], []).append(r)
+        return [r for rows in last.values() for r in sorted(rows, key=lambda r: r["period_end"], reverse=True)[:2]]
+
+    def disclosure_reactions(self, stock_codes):
+        # 값은 운영 DB 2026-12-08 조회와 같은 꼴 (공급계약체결 칸은 실제 값, 두산 과거 사례도 실제 값)
+        return {
+            "cells": [{"type": "공급계약체결", "sector": "", "size": "전체", "relative": 1.18, "ci_low": 1.12,
+                       "ci_high": 1.24, "n": 4986}],
+            "stocks": [{"stock_code": "034020", "sector": "012", "size": "대형", "as_of": date(2026, 12, 1)}],
+            "recent": [{"stock_code": "034020", "type": "공급계약체결", "effective_date": date(2026, 12, 1),
+                        "ar1": 0.0279, "overlapped": False, "n_total": 23},
+                       {"stock_code": "034020", "type": "공급계약체결", "effective_date": date(2026, 10, 1),
+                        "ar1": -0.0092, "overlapped": False, "n_total": 23}],
+        } if "034020" in stock_codes else {"cells": [], "stocks": [], "recent": []}
+
+    def calendar_importance(self):
+        return {"GDP": {"stars": 3, "proxy": False}, "PPI": {"stars": 1, "proxy": False}}
 
     def search_chunks(self, query_text, query_embedding, instrument_ids, since, cutoff, limit, include_market):
         return []

@@ -15,6 +15,9 @@ from datetime import datetime
 from typing import Any, Iterable, Protocol
 
 NEW_TABLES = ("instrument_profiles", "market_quotes", "market_flows", "briefing_chunks", "briefing_runs")
+# 다른 흐름이 만든 표. 없으면 그 재료만 빠진다 (missing 에는 적지 않고 조용히 빈 값)
+OTHER_TABLES = ("economic_observations", "disclosure_reaction_cells", "disclosure_reaction_stocks",
+                "disclosure_reaction_recent")
 
 
 class BriefingRepository(Protocol):
@@ -27,7 +30,10 @@ class BriefingRepository(Protocol):
     def market_events(self, since: datetime, cutoff: datetime) -> list[dict]: ...
     def schedule(self, cutoff: datetime, until: datetime) -> list[dict]: ...
     def schedule_impacts(self, event_version_ids: list[str], instrument_ids: list[str]) -> list[dict]: ...
-    def anomalies(self, instrument_ids: list[str], since: datetime, cutoff: datetime) -> list[dict]: ...
+    def anomalies(self, instrument_ids: list[str], since: datetime, cutoff: datetime, scope: str) -> list[dict]: ...
+    def daily_rates(self, series_ids: list[str], cutoff: datetime) -> list[dict]: ...
+    def disclosure_reactions(self, stock_codes: list[str]) -> dict[str, list[dict]]: ...
+    def calendar_importance(self) -> dict[str, dict]: ...
     def search_chunks(self, query_text: str, query_embedding: list[float] | None, instrument_ids: list[str],
                       since: datetime, cutoff: datetime, limit: int, include_market: bool) -> list[dict]: ...
 
@@ -60,7 +66,8 @@ with latest_snapshot as (
   select p.instrument_id, 'held'::text as role, p.quantity, p.market_value, s.as_of as holding_as_of
   from latest_snapshot s
   join air.positions p using (snapshot_id)
-  where coalesce(p.quantity, 0) > 0
+  -- 수량을 모르는 보유(수동 등록, quantity null)도 보유로 본다. 수량 0 은 판 것
+  where p.instrument_id is not null and (p.quantity is null or p.quantity > 0)
 ), watched as (
   select wi.instrument_id, 'watch'::text, null::numeric, null::numeric, wi.added_at
   from air.watchlists w
@@ -214,11 +221,12 @@ limit 20
 
 # 예정 일정. 시각이 없고 날짜만 있으면 그날 00:00 KST 로 보고 time_precision 으로 표시를 바꾼다.
 SCHEDULE_SQL = f"""
-select v.event_version_id::text, v.type_code, t.label_ko, v.title, v.scope_kind, v.time_precision,
+select v.event_version_id::text, e.case_key, v.type_code, t.label_ko, v.title, v.scope_kind, v.time_precision,
        coalesce(v.scheduled_at, (v.scheduled_date::timestamp at time zone 'Asia/Seoul')) as scheduled_at,
        (v.scheduled_at is null) as date_only, v.schedule_source_url
 from air.event_versions v
-join air.event_types t using (type_code)
+join air.events e on e.event_id = v.event_id
+join air.event_types t on t.type_code = v.type_code
 where v.stage = 'scheduled'
   and (
     (v.scheduled_at is not null and v.scheduled_at > %(cutoff)s and v.scheduled_at <= %(until)s)
@@ -229,7 +237,7 @@ where v.stage = 'scheduled'
   and coalesce(v.known_from, '-infinity') <= %(cutoff)s
   and {_LATEST_VERSION}
 order by scheduled_at
-limit 15
+limit 30
 """
 
 # 예정 일정이 내 종목에 얼마나 영향을 줬었나 (사건 중요도 발행분: 업종 반응 프로필)
@@ -246,12 +254,47 @@ where eii.event_version_id = any(%(evs)s::uuid[])
 
 ANOMALIES_SQL = """
 select a.signal_id::text, a.instrument_id::text, a.trade_date, a.direction, a.signal_kind,
-       a.raw_return, a.excess_return, a.index_code, a.z_score, a.judged_at
+       a.signal_scope, a.raw_return, a.excess_return, a.index_code, a.z_score, a.judged_at
 from air.anomaly_signals a
 where a.instrument_id = any(%(ids)s::uuid[])
+  and a.signal_scope = %(scope)s
   and a.judged_at >  %(since)s
   and a.judged_at <= %(cutoff)s
 order by a.judged_at desc
+"""
+
+# ECOS 일별 시장 지표 (환율 종가·국고채). 계열별 최근 2개 관측일. 같은 날 여러 판이면 가장 늦게 본 판.
+# 관측일(period_end)이 마감 날짜 이하이고, 우리가 처음 본 시각이 마감 이전인 것만 (미래 누설 방지).
+DAILY_RATES_SQL = """
+with latest as (
+  select distinct on (o.series_id, o.period_end)
+         o.series_id, o.period_end, o.value, o.unit, o.first_observed_at
+  from air.economic_observations o
+  where o.series_id = any(%(ids)s::text[])
+    and o.period_end <= (%(cutoff)s at time zone 'Asia/Seoul')::date
+    and o.period_end >  (%(cutoff)s at time zone 'Asia/Seoul')::date - 20
+    and o.first_observed_at <= %(cutoff)s
+  order by o.series_id, o.period_end, o.last_observed_at desc
+)
+select series_id, period_end, value, unit from (
+  select l.*, row_number() over (partition by series_id order by period_end desc) as rn from latest l
+) x where rn <= 2
+order by series_id, period_end desc
+"""
+
+DR_CELLS_SQL = "select type, sector, size, relative, ci_low, ci_high, n from air.disclosure_reaction_cells"
+DR_STOCKS_SQL = """
+select stock_code, sector, size, as_of from air.disclosure_reaction_stocks where stock_code = any(%(codes)s::text[])
+"""
+DR_RECENT_SQL = """
+select stock_code, type, effective_date, ar1, overlapped, n_total
+from air.disclosure_reaction_recent where stock_code = any(%(codes)s::text[])
+"""
+
+# family 별 달력 중요도 ★1~3 (calendar-importance-v1, 마이그레이션 23). 반응 측정이 아니라 발표 자체의 우선순위
+CALENDAR_SQL = """
+select split_part(variant_key, '|', 1) as family, max(calendar_stars) as stars, bool_or(calendar_is_proxy) as proxy
+from air.event_sector_impact_profiles where calendar_stars is not null group by 1
 """
 
 CHUNKS_SQL = """
@@ -277,9 +320,11 @@ class SupabaseRepository:
     def _detect_missing(self) -> set[str]:
         rows = self._all(
             "select t from unnest(%(names)s::text[]) t where to_regclass('air.' || t) is null",
-            {"names": list(NEW_TABLES)},
+            {"names": list(NEW_TABLES) + list(OTHER_TABLES)},
         )
-        return {r["t"] for r in rows}
+        absent = {r["t"] for r in rows}
+        self.absent_other = absent & set(OTHER_TABLES)
+        return absent & set(NEW_TABLES)
 
     def _all(self, sql: str, params: dict[str, Any]) -> list[dict]:
         with self.conn.cursor() as cur:
@@ -327,10 +372,30 @@ class SupabaseRepository:
             return []
         return self._all(SCHEDULE_IMPACTS_SQL, {"evs": event_version_ids, "ids": instrument_ids})
 
-    def anomalies(self, instrument_ids, since, cutoff):
+    def anomalies(self, instrument_ids, since, cutoff, scope):
         if not instrument_ids:
             return []
-        return self._all(ANOMALIES_SQL, {"ids": instrument_ids, "since": since, "cutoff": cutoff})
+        return self._all(ANOMALIES_SQL, {"ids": instrument_ids, "since": since, "cutoff": cutoff, "scope": scope})
+
+    # -- 다른 흐름이 채운 표 -------------------------------------------------
+    def daily_rates(self, series_ids, cutoff):
+        if "economic_observations" in self.absent_other or not series_ids:
+            return []
+        return self._all(DAILY_RATES_SQL, {"ids": series_ids, "cutoff": cutoff})
+
+    def disclosure_reactions(self, stock_codes):
+        empty = {"cells": [], "stocks": [], "recent": []}
+        if self.absent_other & {"disclosure_reaction_cells", "disclosure_reaction_stocks", "disclosure_reaction_recent"}:
+            return empty
+        codes = [c for c in stock_codes if c.isdigit()]
+        if not codes:
+            return empty
+        return {"cells": self._all(DR_CELLS_SQL, {}), "stocks": self._all(DR_STOCKS_SQL, {"codes": codes}),
+                "recent": self._all(DR_RECENT_SQL, {"codes": codes})}
+
+    def calendar_importance(self):
+        rows = self._all(CALENDAR_SQL, {})
+        return {r["family"]: {"stars": int(r["stars"]), "proxy": bool(r["proxy"])} for r in rows if r.get("stars")}
 
     # -- RAG -----------------------------------------------------------------
     def search_chunks(self, query_text, query_embedding, instrument_ids, since, cutoff, limit, include_market):

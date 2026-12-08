@@ -27,7 +27,10 @@ SUBJECT_KO = {
     "KOSPI": "코스피", "KOSDAQ": "코스닥", "SPX": "S&P500", "NDX": "나스닥100", "DJI": "다우",
     "SOX": "필라델피아 반도체", "ES": "S&P500 선물", "NQ": "나스닥100 선물", "KOSPI200F": "코스피200 선물",
     "USDKRW": "원·달러 환율", "DXY": "달러인덱스", "UST10Y": "미국채 10년", "UST2Y": "미국채 2년",
-    "KTB3Y": "국고채 3년", "WTI": "WTI 유가", "GOLD": "금",
+    "KTB3Y": "국고채 3년", "KTB10Y": "국고채 10년", "WTI": "WTI 유가", "GOLD": "금",
+    # 미국 지수·달러·원유는 ETF 가격으로 대신한다 (2026-12-08). 이름에 ETF 임을 드러낸다
+    "SPY": "S&P500 ETF(SPY)", "QQQ": "나스닥100 ETF(QQQ)", "DIA": "다우 ETF(DIA)", "SOXX": "반도체 ETF(SOXX)",
+    "UUP": "달러 ETF(UUP)", "USO": "원유 ETF(USO)",
 }
 
 
@@ -61,7 +64,7 @@ def quote_display(row: dict, name: str) -> str:
     price = num(row["price"])
     unit = row["unit"]
     if row["subject_kind"] == "fx":   # 환율은 소수 둘째 자리까지
-        shown = f"{price:,.2f}원" if unit == "KRW" else f"{price:,.2f} {unit}"
+        shown = f"{price:,.2f}원" if unit == "KRW" else fmt_price(price, unit)
     else:
         shown = fmt_price(price, unit)
     parts = [f"{name} {shown}"]
@@ -77,6 +80,17 @@ def quote_display(row: dict, name: str) -> str:
         parts.append(f"거래량 20일 평균의 {vol / avg:.1f}배")
     session = SESSION_KO.get(row["session"], row["session"])
     tag = " 잠정" if row["is_provisional"] else ""
+    if row.get("source") == "ECOS":   # 일별 값: 시각이 아니라 날짜. 비교 대상 날짜도 붙인다
+        prev_d = row.get("prev_date")
+        base = f" (비교 {prev_d:%m/%d})" if isinstance(prev_d, date) else ""
+        parts.append(f"· {row['as_of'].astimezone(KST):%m/%d} 종가{base} · 출처 한국은행 ECOS")
+        return " ".join(parts).replace("(전일 대비", "(전 거래일 대비")
+    if row["session"] == "close":   # 종가는 시각 대신 그 시장의 날짜 (미국 12/07 종가 = 한국 12/08 06:00)
+        from .slots import NY
+        us = unit == "USD" or str(row.get("source") or "").startswith("FRED")
+        tz, where = (NY, "뉴욕 ") if us else (KST, "")
+        parts.append(f"· {where}{row['as_of'].astimezone(tz):%m/%d} 종가")
+        return " ".join(parts)
     parts.append(f"· {session}{tag} · {kst_stamp(row['as_of'])} 기준")
     return " ".join(parts)
 
@@ -138,16 +152,20 @@ def impact_display(link: dict) -> str | None:
 
 
 def schedule_display(row: dict) -> str:
+    from .schedule_importance import label
     ts = row["scheduled_at"]
     when = ts.astimezone(KST).strftime("%m/%d") + " (시각 미정)" if row.get("date_only") else kst_stamp(ts)
-    return f"{when} {row['label_ko']}: {row['title']}"
+    text = f"{when} {row['label_ko']}: {row['title']}"
+    imp = label(row.get("calendar_stars"), row.get("calendar_is_proxy"))
+    return f"{text} · {imp}" if imp else text
 
 
 def anomaly_display(row: dict, name: str) -> str:
     direction = "급등" if row["direction"] == "up" else "급락"
     td = row["trade_date"]
     day = td.strftime("%m/%d") if isinstance(td, date) else str(td)
-    parts = [f"{name} {day} 이상 {direction} 판정"]
+    basis = "종가 기준 " if row.get("signal_scope") == "close" else ""
+    parts = [f"{name} {day} {basis}이상 {direction} 판정"]
     if row.get("excess_return") is not None:
         parts.append(f"시장 대비 초과수익률 {num(row['excess_return']) * 100:+.2f}%")
     if row.get("z_score") is not None:

@@ -181,5 +181,141 @@ class RenderTest(unittest.TestCase):
         self.assertEqual((res["status"], w.calls), ("verified", 2))
 
 
+
+class AnomalySlotTest(unittest.TestCase):
+    """2026-12-08 사용자 결정: 종가 판정은 밤 브리핑에만, 장중 판정은 브리핑에 넣지 않는다."""
+
+    class Repo(DemoRepository):
+        def __init__(self, day):
+            super().__init__(day)
+            self.scopes = []
+
+        def anomalies(self, ids, since, cutoff, scope):
+            self.scopes.append(scope)
+            from air_briefing.demo import U_SAMSUNG
+            return [{"signal_id": "s1", "instrument_id": U_SAMSUNG, "trade_date": cutoff.date(), "direction": "up",
+                     "signal_kind": "price", "signal_scope": scope, "raw_return": 0.071, "excess_return": 0.052,
+                     "index_code": "001", "z_score": 4.2, "judged_at": cutoff}]
+
+    def run_slot(self, slot, hh, mm):
+        at = datetime(2026, 12, 8, hh, mm, tzinfo=KST)
+        repo = self.Repo(at.date())
+        ctx = build_context(repo, "u1", slot, at, CFG)
+        samsung = next(h for h in ctx["holdings"] if h["symbol"] == "005930")
+        return repo.scopes, [ctx["facts"][f]["display"] for f in samsung["fact_ids"]["anomalies"]]
+
+    def test_night_has_close_anomalies_only(self):
+        scopes, shown = self.run_slot("night", 22, 30)
+        self.assertEqual(scopes, ["close"])
+        self.assertEqual(len(shown), 1)
+        self.assertIn("종가 기준 이상 급등 판정", shown[0])
+
+    def test_other_slots_have_none(self):
+        for slot, hh, mm in [("morning", 7, 30), ("midday", 12, 30), ("close", 16, 10)]:
+            scopes, shown = self.run_slot(slot, hh, mm)
+            self.assertEqual((scopes, shown), ([], []), slot)
+
+
+class EcosRateTest(unittest.TestCase):
+    """실시간 시세가 없는 환율·국고채는 ECOS 일별 종가(economic_observations)로 채운다 (2026-12-08)."""
+
+    def test_ktb10y_from_ecos_with_dates(self):
+        ctx = ctx_at("midday")
+        f = ctx["facts"][fid_by(ctx, "국고채 10년")]
+        self.assertEqual(f["source"], "ECOS")
+        self.assertIn("3.10% (전 거래일 대비 -2bp) · 12/07 종가 (비교 12/04) · 출처 한국은행 ECOS", f["display"])
+
+    def test_realtime_quote_wins_over_ecos(self):
+        ctx = ctx_at("midday")
+        f = ctx["facts"][fid_by(ctx, "원·달러 환율")]
+        self.assertEqual(f["source"], "demo")
+        self.assertEqual(sum("원·달러 환율" in x["display"] for x in ctx["facts"].values()), 1)
+
+    def test_morning_fx_from_ecos(self):
+        ctx = ctx_at("morning", datetime(2026, 12, 8, 7, 30, tzinfo=KST))
+        f = ctx["facts"][fid_by(ctx, "원·달러 환율")]
+        self.assertIn("1,388.10원 (+0.47%) · 12/07 종가", f["display"])
+
+    def test_ecos_value_not_used_before_its_day(self):
+        # 12/07 값은 12/07 마감 전에는 없다 (12/04 값만, 비교 대상 없음)
+        from air_briefing.context import ecos_quote_rows
+        repo = DemoRepository(datetime(2026, 12, 8).date())
+        rows = repo.daily_rates(["KR_USDKRW_CLOSE"], datetime(2026, 12, 6, 12, 0, tzinfo=KST))
+        out = ecos_quote_rows(rows, {"KR_USDKRW_CLOSE": ("fx", "USDKRW")})
+        self.assertEqual(out[0]["as_of"].date().isoformat(), "2026-12-04")
+        self.assertIsNone(out[0]["prev_close"])
+
+
+class DisclosureReactionTest(unittest.TestCase):
+    """데이터팀 공시 반응 측정(마이그레이션 22·23)을 공시 사건에 붙인다."""
+
+    def test_doosan_contract_gets_type_multiplier_and_history(self):
+        ctx = ctx_at("close", datetime(2026, 12, 8, 16, 10, tzinfo=KST))
+        doosan = next(h for h in ctx["holdings"] if h["symbol"] == "034020")
+        impact = ctx["facts"][doosan["fact_ids"]["events"][0]]["links"]["034020"]["impact"]
+        self.assertIn("공시 유형 '공급계약체결' 반영일 평소 대비 1.18배 (95% 구간 1.12~1.24, 4,986건", impact)
+        self.assertIn("26/12/01 +2.8%, 26/10/01 -0.9% (전체 23건)", impact)
+
+    def test_history_excludes_same_or_later_days(self):
+        from datetime import date
+        from air_briefing import disclosure_reaction as dr
+        t = dr.ReactionTable(**DemoRepository().disclosure_reactions(["034020"]))
+        hist, total = t.history("034020", "공급계약체결", date(2026, 12, 1))
+        self.assertEqual(([str(r["effective_date"]) for r in hist], total), (["2026-10-01"], 22))
+
+    def test_unmeasured_disclosure_gets_nothing(self):
+        from datetime import date
+        from air_briefing import disclosure_reaction as dr
+        t = dr.ReactionTable(**DemoRepository().disclosure_reactions(["034020"]))
+        self.assertIsNone(dr.display(t, "034020", "주권매매거래정지(단일판매공급계약)", date(2026, 12, 8)))
+        self.assertIsNone(dr.display(t, "034020", "[기재정정]단일판매ㆍ공급계약체결", date(2026, 12, 8)))
+        self.assertIsNone(dr.display(t, "NVDA", "단일판매ㆍ공급계약체결", date(2026, 12, 8)))
+
+    def test_type_rules_match_data_team_module(self):
+        import sys
+        root = Path(__file__).resolve().parents[2] / "analysis" / "event-reaction"
+        try:
+            sys.path.insert(0, str(root))
+            import analyze_disclosure_reaction as canon
+        except Exception as e:  # numpy·pandas·duckdb 없으면 건너뜀
+            self.skipTest(f"데이터팀 모듈을 불러오지 못함: {e}")
+        finally:
+            sys.path.remove(str(root))
+        from air_briefing import disclosure_reaction as dr
+        titles = ["연결재무제표기준영업(잠정)실적(공정공시)", "결산실적공시예고", "단일판매ㆍ공급계약체결",
+                  "단일판매ㆍ공급계약해지", "현금ㆍ현물배당결정", "유상증자결정", "무상증자결정", "유무상증자결정",
+                  "감자결정", "주요사항보고서(자기주식취득결정)", "자기주식처분결정", "자기주식취득신탁계약체결결정",
+                  "자기주식취득신탁계약해지결정", "[기재정정]단일판매ㆍ공급계약체결", "투자판단관련주요경영사항",
+                  "매출액또는손익구조30%(대규모법인은15%)이상변동", "영업실적등에대한전망(공정공시)", ""]
+        self.assertEqual([dr.event_type(t) for t in titles], [canon.event_type(t) for t in titles])
+        self.assertEqual(dr.EXCLUDE, canon.EXCLUDE)
+
+
+class ScheduleImportanceTest(unittest.TestCase):
+    def test_important_release_first_with_label(self):
+        ctx = ctx_at("close", datetime(2026, 12, 8, 16, 10, tzinfo=KST))
+        shown = [ctx["facts"][s]["display"] for s in ctx["schedule"]]
+        self.assertIn("국내총생산", shown[0])            # ★3 GDP 08:00 이 ★없음 M2 07:00 보다 앞
+        self.assertIn("달력 중요도 높음(★3)", shown[0])
+        self.assertNotIn("★", shown[1])                  # M2 는 family 가 없다 (추측하지 않음)
+
+    def test_unknown_indicator_is_none_not_error(self):
+        from air_briefing import schedule_importance as si
+        self.assertEqual(si.family_of("KR:BOK:PPI:2026-11:preliminary"), "PPI")
+        self.assertIsNone(si.family_of("KR:MODS:LABOR:2026-11:release"))   # 흐름 2 가 아직 모르는 지표
+        self.assertIsNone(si.family_of("005930:1:abc"))
+
+
+class FlowNormTest(unittest.TestCase):
+    def test_only_final_values_compared_to_yearly_distribution(self):
+        from air_briefing.context import flow_norm_note
+        norms = CFG["market_flow_norms"]["values"]
+        row = {"subject_code": "KOSPI", "investor": "foreign", "net_value": -50000, "unit": "KRW_100M",
+               "is_provisional": False}
+        self.assertEqual(flow_norm_note(row, norms), "최근 1년 하루 순매수 분포의 하위 5%보다 큰 순매도")
+        self.assertIsNone(flow_norm_note({**row, "is_provisional": True}, norms))
+        self.assertIsNone(flow_norm_note({**row, "net_value": -4902}, norms))
+
+
 if __name__ == "__main__":
     unittest.main()

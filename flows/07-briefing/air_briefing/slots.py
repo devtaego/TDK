@@ -11,15 +11,18 @@
 겨울(11월 첫 일요일 ~ 3월 둘째 일요일)에는 **아직 프리마켓**이다.
 그래서 "취침 전 = 정규장 초반" 이라고 프롬프트에 박아 두면 겨울 내내 틀린다.
 
-공휴일은 보지 않는다 (평일 = 장 열림으로 근사). 거래일 캘린더(`shared/universe`)는
-과거·당일만 답하므로, 여기서는 "직전 평일 15:30" 으로 전 거래일 장마감을 잡는다.
-연휴 다음 날 아침 브리핑은 창이 하루 짧아질 수 있다 — README 의 남은 일에 적었다.
+국내 휴장일은 `krx_calendar` (데이터팀 `shared/universe/holidays.json`) 로 본다 (2026-12-08).
+전 거래일 장마감 = "직전 거래일 15:30". 연휴 다음 날 아침에도 연휴 전 마지막 장마감부터 사건을 본다.
+연말 휴장일(12/31 등)은 증시만 쉬고 DART 는 열어서, 그날 공시가 다음 거래일 아침 창에 들어온다.
+미국 공휴일은 아직 보지 않는다 (README 남은 일).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+from . import krx_calendar
 
 KST = ZoneInfo("Asia/Seoul")
 NY = ZoneInfo("America/New_York")
@@ -31,7 +34,8 @@ SESSION_KO = {
     "regular": "정규장",
     "after": "시간외",
     "close": "종가",
-    "overnight": "야간",
+    "overnight": "주간거래",   # 한국 낮에 키움에서 거래되는 미국 주식 (미국 기준 야간). 선물은 이제 안 받는다
+
     "closed": "휴장",
 }
 
@@ -72,9 +76,9 @@ def us_session_at(ts: datetime) -> str:
 
 
 def kr_session_at(ts: datetime) -> str:
-    """국내 주식 세션 (공휴일 무시). 정규장 09:00–15:30, 시간외 15:40–18:00, 장전 08:30–09:00."""
+    """국내 주식 세션. 정규장 09:00–15:30, 시간외 15:40–18:00, 장전 08:30–09:00. 휴장일은 closed."""
     k = ts.astimezone(KST)
-    if k.weekday() >= 5:
+    if not krx_calendar.is_trading_day(k.date()):
         return "closed"
     t = k.time()
     if time(8, 30) <= t < time(9, 0):
@@ -87,15 +91,12 @@ def kr_session_at(ts: datetime) -> str:
 
 
 def previous_kr_close(ts: datetime) -> datetime:
-    """ts 이전의 가장 최근 평일 15:30 KST."""
+    """ts 이전의 가장 최근 거래일 15:30 KST (휴장일 건너뜀)."""
     k = to_kst(ts)
     day = k.date()
-    candidate = datetime.combine(day, time(15, 30), KST)
-    if candidate >= k or day.weekday() >= 5:
-        candidate -= timedelta(days=1)
-    while candidate.weekday() >= 5:
-        candidate -= timedelta(days=1)
-    return candidate
+    if krx_calendar.is_trading_day(day) and datetime.combine(day, time(15, 30), KST) < k:
+        return datetime.combine(day, time(15, 30), KST)
+    return datetime.combine(krx_calendar.previous_trading_day(day), time(15, 30), KST)
 
 
 def _at(day: date, hh: int, mm: int) -> datetime:

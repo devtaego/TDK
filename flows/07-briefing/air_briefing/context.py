@@ -16,16 +16,67 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Callable
 
+from . import disclosure_reaction as dr
 from . import formatting as fm
+from . import krx_calendar
+from . import schedule_importance as si
 from .repository import BriefingRepository
-from .slots import SESSION_KO, build_window, kr_session_at, us_session_at
+from .slots import KST, SESSION_KO, build_window, kr_session_at, us_session_at
 
 Embedder = Callable[[list[str], str], list[list[float]] | None]
 
 KR_INDEXES = {"KOSPI", "KOSDAQ", "KOSPI200F", "KTB3Y"}
+
+
+def ecos_quote_rows(rows: list[dict], series_to_subject: dict[str, list[str]]) -> list[dict]:
+    """ECOS 일별 관측(계열별 최근 2일) → market_quotes 와 같은 모양의 '종가' 행.
+
+    환율은 서울 외환시장 15:30 종가, 국고채는 그날 최종호가 수익률이다. 값의 날짜를 as_of(그날 15:30)로 둔다.
+    """
+    by_series: dict[str, list[dict]] = {}
+    for r in rows:
+        by_series.setdefault(r["series_id"], []).append(r)
+    out = []
+    for sid, obs in by_series.items():
+        if sid not in series_to_subject:
+            continue
+        kind, code = series_to_subject[sid]
+        obs = sorted(obs, key=lambda r: r["period_end"], reverse=True)
+        last = obs[0]
+        prev = obs[1] if len(obs) > 1 else None
+        price = fm.num(last["value"])
+        prev_v = fm.num(prev["value"]) if prev else None
+        out.append({
+            "subject_kind": kind, "subject_code": code, "instrument_id": None, "session": "close",
+            "as_of": datetime.combine(last["period_end"], time(15, 30), KST),
+            "price": price, "prev_close": prev_v,
+            "change_pct": None if prev_v in (None, 0) else round((price - prev_v) / prev_v * 100, 2),
+            "volume": None, "avg_volume_20d": None, "unit": "KRW" if kind == "fx" else "%",
+            "is_provisional": False, "source": "ECOS",
+            "prev_date": prev["period_end"] if prev else None,
+        })
+    return out
+
+
+def flow_norm_note(row: dict, norms: dict) -> str | None:
+    """시장 수급이 최근 1년 하루 분포(키움 ka10051, 2025-12-08~2026-12-07)의 바깥인지. 확정치에만 쓴다.
+
+    장중 잠정치는 하루가 덜 끝난 값이라 하루 전체 분포와 비교하지 않는다.
+    """
+    if row.get("is_provisional") or row.get("unit") != "KRW_100M":
+        return None
+    n = (norms.get(row["subject_code"]) or {}).get(row["investor"])
+    v = fm.num(row.get("net_value"))
+    if not n or v is None:
+        return None
+    if v < n["p5"]:
+        return "최근 1년 하루 순매수 분포의 하위 5%보다 큰 순매도"
+    if v > n["p95"]:
+        return "최근 1년 하루 순매수 분포의 상위 5%보다 큰 순매수"
+    return None
 
 
 class FactBook:
@@ -101,11 +152,20 @@ def build_context(repo: BriefingRepository, user_id: str, slot: str, cutoff_at: 
             }))
         return ids
 
+    flow_norms = cfg.get("market_flow_norms", {}).get("values", {})
+
     def add_flows(rows: list[dict], name: str) -> list[str]:
-        return [book.add("F", f"F:{r['subject_kind']}:{r['subject_code']}:{r['investor']}:{r['as_of']}", {
-            "kind": "flow", "subject": r["subject_code"], "display": fm.flow_display(r, name),
-            "as_of": r["as_of"], "provisional": bool(r["is_provisional"]), "source": r["source"],
-        }) for r in rows]
+        ids = []
+        for r in rows:
+            display = fm.flow_display(r, name)
+            note = flow_norm_note(r, flow_norms) if r["subject_kind"] == "market" else None
+            if note:
+                display += f" · {note}"
+            ids.append(book.add("F", f"F:{r['subject_kind']}:{r['subject_code']}:{r['investor']}:{r['as_of']}", {
+                "kind": "flow", "subject": r["subject_code"], "display": display,
+                "as_of": r["as_of"], "provisional": bool(r["is_provisional"]), "source": r["source"],
+            }))
+        return ids
 
     def add_event(r: dict) -> str:
         return book.add("E", f"E:{r['event_version_id']}", {
@@ -124,16 +184,34 @@ def build_context(repo: BriefingRepository, user_id: str, slot: str, cutoff_at: 
                 book.facts[existing].setdefault("excerpt", excerpt)
                 ids.append(existing)
                 continue
+            text = f"{c.get('title') or ''} — {excerpt}".strip(" —")
+            if c.get("source_kind") == "news":   # 뉴스는 보도다: 표시에 '보도'·시각을 붙인다 (2026-12-08)
+                body = excerpt.removeprefix(c.get("title") or "").strip(" —")
+                text = f"[보도 {fm.kst_stamp(c['available_at'])}] {c.get('title') or ''}" + (f" — {body}" if body else "")
             ids.append(book.add("D", f"D:{c['chunk_id']}", {
-                "kind": "doc", "type_code": c.get("type_code"), "display": f"{c.get('title') or ''} — {excerpt}".strip(" —"),
+                "kind": "doc", "type_code": c.get("type_code"), "display": text,
                 "as_of": c["available_at"], "provisional": c.get("source_kind") == "news",
                 "url": c.get("canonical_url"), "source_kind": c.get("source_kind"),
             }))
         return ids
 
+    # ---- 0. 국내 휴장일 ------------------------------------------------------
+    today = w.cutoff_at.date()
+    if not krx_calendar.is_trading_day(today) and today.weekday() < 5:
+        missing.append(f"오늘({today:%m/%d})은 국내 증시 휴장일({krx_calendar.holiday_name(today) or '이름 미상'}) — "
+                       "국내 시세·수급은 직전 거래일 값이다")
+    cov = krx_calendar.coverage(today)
+    if cov == "weekday_only":
+        missing.append("국내 휴장일 정보가 이 날짜를 덮지 않는다 (shared/universe/holidays.json) — 평일을 거래일로 봤다")
+
     # ---- 1. 시장 전체 --------------------------------------------------------
     market_subjects = [tuple(s) for s in slot_cfg["market_subjects"]]
     market_quote_rows = repo.quotes(market_subjects, w.cutoff_at, cfg["quote_max_age_hours"])
+    # 실시간 시세가 없으면 ECOS 일별 종가(환율·국고채)로 채운다. 날짜가 붙어 '직전 거래일 값' 임이 드러난다
+    ecos_map = {sid: tuple(subj) for sid, subj in cfg.get("ecos_series", {}).items()}
+    have = {(r["subject_kind"], r["subject_code"]) for r in market_quote_rows}
+    need = [sid for sid, subj in ecos_map.items() if subj in market_subjects and subj not in have]
+    market_quote_rows = market_quote_rows + ecos_quote_rows(repo.daily_rates(need, w.cutoff_at), ecos_map)
     market_quote_ids: list[str] = []
     absent = []
     for kind, code in market_subjects:
@@ -141,11 +219,14 @@ def build_context(repo: BriefingRepository, user_id: str, slot: str, cutoff_at: 
         if not rows:
             absent.append(code)
         market_quote_ids += add_quotes(rows, fm.SUBJECT_KO.get(code, code))
-    if absent and "market_quotes" not in repo.missing_tables:
-        missing.append("시장 시세 없음: " + ", ".join(absent))
+    if absent:
+        missing.append("시장 시세 없음: " + ", ".join(fm.SUBJECT_KO.get(c, c) for c in absent))
 
     flow_subjects = [("market", c) for c in slot_cfg.get("market_flows", [])]
-    market_flow_ids = add_flows(repo.flows(flow_subjects, w.cutoff_at), "")
+    order = {c: n for n, (_, c) in enumerate(flow_subjects)}
+    inv_order = {"foreign": 0, "institution": 1, "individual": 2}
+    market_flow_ids = add_flows(sorted(repo.flows(flow_subjects, w.cutoff_at),
+                                       key=lambda r: (order.get(r["subject_code"], 9), inv_order.get(r["investor"], 9))), "")
     for fid in market_flow_ids:  # 시장 수급은 이름 앞에 시장명을 붙인다
         f = book.facts[fid]
         f["display"] = fm.SUBJECT_KO.get(f["subject"], f["subject"]) + f["display"]
@@ -169,7 +250,11 @@ def build_context(repo: BriefingRepository, user_id: str, slot: str, cutoff_at: 
     flow_rows = repo.flows([("instrument", h["symbol"]) for h in holdings if h.get("currency") == "KRW"], w.cutoff_at) \
         if slot_cfg.get("holding_flows") else []
     event_rows = repo.events_for_instruments(ids, w.events_from, w.cutoff_at)
-    anomaly_rows = repo.anomalies(ids, w.events_from, w.cutoff_at)
+    reactions = dr.ReactionTable(**repo.disclosure_reactions(
+        [h["symbol"] for h in holdings if h.get("currency") == "KRW"]))
+    # 이상 변동은 슬롯 설정이 정한 판정만 (2026-12-08: 종가 판정은 밤 브리핑에만, 장중 판정은 넣지 않음)
+    anomaly_scope = slot_cfg.get("anomaly_scope")
+    anomaly_rows = repo.anomalies(ids, w.events_from, w.cutoff_at, anomaly_scope) if anomaly_scope else []
 
     out_holdings = []
     max_events = cfg.get("max_events_per_holding", 5)
@@ -191,7 +276,12 @@ def build_context(repo: BriefingRepository, user_id: str, slot: str, cutoff_at: 
         mine.sort(key=lambda r: (r["link"] != "direct", -r["available_at"].timestamp()))
         for r in mine[:max_events]:
             fid = add_event(r)
-            link = {"link": r["link"], "impact": fm.impact_display(r)}
+            impact = fm.impact_display(r)
+            if r["link"] == "direct":
+                # 공시라면 데이터팀 공시 반응 측정(유형 배수·이 종목 과거 사례)을 붙인다
+                occurred = r["available_at"].astimezone(KST).date()
+                impact = dr.display(reactions, sym, r["title"], occurred) or impact
+            link = {"link": r["link"], "impact": impact}
             book.facts[fid]["links"][sym] = link
             entry["fact_ids"]["events"].append(fid)
 
@@ -210,10 +300,19 @@ def build_context(repo: BriefingRepository, user_id: str, slot: str, cutoff_at: 
         out_holdings.append(entry)
 
     # ---- 3. 예정 일정 + 내 종목에 대한 과거 반응 -------------------------------
+    # 중요한 발표부터: 달력 중요도(★3 > ★2 > ★1 > 모름), 같으면 시각 순. 최대 max_schedule 개
     sched_rows = repo.schedule(w.cutoff_at, w.schedule_to)
+    cal = repo.calendar_importance() if sched_rows else {}
+    for r in sched_rows:
+        fam = si.family_of(r.get("case_key"))
+        c = cal.get(fam) if fam else None
+        r["calendar_stars"], r["calendar_is_proxy"] = (c["stars"], c["proxy"]) if c else (None, None)
+    sched_rows = sorted(sched_rows, key=lambda r: (-si.sort_score(r["calendar_stars"]), r["scheduled_at"]))
+    sched_rows = sched_rows[:cfg.get("max_schedule", 8)]
     schedule_ids = [book.add("S", f"S:{r['event_version_id']}", {
         "kind": "schedule", "display": fm.schedule_display(r), "as_of": r["scheduled_at"],
-        "provisional": False, "type_code": r["type_code"], "links": {}}) for r in sched_rows]
+        "provisional": False, "type_code": r["type_code"], "importance": r["calendar_stars"],
+        "links": {}}) for r in sched_rows]
     sid_by_ev = {r["event_version_id"]: sid for r, sid in zip(sched_rows, schedule_ids)}
     sym_by_id = {h["instrument_id"]: h["symbol"] for h in holdings}
     entry_by_sym = {e["symbol"]: e for e in out_holdings}
