@@ -42,3 +42,13 @@ def test_market_question_uses_glance(monkeypatch):
     monkeypatch.setattr(market, "market_glance", fake)
     reply, tools = asyncio.run(rule_based("오늘 시장 어때", "normal"))
     assert tools == ["get_market_glance"] and "오른 종목이 708개" in reply
+
+
+def test_stock_search_for_watchlist(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "dart_api_key", "")
+    monkeypatch.setattr(settings, "krx_api_key", "")
+    items = asyncio.run(market.search("엔비"))
+    assert any(x["code"] == "NVDA" for x in items)
+    items = asyncio.run(market.search("삼성"))
+    assert items and all("삼성" in x["name"] or x["code"].isdigit() for x in items)

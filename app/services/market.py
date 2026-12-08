@@ -263,6 +263,24 @@ class MarketService:
             names = {**_listed_names(), **names}
         return _find(t, names)
 
+    async def search(self, q: str, n: int = 8) -> list[dict]:
+        """관심 종목 추가용 이름 검색: 상장사 목록·별칭·보유 종목·미국 주요 종목에서 이름에 q가 들어간 것 (앞부분 일치 먼저)."""
+        t = (q or "").replace(" ", "").lower()
+        if not t:
+            return []
+        listed = _listed if _listed is not None else ((await asyncio.to_thread(_listed_names)) if (settings.dart_enabled or settings.krx_enabled) else {})
+        pool = {**(listed or {}), **NAME_TO_CODE, **_held_names, **{k: v for k, v in US_STOCKS.items() if not k.isascii()}}
+        best: dict[str, tuple] = {}
+        for name, code in pool.items():
+            k = name.replace(" ", "").lower()
+            if t not in k and t != str(code).lower():
+                continue
+            rank = (0 if k == t or str(code).lower() == t else 1 if k.startswith(t) else 2, len(name))
+            if code not in best or rank < best[code][0]:
+                best[code] = (rank, self.name_of(code) if self.name_of(code) != code else name)
+        out = sorted(best.items(), key=lambda x: x[1][0])[:n]
+        return [{"code": c, "name": nm, "us": not c.isdigit()} for c, (_, nm) in out]
+
     def resolve_us(self, text: str) -> str | None:
         """음성 문장에서 미국 종목 티커를 찾는다. 없으면 None."""
         return _find(text.replace(" ", "").lower(), US_STOCKS)

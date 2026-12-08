@@ -286,6 +286,12 @@ async def indices():
     return {"indices": [{"name": q.name, "value": round(q.value, 2), "change_rate": round(q.change_rate, 2)} for q in qs]}
 
 
+@app.get("/v1/stocks/search", dependencies=[Depends(auth)])
+async def stocks_search(q: str = Query(min_length=1, max_length=20)):
+    """관심 종목 추가 화면의 종목 이름 검색 (코스피·코스닥 상장사 + 미국 주요 종목)."""
+    return {"items": await market.search(q)}
+
+
 @app.get("/v1/market/glance", dependencies=[Depends(auth)])
 async def market_glance(user_id: str = "demo"):
     """키바 홈 '오늘 한눈에' 카드용 오늘의 시장 (키움 ka20003·ka90001·ka90009, 3분 캐시). 키가 없거나 실패하면 빈 값."""

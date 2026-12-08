@@ -381,7 +381,7 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .klive b{display:block;font-size:23px;font-weight:800}
 .klive p{margin:10px 0 0;font-size:15px;color:var(--k-mut);font-weight:500;max-width:192px;line-height:1.35}
 .klive .kbtn{margin-top:22px}
-.klive img{position:absolute;right:16px;top:16px;width:84px;height:84px;border-radius:50%}
+.klive img{position:absolute;right:18px;top:18px;width:72px;height:72px;border-radius:50%}
 .kbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:46px;border:0;border-radius:15px;background:linear-gradient(180deg,var(--k-a1),var(--k-a2));color:#fff;font-size:16px;font-weight:600;box-shadow:0 4px 6px rgba(204,0,98,.22);padding:0 24px}
 .kbtn.w{background:#fff;color:var(--k-ink);border:1px solid var(--k-line);box-shadow:var(--k-sh);font-weight:800;font-size:17px}
 /* 듣는 기기 · 다음 브리핑 · 내 자산 */
@@ -467,7 +467,7 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kb .nav{border-top-color:#eeedf1;background:#fff}.kb .nav button{color:#55515b}.kb .nav button i{background:#e7e5ec}
 .kb .nav button.on{color:#e4007f}.kb .nav button.on i{background:#e4007f}
 .kb .noti{background:rgba(255,255,255,.98);border:1px solid var(--k-line)}
-.klive p{max-width:calc(100% - 100px)}.klive b{padding-right:100px}
+.klive p{max-width:calc(100% - 90px)}.klive b{padding-right:90px}
 .kact .txt{min-width:0}.kact b,.kact small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kstat{max-width:calc(100% - 154px);white-space:nowrap;overflow:hidden}
 @media (max-width:380px),(max-height:700px){.kmas img{width:128px;height:auto}.kmas.s img{width:104px;height:auto}.kq img{width:76px;height:auto}.kb .cap{font-size:18px}.kb .me.live{font-size:19px}.kcap{padding:16px 17px!important}.kstop{width:96px}.kact{gap:9px}.kact small{font-size:12px}.ktabs button{font-size:14px}.khd .ttl{font-size:23px}.kcall h1{font-size:30px}.kcall .mas{width:150px;height:150px}.kcall{padding-top:32px}.knext b{font-size:18px}.kasset .kv b{font-size:27px}}
@@ -507,6 +507,8 @@ html.app .scr.kb{background:linear-gradient(180deg,#fff,#fffcfe 66%,#fcf5f9)}
 .kwlh{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.kwlh b{font-size:16px}
 .kwladd{border:0;background:none;color:var(--k-hi,#e4007f);width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:50%}.kwladd.on{background:var(--k-soft)}.kwladd.on svg{transform:rotate(45deg)}
 .kwlc .chips button{border-color:var(--k-a1,#e4007f);color:var(--k-hi,#e4007f);background:#fff;font-weight:700}.kwlc .chips button:not(.on){border-color:var(--k-line);color:var(--k-mut);font-weight:500}
+.khome .kli>svg:last-child{transition:transform .15s}.khome .kli.open>svg:last-child{transform:rotate(180deg)}.khx{padding:4px 4px 12px 52px;font-size:14px;color:var(--k-ink);border-bottom:1px solid var(--k-line)}.khx p{margin:0 0 10px;line-height:1.5}.khxr{display:flex;justify-content:space-between;padding:4px 0}.khxr span{color:var(--k-mut)}.khxs{margin:10px 0 2px;font-size:13px;color:var(--k-mut);font-weight:700}.khxb{display:flex;gap:8px;margin-top:10px}.khxb .kbtn{flex:1;height:40px;font-size:14px;padding:0 8px;white-space:nowrap}
+.kwls{margin-top:12px;padding-top:12px;border-top:1px solid var(--k-line)}.kwls input{width:100%;height:42px;border:1px solid var(--k-line);border-radius:12px;padding:0 12px;font-size:16px;margin-bottom:10px;background:#fff}.kwlc .chips button i{font-style:normal;margin-left:2px;opacity:.7}
 .kwork{display:flex;flex-direction:column;align-items:stretch;gap:10px}.kwork>.k{font-size:14px}.kwt{display:flex;align-items:center;gap:8px;white-space:nowrap}.kwt input{flex:1}.kwt input{min-width:120px;height:38px;border:1px solid var(--k-line);border-radius:10px;padding:0 8px;font-size:16px;background:#fff}
 @media (max-width:380px),(max-height:700px){.kfab{padding:0;width:52px;height:52px;border-radius:26px}.kfab span{display:none}.kfab img{right:-1px;top:-6px;width:52px}}
 /* 홈 화면 앱: 아래 탭 바가 화면 맨 아래(홈 인디케이터 영역)까지 붙게. 떠 보이던 빈 띠 제거 */
@@ -1358,7 +1360,21 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const snap = () => SL[S.slot].snap;
-const opts = () => ({ mode: S.mode, info: S.set.info, hold: S.set.info.hold, watch: S.set.info.watch, news: S.set.info.news, watchList: S.set.watchList });
+const opts = () => ({ mode: S.mode, info: S.set.info, hold: S.set.info.hold, watch: S.set.info.watch, news: S.set.info.news, watchList: S.set.watchList.concat(S.set.watchList.map(wlName)) });
+// 관심 종목: 이 기기에 저장(kiba-wl) + 서버 설정 watchlist에도 보냄 (브리핑·대화가 같은 종목을 보게)
+const WL_US = { '엔비디아': 'NVDA', '테슬라': 'TSLA' };
+function wlName(c) { const w = WL.find(x => x[0] === c); return (S.set.wlNames || {})[c] || (w ? w[1] : c); }
+function wlSrv(c) { return /^\d{6}$/.test(c) ? c : WL_US[c] || (/^[A-Z][A-Z.]{0,5}$/.test(c) ? c : null); }
+function keepWlq() { const i = $('wlq'); if (i && document.activeElement !== i) { i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { } } }
+function wlSave() {
+  try { localStorage.setItem('kiba-wl', JSON.stringify({ list: S.set.watchList, names: S.set.wlNames || {} })); } catch (e) { }
+  if (!API.on) return;
+  fetch('/v1/users/' + API.user + '/settings', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(cur => {
+    if (!cur) return; cur.watchlist = [...new Set(S.set.watchList.map(wlSrv).filter(Boolean))];
+    return fetch('/v1/users/' + API.user + '/settings', { method: 'PUT', headers: apiH(), body: JSON.stringify(cur) });
+  }).then(() => { PV.brief = null; }).catch(() => { });
+}
+try { const w = JSON.parse(localStorage.getItem('kiba-wl') || 'null'); if (w && Array.isArray(w.list)) { S.set.watchList = w.list.slice(0, 10); S.set.wlNames = w.names || {}; } } catch (e) { }
 const sign = (v, f) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
 const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
 const MICSVG = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -1573,13 +1589,23 @@ function demoAlert() {
 }
 // 키바 홈 '오늘 한눈에': 내 계좌 오늘 변화, 다음 브리핑, 가장 최근 알림 (키바가 먼저 챙겨 준다는 걸 첫 화면에서 보여 줌)
 function homeToday() {
-  const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt, al = ezAlerts()[0];
-  const d = Math.round(P.d), dl = wt ? '불러오는 중…' : hide ? '••••' : (d >= 0 ? '+' : '−') + A.won(Math.abs(d)) + ' (' + sign(P.dp, v => v.toFixed(2) + '%') + ')';
+  const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt, al = ezAlerts()[0], op = S.hx;
+  const d = Math.round(P.d), amt = wt ? '불러오는 중…' : hide ? '••••' : (d >= 0 ? '+' : '−') + A.won(Math.abs(d)), pct = wt || hide ? '' : sign(P.dp, v => v.toFixed(2) + '%');
+  // 줄을 누르면 그 자리에서 펼쳐 보여 줌 (다른 화면으로 넘어가지 않음). 펼친 칸 안에 '키바에게 듣기'·'더 보기'
+  const row = (k, icon, b, sm) => `<button class="kli${op === k ? ' open' : ''}" data-hx="${k}" aria-expanded="${op === k}"><span class="kchip s">${ki(icon, 20)}</span><span class="tx"><b>${b}</b><small>${sm}</small></span>${ki('cd', 18)}</button>`;
+  const panel = (k, body) => op === k ? `<div class="khx">${body}</div>` : '';
+  const mv = op === 'acct' && !wt && !hide ? A.sinceChanges(sn, {}).slice().sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3) : [];
+  const g = API.glance || {};
   return `<div class="card khome"><div class="ksec" style="margin:0 0 6px">오늘 한눈에</div>
-    <button class="kli" data-say="오늘 얼마나 벌었어?"><span class="kchip s">${ki('pie', 20)}</span><span class="tx"><b>내 계좌 오늘 <span class="${cls(P.dp)}">${esc(dl.replace(/ \(.*\)$/, ''))}</span></b><small>${wt || hide ? '' : '<span class="' + cls(P.dp) + '">' + esc(sign(P.dp, v => v.toFixed(2) + '%')) + '</span> · '}눌러서 키바에게 듣기</small></span>${ki('cr')}</button>
-    ${API.glance && API.glance.line ? `<button class="kli" data-say="오늘 시장 어때?"><span class="kchip s">${ki('trendup', 20)}</span><span class="tx"><b>오늘 시장</b><small>${esc(API.glance.line)}</small></span>${ki('cr')}</button>` : ''}
-    <button class="kli" data-go="air" data-ktab="brief"><span class="kchip s">${ki('cal', 20)}</span><span class="tx"><b>다음 ${esc(nextBrief())}</b><small>${esc(BRIEF_WHAT[nextBrief.key] || '브리핑 미리 보기')}</small></span>${ki('cr')}</button>
-    <button class="kli" data-go="air" data-ktab="alert"><span class="kchip s">${ki('bell', 20)}</span><span class="tx"><b>${al ? esc(al.title) : '지금은 큰 변화가 없어요'}</b><small>${al ? '최근 알림' : '큰 움직임·중요 공시가 생기면 먼저 알려 드려요'}</small></span>${ki('cr')}</button>
+    ${row('acct', 'pie', `내 계좌 오늘 <span class="${cls(P.dp)}">${esc(amt)}</span>`, pct ? `<span class="${cls(P.dp)}">${esc(pct)}</span> · 눌러서 자세히` : '눌러서 자세히')}
+    ${panel('acct', `${hide || wt ? '' : `<div class="khxr"><span>총 평가금액</span><b>${esc(A.won(Math.round(P.val)))}</b></div><div class="khxr"><span>전체 수익</span><b class="${cls(P.ret)}">${esc((P.pl >= 0 ? '+' : '−') + A.won(Math.abs(Math.round(P.pl))))} (${esc(sign(P.ret, v => v.toFixed(2) + '%'))})</b></div>`}
+      ${mv.length ? `<div class="khxs">오늘 많이 움직인 종목</div>${mv.map(x => `<div class="khxr"><span>${esc(x.s.name)}</span><b class="${cls(x.d)}">${esc(sign(x.d, v => v.toFixed(2) + '%'))}</b></div>`).join('')}` : ''}
+      <div class="khxb"><button class="kbtn w" data-say="오늘 얼마나 벌었어?">${ki('play', 16)} 키바에게 듣기</button></div>`)}
+    ${g.line ? row('mkt', 'trendup', '오늘 시장', esc(g.line)) + panel('mkt', `<p>${esc(g.speech || g.line)}</p><div class="khxb"><button class="kbtn w" data-say="오늘 시장 어때?">${ki('play', 16)} 키바에게 듣기</button></div>`) : ''}
+    ${row('brief', 'cal', '다음 ' + esc(nextBrief()), esc(BRIEF_WHAT[nextBrief.key] || '브리핑 미리 보기'))}
+    ${panel('brief', `<p>${esc(nextBrief())}에 ${esc(BRIEF_WHAT[nextBrief.key] || '오늘 소식')}을 전화처럼 알려 드려요.</p><div class="khxb"><button class="kbtn w" data-replay="${pvSlot()}">${ki('play', 16)} 지금 듣기</button><button class="kbtn w" data-go="air" data-ktab="alarm">${ki('alarm', 16)} 시간 바꾸기</button></div>`)}
+    ${row('alert', 'bell', al ? esc(al.title) : '지금은 큰 변화가 없어요', al ? '최근 알림 · 눌러서 자세히' : '큰 움직임·중요 공시가 생기면 먼저 알려 드려요')}
+    ${panel('alert', al ? `<p>${esc(al.speech || al.sub || al.title)}</p><div class="khxb"><button class="kbtn w" data-pvs="${esc(al.speech || al.title)}">${ki('play', 16)} 듣기</button><button class="kbtn w" data-go="air" data-ktab="alert">${ki('bell', 16)} 알림 모두 보기</button></div>` : `<p>평소보다 크게 움직이거나 중요한 공시가 나오면 여기와 종 아이콘에 먼저 보여 드려요.</p>`)}
   </div>`;
 }
 // 받침에 맞는 조사 (LG에너지솔루션이 / SK하이닉스가). 한글로 안 끝나면 '가'
@@ -2587,8 +2613,8 @@ function micBadge() {
 function kbHead(tab, back, extra) {
   const EZ = isEasy(), t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
   // 일반모드(피그마 최신): 뒤로 · KIBA · 일반/간편 토글 · 알림 종, 탭은 홈·브리핑·설정 (대화 목록은 홈 '지난 대화'로 합침)
-  const bk = tab === 'brief' && S.ktab === 'alarm' && S.alEdit ? 'data-act="alecancel"' : tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : tab === 'talk' && !EZ ? 'data-go="air" data-ktab="home"' : `data-go="${back || 'home'}"`;
-  return `<div class="kstick"><div class="khd"><button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button><b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span>${micBadge()}<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
+  const bk = tab === 'alert' ? 'data-act="alertclose"' : tab === 'brief' && S.ktab === 'alarm' && S.alEdit ? 'data-act="alecancel"' : tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : tab === 'talk' && !EZ ? 'data-go="air" data-ktab="home"' : `data-go="${back || 'home'}"`;
+  return `<div class="kstick"><div class="khd">${tab === 'alert' ? `<button class="kib" ${bk} aria-label="알림 닫기">${ki('x', 20)}</button>` : `<button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button>`}<b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span>${micBadge()}<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
   <nav class="ktabs${EZ ? '' : ' k3'}">${t.filter(x => x[0] !== 'alert' && (EZ || x[0] !== 'talk')).map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
 const kfab = t => isEasy() ? `<div class="ezdock"><button class="ezbar" data-act="talknow">${ki('mic', 24)} ${t || '말하기'}</button></div>` : `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-say.png" alt="" width="54" height="49"></button>`;
@@ -3005,9 +3031,11 @@ function scrSetup() {
   <details class="kmore"><summary><span class="kmorep">더 보기 ${ki('cd', 16)}</span><span class="kmorec">접기 ${ki('cd', 16)}</span></summary>
   <div class="ksec">브리핑 내용</div>
   <div class="card">${INFO.map(([k, n]) => `<div class="row"><span>${n}</span>${tg(S.set.info[k], 'info', k)}</div>`).join('')}</div>
-  <div class="card kwlc"><div class="kwlh"><b>관심 종목</b><button class="kwladd${S.wlEdit ? ' on' : ''}" data-act="wledit" aria-label="${S.wlEdit ? '관심 종목 편집 끝내기' : '관심 종목 추가'}" aria-pressed="${!!S.wlEdit}">${ki('plus', 24)}</button></div>
-    <div class="chips">${(S.wlEdit ? WL : WL.filter(([c]) => S.set.watchList.includes(c))).map(([c, n]) => `<button data-wl="${esc(c)}" class="${S.set.watchList.includes(c) ? 'on' : ''}"${S.wlEdit ? ` aria-pressed="${S.set.watchList.includes(c)}"` : ''}>${esc(n)}</button>`).join('') || '<span class="k">＋를 눌러 관심 종목을 골라 주세요</span>'}</div>
-    ${S.wlEdit ? '<div class="k" style="margin-top:8px">누르면 넣고 빼요. 다 고르셨으면 ＋를 다시 눌러 주세요.</div>' : ''}</div>
+  <div class="card kwlc"><div class="kwlh"><b>관심 종목</b><button class="kwladd${S.wlEdit ? ' on' : ''}" data-act="wledit" aria-label="${S.wlEdit ? '관심 종목 추가 끝내기' : '관심 종목 추가'}" aria-pressed="${!!S.wlEdit}">${ki('plus', 24)}</button></div>
+    <div class="chips">${S.set.watchList.map(c => `<button data-wl="${esc(c)}" class="on" aria-label="${esc(wlName(c))} 관심 종목에서 빼기">${esc(wlName(c))} <i aria-hidden="true">×</i></button>`).join('') || '<span class="k">＋를 눌러 관심 종목을 추가해 주세요</span>'}</div>
+    ${S.wlEdit ? `<div class="kwls"><input id="wlq" placeholder="종목 이름 검색 (예: 카카오뱅크)" autocomplete="off" enterkeyhint="search" aria-label="관심 종목 검색" value="${esc(S.wlQ || '')}">
+      <div class="chips">${(S.wlRes && S.wlQ ? S.wlRes : WL.map(([code, name]) => ({ code, name }))).filter(x => !S.set.watchList.includes(x.code)).slice(0, 8).map(x => `<button data-wladd="${esc(x.code)}" data-wlname="${esc(x.name)}">＋ ${esc(x.name)}</button>`).join('') || `<span class="k">${S.wlQ ? (S.wlBusy ? '찾는 중이에요…' : '맞는 종목이 없어요') : ''}</span>`}</div>
+      <div class="k" style="margin-top:6px">${S.set.watchList.length >= 10 ? '관심 종목은 10개까지 넣을 수 있어요.' : '누르면 추가돼요. 칩의 ×를 누르면 빠져요.'}</div></div>` : ''}</div>
   ${vpCard()}
   <div class="card kwork"><span class="k">근무 시간 (이때는 알림을 진동으로만)</span><span class="kwt"><input type="time" id="wf" value="${S.set.workFrom}" aria-label="근무 시작"> ~ <input type="time" id="wt" value="${S.set.workTo}" aria-label="근무 끝"></span></div>
   <div class="card"><div class="row"><span>글자로 물으면 소리 없이 답하기<br><span class="k">화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요</span></span>${tg(S.set.quietType !== false, 'opt', 'quietType')}</div></div>
@@ -3478,7 +3506,7 @@ document.addEventListener('click', e => {
   }
   if (d.say && qkEnd.skipClick && Date.now() - qkEnd.skipClick < 400) return;
   if (d.mode && segEnd.skipClick && Date.now() - segEnd.skipClick < 400) return;
-  if (d.go) { if (d.go === 'talk' && !S.talk) return; if (d.ktab) { S.ktab = d.ktab; S.thread = null; S.alEdit = null; } if (d.go === 'setup') S.ssub = null; else if (d.go === 'air' && S.screen !== 'air') S.ktab = 'home'; S.screen = d.go; S.note = ''; render(); const b = $('scr').querySelector('.body'); if (b && d.ktab) b.scrollTop = 0; return; }
+  if (d.go) { if (d.go === 'talk' && !S.talk) return; if (d.ktab === 'alert' && !(S.screen === 'air' && S.ktab === 'alert')) S.alertFrom = { screen: S.screen, ktab: S.ktab, ssub: S.ssub }; if (d.ktab) { S.ktab = d.ktab; S.thread = null; S.alEdit = null; } if (d.go === 'setup') S.ssub = null; else if (d.go === 'air' && S.screen !== 'air' && !d.ktab) S.ktab = 'home'; /* 다른 화면에서 키바로 올 때만 홈으로. 종·탭처럼 갈 탭이 정해져 있으면 그 탭으로 */ S.screen = d.go; S.note = ''; render(); const b = $('scr').querySelector('.body'); if (b && d.ktab) b.scrollTop = 0; return; }
   if (d.slot) { try { ac(); } catch (x) { } trigger(d.slot); return; }
   if (d.mode) { setMode(d.mode); return; }
   if (d.say) { submit(d.say); return; }
@@ -3488,6 +3516,7 @@ document.addEventListener('click', e => {
   if (d.bday) { S.bday = d.bday; render(); return; }
   if (d.ezsay != null) { const L = S.thread === 'cur' && S.talk ? S.talk.log : (pastLoad().find(p => p.t0 === S.thread) || { log: [] }).log, m = L[+d.ezsay]; if (m && m.a) playOne(m.a); return; }
   if (d.relog != null && S.talk) { bargeIn(); const m = S.talk.log[+d.relog]; if (m && m.a) { S.talk.cap = m.a; render(); say(m.a, render); } return; }
+  if (d.act === 'alertclose') { const f = S.alertFrom || { screen: 'air', ktab: 'home' }; S.alertFrom = null; S.screen = f.screen === 'air' || f.screen === 'setup' ? f.screen : 'air'; S.ktab = f.ktab && f.ktab !== 'alert' ? f.ktab : 'home'; if (f.ssub !== undefined) S.ssub = f.ssub; render(); return; }
   if (d.act === 'alecancel') { S.alEdit = null; render(); return; }
   if (d.aledit) { const al = S.set.alarms[d.aledit], wkd = SL[d.aledit].day === '평일'; S.alEdit = { k: d.aledit, t: al.t, days: (al.days || (wkd ? S.set.days : ['토', '일'].filter(x => d.aledit === 'sat' ? x === '토' : x === '일'))).slice(), call: al.call !== false, snooze: !!al.snooze }; render(); const b = $('scr').querySelector('.body'); if (b) b.scrollTop = 0; return; }
   if (d.aled && S.alEdit) { const L = S.alEdit.days, i = L.indexOf(d.aled); i >= 0 ? L.splice(i, 1) : L.push(d.aled); L.sort((x, y) => DAYS.indexOf(x) - DAYS.indexOf(y)); render(); return; }
@@ -3497,7 +3526,10 @@ document.addEventListener('click', e => {
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; render(); return; }
   if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
   if (d.act === 'wledit') { S.wlEdit = !S.wlEdit; render(); return; }
-  if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; render(); return; }
+  if (d.hx) { S.hx = S.hx === d.hx ? null : d.hx; render(); return; }
+  if (d.pvs) { playOne(d.pvs); return; }
+  if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; wlSave(); render(); return; }
+  if (d.wladd) { const L = S.set.watchList; if (L.length < 10 && !L.includes(d.wladd)) { L.push(d.wladd); S.set.wlNames = Object.assign({}, S.set.wlNames, { [d.wladd]: d.wlname || d.wladd }); S.rows = null; wlSave(); } render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
   if (d.order) { openOrder(d.order); return; }
   if (S.order && S.screen === 'order') {
@@ -3585,7 +3617,11 @@ document.addEventListener('change', e => {
   else if (t.id === 'wf') S.set.workFrom = t.value;
   else if (t.id === 'wt') S.set.workTo = t.value;
 });
-document.addEventListener('input', e => { if (e.target.id === 'rate') { S.set.rate = +e.target.value; $('ratev').textContent = S.set.rate.toFixed(2) + '배'; } });
+document.addEventListener('input', e => {
+  if (e.target.id === 'wlq') { S.wlQ = e.target.value.trim(); clearTimeout(S.wlT); if (!S.wlQ) { S.wlRes = null; render(); return; }
+    S.wlT = setTimeout(() => { const q = S.wlQ; if (API.on) { S.wlBusy = true; fetch('/v1/stocks/search?q=' + encodeURIComponent(q), { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (q === S.wlQ) { S.wlRes = j ? j.items : []; S.wlBusy = false; render(); keepWlq(); } }).catch(() => { S.wlBusy = false; }); }
+      else { S.wlRes = WL.filter(([c, n]) => n.includes(q)).map(([code, name]) => ({ code, name })); render(); keepWlq(); } }, 250); return; }
+  if (e.target.id === 'rate') { S.set.rate = +e.target.value; $('ratev').textContent = S.set.rate.toFixed(2) + '배'; } });
 $('snapf').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (!f) return; f.text().then(t => useSnap(t, true)); e.target.value = ''; });
 $('snapp').addEventListener('click', () => useSnap($('snapt').value, true));
 $('snapr').addEventListener('click', () => { A.resetSnapshot(); S.snapAt = ''; S.rows = null; try { localStorage.removeItem('kiba-snap'); } catch (e) { } render(); });
