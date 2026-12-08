@@ -39,7 +39,9 @@
 | `25_schedule_labor_industry_na.sql` | `air.sync_bok_schedule` 가 새 키·유형을 받게 (마이그레이션 04 그대로 + 허용 범위만). 운영 함수가 04 와 같은 것을 12-08 확인 (md5) |
 | `instrument_impact.sql` | 지표 → family `ind` CTE 에 세 줄 |
 
-**운영 적재 순서:** 마이그레이션 25 적용 → `collect_bok_schedule.py --publish`. 25 없이 `--publish` 하면 새 키에서 `Invalid BOK schedule record` 로 전체가 거절된다 (한 배치가 한 트랜잭션).
+**운영 적재 순서:** 마이그레이션 25 적용 → `collect_bok_schedule.py --publish`.
+**마이그레이션 25 는 2026-12-08 운영에 적용했다** (`25_schedule_labor_industry_na`, 사용자 지시). 적용 전 운영 함수 md5 = 04, 적용 뒤 LABOR 한 건을 넣고 되돌리는 시험에서 created 1.
+남은 것: 이 코드로 `--publish` 를 **서버 일정**에 넣기 (지금 PC `AIR-BOK-Schedule` 은 data_analysis 코드라 새 지표를 만들지 않는다). 25 없이 `--publish` 하면 새 키에서 `Invalid BOK schedule record` 로 전체가 거절된다 (한 배치가 한 트랜잭션).
 운영 적재·정기 실행은 다른 배치와 같이 상시 런너에서 (공백_해결방법 3번). data_analysis 쪽 `AIR-BOK-Schedule` 이 이 코드를 쓰려면 그쪽 폴더에도 같은 변경이 필요하다.
 
 ---

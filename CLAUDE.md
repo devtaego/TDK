@@ -45,5 +45,6 @@ pytest -q
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체
 - 알림 푸시(APNs) 및 사용자별 인증
 - 구조화 브리핑 '시장 전체 외국인·기관 순매수': 오늘 값은 키움 ka10051 을 직접 부른다 (amt_qty_tp=0 이 금액·억원, base_dt 필수, 종합 행 inds_cd 001/101 — stex_tp=1(KRX)이면 접미사 없음, 3(통합)이면 _AL). 1년 분포 기준은 analysis-data evidence/flows/market_investor_check.json. 상세 pipeline/kiwoom_flows/README.md
-- 공시 본문 속 예정일을 브리핑 '다가오는 일정'에 붙이기: air 예정 일정 표 적재(마이그레이션) + air_db 읽기 + 매일 갱신 실행기(서버). 상세 pipeline/disclosure_schedule/README.md
+- 공시 본문 속 예정일을 브리핑 '다가오는 일정'에 붙이기: 기존 air.events/event_versions(stage='scheduled', scope_kind='issuer') + event_targets 에 넣는 동기화 함수(IR 유형 추가) + UPCOMING_SQL 에서 내 종목만 거르기. 상세 pipeline/disclosure_schedule/README.md
+- 서버 일정(상시 런너)에 넣을 것: calendar_sync --publish(마이그레이션 25 운영 적용됨 12-08), ecos_market --daily --publish(평일 09:40·17:40), disclosure_schedule --list-start <어제>(하루 1번 이상). 사용자 PC 는 실행기로 쓰지 않는다
 - 1년보다 오래된 환율·국고채 질문: Supabase 에는 최근 1년만 있으므로 ECOS 를 그때 불러 답한다 (앱 서버 .env 에 ECOS_API_KEY 필요). 통계표·항목은 pipeline/ecos_market/README.md

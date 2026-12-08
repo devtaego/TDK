@@ -81,7 +81,15 @@ python $py --out-root $ad
 ## 해야 할 일 (하지 않은 것)
 
 - **매일 갱신**: `--list-start <어제> --list-end <오늘>` 한 번이면 새 공시와 새 정정 공시를 받는다 (정정은 새 접수번호로 목록에 나온다). 서버 일정에 넣어야 한다. 사용자 PC 는 실행기로 쓰지 않는다.
-- **운영 Supabase 적재는 하지 않았다.** 앱이 쓰려면 `is_current` 행 중 오늘 이후 날짜를 `air` 스키마의 예정 일정 표(경제지표 일정과 같은 자리)에 넣는 마이그레이션·동기화 함수가 필요하다. 표 모양은 팀이 정한다.
+- **서버 일정에 넣기**: 위 매일 갱신을 상시 런너에 등록 (경제지표 일정·환율국고채와 같이).
+- **운영 Supabase 적재는 하지 않았다.** 새 표는 필요 없다. 경제지표 일정이 이미 들어가는 **`air.events` + `air.event_versions`(stage='scheduled')** 에
+  공시 일정도 넣으면 된다 (2026-12-08 운영 조회). 지금 그 자리에는 시장 전체(`scope_kind='market'`) 경제지표 일정 13건만 있고,
+  종목 공시는 `scope_kind='issuer'` + `air.event_targets`(instrument_id) 로 이미 쓰는 모양이다 (지난 공시 'announced' 78건). 필요한 것:
+  - 동기화 함수 (예: `air.sync_disclosure_schedule(jsonb)`, `sync_bok_schedule` 과 같은 방식: 키로 찾고 바뀌면 revision 을 올린다).
+    키 예: `KR:KIND:<chain_first_doc_no>:LISTING` — 공시 한 건에 날짜가 여럿이라(납입일·상장일) 필드마다 사건 하나. 정정은 같은 키의 새 revision
+  - 유형: 유상증자 → `CAPITAL.EQUITY_ISSUE`, 주총 → `GOVERNANCE.MEETING_VOTE` 는 있다. **IR 유형은 `event_types` 에 없다** → 추가 필요
+  - `event_targets` 에 종목 연결 (`kind_code` → `stock_code` → `air.instruments`)
+  - 앱 `UPCOMING_SQL` 은 `case_key like 'KR:%'` 인 scheduled 를 전부 읽고 종목은 업종 영향 표로만 붙인다 → 종목 공시 일정은 `event_targets` 로 내 종목만 거르게 바꿔야 한다
 - **앱 서버는 건드리지 않았다.** 브리핑 '다가오는 일정'에 내 종목의 납입일·신주 상장일·주총·IR 을 붙이려면 `app/clients/air_db.py` 에서 위 표를 읽는 코드가 필요하다.
 - data_analysis 결산실적 예고 수집기의 첫 option 문제(위)를 데이터팀에 전달.
 
