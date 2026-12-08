@@ -213,9 +213,13 @@ async def diag(req: DiagReq):
     m = req.m
     if os.getenv("KIBA_DIAG_TEXT") != "1":  # 들은 말은 기본으로 남기지 않음: 한글·숫자 덩어리는 글자 수로만
         import re
-        k = re.match(r"(ns final |ns order |ns barge |wd text |ns (?!state |err ))", m)
-        m = k.group(1) + f"[{len(''.join(m[k.end():].split()))}자]" if k else re.sub(r"[가-힣][가-힣0-9\s,.?!]*", lambda x: "[" + str(len("".join(x.group().split()))) + "자]", m)
-    logging.getLogger("kiba.diag").warning("app: %s", m)
+        k = re.match(r"(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log ))", m)
+        if re.search(r"\[\d+자\]", m):  # 앱이 이미 글자 수로 가린 줄은 그대로 (뒤의 [srv c=.. ms] 수치 유지)
+            m = re.sub(r"\((후보|알아들은)[^)]*\)", "", m)
+        else:
+            m = k.group(1) + f"[{len(''.join(m[k.end():].split()))}자]" if k else re.sub(r"[가-힣][가-힣0-9\s,.?!]*", lambda x: "[" + str(len("".join(x.group().split()))) + "자]", m)
+    import datetime as _dt
+    logging.getLogger("kiba.diag").warning("app %s: %s", _dt.datetime.now().strftime("%H:%M:%S.%f")[:-3], m)
     return {"ok": True}
 
 
@@ -245,7 +249,10 @@ async def stt_ask(request: Request):
     from . import stt_eleven
     if not stt_eleven.ready():
         raise HTTPException(status_code=503, detail="질문 받아쓰기가 꺼져 있어요")
-    body = await request.body()
+    try:
+        body = await request.body()
+    except Exception:  # 앱이 올리다 끊은 경우 (화면 전환 등): 조용히 끝냄
+        raise HTTPException(status_code=499, detail="끊김")
     if not body or len(body) > 520_000 or body[:4] != b"RIFF":
         raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
     from .services import market as _mk

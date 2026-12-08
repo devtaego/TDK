@@ -1268,12 +1268,15 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
       if (NO.test(t) && !/그만해|종료|끝/.test(t)) return { say: '알겠어요. 브리핑은 여기서 멈출게요. 더 궁금한 게 있으면 말씀하세요.', intent: 'noresume', act: 'drop' };
     }
     if (/(그만|종료|끝내|끝낼|됐어|고마워|수고|끊어)/.test(t)) return { say: '네, 대화를 마칠게요. ' + (SLOTS[st.slot] && SLOTS[st.slot].snap === 'pre' ? '좋은 하루 보내세요.' : '언제든 다시 불러 주세요.'), intent: 'end', act: 'end' };
-    if (/(사\s?줘|사\s?줄래|살래|팔아|팔래|매수|매도|주문|자동\s?매매)/.test(t)) {
+    // 주문 말은 '사 줘·팔아 줘·매수해 줘·주문 화면'처럼 시키는 말일 때만. "외국인 매수 어때?", "팔아야 돼?" 같은 질문은 주문 화면을 열지 않음
+    var ORDQ = /(외국인|기관|개인|연기금|순)\s?(이|은|들)?\s?(매수|매도)|(매수|매도|팔아야|사야)\s?(했|하나|해야|할까|돼|되나|어때|중|세|량|우위|많)/;
+    var ORDV = /(사\s?줘|사\s?줄래|사\s?주세요|살래|사고\s?싶|팔아\s?줘|팔아\s?주세요|팔래|팔고\s?싶|(매수|매도)\s?(해|할래|하고|주문|걸어|넣어)|주문\s?(해|할래|화면|창|넣|걸)|\d+\s?주\s?(사|팔|매수|매도)|(팔아|매수|매도)\s*[.!]?$|자동\s?매매)/;
+    if (ORDV.test(t) && !ORDQ.test(t)) {
       // 주문은 대신 하지 않음. 종목을 알면 영웅문 주문 화면을 그 종목으로 열어 단계만 줄여 줌
       if (/자동\s?매매/.test(t)) return { say: '자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
       // 가격 조건 주문(…되면·떨어지면·넘으면 팔아줘)은 하지 않음: 지금 거는 지정가로 채우면 생각과 다르게 바로 체결될 수 있음
       if (/(되면|떨어지면|내려가면|빠지면|오르면|올라가면|넘으면|넘어가면|도달하면|닿으면|이하면|이상이면|밑으로|아래로\s?가면|예약|감시|스톱|손절|익절)/.test(t)) return { say: '가격 조건을 걸어 두는 주문은 키바가 하지 않아요. 지금 거는 지정가나 시장가 주문만 화면에 채워 드릴 수 있어요.', intent: 'order' };
-      var oh = findStock(t) || (st.last && st.last.ref ? findStock(st.last.ref) : null);
+      var oh = findStock(t) || (st.last && st.last.ref && /(그거|그 종목|이거|이 종목|주문\s?(화면|창))/.test(t) ? findStock(st.last.ref) : null);  // 종목을 말하지 않았으면 '그거 사 줘·주문 화면'일 때만 앞 종목
       if (oh && !oh.us) {
         var oc = orderCmd(t, { side: /(팔|매도)/.test(t) ? 'sell' : 'buy', type: 'limit', qty: 0, price: 0, hold: oh.s.qty || 0, tick: 1 });
         var fill = oc.patch.qty > 0;
@@ -2221,8 +2224,8 @@ function whWav(chunks, n, sr) {
 // 앱 진단: 서버 로그에 한 줄 남김 (소리·내용은 안 보냄)
 // 진단 기록: 기본은 들은 말 내용을 보내지 않음(한글은 '[n자]'로 가림). ?debug=1 또는 localStorage kiba-debug=1일 때만 앞 12자까지
 const DIAG_TXT = /[?&]debug=1/.test(location.search) || (() => { try { return localStorage.getItem('kiba-debug') === '1'; } catch (e) { return false; } })();
-const DIAG_PFX = /^(ns final |ns order |ns barge |wd text |ns (?!state |err ))/;
-const diagMask = m => { m = String(m); if (DIAG_TXT) return m.replace(/[가-힣A-Za-z][^\n]{12,}/g, x => x.slice(0, 12) + '…'); const k = m.match(DIAG_PFX); if (k) return k[1] + '[' + m.slice(k[1].length).replace(/\s/g, '').length + '자]'; return m.replace(/[가-힣][가-힣0-9\s,.?!]*/g, x => '[' + x.replace(/\s/g, '').length + '자]'); };
+const DIAG_PFX = /^(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log ))/;
+const diagMask = m => { m = String(m); if (DIAG_TXT) return m.replace(/[가-힣A-Za-z][^\n]{12,}/g, x => x.slice(0, 12) + '…'); const k = m.match(DIAG_PFX); if (k) { const tl = (m.match(/\s\[(?:srv|dev|후보)[^\]]*\]$/) || [''])[0], body = m.slice(k[1].length, m.length - tl.length); return k[1] + '[' + body.replace(/\s/g, '').length + '자]' + tl; } return m.replace(/[가-힣][가-힣0-9\s,.?!]*/g, x => '[' + x.replace(/\s/g, '').length + '자]'); };
 function diag(m) { if (!NATIVE || !API.on) return; m = diagMask(m); try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200) }) }).catch(() => { }); } catch (e) { } }
 function whisperDict() {
   const cb = { p: [], f: [], s: [] }, X = { on: false, starting: null, ctx: null, node: null, src: null, seg: [], n: 0, pre: [], floor: -60, vo: 0, sil: 0, hot: 0, peak: -90, busy: 0 };
@@ -2327,7 +2330,13 @@ function nativeDict() {
     if (!on) return;
     if (whTalking()) {  // 키바가 말하는 중: 키바 목소리가 들어오므로 "키바야"일 때만 끼어들기
       // 주문 화면: 안내 중에도 주문 말("5주 더", "한 호가 올려", "주문해 줘", "뒤로")은 바로 받음. 안내 문장을 다시 들은 것은 버림
-      if (o.type === 'final' && S.screen === 'order' && S.order && !orderEcho(o.text) && ORDW.test(o.text)) { diag('ns order ' + o.text.slice(0, 30)); hush(); S.speaking = false; S.listening = false; buf = ''; clearTimeout(bufT); orderVoice(o.text); return; }
+      if (o.type === 'final' && S.screen === 'order' && S.order && !orderEcho(o.text) && ORDW.test(o.text)) {
+        diag('ns order ' + o.text.slice(0, 30)); hush(); S.speaking = false; S.listening = false; buf = ''; clearTimeout(bufT);
+        // 주문 말도 조용할 때와 같은 길로: 소리가 있으면 일레븐랩스로 다시 받아 적은 뒤 처리 (2.5초 넘으면 아이폰 결과)
+        if (o.wav && API.on && API.src.stt_ask === 'eleven') { const apple = o.text; nsQ = nsQ.then(() => elevenAsk(o.wav, words())).then(r => { const x = r && r.text ? r.text.trim() : ''; diag('ns eleven ' + (x ? (x === apple ? 'same' : 'diff') : 'fail') + ' ' + (r && r.ms || 0) + 'ms order'); if (S.screen === 'order' && S.order) orderVoice(x || apple); }); }
+        else orderVoice(o.text);
+        return;
+      }
       if (o.type !== 'final') return; const rest = speechWake(o.text);
       if (rest == null || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) return;
       diag('ns barge ' + o.text.slice(0, 30)); S.wakeAt = Date.now(); kibaBarge(rest, !!rest); if (!S.contOn) standbyOn(); else contEnsure(); return;

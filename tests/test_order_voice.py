@@ -55,3 +55,26 @@ def test_unknown_buy_cash_not_read_as_9999():
 def test_easy_side_words():
     s = oc("매도로 2주", easy=True)["say"]
     assert "매도" not in s and "파는" in s
+
+
+def conv(text: str, last: str | None = None) -> dict:
+    st = {"snap": "close", "mode": "normal", "slot": "work"}
+    if last:
+        st["last"] = {"ref": last}
+    js = f"const A=require({json.dumps(str(ENGINE))});const r=A.converse({json.dumps(text)},{json.dumps(st)});console.log(JSON.stringify({{act:r.act||null,intent:r.intent}}))"
+    return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+
+
+@pytest.mark.parametrize("t", ["삼전 3주 사 줘", "하이닉스 팔아 줘", "삼성전자 매수해 줘", "삼전 주문 화면 열어줘", "하닉 10주 매도", "삼전 팔아"])
+def test_order_words_open_order(t):
+    assert conv(t)["act"] == "order"
+
+
+@pytest.mark.parametrize("t", ["외국인 매수 어때", "삼전 외국인이 매수했어?", "하이닉스 팔아야 돼?", "삼전 매도 우위야?", "기관 순매수 많은 종목은?"])
+def test_questions_do_not_open_order(t):
+    assert conv(t)["act"] != "order"
+
+
+def test_no_stock_uses_previous_only_when_pointed():
+    assert conv("사 줘", last="삼전")["act"] != "order"
+    assert conv("그거 3주 사 줘", last="삼전")["act"] == "order"
