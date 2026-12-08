@@ -16,7 +16,8 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
         market.quote(code), market.history(code), market.index_for(code), market.timed_disclosures([code]))
     if not q:
         return {"cause": "none", "text": "", "precedent": None}
-    news, flows = await asyncio.gather(market.news(code, q.name), market.investor_flow(code))
+    news, flows, avg_value = await asyncio.gather(market.news(code, q.name), market.investor_flow(code),
+                                                  market.avg_trade_value(code))
     a = await market.local_anomaly(code, q.change_rate, hist)
     c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, index, market_removed=a.adjusted)
     text = c.text + "."
@@ -25,7 +26,7 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
         prec = await market.precedent(code, c.item.title, today)
         if prec:
             text += " " + precedent.speech(prec, mode)
-    fl = flow.flow_speech(flows)
+    fl = flow.flow_speech(flows, avg_value_won=avg_value)
     if fl:  # 수급은 원인 단정이 아니라 사실로 덧붙인다
         text += " " + fl
     return {"cause": c.kind, "text": text, "precedent": prec.__dict__ if prec else None, "flow": fl,

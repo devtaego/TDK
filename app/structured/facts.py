@@ -224,12 +224,14 @@ async def build_context(user_id: str, slot: str, now: datetime | None = None) ->
 
         rows = flow_by.get(code) or []
         if rows and slot in ("lunch", "close") and rows[0]["dt"] == now.strftime("%Y%m%d"):
+            avg_value = await _safe(market.avg_trade_value(code), None, "하루 평균 거래대금", missing)
             fr, org = rows[0]["frgn"] / 100, rows[0]["orgn"] / 100  # 백만원 → 억원
             ids["flow"].append(book.add(
                 "F", f"F:{code}", kind="flow", subject=code, source="키움 ka10059",
                 display=f"{name} 외국인 {fr:+,.0f}억원 · 기관 {org:+,.0f}억원 순매수 · {stamp(now)}"
                         + (" 장중 잠정" if session_open else ""),
-                speech=flow.flow_speech(rows, intraday=session_open) or f"{name} 수급 변화는 크지 않아요",
+                speech=flow.flow_speech(rows, intraday=session_open, avg_value_won=avg_value)
+                       or f"{name} 수급 변화는 크지 않아요",
                 as_of=now.isoformat(timespec="seconds"), provisional=session_open))
 
         # 이상 변동: 데이터팀 판정이 정본, 장중에 팀 기준이 있으면 '신호 없음 = 정상'

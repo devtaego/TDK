@@ -278,6 +278,17 @@ class MarketService:
         real = (lambda: self.kiwoom.daily_series(code)) if self.kiwoom else None
         return await self._cached(f"series:{code}", 6 * 3600, real, [])
 
+    async def avg_trade_value(self, code: str, days: int = 60) -> float | None:
+        """하루 평균 거래대금(원), 오늘을 뺀 최근 days 거래일. 수급 문장 기준용 (analysis/flow.py). 모르면 None."""
+        if is_us(code) or not self.kiwoom:
+            return None
+
+        async def real():
+            today = date.today().strftime("%Y%m%d")
+            vals = [v for d, v in await self.kiwoom.daily_amounts(code) if d != today and v > 0][-days:]
+            return sum(vals) / len(vals) * 1_000_000 if len(vals) >= 20 else None
+        return await self._cached(f"avgval:{code}", 6 * 3600, real, None)
+
     async def dated_closes(self, code: str) -> list[tuple[str, float]]:
         """(거래일 YYYYMMDD, 종가) — 국내는 원, 미국은 달러. 주간 변화처럼 날짜 기준이 필요한 계산용."""
         if not is_us(code):

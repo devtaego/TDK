@@ -5,6 +5,7 @@ iOS 앱이 음성 인식(STT)으로 받은 문장을 보내면, 필요한 데이
 - 없으면: 키워드 규칙으로 동작 (시연·오프라인용)
 음성 주문·자동매매는 기획상 제외 범위라 요청이 와도 실행하지 않는다.
 """
+import asyncio
 import json
 import re
 import uuid
@@ -116,8 +117,10 @@ async def run_tool(name: str, args: dict) -> dict:
         code = market.resolve_code(args.get("stock", ""))
         if not code:
             return {"error": f"'{args.get('stock')}' 종목을 찾지 못했어요."}
-        rows = await market.investor_flow(code)
-        return {"days": rows[:5], "unit": "백만원, 양수=순매수", "suggested_speech": flow.flow_speech(rows),
+        rows, avg_value = await asyncio.gather(market.investor_flow(code), market.avg_trade_value(code))
+        return {"days": rows[:5], "unit": "백만원, 양수=순매수", "avg_trade_value_won": avg_value,
+                "mention_threshold_won": flow.threshold(avg_value),
+                "suggested_speech": flow.flow_speech(rows, avg_value_won=avg_value),
                 "streak": {"외국인": flow.streak(rows, "frgn"), "기관": flow.streak(rows, "orgn")}}
     if name == "get_overseas_market":
         return {"indices": [i.model_dump() for i in await market.overseas()]}
@@ -203,7 +206,8 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     if code and any(k in t for k in ["수급", "외국인", "기관", "개인", "누가사", "누가팔"]):
         q = await market.quote(code)
         name = q.name if q else code
-        fl = flow.flow_speech(await market.investor_flow(code))
+        rows, avg_value = await asyncio.gather(market.investor_flow(code), market.avg_trade_value(code))
+        fl = flow.flow_speech(rows, avg_value_won=avg_value)
         if not fl:
             return f"{name} 투자자별 매매 정보는 아직 가져오지 못했어요.", ["get_investor_flow"]
         return f"{name} 매매 동향이에요. {fl}", ["get_investor_flow"]
