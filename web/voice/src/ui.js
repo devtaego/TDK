@@ -682,7 +682,7 @@ function contListen() {  // 이미 켜져 있는 받아쓰기로 바로 듣기. 
     S.autoMiss = 3; S.talk.cap = '필요하면 “키바야”라고 불러 주세요.'; render();
   }, 10000);
 }
-function contFlush() { clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t && tooShort(t) && S.screen !== 'order') { diag('drop short'); render(); return; } if (t) { S.autoMiss = 0; submit(t); } else render(); }
+function contFlush() { S.follow = false; clearTimeout(bufT); clearTimeout(S.contT); const t = buf.trim(); buf = ''; S.listening = false; S.interim = ''; if (t && tooShort(t) && S.screen !== 'order') { diag('drop short'); render(); return; } if (t) { S.autoMiss = 0; submit(t); } else render(); }
 function mwActive() { return Date.now() - (S.mwSeen || 0) < 10 * 60e3 || /model ok/.test(String(S.mwStat || '')); }
 function contHear(text, fin) {
   if (S.listening) { if (text && S.barged && Date.now() - S.barged < 20000) { clearTimeout(S.contT); S.contT = setTimeout(() => { if (S.listening && !buf.trim() && S.talk) { S.listening = false; S.talk.cap = '필요하면 다시 “키바야”라고 불러 주세요.'; render(); } }, 8000); } text = wakeStrip(text); if (!buf.trim() && (!text || (Date.now() - (S.barged || 0) > 10000 && selfHeard(text)))) return; S.interim = dropWake(buf + ' ' + text); if (fin) { buf += ' ' + text; clearTimeout(bufT); const w = endWait(dropWake(buf), DICT && DICT.native); bufT = setTimeout(contFlush, nsQuick && w < 1000 ? 60 : w); } renderPhone(); return; }
@@ -1196,15 +1196,23 @@ function wakeOff(note) {
   try { if (wrec) { const r = wrec; wrec = null; r.onend = null; r.stop(); } } catch (e) { }
   S.note = note || ''; render();
 }
-function bargeIn() { const T = S.talk; diag('barge playing=' + !!(T && T.playing) + ' speaking=' + !!S.speaking + (T && T.playing ? ' resumeAt=' + T.i : '')); if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
+function bargeIn() { S.follow = false; const T = S.talk; diag('barge playing=' + !!(T && T.playing) + ' speaking=' + !!S.speaking + (T && T.playing ? ' resumeAt=' + T.i : '')); if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
+const FOLLOW_MS = 8000;  // 답 뒤 이어 묻기 시간
 function maybeAuto() {
   if (S.readHold) return;
   // 한 번 부르면 질문 하나: 답을 마치면 다시 듣지 않고 '키바야' 대기로. 키바가 되물은 경우(…까요? 등)만 이어서 들음
   const T0 = S.talk, asked0 = T0 && (T0.pendingResume || /(\?|다시 말씀해 주세요\.|말씀하세요\.|말씀해 주세요\.)\s*$/.test(T0.lastSay || T0.cap || ''));  // 되묻거나 '다시 말씀해 주세요'면 이어서 들음
-  if (!asked0 && S.screen !== 'order') { S.listening = false; S.awake = false; contEnsure(); render(); return; }
+  // 12/9 오너 결정: '키바야' 한 번에 일 하나 + 답이 끝나고 8초 동안은 "키바야" 없이 이어 물을 수 있음 ("그럼 하이닉스는?"). 말이 없으면 대기로
+  if (!asked0 && S.screen !== 'order') {
+    if (S.talk && !(S.typedQuiet && S.set.quietType !== false) && (S.nuCnt || 0) < 2 && S.sound) {
+      if (S.wakeOn) { S.follow = true; S.awake = true; wbuf = ''; clearTimeout(awT); awT = setTimeout(() => { S.follow = false; if (S.awake && !wbuf.trim()) sleepWake(); }, FOLLOW_MS); render(); return; }
+      if (S.contOn) { setTimeout(() => { const T = S.talk; if (!T || S.listening || S.speaking || T.playing || S.readHold) return; contListen(); S.follow = true; clearTimeout(S.contT); S.contT = setTimeout(() => { S.follow = false; if (S.listening && !buf.trim() && !S.interim && S.talk) { S.listening = false; render(); } }, FOLLOW_MS); render(); }, 400); return; }
+    }
+    S.listening = false; S.awake = false; contEnsure(); render(); return;
+  }
   if ((S.nuCnt || 0) >= 2) { if (S.talk) { S.talk.cap = (S.talk.cap || '') + ' 필요하면 “키바야”라고 불러 주세요.'; render(); } return; }  // 답을 읽는 중(전체 문장 보기·스크롤·화면 터치)엔 마이크를 다시 켜지 않음. '말하기'나 다음 질문에서 풀림
   if (S.typedQuiet && S.set.quietType !== false) return;  // 글자로 묻는 중엔 마이크를 다시 켜지 않음
-  if (S.wakeOn) { if (S.talk) { S.awake = true; wbuf = ''; clearTimeout(awT); awT = setTimeout(() => { if (S.awake && !wbuf.trim()) sleepWake(); }, 6000); render(); } return; }
+  if (S.wakeOn) { if (S.talk) { S.awake = true; wbuf = ''; clearTimeout(awT); awT = setTimeout(() => { if (S.awake && !wbuf.trim()) sleepWake(); }, FOLLOW_MS); render(); } return; }
   if (!S.set.handsfree || !S.talk || S.listening || S.autoMiss >= 3 || !(DICT || SR) || !S.sound) return;
   setTimeout(() => { if (S.talk && !S.listening && !S.speaking && !(S.talk.playing)) { S.auto = true; listen(); } }, IOS ? 600 : 350);  // 아이폰은 소리가 끝나고 마이크로 넘어가는 데 시간이 조금 더 걸림
 }
@@ -2267,8 +2275,8 @@ function viewCard(v, at) {
     return `<div class="kv kvpf"><div class="kvh"><b>내 계좌</b>${when}</div>
     <div class="kvtot"><small>총 평가금액</small><span>${wonN(v.total)}<small>원</small></span></div>
     <div class="kvtiles">${v.day != null ? tile(dayW() + ' 변동', v.day, v.dp) : ''}${tile('총 손익', v.pnl, v.pr)}</div>
-    <div class="kvlh"><span>종목</span><span>수익률 · 손익</span></div>
-    <div class="kvl2">${v.rows.map(r => `<div class="kvr"><span class="n"><b>${esc(r.name)}</b>${r.value ? `<small>${wonN(r.value)}원${r.chg != null ? ` · ${dayW()} <i class="${sgn(r.chg)}">${pctS(r.chg)}</i>` : ''}</small>` : ''}</span><span class="p"><b class="${sgn(r.pr)}">${pctS(r.pr)}</b>${r.pnl != null ? `<small class="${sgn(r.pnl)}">${wS(r.pnl)}</small>` : ''}</span></div>`).join('')}</div></div>`;
+    <div class="kvlh"><span>종목</span><span>손익 · 수익률</span></div>
+    <div class="kvl2">${v.rows.map(r => (r.pnl == null && r.value && isFinite(r.pr) ? Object.assign(r, { pnl: Math.round(r.value - r.value / (1 + r.pr / 100)) }) : r)).map(r => `<div class="kvr"><span class="n"><b>${esc(r.name)}</b>${r.value ? `<small>${wonN(r.value)}원${r.chg != null ? ` · ${dayW()} <i class="${sgn(r.chg)}">${pctS(r.chg)}</i>` : ''}</small>` : ''}</span><span class="p">${r.pnl != null ? `<b class="${sgn(r.pnl)}">${wS(r.pnl)}</b><small class="${sgn(r.pr)}">${pctS(r.pr)}</small>` : `<b class="${sgn(r.pr)}">${pctS(r.pr)}</b>`}</span></div>`).join('')}</div></div>`;
   }
   return '';
 }
@@ -2294,7 +2302,8 @@ function scrTalk() {
   const vst = hear ? 'hear' : think || T.prep ? 'think' : S.speaking ? 'talk' : 'idle', vo = `<span class="kvo s-${vst}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
   const stat = vo + (think || T.prep ? (T.prep ? '준비하는 중' : '생각하는 중') : hear ? '듣는 중' : brief ? `${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? '답하는 중' : S.wakeOn || S.contOn ? '“키바야” 기다리는 중' : '기다리는 중');
   const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“키바야”라고 부르면 들어요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중 · 멈추려면 정지' : T.pendingResume ? '대답을 기다려요' : S.contOn ? '“키바야”라고 부르면 바로 들어요' : '아래 버튼을 눌러 말하세요';
-  const asked = T.me && !hear && !brief;
+  const fol = hear && S.follow && !S.interim;  // 답 뒤 이어 묻기 대기 중: 방금 답 카드를 그대로 보여 줌
+  const asked = T.me && (!hear || fol) && !brief;
   const act = hear ? `<button class="kact on" data-act="mic"><span class="kchip s">${ki('mic', 20)}</span><span class="txt"><b>말하기 끝</b><small>탭하면 바로 답해요</small></span>${ki('cr')}</button>`
     : brief ? `<button class="kact${S.speaking ? ' kfill' : ''}" data-say="건너뛰기"${fillAttr()}><span class="kchip s">${ki('skip', 20)}</span><span class="txt"><b>다음 소식</b><small>${T.i + 2 <= T.segs.length ? (T.i + 2) + '번째 소식 듣기' : '브리핑 마치기'}</small></span>${ki('cr')}</button>`
     : S.speaking ? `<button class="kact kfill" data-act="mic"${fillAttr()}><span class="kchip s">${ki('skip', 20)}</span><span class="txt"><b>답변 건너뛰기</b><small>다음 질문으로</small></span>${ki('cr')}</button>`
@@ -2306,10 +2315,10 @@ function scrTalk() {
   <div class="card kcap">
     <div class="klbl khrow"><span>키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : T.at && !hear ? ' · ' + esc(T.at) + ' 기준' : ''}</span><span class="khbtns"><button class="kkbd2" data-act="kbd" aria-label="글로 쓰기" aria-pressed="${document.documentElement.classList.contains('kbd')}">${ki('kb', 16)}<span class="t"> 글로 쓰기</span></button></span></div>
     ${brief && T.segs[T.i] ? briefChips(T.segs[T.i].t) : ''}
-    ${(() => { const blk = !hear && !think && !brief && T.me && T.cap === T.lastSay ? ansBlock(T.cap, T.view, null) : ''; return blk || `<div class="cap" aria-live="polite">${emNum(T.cap)}</div>`; })()}
+    ${(() => { const blk = (!hear || fol) && !think && !brief && T.me && T.cap === T.lastSay ? ansBlock(T.cap, T.view, null) : ''; return blk || `<div class="cap" aria-live="polite">${emNum(T.cap)}</div>`; })()}
     ${(() => { const x = S.speaking && !brief && T.lastSay && T.cap === T.lastSay ? `<button class="kkbd2 ksayit kfill on" data-act="ansstop"${fillAttr()}>${ki('pause', 16)} 정지</button>` : T.lastSay && !hear && !brief && !think && !S.speaking ? `<button class="kkbd2 ksayit" data-act="sayit">${ki('play', 16)} ${S.typedQuiet && S.set.quietType !== false ? '소리로 듣기' : '다시 듣기'}</button>` : ''; return x ? `<div class="ksayrow">${x}</div>` : ''; })()}
     ${asked ? stockCard() : ''}
-    ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? liveCap(S.interim) : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
+    ${hear && !think && !fol ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? liveCap(S.interim) : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="color:#c27a00;font-size:13px">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
   </div>
   ${asked ? '' : stockCard()}
