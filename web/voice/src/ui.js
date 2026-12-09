@@ -2447,7 +2447,6 @@ function scrOrder() {
       <button class="obtn ${o.side}" data-act="oconfirm" ${o.qty > 0 ? '' : 'disabled'}>${S.mode === 'easy' ? (buy ? '살게요' : '팔게요') : (buy ? '현금매수' : '현금매도')}</button>
     </div>
   </div>
-  <div class="k" style="text-align:center">호가를 누르면 그 가격이 들어가요 · ${OMOCK() ? '<b style="color:var(--p-ink)">모의투자 계좌</b>로 실제 주문이 들어가요 (실전 계좌 아님)' : '시연 화면이라 실제 주문은 나가지 않아요'}${API.on && o.book ? ' · 호가는 키움 실시세' : ''}</div>
   `}
   ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수(사기)' : '매도(팔기)'} 주문 확인</h3>
     <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수(사기)' : '매도(팔기)'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>${hotTxt}
