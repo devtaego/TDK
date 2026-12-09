@@ -1598,7 +1598,11 @@ function calmApply() {
 }
 function calmSet(on) {
   S.set.calm = !!on; try { localStorage.setItem('kiba-calm', on ? '1' : '0'); } catch (e) { }
-  S.mode = on ? 'easy' : 'normal'; S.set.rate = on ? 0.9 : 1.0; apiMode(S.mode); setEasy(on); calmApply();
+  // 켤 때 이전 설명 방식·속도·간편 홈을 기억했다가 끌 때 그대로 되돌림
+  let prev = null; try { prev = JSON.parse(localStorage.getItem('kiba-calm-prev') || 'null'); } catch (e) { }
+  if (on) { if (!prev) try { localStorage.setItem('kiba-calm-prev', JSON.stringify({ mode: S.mode, rate: S.set.rate, easy: !!S.set.easy })); } catch (e) { } S.mode = 'easy'; S.set.rate = 0.9; setEasy(true); }
+  else { S.mode = prev ? prev.mode : 'normal'; S.set.rate = prev ? prev.rate : 1.0; setEasy(prev ? prev.easy : false); try { localStorage.removeItem('kiba-calm-prev'); } catch (e) { } }
+  apiMode(S.mode); calmApply();
 }
 /* 일반↔간편 전환: 새로 불러오지 않고 그 자리에서. 되는 브라우저(사파리 18+, 크롬)는 View Transition으로 부드럽게, '동작 줄이기'면 바로 */
 function easySwitch(on) {
