@@ -519,7 +519,21 @@ PIN_TTL, PIN_MAX_FAIL, PIN_LOCK = 300, 5, 600
 
 class PinReq(BaseModel):
     pin: str = Field(pattern=r"^\d{4}$")
-    new: bool = False
+    new_pin: str | None = Field(default=None, pattern=r"^\d{4}$")  # 있으면 pin 확인 뒤 이 번호로 바꿈
+
+
+DEFAULT_PIN = "0000"  # 시연용 기본값 (오너 결정 12/9). 설정 › 고급에서 바꾸면 그 번호로
+
+
+def _pin_stored() -> str:
+    """저장된 'salt:hash'. 아직 없으면 기본 0000을 해시로 만들어 둔다."""
+    v = storage.kv_get("order_pin")
+    if not v:
+        salt = secrets.token_hex(8)
+        v = salt + ":" + _pin_hash(DEFAULT_PIN, salt)
+        storage.kv_set("order_pin", v)
+        storage.kv_set("order_pin_default", "1")
+    return v
 
 
 def _pin_hash(pin: str, salt: str) -> str:
@@ -530,32 +544,28 @@ def _pin_hash(pin: str, salt: str) -> str:
 @app.get("/v1/order/pin", dependencies=[Depends(auth)])
 async def order_pin_state():
     now = time.time()
-    return {"set": bool(storage.kv_get("order_pin")), "locked_s": max(0, int(_PIN["lock_until"] - now)),
+    _pin_stored()
+    return {"set": True, "default": storage.kv_get("order_pin_default") == "1", "locked_s": max(0, int(_PIN["lock_until"] - now)),
             "left": PIN_MAX_FAIL - _PIN["fails"]}
 
 
 @app.post("/v1/order/pin", dependencies=[Depends(auth)])
 async def order_pin(req: PinReq):
-    """new=true: 처음 한 번 주문 비밀번호 정하기 (이미 있으면 거절). new=false: 확인하고 5분짜리 주문 토큰 받기."""
+    """비밀번호를 확인하고 5분짜리 주문 토큰을 준다. new_pin이 있으면 확인 뒤 그 번호로 바꾼다."""
     now = time.time()
     if now < _PIN["lock_until"]:
         raise HTTPException(status_code=423, detail=f"비밀번호를 여러 번 틀려서 {int(_PIN['lock_until'] - now) // 60 + 1}분 동안 주문할 수 없어요")
-    stored = storage.kv_get("order_pin")
-    if req.new:
-        if stored:
-            raise HTTPException(status_code=409, detail="주문 비밀번호가 이미 있어요")
+    salt, h = _pin_stored().split(":", 1)
+    if not secrets.compare_digest(_pin_hash(req.pin, salt), h):
+        _PIN["fails"] += 1
+        if _PIN["fails"] >= PIN_MAX_FAIL:
+            _PIN["fails"], _PIN["lock_until"] = 0, now + PIN_LOCK
+            raise HTTPException(status_code=423, detail="비밀번호를 5번 틀려서 10분 동안 주문할 수 없어요")
+        raise HTTPException(status_code=403, detail=f"비밀번호가 맞지 않아요 ({PIN_MAX_FAIL - _PIN['fails']}번 남았어요)")
+    if req.new_pin:
         salt = secrets.token_hex(8)
-        storage.kv_set("order_pin", salt + ":" + _pin_hash(req.pin, salt))
-    else:
-        if not stored:
-            raise HTTPException(status_code=428, detail="주문 비밀번호를 먼저 정해 주세요")
-        salt, h = stored.split(":", 1)
-        if not secrets.compare_digest(_pin_hash(req.pin, salt), h):
-            _PIN["fails"] += 1
-            if _PIN["fails"] >= PIN_MAX_FAIL:
-                _PIN["fails"], _PIN["lock_until"] = 0, now + PIN_LOCK
-                raise HTTPException(status_code=423, detail="비밀번호를 5번 틀려서 10분 동안 주문할 수 없어요")
-            raise HTTPException(status_code=403, detail=f"비밀번호가 맞지 않아요 ({PIN_MAX_FAIL - _PIN['fails']}번 남았어요)")
+        storage.kv_set("order_pin", salt + ":" + _pin_hash(req.new_pin, salt))
+        storage.kv_set("order_pin_default", "1" if req.new_pin == DEFAULT_PIN else "0")
     _PIN["fails"] = 0
     _PIN["tokens"] = {t: e for t, e in _PIN["tokens"].items() if e > now}
     tok = secrets.token_urlsafe(18)

@@ -5,6 +5,8 @@ import SwiftUI
 import WebKit
 import AVFoundation
 import Speech
+import LocalAuthentication
+import Security
 
 @main
 struct KIBAApp: App {
@@ -87,9 +89,10 @@ struct KibaWebView: UIViewRepresentable {
         cfg.userContentController.add(context.coordinator, name: "haptic")
         cfg.userContentController.add(context.coordinator, name: "mic")
         cfg.userContentController.add(context.coordinator, name: "stt")
+        cfg.userContentController.add(context.coordinator, name: "auth")  // 주문 Face ID (앱 7판)
         cfg.userContentController.add(context.coordinator, name: "tts")  // 키바 목소리 앱에서 재생 (NativeTTS)  // 아이폰 자체 음성 인식 (NativeSTT)
         // 페이지가 시작될 때 마이크 권한 상태를 알려 줌 (웹의 micOk가 이 값을 봄)
-        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=6;",
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=7;",
                                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator
@@ -157,6 +160,26 @@ struct KibaWebView: UIViewRepresentable {
                 }
                 return
             }
+            if m.name == "auth" {  // 주문 확인: Face ID(안 되면 기기 암호)로 열어야 키체인에 둔 키바 주문 비밀번호를 웹에 돌려줌
+                let o = m.body as? [String: Any] ?? [:]
+                switch o["cmd"] as? String {
+                case "save": OrderPin.save(o["pin"] as? String ?? "")
+                case "clear": OrderPin.clear()
+                case "has": web?.evaluateJavaScript("window.kibaAuth && window.kibaAuth('has', \(OrderPin.load() != nil))", completionHandler: nil)
+                default:
+                    let ctx = LAContext(); var err: NSError?
+                    guard OrderPin.load() != nil, ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else {
+                        web?.evaluateJavaScript("window.kibaAuth && window.kibaAuth('fail', '')", completionHandler: nil); return
+                    }
+                    ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "키바 주문을 확인해요") { ok, _ in
+                        DispatchQueue.main.async { [weak self] in
+                            let pin = ok ? (OrderPin.load() ?? "") : ""
+                            self?.web?.evaluateJavaScript("window.kibaAuth && window.kibaAuth('\(ok ? "ok" : "fail")', '\(pin)')", completionHandler: nil)
+                        }
+                    }
+                }
+                return
+            }
             if m.name == "mic" {
                 if (m.body as? String) == "settings" {
                     if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
@@ -201,4 +224,24 @@ struct KibaWebView: UIViewRepresentable {
             decisionHandler(.allow)
         }
     }
+}
+
+
+// 키바 주문 비밀번호(숫자 4자리)를 이 기기 키체인에만 둠. 기기 잠금이 풀린 동안만 읽을 수 있고 백업·다른 기기로 옮겨지지 않음.
+// 읽는 건 Face ID(또는 기기 암호)를 통과한 뒤에만 (위 auth 처리). 실제 계좌 비밀번호가 아님.
+enum OrderPin {
+    static let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "kiba.orderpin", kSecAttrAccount as String: "pin"]
+    static func save(_ pin: String) {
+        guard pin.count == 4, pin.allSatisfy(\.isNumber) else { return }
+        SecItemDelete(q as CFDictionary)
+        var a = q; a[kSecValueData as String] = Data(pin.utf8); a[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        SecItemAdd(a as CFDictionary, nil)
+    }
+    static func load() -> String? {
+        var a = q; a[kSecReturnData as String] = true; a[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(a as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+    static func clear() { SecItemDelete(q as CFDictionary) }
 }

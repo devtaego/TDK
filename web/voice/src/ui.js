@@ -2021,6 +2021,7 @@ function scrSetup() {
   <div class="ksec">기기·기록</div>
   <div class="card klist">${link('watch', '워치·이어폰', 'Apple Watch에서 말하기, 이어폰으로 듣기', 'data-act="ssub" data-sub="device"')}</div>
   <details class="kmore"><summary><span class="kmorep">고급 ${ki('cd', 16)}</span><span class="kmorec">접기 ${ki('cd', 16)}</span></summary>
+  ${API.on && API.src.order === 'mock' ? `<div class="card">${row('주문 비밀번호', S.pinDefault !== false ? '기본 비밀번호(0000) 사용 중' : '직접 정한 번호 사용 중', '<button class="btn g" data-act="pinchg" style="height:44px;font-size:14px">바꾸기</button>')}</div>` : ''}
   <div class="card">${row('키바가 되물으면 이어서 듣기', '끄면 질문 하나에 답하고 다시 “키바야”를 기다려요', tg(S.set.handsfree, 'opt', 'handsfree'))}
     ${hearOn && NATIVE && window.KIBA_APPV >= 5 ? row('말하는 중에도 잘 듣기', '키바 목소리를 마이크에서 빼요 · 소리가 조금 작아질 수 있어요', tg(!!S.set.aec, 'opt', 'aec')) : hearOn && API.src && API.src.stt === 'whisper' ? row('말하는 중에도 잘 듣기', '키바가 말하는 동안에도 “키바야”를 한 번 더 확인해요', tg(S.set.whisper !== false, 'act', 'whisper')) : ''}</div>
   ${vpCard()}
@@ -2028,7 +2029,7 @@ function scrSetup() {
   ${DIAG_TXT ? `<div class="card"><div class="k" style="margin-bottom:6px">최근 받아쓰기 원문 (호출어 빼기 전 · 이 기기에만)</div>${(S.rawLog || []).length ? S.rawLog.map(r => `<div style="font-size:14px;padding:3px 0">“${esc(r)}”</div>`).join('') : '<div class="k">아직 없어요</div>'}</div>` : ''}
   </details>
   ${S.note ? `<div class="kinfo" role="status">${ki('info', 15)}${esc(S.note)}</div>` : ''}
-  </div>`;
+  </div>${S.pinS ? `<div class="kpinwrap">${pinSheet()}</div>` : ''}`;
 }
 function scrCall() {
   if (isEasy()) return scrCallEz();
@@ -2385,47 +2386,69 @@ function orderListen() {
   setTimeout(() => { if (S.screen === 'order' && S.order && S.order.sheet !== 'sending' && S.order.sheet !== 'done' && !S.listening && !S.speaking && micOk() && S.sound) { S.auto = true; listen(); } }, IOS || NATIVE ? 300 : 150);
 }
 const OMOCK = () => API.on && API.src.order === 'mock';  // 모의계좌 주문이 켜져 있으면 확인 창에서 실제로 모의 주문을 넣음
-// 영웅문처럼 주문 전에 비밀번호: 키바 주문용 숫자 4자리(서버에 해시로만, 실제 계좌 비밀번호는 받지 않음). 숫자 자리는 매번 섞음, 손으로만 입력.
-// 맞으면 서버가 5분짜리 주문 토큰을 줌('5분 동안 다시 묻지 않기'를 끄면 주문 한 번만 쓰고 버림). 5번 틀리면 서버가 10분 잠금
+// 영웅문처럼 주문 전에 본인 확인: 앱 7판은 Face ID(안 되면 기기 암호) → 키체인에 둔 키바 주문 비밀번호로 서버 토큰, 그 밖엔 숫자판.
+// 키바 주문 비밀번호는 숫자 4자리(시연 기본 0000, 설정 › 고급에서 바꿈). 서버엔 해시만, 실제 계좌 비밀번호는 받지 않음. 숫자 자리는 매번 섞음, 손으로만.
+// 맞으면 서버가 5분짜리 주문 토큰을 줌('5분 동안 다시 묻지 않기'를 끄면 한 번 쓰고 버림). 5번 틀리면 서버가 10분 잠금
 const OTOK = { t: '', exp: 0, keep: true };
 const oTokOk = () => OTOK.t && Date.now() < OTOK.exp;
 const oHdr = () => ({ 'X-Order-Token': OTOK.t });
 const shuffle10 = () => { const a = [...'0123456789']; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-async function oAuth(next) {
-  const o = S.order; if (!o) return;
-  if (oTokOk()) { next(); return; }
-  o.pin = ''; o.pinMsg = ''; o.pinKeys = shuffle10(); o.pinNext = next; o.pinMode = 'auth'; o.sheet = 'pin'; renderPhone();
-  try { const r = await apiFetch('/v1/order/pin', {}); const j = r.ok ? await r.json() : null; if (S.order !== o) return; if (j && !j.set) { o.pinMode = 'new1'; } if (j && j.locked_s) o.pinMsg = `비밀번호를 여러 번 틀려서 ${Math.ceil(j.locked_s / 60)}분 동안 주문할 수 없어요`; renderPhone(); } catch (e) { }
+const AUTHB = () => NATIVE && window.KIBA_APPV >= 7 && window.webkit && webkit.messageHandlers && webkit.messageHandlers.auth;
+// 앱이 Face ID 결과를 돌려줌: ok면 키체인의 번호로 서버 확인, 실패·취소면 숫자판
+window.kibaAuth = (st, v) => {
+  const P = S.pinS; if (st === 'has') { S.faceHas = !!v; return; }
+  if (!P || !P.face) return; P.face = false;
+  if (st === 'ok' && /^\d{4}$/.test(v || '')) pinSubmit(v, true); else { P.msg = ''; renderPhone(); }
+};
+// mode: auth(주문 전 확인) · old/new1/new2(설정에서 바꾸기)
+function pinOpen(mode, next) {
+  S.pinS = { mode, pin: '', msg: '', keys: shuffle10(), next, face: false };
+  if (mode === 'auth' && AUTHB()) { S.pinS.face = true; try { AUTHB().postMessage({ cmd: 'check' }); } catch (e) { S.pinS.face = false; } }
+  renderPhone();
+  if (mode === 'auth') apiFetch('/v1/order/pin', {}).then(r => r.ok ? r.json() : null).then(j => { if (j && j.locked_s && S.pinS) { S.pinS.msg = `비밀번호를 여러 번 틀려서 ${Math.ceil(j.locked_s / 60)}분 동안 주문할 수 없어요`; renderPhone(); } if (j) S.pinDefault = !!j.default; }).catch(() => { });
 }
-async function oPinKey(k) {
-  const o = S.order; if (!o || o.sheet !== 'pin' || o.pinBusy) return;
-  if (k === 'del') { o.pin = o.pin.slice(0, -1); renderPhone(); return; }
-  if (o.pin.length >= 4) return;
-  o.pin += k; o.pinMsg = o.pinMsg && /분 동안/.test(o.pinMsg) ? o.pinMsg : ''; renderPhone();
-  if (o.pin.length < 4) return;
-  const pin = o.pin;
-  if (o.pinMode === 'new1') { o.pinFirst = pin; o.pin = ''; o.pinMode = 'new2'; o.pinKeys = shuffle10(); renderPhone(); return; }
-  if (o.pinMode === 'new2' && pin !== o.pinFirst) { o.pin = ''; o.pinMode = 'new1'; o.pinMsg = '두 번 입력한 비밀번호가 달라요. 처음부터 다시 정해 주세요.'; o.pinKeys = shuffle10(); renderPhone(); return; }
-  o.pinBusy = true; renderPhone();
+function pinClose() { S.pinS = null; renderPhone(); }
+async function oAuth(next) { if (!S.order) return; if (oTokOk()) { next(); return; } pinOpen('auth', next); }
+async function pinSubmit(pin, fromFace) {
+  const P = S.pinS; if (!P) return;
+  if (P.mode === 'old') { P.old = pin; P.pin = ''; P.mode = 'new1'; P.keys = shuffle10(); renderPhone(); return; }
+  if (P.mode === 'new1') { P.first = pin; P.pin = ''; P.mode = 'new2'; P.keys = shuffle10(); renderPhone(); return; }
+  if (P.mode === 'new2' && pin !== P.first) { P.pin = ''; P.mode = 'new1'; P.msg = '두 번 누른 번호가 달라요. 새 번호를 다시 눌러 주세요.'; P.keys = shuffle10(); renderPhone(); return; }
+  P.busy = true; renderPhone();
+  const body = P.mode === 'new2' ? { pin: P.old, new_pin: pin } : { pin };
   try {
-    const r = await apiFetch('/v1/order/pin', { method: 'POST', body: JSON.stringify({ pin, new: o.pinMode === 'new2' }) });
+    const r = await apiFetch('/v1/order/pin', { method: 'POST', body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (S.order !== o) return;
-    if (r.ok && j.token) { OTOK.t = j.token; OTOK.exp = Date.now() + (j.ttl || 300) * 1000 - 5000; o.pin = ''; o.pinFirst = ''; const nx = o.pinNext; o.pinNext = null; o.pinBusy = false; nx && nx(); return; }
-    o.pin = ''; o.pinKeys = shuffle10(); o.pinMsg = (j && j.detail) || '비밀번호를 확인하지 못했어요';
-    if (r.status === 409) o.pinMode = 'auth';
-  } catch (e) { if (S.order === o) { o.pin = ''; o.pinMsg = '서버에 연결하지 못했어요'; } }
-  o.pinBusy = false; renderPhone();
+    if (S.pinS !== P) return;
+    if (r.ok && j.token) {
+      OTOK.t = j.token; OTOK.exp = Date.now() + (j.ttl || 300) * 1000 - 5000;
+      const saved = P.mode === 'new2' ? pin : pin;  // 앱 7판: 맞힌 번호를 키체인에 두고 다음부터 Face ID로
+      if (AUTHB() && !fromFace) try { AUTHB().postMessage({ cmd: 'save', pin: saved }); } catch (e) { }
+      if (P.mode === 'new2') { S.pinDefault = pin === '0000'; S.pinS = null; S.note = '주문 비밀번호를 바꿨어요.'; renderPhone(); setTimeout(() => { S.note = ''; renderPhone(); }, 2500); return; }
+      const nx = P.next; S.pinS = null; nx && nx(); return;
+    }
+    if (fromFace && AUTHB()) try { AUTHB().postMessage({ cmd: 'clear' }); } catch (e) { }  // 키체인 번호가 옛 번호면 지우고 숫자판으로
+    P.pin = ''; P.keys = shuffle10(); P.msg = (j && j.detail) || '비밀번호를 확인하지 못했어요';
+    if (P.mode === 'new2') { P.mode = 'old'; P.msg = '지금 비밀번호가 맞지 않아요. 처음부터 다시 해 주세요.'; }
+  } catch (e) { if (S.pinS === P) { P.pin = ''; P.msg = '서버에 연결하지 못했어요'; } }
+  P.busy = false; renderPhone();
 }
-function oPinSheet(o) {
-  const t = { auth: '주문 비밀번호', new1: '주문 비밀번호 정하기', new2: '한 번 더 입력해 주세요' }[o.pinMode] || '주문 비밀번호';
-  const sub = o.pinMode === 'auth' ? '키바 주문 비밀번호 숫자 4자리를 눌러 주세요' : o.pinMode === 'new1' ? '처음 한 번만 정해요. 실제 계좌 비밀번호는 쓰지 마세요' : '방금 정한 4자리를 다시 눌러 주세요';
-  const K = o.pinKeys || shuffle10();
+function pinKey(k) {
+  const P = S.pinS; if (!P || P.busy || P.face) return;
+  if (k === 'del') { P.pin = P.pin.slice(0, -1); renderPhone(); return; }
+  if (P.pin.length >= 4) return;
+  P.pin += k; if (!/분 동안/.test(P.msg)) P.msg = ''; renderPhone();
+  if (P.pin.length === 4) pinSubmit(P.pin);
+}
+function pinSheet() {
+  const P = S.pinS; if (!P) return '';
+  const t = { auth: '주문 비밀번호', old: '지금 비밀번호', new1: '새 비밀번호', new2: '새 비밀번호 한 번 더' }[P.mode];
+  const sub = P.face ? 'Face ID로 확인하는 중이에요' : { auth: '키바 주문 비밀번호 숫자 4자리를 눌러 주세요', old: '지금 쓰는 주문 비밀번호를 눌러 주세요', new1: '새로 쓸 숫자 4자리를 눌러 주세요. 실제 계좌 비밀번호는 쓰지 마세요', new2: '방금 누른 4자리를 다시 눌러 주세요' }[P.mode];
   return `<div class="osheet"><div class="ocard opin" role="dialog" aria-label="${t}"><h3>${t}</h3><p class="k">${sub}</p>
-    <div class="opdots" aria-label="${o.pin.length}자리 입력됨">${[0, 1, 2, 3].map(i => `<i class="${i < o.pin.length ? 'on' : ''}"></i>`).join('')}</div>
-    <p class="opmsg" role="alert">${esc(o.pinMsg || '')}</p>
-    <div class="opkeys">${K.slice(0, 9).map(k => `<button data-opin="${k}">${k}</button>`).join('')}<button data-act="osheetx" class="opx">취소</button><button data-opin="${K[9]}">${K[9]}</button><button data-opin="del" class="opx" aria-label="지우기">${ki('cl', 20)}</button></div>
-    <label class="opkeep"><input type="checkbox" data-act="okeep" ${OTOK.keep ? 'checked' : ''}> 5분 동안 다시 묻지 않기</label>
+    <div class="opdots" aria-label="${P.pin.length}자리 입력됨">${[0, 1, 2, 3].map(i => `<i class="${i < P.pin.length ? 'on' : ''}"></i>`).join('')}</div>
+    <p class="opmsg" role="alert">${esc(P.msg || '')}</p>
+    <div class="opkeys${P.face ? ' dim' : ''}">${P.keys.slice(0, 9).map(k => `<button data-opin="${k}">${k}</button>`).join('')}<button data-act="pinx" class="opx">취소</button><button data-opin="${P.keys[9]}">${P.keys[9]}</button><button data-opin="del" class="opx" aria-label="지우기">${ki('cl', 20)}</button></div>
+    ${P.mode === 'auth' ? `<label class="opkeep"><input type="checkbox" data-act="okeep" ${OTOK.keep ? 'checked' : ''}> 5분 동안 다시 묻지 않기</label>` : ''}
   </div></div>`;
 }
 async function oSend() {
@@ -2503,7 +2526,7 @@ function scrOrder() {
   ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수(사기)' : '매도(팔기)'} 주문 확인</h3>
     <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수(사기)' : '매도(팔기)'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>${hotTxt}
     ${OMOCK() ? '<p class="k" style="margin:8px 0 0">모의투자 계좌로 주문이 나가요.</p>' : ''}<div class="obtns"><button data-act="osheetx">취소</button><button class="obtn ${o.side}" data-act="osend">확인</button></div></div></div>` : ''}
-  ${o.sheet === 'pin' ? oPinSheet(o) : ''}
+  ${S.pinS ? pinSheet() : ''}
   ${o.sheet === 'sending' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>키움 모의계좌로 보내는 중…</h3></div></div>` : ''}
   ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}
   ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>${o.cancelled ? '주문을 취소했어요' : '모의계좌에 주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.</p>
@@ -2719,7 +2742,9 @@ document.addEventListener('click', e => {
   if (d.wladd) { const L = S.set.watchList; if (L.length < 10 && !L.includes(d.wladd)) { L.push(d.wladd); S.set.wlNames = Object.assign({}, S.set.wlNames, { [d.wladd]: d.wlname || d.wladd }); S.rows = null; wlSave(); } render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
   if (d.act === 'nowtab') { S.nowTab = d.k; renderPhone(); return; }
-  if (d.opin) { oPinKey(d.opin); return; }
+  if (d.opin) { pinKey(d.opin); return; }
+  if (d.act === 'pinx') { pinClose(); return; }
+  if (d.act === 'pinchg') { pinOpen('old'); return; }
   if (d.order) { openOrder(d.order); return; }
   if (S.order && S.screen === 'order') {
     const o = S.order, s = A.find(o.code);

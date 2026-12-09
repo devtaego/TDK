@@ -272,17 +272,17 @@ def test_briefing_watch_card(monkeypatch):
 def test_order_pin_flow(monkeypatch):
     from app import main, storage
     from app.config import settings
-    monkeypatch.setattr(storage, "kv_get", lambda k, _d={}: _d.get(k))
     store = {}
     monkeypatch.setattr(storage, "kv_get", lambda k: store.get(k))
     monkeypatch.setattr(storage, "kv_set", lambda k, v: store.__setitem__(k, v))
     main._PIN.update(fails=0, lock_until=0.0, tokens={})
-    assert client.get("/v1/order/pin").json()["set"] is False
-    assert client.post("/v1/order/pin", json={"pin": "1234"}).status_code == 428
-    assert client.post("/v1/order/pin", json={"pin": "12a4", "new": True}).status_code == 422
-    assert client.post("/v1/order/pin", json={"pin": "1234", "new": True}).status_code == 200
-    assert "1234" not in str(store)  # 해시만 저장
-    assert client.post("/v1/order/pin", json={"pin": "9999", "new": True}).status_code == 409
+    st = client.get("/v1/order/pin").json()
+    assert st["set"] and st["default"]
+    assert "0000" not in store["order_pin"]  # 해시만 저장
+    assert client.post("/v1/order/pin", json={"pin": "12a4"}).status_code == 422
+    assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 200  # 기본 0000
+    assert client.post("/v1/order/pin", json={"pin": "0000", "new_pin": "1234"}).status_code == 200
+    assert client.get("/v1/order/pin").json()["default"] is False
     for i in range(4):
         assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 403
     assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 423
