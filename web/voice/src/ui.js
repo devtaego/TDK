@@ -532,6 +532,7 @@ window.kibaSilent = v => {
   if (!v) { S.silentHits = 0; S.silent = false; }
   else {
     if (!(window.KIBA_APPV >= 10) && (S.wakeOn || S.contOn || S.listening || S.awake)) { if (!S.silent) diag('silent skip mic'); return; }
+    if (S.speaking || (S.talk && S.talk.playing) || Date.now() - (S.spokeAt || 0) < 2000) { if (!S.silent) diag('silent skip tts'); return; }  // 키바 소리가 나는 중·직후 2초도 시스템 사운드가 바로 끝나 '무음'으로 잘못 나옴 (12/9 기록 6:1)
     S.silentHits = (S.silentHits || 0) + 1; if (S.silentHits >= 2 || was == null) S.silent = true;
   }
   if (was !== S.silent) { diag('silent ' + S.silent); renderPhone(); }
