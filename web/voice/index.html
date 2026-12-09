@@ -4179,7 +4179,16 @@ function pinKey(k) {
 }
 // 아래에서 올라오는 창 공통: 위쪽 손잡이 막대 + 오른쪽 위 닫기(✕). 바깥 어두운 곳 누르기·아래로 끌기·Esc로도 닫힘 (sheetClose)
 const oX = act => `<i class="ograb" aria-hidden="true"></i><button class="osx" data-act="${act}" aria-label="닫기">${ki('x', 20)}</button>`;
+// 주문이 끝나면(접수·확인 완료) 이전 화면이 아니라 키바 홈으로. 계좌 카드를 바로 새로 받아 반영이 보이게
+function oHome() {
+  const o = S.order, s = o && A.find(o.code), msg = o && !o.cancelled && o.qty ? `${s ? s.name : o.code} ${o.qty}주 ${o.side === 'sell' ? '매도' : '매수'} 주문을 넣었어요` : '';
+  S.order = null; if (S.talk) endTalk(); else { hush(); S.listening = false; }
+  S.screen = 'air'; S.ktab = 'home'; render(); if (msg) kToast(msg);
+  if (API.on) { API.pfAt = 0; livePoll(true); }
+  setTimeout(standbyOn, 300);
+}
 function sheetClose() {
+  if (S.order && S.order.sheet === 'done') { oHome(); return true; }
   if (S.pinS) { if (!S.pinS.busy) pinClose(); return true; }
   if (S.order && S.order.sheet && S.order.sheet !== 'sending') { S.order.sheet = null; renderPhone(); return true; }
   return false;
@@ -4281,10 +4290,10 @@ function scrOrder() {
   ${S.pinS ? pinSheet() : ''}
   ${o.sheet === 'sending' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>키움 모의계좌로 보내는 중…</h3></div></div>` : ''}
   ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('osheetx')}<h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}
-  ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('osheetx')}<h3>${o.cancelled ? '주문을 취소했어요' : '모의계좌에 주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.</p>
-    <div class="obtns">${o.cancelled || o.type === 'market' ? '<button data-act="osheetx">주문 화면</button>' : '<button data-act="ocancel">미체결 취소</button>'}<button class="obtn" style="background:var(--p-acc)" data-act="oback">키바로 돌아가기</button></div></div></div>` : ''}
-  ${o.sheet === 'done' && !o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('osheetx')}<h3>주문 확인까지 끝났어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">시연 화면이라 실제 주문은 나가지 않았어요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.<br>메뉴에서 들어오면 종목 검색부터 시작해야 해요.</p>
-    <div class="obtns"><button data-act="osheetx">주문 화면</button><button class="obtn" style="background:var(--p-acc)" data-act="oback">키바로 돌아가기</button></div></div></div>` : ''}
+  ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('ohome')}<h3>${o.cancelled ? '주문을 취소했어요' : '모의계좌에 주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.</p>
+    <div class="obtns">${o.cancelled || o.type === 'market' ? '<button data-act="osheetx">주문 화면</button>' : '<button data-act="ocancel">미체결 취소</button>'}<button class="obtn" style="background:var(--p-acc)" data-act="ohome">키바 홈으로</button></div></div></div>` : ''}
+  ${o.sheet === 'done' && !o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('ohome')}<h3>주문 확인까지 끝났어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">시연 화면이라 실제 주문은 나가지 않았어요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.<br>메뉴에서 들어오면 종목 검색부터 시작해야 해요.</p>
+    <div class="obtns"><button data-act="osheetx">주문 화면</button><button class="obtn" style="background:var(--p-acc)" data-act="ohome">키바 홈으로</button></div></div></div>` : ''}
   </div>`;
 }
 function oSet(patch) { Object.assign(S.order, patch); const s = A.find(S.order.code), mx = oMax(S.order, s); if (S.order.qty > mx) S.order.qty = mx; if (S.order.qty < 0) S.order.qty = 0; renderPhone(); }
@@ -4540,6 +4549,7 @@ document.addEventListener('click', e => {
   else if (a === 'decline') decline();
   else if (a === 'end') { quitHear(); endTalk(); }
   else if (a === 'livelisten') { const L = S.live; S.live = null; if (!S.talk) openTalk(null); submit(L.name + ' 왜 ' + (L.change_rate > 0 ? '올랐어' : '떨어졌어')); }
+  else if (a === 'ohome') { oHome(); }
   else if (a === 'oback') { hush(); const b = S.order && S.order.back; S.order = null; if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); } catch (x) { } } S.screen = b === 'talk' && S.talk ? 'talk' : b && b !== 'order' ? b : 'air'; render(); setTimeout(standbyOn, 300); }  // 키바로 돌아오면 다시 "키바야" 대기
   else if (a === 'oconfirm') { if (S.order.qty > 0) { S.order.sheet = 'confirm'; renderPhone(); } }
   else if (a === 'osheetx') { S.order.sheet = null; renderPhone(); }
