@@ -22,8 +22,9 @@ ORDQ = re.compile(r"(?:외국인|기관|개인|연기금|순)\s?(?:이|은|들)?
                   r"|(?:매수|매도|팔아야|사야)\s?(?:했|하나|해야|할까|돼|되나|어때|중|세|량|우위|많)")
 
 
-def normalize(text: str) -> str:
-    """받아쓰기 변형(사조·사죠·팔아 버려·구매해·처분해…)과 끝 군더더기를 주문 말 하나로 맞춘다."""
+def normalize(text: str, stock: bool = False) -> str:
+    """받아쓰기 변형(사조·사죠·팔아 버려·구매해·처분해…)과 끝 군더더기를 주문 말 하나로 맞춘다.
+    stock: 문장에 종목 이름이 그대로 있음 → '하이닉스 정리해 줘'도 매도 (종목 없는 '정리해 줘'는 요약 부탁일 수 있음)"""
     t = text or ""
     t = re.sub(_B + r"사\s?(?:조|죠|주라고?|주쇼|줘요|줘라|줘봐|주십시오|주실래요?|줄래요)" + _END, "사줘", t)
     t = re.sub(_B + r"팔\s?(?:아|어)\s?(?:조|죠|주라|줘요|줘라|줘봐|버려|버리자|치워|라)?" + _END, "팔아줘", t)
@@ -33,15 +34,17 @@ def normalize(text: str) -> str:
     if not _NOT_ORDER_CTX.search(t):  # '뉴스 다 정리해 줘'는 주문이 아님
         t = re.sub(r"(전부|다|전량|몽땅|싹\s?다|싹|주식|\d+\s?주|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s?주)\s?(?:정리|털어)"
                    r"\s?(?:해\s?줘|해|줘|버려|하자)?", r"\1 매도해", t)
+        if stock:
+            t = re.sub(r"(?:정리|털어)\s?(?:해\s?줘|해\s?주세요|해\s?줄래|해|줘|버려|하자)\s*[.!?~]*$", "매도해", t)
     for _ in range(3):
         t = _TAIL.sub("", t)
     return t.strip()
 
 
-def wants_order(text: str) -> bool:
-    t = normalize(text)
+def wants_order(text: str, stock: bool = False) -> bool:
+    t = normalize(text, stock)
     return bool(ORDV.search(t)) and not ORDQ.search(t)
 
 
-def side(text: str) -> str:
-    return "sell" if re.search(r"팔|매도", normalize(text)) else "buy"
+def side(text: str, stock: bool = False) -> str:
+    return "sell" if re.search(r"팔|매도", normalize(text, stock)) else "buy"

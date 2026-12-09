@@ -228,9 +228,10 @@ def _wants_end(text: str) -> bool:
     return (any(w in t for w in END_WORDS) and len(t) <= 15) or bool(_END_SOFT.match(t)) or bool(re.fullmatch(r"(꺼|꺼라|꺼줘|꺼주세요|꺼줄래|끄자|끄기|ㄲ)(요)?", t))
 
 
-def _wants_order(text: str) -> bool:
+def _wants_order(text: str, stock: bool = False) -> bool:
     # "팔아야 할까", "사도 될까"는 주문이 아니라 판단 질문: 정보만 답하는 쪽(_ADVICE)으로 보냄
-    return order_intent.wants_order(text) and not _ADVICE.search(text)
+    # stock: 종목 이름이 문장에 그대로 있음 ('하이닉스 정리해 줘'를 매도로)
+    return order_intent.wants_order(text, stock) and not _ADVICE.search(text)
 
 
 ORDER_REPLY = "주문은 키바가 대신 넣지 않아요. 키바 화면에서 '삼성전자 3주 18만 원에 사 줘'처럼 말하면 주문 화면을 채워 드리고, 마지막 확인은 직접 눌러 주세요."
@@ -758,7 +759,8 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
     if _wants_end(text):
         _sessions.pop(session_id, None)
         return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)
-    if _wants_order(text):
+    named = market.resolve_code(text, fuzzy=False) is not None  # 비슷한 발음 말고 이름이 그대로 있을 때만
+    if _wants_order(text, named):
         # 앱이 주문 말을 놓치고 여기로 보낸 경우의 안전망: 종목을 알면 주문 화면을 열라는 view 만 돌려준다.
         # 주문은 넣지 않는다 (/v1/order 를 부르지 않음, 확인·비밀번호는 사람이 누름)
         oc = code_now or market.resolve_code(text)
@@ -768,7 +770,7 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
             return ChatResponse(session_id=session_id, reply=f"{nm} 주문 화면을 열게요. 마지막 확인은 직접 눌러 주세요.",
                                 end_conversation=False, tools_used=["order_screen"], heard=heard,
                                 view={"kind": "order", "code": oc, "name": nm, "price": q.price, "change_rate": q.change_rate,
-                                      "side": order_intent.side(text), "q": text})
+                                      "side": order_intent.side(text, named), "q": text})
         return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[], heard=heard)
 
     # 규칙 먼저: 규칙으로 답할 수 있으면 바로 답한다 (빠르고 비용 없고 문장이 검증돼 있음).

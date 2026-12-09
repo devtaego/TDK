@@ -19,9 +19,9 @@ ENGINE = Path(__file__).resolve().parents[1] / "web/voice/src/engine.js"
 BUY = ["삼성전자 세 주 사조", "삼성전자 3주 사죠", "삼성전자 사주라", "삼성전자 두 주 사 줘요", "뭐 했어? 삼성전자 3주 사줄래? 응",
        "삼성전자 매수해", "삼성전자 매수 좀", "삼성전자 매수 해 줘 부탁해", "삼성전자 구매해 줘", "삼성전자 살게", "삼성전자 사자",
        "삼성전자 한 주 사 볼까", "삼성전자 세주 사줘", "삼성전자 세 주 살래"]
-SELL = ["SK하이닉스 팔아", "SK하이닉스 팔아 버려", "SK하이닉스 팔자", "SK하이닉스 매도해", "SK하이닉스 전부 정리해 줘",
+SELL = ["하이닉스 정리해 줘", "SK하이닉스 정리해", "SK하이닉스 팔아", "SK하이닉스 팔아 버려", "SK하이닉스 팔자", "SK하이닉스 매도해", "SK하이닉스 전부 정리해 줘",
         "SK하이닉스 처분해", "SK하이닉스 팔게 응", "SK하이닉스 팔어", "SK하이닉스 두 주 털어 줘"]
-NOT_ORDER = ["삼성전자 사도 돼?", "외국인 매수 어때?", "SK하이닉스 팔아야 돼?", "삼성전자 뉴스 다 정리해 줘", "삼성전자 살까?",
+NOT_ORDER = ["오늘 거 정리해 줘", "SK하이닉스 뉴스 정리해 줘", "삼성전자 사도 돼?", "외국인 매수 어때?", "SK하이닉스 팔아야 돼?", "삼성전자 뉴스 다 정리해 줘", "삼성전자 살까?",
              "사조산업 얼마야", "삼성전자 얼마야", "그 회사 조사해 줘", "기관 순매도 많아?"]
 
 
@@ -29,10 +29,13 @@ def test_server_rules():
     for q in BUY:
         assert order_intent.wants_order(q) and order_intent.side(q) == "buy", q
     for q in SELL:
-        assert order_intent.wants_order(q) and order_intent.side(q) == "sell", q
+        assert order_intent.wants_order(q, True) and order_intent.side(q, True) == "sell", q
     for q in NOT_ORDER:
         assert not order_intent.wants_order(q), q
     assert order_intent.normalize("SK하이닉스 전부 정리해 줘") == "SK하이닉스 전부 매도해"  # '전부'는 남겨 수량(전량)으로 쓴다
+    # 종목 이름이 그대로 있을 때만 '정리해 줘'를 매도로 ('오늘 거 정리해 줘'는 요약 부탁일 수 있음)
+    assert order_intent.wants_order("하이닉스 정리해 줘", stock=True) and order_intent.side("하이닉스 정리해 줘", True) == "sell"
+    assert not order_intent.wants_order("오늘 거 정리해 줘") and not order_intent.wants_order("하이닉스 뉴스 정리해 줘", stock=True)
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
@@ -62,7 +65,7 @@ def test_chat_safety_net_returns_order_screen_view_only(monkeypatch):
     called = []
     monkeypatch.setattr(mk.market, "kiwoom", type("K", (), {"place_order": lambda *a, **k: called.append(a)})())
     for text, code, side in (("제주항공 세 주 사죠", "089590", "buy"), ("삼성SDS 매수 좀", "018260", "buy"),
-                             ("제주항공 팔아 버려", "089590", "sell")):
+                             ("제주항공 팔아 버려", "089590", "sell"), ("제주항공 정리해 줘", "089590", "sell")):
         r = asyncio.run(chat.handle_chat(ChatRequest(user_id="ordw", message=text)))
         assert r.view and r.view["kind"] == "order" and r.view["code"] == code and r.view["side"] == side, (text, r)
         assert "주문 화면" in r.reply
