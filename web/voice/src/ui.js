@@ -675,7 +675,7 @@ function contHear(text, fin) {
   const T = S.talk;
   if (!T) {  // 대화 밖 대기: "키바야"(또는 "키바야 삼성전자 얼마야")만 받음. 받아쓰기가 '기바야·키봐야·피바야'로 적어도 받음
     const q = speechWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
-    if (mwActive() && strongWake(text) == null) return;  // 호출어 모델이 돌면 받아쓰기는 '키바야'가 그대로 적힌 경우만 (비슷한 말 '기분이야·피바다'로 혼자 켜지던 것)
+    if (mwActive() && strongWake(text) == null && !mwFuse(text)) return;  // 호출어 모델이 돌면 받아쓰기는 '키바야'가 그대로 적힌 경우만 (비슷한 말 '기분이야·피바다'로 혼자 켜지던 것)
     if (!voiceOk()) { if (fin) vpReject(); return; }
     diag('ns wake ' + (strongWake(text) != null ? 'exact' : 'jamo') + (fin ? ' final' : ' partial') + (q ? ' +q' : ''));
     S.wakeAt = Date.now(); contShow(text);
@@ -684,7 +684,7 @@ function contHear(text, fin) {
   }
   if (!(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) {  // 답이 끝난 뒤 조용할 때·끊고 8초 지난 뒤에도 '키바야'는 받음
     const q = speechWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
-    if (mwActive() && strongWake(text) == null) return;
+    if (mwActive() && strongWake(text) == null && !mwFuse(text)) return;
     contShow(text); if (!voiceOk()) { if (fin) vpReject(); return; }
     S.wakeAt = Date.now(); kibaBarge(q, fin); return;
   }
@@ -711,6 +711,9 @@ function modelWake(c) {
   // 키바 목소리로 스스로 깨지 않게: 말하는 중과 말이 끝난 뒤 1초(스피커 울림·모델 지연)는 '말하는 중' 기준, 키바가 방금 "키바야"가 든 문장을 읽었으면 무시
   const talking = whTalking() || Date.now() - (S.spokeAt || 0) < 1000, thr = talking ? WAKE_THR.talk : WAKE_THR.idle;
   const selfSaid = talking && /[키기]\s?바\s?야/.test(String(S.echoTxt || '').slice(-120));
+  if (talking && !selfSaid && c >= 0.55 && c < thr) mwHold();
+  // 듣는 중에 다시 "키바야"(연속 호출): 듣기를 처음부터 다시 (받은 조각 버리고 8초 타이머 새로)
+  if (S.listening && !talking && c >= thr && S.contOn && Date.now() - (S.wakeAt || 0) > 1500) { S.wakeAt = Date.now(); buf = ''; S.interim = ''; clearTimeout(bufT); clearTimeout(S.contT); S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; if (S.talk) S.talk.cap = '필요하면 다시 “키바야”라고 불러 주세요.'; render(); } }, 8000); diag('ns wake relisten c=' + c.toFixed(2)); renderPhone(); return; }
   if (c < thr || selfSaid || S.listening || S.awake || S.screen === 'order' || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) {
     if (c >= 0.7 && Date.now() - mwLog > 1000) { mwLog = Date.now(); const why = c < thr ? 'low' : selfSaid ? 'self' : S.listening ? 'listening' : S.awake ? 'awake' : S.screen === 'order' ? 'order' : Date.now() - (S.wakeAt || 0) < 1500 ? 'cool' : 'voiceoff'; diag('ns wake model skip c=' + c.toFixed(2) + (talking ? ' talk' : '') + ' why=' + why); }
     return;
@@ -719,13 +722,24 @@ function modelWake(c) {
   const now = Date.now();
   // 키바가 말하는 중엔 스피커 소리에 묻혀 점수가 한 창만 넘는 일이 많아 한 번이면 바로 끊음 (말하는 중 기준이 더 높음)
   // 대기 중엔 두 창 모두 기준을 넘고, 그중 하나는 0.86 이상이어야 깸 (실기: 직접 부른 건 두 창 모두 0.85 이상·최대 0.87~0.97, 혼자 켜진 건 최대 0.76~0.84)
-  if (!talking && S.mwHit && now - S.mwHit < 700 && Math.max(c, S.mwHitC || 0) < (WAKE_THR.peak || 0.86)) { S.mwHit = now; S.mwHitC = c; diag('ns wake model weak c=' + c.toFixed(2)); return; }
-  if (!talking && !(S.mwHit && now - S.mwHit < 700)) { S.mwHit = now; S.mwHitC = c; diag('ns wake model hit1 c=' + c.toFixed(2) + (talking ? ' talk' : '')); return; }
-  S.mwHit = 0;
+  // 대기 중엔 모델 점수만으로 깨지 않음 (12/9 실기: 혼자 켜진 소리도 0.88~0.99로 점수만으론 못 가름). 2초 안에 받아쓰기도 '키바야' 비슷한 글자를 적어야 깸(mwFuse).
+  // 받아쓰기에 '키바야'가 그대로 적히면 모델 없이도 깸(contHear·wakeHear)
+  if (!talking) {
+    if (now - (S.txPend || 0) < 2000) { S.txPend = 0; diag('ns wake fuse model c=' + c.toFixed(2)); }
+    else { S.mwPend = now; diag('ns wake model pend c=' + c.toFixed(2)); return; }
+  }
   diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
   if (whTalking()) { S.wakeAt = Date.now(); kibaBarge('', false); if (!S.contOn) standbyOn(); else contEnsure(); return; }
   S.mwKeep = true;
   try { if (S.wakeOn) wakeHear('키바야', false); else contHear('키바야', false); } finally { S.mwKeep = false; }
+}
+// 대기 중: 모델과 받아쓰기가 2초 안에 같이 '키바야'라고 할 때만 깸. 받아쓰기 쪽에서 부름 (비슷한 글자만 적힌 경우)
+function mwFuse(t) { const now = Date.now(); if (now - (S.mwPend || 0) < 2000) { S.mwPend = 0; diag('ns wake fuse text'); return true; } S.txPend = now; return false; }
+// 키바가 말하는 중 모델 점수가 오르기 시작하면 목소리를 0.9초 멈춰 다음 창을 또렷하게 들음 (아이폰은 소리 크기를 못 줄여 잠깐 멈춤). 깨지 않으면 이어서 재생
+function mwHold() {
+  const a = TTSA.au; if (!a || a.paused || S.mwHeld || Date.now() - (S.mwHeldAt || 0) < 4000) return;
+  S.mwHeld = S.mwHeldAt = Date.now(); try { a.pause(); } catch (e) { return; } diag('ns wake hold');
+  setTimeout(() => { S.mwHeld = 0; if (!S.listening && !S.awake && whTalking() && a.paused && TTSA.au === a) a.play().catch(() => { }); }, 900);
 }
 // ---------- 설정 › 호출어 녹음: 내 목소리 "키바야"를 맥 서버(data/wake/rec)에 모아 전용 모델 학습에 씀. 이 화면에서만 저장
 const WREC_OTHER = ['키보드', '기분이야', '기다려', '키위야', '피바다', '이봐요', '키바가 뭐야', '삼성전자 얼마야', '비바', '기억나', '잘 봐야 해', '가방 어디 있어', '키움증권', '오늘 날씨 어때', '키바예요'];
@@ -1116,7 +1130,7 @@ function wakeHear(text, fin) {
   if (!S.awake) {
     const r = wakeRest(cur);
     if (r == null) { if (fin) wbuf = cur.slice(-40); return; }
-    if (!S.mwKeep && mwActive() && strongWake(cur) == null) { if (fin) wbuf = cur.slice(-40); return; }  // 호출어 모델이 돌면 받아쓰기는 '키바야'가 그대로 적힌 경우만
+    if (!S.mwKeep && mwActive() && strongWake(cur) == null && !mwFuse(cur)) { if (fin) wbuf = cur.slice(-40); return; }  // 호출어 모델이 돌면 받아쓰기는 '키바야'가 그대로 적힌 경우만
     if (noisy() && !fin) return;
     if (!voiceOk()) { if (fin) { wbuf = ''; vpReject(); } return; }
     wakeHit(fin ? r : ''); if (!fin) S.wakePartialSkip = cur.length; return;
