@@ -143,7 +143,7 @@ async function tick() {
     const d = await r.json(); $('err').textContent = '';
     const on = d.running && d.stage !== 'stopped' && !d.stop_file;
     $('badge').className = 'badge' + (on ? ' on' : ''); $('bt').textContent = on ? '돌고 있음' : d.stop_file ? '멈춤 요청됨' : '멈춤';
-    $('sub').textContent = (d.round != null ? d.round + '바퀴째' : '') + (d.design ? ' · 이번 바퀴 새 목소리 ' + d.design * 3 + '명' : '') + (d.until ? ' · ' + d.until + '까지 자동' : '');
+    $('sub').textContent = (d.round != null ? d.round + '바퀴째' : '') + (d.design ? ' · 이번 바퀴 키바야 읽는 새 목소리 ' + d.design * 3 + '명' : '') + (d.until ? ' · ' + d.until + '까지 자동' : '');
     flow(d.stage, d.stage_at); $('detail').textContent = d.detail || '';
     const ep = d.epoch || 0, eps = d.epochs || 20; $('epT').textContent = d.stage === 'train' ? `${ep} / ${eps} 에폭` : ep ? `${ep} / ${eps} 에폭 완료` : '-';
     $('epBar').style.width = (d.stage === 'train' || ep ? ep / eps * 100 : 0) + '%';
@@ -153,7 +153,7 @@ async function tick() {
     $('kv').innerHTML = [['대기 기준값', th.idle], ['말하는 중 기준값', th.talk], ['바로 깨는 기준(solo)', th.solo], ['모델 바뀐 시각', d.model_at ? new Date(d.model_at * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-']].map(([k, v]) => `<span>${k}</span><span>${v == null ? '-' : esc(v)}</span>`).join('');
     rounds(d.history, b);
     const c = d.counts || {};
-    $('counts').innerHTML = [['만든 AI 목소리(누적)', d.design_dirs ? (d.design_dirs * 3).toLocaleString() + '명' : '-'], ["'키바야' 학습 소리", c.kibaya], ['다른 말 학습 소리', c.other], ['조용함·잡음', c.background], ['이번 바퀴 새 키바야 조각', c.design_pos]].map(([k, v]) => `<span>${k}</span><span>${v == null ? '-' : esc(typeof v === 'number' ? v.toLocaleString() : v)}</span>`).join('');
+    $('counts').innerHTML = [['만든 AI 목소리(누적, 키바야용+다른 말용)', d.design_dirs ? (d.design_dirs * 3).toLocaleString() + '명' : '-'], ["'키바야' 학습 소리", c.kibaya], ['다른 말 학습 소리', c.other], ['조용함·잡음', c.background], ['이번 바퀴 새 키바야 조각', c.design_pos]].map(([k, v]) => `<span>${k}</span><span>${v == null ? '-' : esc(typeof v === 'number' ? v.toLocaleString() : v)}</span>`).join('');
     const el = d.eleven; if (el && el.limit) { const u = el.used / el.limit; $('elBar').style.width = (u * 100).toFixed(1) + '%'; $('elT').textContent = `${(u * 100).toFixed(0)}% 사용 · 남은 ${(el.limit - el.used).toLocaleString()}자`; } else $('elT').textContent = '-';
     const lg = $('log'), atEnd = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 10; lg.textContent = (d.log || []).join('\n'); if (atEnd) lg.scrollTop = lg.scrollHeight;
     $('upd').textContent = d.updated ? '마지막 갱신 ' + new Date(d.updated).toLocaleTimeString('ko-KR') : '';
