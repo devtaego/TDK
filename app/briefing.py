@@ -71,7 +71,7 @@ class Context:
     user: UserSettings
     slot: str
     today: str
-    delivered: set[str]  # 최근 4일 안에 이미 전달한 항목 키
+    delivered: set[str]  # 최근(4일, 긴 연휴면 직전 거래일부터) 이미 전달한 항목 키
     impacts: list[Impact]  # 보유 종목 (자산 영향이 큰 순)
     total: float
     day_delta: float

@@ -7,12 +7,13 @@ import logging
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import httpx
 
 from .config import settings
+from .market_calendar import prev_trading_day
 from .schemas import UserSettings
 
 DEMO_ID = "demo"  # 앱·테스트가 쓰는 사용자 이름. Supabase에서는 데모 사용자 UUID로 바꿔 쓴다
@@ -89,10 +90,20 @@ def save_settings(user_id: str, s: UserSettings) -> UserSettings:
     return s
 
 
+def memory_since(now: datetime | None = None) -> datetime:
+    """이미 전달한 항목을 기억하기 시작하는 때.
+    공시는 '직전 거래일부터' 찾으므로(dart.py) 기억도 적어도 직전 거래일 0시(한국 시간)부터여야 한다.
+    고정 4일이면 설·추석처럼 거래일 사이가 5일 넘게 벌어질 때 연휴 직전 공시를 연휴 뒤 첫날 다시 알린다.
+    평소에는 예전처럼 4일 (둘 중 이른 때)."""
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    today = min(now.astimezone(_KST).date(), date.today())  # dart.py 는 서버 날짜(date.today())를 쓴다
+    trading = datetime.combine(prev_trading_day(today), time(0), tzinfo=_KST).astimezone(timezone.utc)
+    return min(now - timedelta(days=4), trading)
+
+
 # 최근에 이미 전달한 항목 키
 def delivered_keys(user_id: str) -> set[str]:
-    """4일: 금요일 공시를 월요일에도 찾으므로(dart.py) 금요일에 알린 것을 월요일 밤까지 기억한다."""
-    since = (datetime.now(timezone.utc) - timedelta(days=4)).isoformat()
+    since = memory_since().isoformat()
     if settings.supabase_enabled:
         rows = _sb("GET", "delivered_items", params={
             "user_id": f"eq.{_uid(user_id)}", "delivered_at": f"gte.{since}", "select": "item_key"}).json()
