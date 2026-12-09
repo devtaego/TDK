@@ -3673,7 +3673,9 @@ function briefHero(slot, n) {
   const sg = v => (v >= 0 ? '+' : '−'), ud = v => (v >= 0 ? 'up' : 'dn');
   const best = (lb, x) => x ? `<div class="kbhm"><span>${lb}</span><b>${esc(x.n)}</b><em class="${ud(x.c)}">${sg(x.c)}${Math.abs(x.c).toFixed(2)}%</em></div>` : '';
   const first = k => its.find(x => x.kind === k);
-  const line = (lb, it) => it ? `<div class="kbh2"><span class="l">${lb}</span><div class="kbhl">${esc(String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, ''))}</div></div>` : '';
+  // 값 자리엔 제목('미국 증시'·'관심 종목'처럼 라벨과 같은 말) 대신 소식 첫 문장 (일정은 제목이 곧 내용)
+  const gist = it => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, ''); if (it.kind === 'schedule') return ti; const f = String(it.speech || '').replace(/^(요즘|지금|오늘)?\s*[^.]{0,14}(이에요|예요|입니다)\.\s*/, '').split(/(?<=[.?!])\s/)[0] || ti; return f.length > 70 ? f.slice(0, 68) + '…' : f; };
+  const line = (lb, it) => it ? `<div class="kbh2"><span class="l">${lb}</span><div class="kbhl">${esc(gist(it))}</div></div>` : '';
   const acct = lb => hide ? '' : `<div class="kbh2"><span class="l">${lb}</span><div class="v"><b class="${ud(V.dp)}">${sg(V.dp)}${Math.abs(V.dp).toFixed(2)}%</b><span class="${ud(V.d)}">${sg(V.d)}${esc(A.won(Math.abs(Math.round(V.d))))}</span></div></div>`;
   const pair = (a, b) => V.up && V.dn && V.up.n !== V.dn.n ? `<div class="kbh3">${best(a, V.up)}${best(b, V.dn)}</div>` : '';
   let body;
