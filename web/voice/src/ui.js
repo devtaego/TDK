@@ -1109,13 +1109,14 @@ function wakeHit(rest) {
 }
 function wakeHear(text, fin) {
   S.heard = String(text).slice(-40); renderEng(); const hv = document.getElementById('wkheard'); if (hv) hv.textContent = '들은 말: “' + S.heard + '”';
-  if (S.speaking || (S.talk && S.talk.playing)) { const r = speechWake(text, true); if (r != null && Date.now() - (S.wakeAt || 0) > 1500) { if (!voiceOk()) { if (fin) vpReject(); return; } S.wakeAt = Date.now(); bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
+  if (S.speaking || (S.talk && S.talk.playing)) { const r = speechWake(text, true); if (r != null && (S.mwKeep || !mwActive() || strongWake(text) != null) && Date.now() - (S.wakeAt || 0) > 1500) { if (!voiceOk()) { if (fin) vpReject(); return; } S.wakeAt = Date.now(); bargeIn(); wakeHit(fin ? r : ''); } else if (fin) wbuf = S.awake ? wbuf : ''; return; }
   // '키바야'로 끊은 직후(awake)엔 시간으로 버리지 않음: 바로 이어 말한 질문도 받음 (키바 문장과 일곱 글자 넘게 겹칠 때만 울림으로 봄)
   if ((S.awake ? hangul(text).length >= 7 && selfHeard(text) : (Date.now() - (S.spokeAt || 0) < 1200 || selfHeard(text))) && strongWake(text) == null) { if (fin) wbuf = S.awake ? wbuf : ''; return; }
   const cur = ((S.awake ? wbuf : wbuf) + ' ' + text).trim();
   if (!S.awake) {
     const r = wakeRest(cur);
     if (r == null) { if (fin) wbuf = cur.slice(-40); return; }
+    if (!S.mwKeep && mwActive() && strongWake(cur) == null) { if (fin) wbuf = cur.slice(-40); return; }  // 호출어 모델이 돌면 받아쓰기는 '키바야'가 그대로 적힌 경우만
     if (noisy() && !fin) return;
     if (!voiceOk()) { if (fin) { wbuf = ''; vpReject(); } return; }
     wakeHit(fin ? r : ''); if (!fin) S.wakePartialSkip = cur.length; return;
