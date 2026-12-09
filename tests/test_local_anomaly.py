@@ -224,7 +224,7 @@ def test_universe_table_decides_team_stocks(monkeypatch):
 
 
 def test_local_anomaly_score_stops_at_100(monkeypatch):
-    """자체 판정 세기는 팀 판정처럼 기준값(2.5)의 4배에서 멈춘다 (priority.anomaly)."""
+    """자체 판정 세기는 팀 판정처럼 기준값(anomaly.Z_THRESHOLD)의 4배에서 멈춘다 (priority.anomaly)."""
     from app.analysis.anomaly import Anomaly
     install(monkeypatch)
 
@@ -234,7 +234,7 @@ def test_local_anomaly_score_stops_at_100(monkeypatch):
         monkeypatch.setattr(market, "local_anomaly", judged)
         b = asyncio.run(briefing.build_briefing(f"cap-{z}", "close", mark=False))
         return next(i.score for i in b.items if i.kind == "anomaly" and i.data["code"] == "000660")
-    assert run(5.0) < run(10.0) == run(40.0) <= 100
+    assert run(6.0) < run(12.0) == run(40.0) <= 100   # 3 × 4 = 12 에서 멈춤
 
 
 def test_priority_follows_portfolio():
