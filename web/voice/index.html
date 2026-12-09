@@ -1806,7 +1806,7 @@ const copt = () => ({ voice: S.set.voice.slice(2), rate: S.set.rate, language: '
 // ---------- 서버 연결: KIWOOM AIR 백엔드(/v1)에서 띄우면 실데이터 브리핑·대화·클로바 목소리를 씀. 아니면 이 안의 가상 데이터 엔진.
 // 휴대폰에서는 콘솔을 못 여니, 처음 한 번 주소 뒤 ?token=… 으로 받은 토큰을 저장하고 주소에서 지움
 try { const u = new URL(location.href), tk = u.searchParams.get('token'); if (tk) { localStorage.setItem('air-token', tk); u.searchParams.delete('token'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch (e) { }
-const API = { on: false, tts: false, sid: null, user: 'demo', token: (() => { try { return localStorage.getItem('air-token') || ''; } catch (e) { return ''; } })(), src: {} };
+const API = { wasEleven: (() => { try { return localStorage.getItem('kiba-eleven') === '1'; } catch (e) { return false; } })(), on: false, tts: false, sid: null, user: 'demo', token: (() => { try { return localStorage.getItem('air-token') || ''; } catch (e) { return ''; } })(), src: {} };
 const apiH = () => Object.assign({ 'Content-Type': 'application/json' }, API.token ? { Authorization: 'Bearer ' + API.token } : {});
 const API_SLOT = { morning: 'morning', commute: 'morning', work: 'lunch', lunch: 'lunch', evening: 'close', night: 'night', sat: 'weekend', sun: 'weekend' };
 const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
@@ -1815,7 +1815,7 @@ function healthRetry() { if (healthRetry.t || location.protocol.indexOf('http') 
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); healthRetry(); return; }
-    API.on = true; API.src = h.sources || {}; if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); if (h.diag_text) DIAG_TXT = true; API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
+    API.on = true; API.src = h.sources || {}; try { localStorage.setItem('kiba-eleven', /^eleven/.test(API.src.tts || '') ? '1' : '0'); } catch (e) { } if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); if (h.diag_text) DIAG_TXT = true; API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
     if (/^eleven/.test(API.src.tts || '')) { try { const v = localStorage.getItem('kiba-ev'); if (v) S.set.voice = v; } catch (e) { } fetch('/v1/tts/voices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.voices) { API.evs = j.voices; API.evDef = j.default; if (S.screen === 'setup') render(); } }).catch(() => { }); }
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
@@ -2044,7 +2044,7 @@ function sayServer(text, done, again) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   // 목소리 통일: 서버 목소리가 늦어도 기기(여자) 목소리로 바로 넘기지 않고 한 번 더 기다림. 두 번 다 실패할 때만 기기 음성
-  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  /* 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 */ diag('tts device fallback'); S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
+  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  /* 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 */ S.speaking = false; if (S.set.voice !== 'device' && /^eleven/.test(API.src.tts || '')) { diag('tts text only'); healthRetry(); S.spokeAt = Date.now(); setTimeout(() => done && done(), 300); return; } diag('tts device fallback'); say._noSrv = true; say(text, done); say._noSrv = false; };
   const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 7000 : 10000);
   fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify(Object.assign({ text: clean(text), rate: S.set.rate }, /^e:./.test(S.set.voice) ? { speaker: S.set.voice.slice(2) } : {})), signal: ac ? ac.signal : undefined }).then(r => {
     clearTimeout(tmo);
@@ -2101,6 +2101,7 @@ function say(text, done) {
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
   if (API.on && API.tts && S.sound && !say._noSrv && /^eleven/.test(API.src.tts || '') && S.set.voice !== 'device') return sayServer(text, done);  // ElevenLabs 목소리가 있으면 앱에서도 서버 음성 (늦거나 실패하면 기기 음성)
+  if (!API.on && API.wasEleven && S.set.voice !== 'device' && !say._noSrv) { diag('tts text only (server off)'); healthRetry(); setTimeout(() => done && done(), 300); return; }  // 서버 목소리를 쓰던 기기: 서버가 잠깐 꺼져도 여자(기기) 목소리로 바꾸지 않고 글자로만
   if (NTTS && window.KIBA_APPV >= 2 && S.sound && !say._noSrv) return sayNative(text, done);  // 앱: 아이폰 한국어 음성으로 바로 읽음 (서버 합성 1.2초 없음)
   if (API.on && API.tts && S.sound && !say._noSrv) return sayServer(text, done);
   if (useC()) return sayC(text, done);
