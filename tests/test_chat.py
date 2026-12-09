@@ -186,3 +186,9 @@ def test_stock_news_no_double_name(monkeypatch):
 
 def test_week_schedule_copula(monkeypatch):
     assert "발표이에요" not in _ask(monkeypatch, "이번 주 일정")
+
+
+def test_off_words_end_conversation():
+    for w in ["종료", "키바 종료", "꺼", "꺼줘", "키바야 꺼 줘", "ㄲ"]:
+        assert _wants_end(w), w
+    assert not _wants_end("알림 꺼줘 그리고 삼성전자 얼마야")

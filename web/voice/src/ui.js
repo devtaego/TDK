@@ -1261,9 +1261,9 @@ function answer(t, after) {
 }
 // 답을 찾는 데 시간이 걸리면 먼저 "잠시만요"라고 말해 두고, 답이 오면 그 말이 끝난 뒤 이어서 말함
 const HOLD_LINES = ['잠시만요, 확인해 볼게요.', '네, 찾아볼게요.', '잠깐만요, 살펴볼게요.'];
-const END_HARD = /^(이제\s?)?(그만|그만해|그만할게|종료|종료해|끝|끝내|끝내자|끝낼게|끝이야|됐어|됐어요|됐습니다|수고했어|수고하셨어요|고마워|고마워요|감사합니다|바이바이|다음에|다음에\s?할게|나중에)(요)?$/;
+const END_HARD = /^(이제\s?)?(그만|꺼|꺼\s?줘|꺼\s?주세|꺼\s?줄래|끄자|끄기|끌게|ㄲ|대화\s?종료|대화\s?끝|그만해|그만할게|종료|종료해|끝|끝내|끝내자|끝낼게|끝이야|됐어|됐어요|됐습니다|수고했어|수고하셨어요|고마워|고마워요|감사합니다|바이바이|다음에|다음에\s?할게|나중에)(요)?$/;
 const END_SOFT = /^(아니|아니요|아뇨|아니오|노|없어|없어요|없음|없습니다|없네|괜찮아|괜찮아요|괜찮습니다|됐어|아니\s?없어(요)?|아니요\s?없어요|딱히|딱히\s?없어(요)?|없어\s?고마워(요)?|아니\s?괜찮아(요)?)$/;
-function endWords(t, asked) { const c = String(t || '').trim().replace(/[\s,.!?~]+$/g, '').replace(/^[\s,.!?~]+/, '').replace(/\s+/g, ' '); return END_HARD.test(c) || (asked && END_SOFT.test(c)); }
+function endWords(t, asked) { const c = String(t || '').trim().replace(/[\s,.!?~]+$/g, '').replace(/^[\s,.!?~]+/, '').replace(/\s+/g, ' ').replace(/^(헤이\s?)?(키바|기바)(야)?[\s,.!?~]*/, '').replace(/\s?(키바|기바)$/, ''); return END_HARD.test(c) || (asked && END_SOFT.test(c)); }
 function holdOn(T) {
   const h = { said: false, done: true, cb: null };
   h.t = setTimeout(() => {

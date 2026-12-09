@@ -221,7 +221,8 @@ _END_SOFT = re.compile(r"^(이제)?(끝|끝이야|아니|아니요|아뇨|아니
 
 def _wants_end(text: str) -> bool:
     t = re.sub(r"[\s,.!?~]", "", text)
-    return (any(w in t for w in END_WORDS) and len(t) <= 15) or bool(_END_SOFT.match(t))
+    t = re.sub(r"^(헤이)?(키바|기바)(야)?", "", t)
+    return (any(w in t for w in END_WORDS) and len(t) <= 15) or bool(_END_SOFT.match(t)) or bool(re.fullmatch(r"(꺼|꺼줘|꺼주세요|꺼줄래|끄자|끄기|ㄲ)(요)?", t))
 
 
 def _wants_order(text: str) -> bool:
