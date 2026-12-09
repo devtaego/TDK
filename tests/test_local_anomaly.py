@@ -136,6 +136,19 @@ def test_several_moves_become_one_alert():
     assert b.score == 65 and b.data["merged_keys"] == ["anomaly:000660:d", "anomaly:005930:d"]
 
 
+def test_bundled_alert_keeps_each_stocks_reason():
+    """여러 종목을 묶은 알림에도 종목마다 근거(공시·보도)를 짧게 붙인다. 근거가 있으면 '시장 전체 흐름' 이라 하지 않는다."""
+    from app.schemas import BriefingItem
+    items = [BriefingItem(key=f"anomaly:{c}:d", kind="anomaly", title="", speech="", score=s,
+                          data={"code": c, "name": n, "change_rate": r, "cause_short": why})
+             for c, n, r, s, why in (("000660", "SK하이닉스", 6.8, 60, "HBM 수주, 이런 보도가 있었어요"),
+                                     ("005930", "삼성전자", 4.1, 55, ""))]
+    b = briefing.bundle_anomalies(items, "2026-12-09")
+    assert "SK하이닉스 6.8% 올랐어요. HBM 수주, 이런 보도가 있었어요 삼성전자" not in b.speech
+    assert "SK하이닉스 6.8% 올랐어요. HBM 수주, 이런 보도가 있었어요. 삼성전자 4.1% 올랐어요." in b.speech
+    assert "시장 전체 흐름" not in b.speech
+
+
 def _team_connected(monkeypatch, mc):
     """팀 판정을 읽을 수 있는 상태 (Supabase 연결, 표 권한 있음), 오늘 팀 판정은 없음."""
     from app.clients import supabase

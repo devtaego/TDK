@@ -143,7 +143,7 @@ async def anomaly_items(c: Context) -> list[BriefingItem]:
     found = [i for i in c.impacts if c.anomalies.get(i.holding.code)]
     codes = [i.holding.code for i in found]
     discs, news = await asyncio.gather(market.timed_disclosures(codes) if codes else asyncio.sleep(0, []),
-                                       market.news_for([(i.holding.code, i.holding.name) for i in found]))
+                                       market.cause_news([(i.holding.code, i.holding.name) for i in found]))
     for i in c.impacts:
         h, a = i.holding, c.anomalies.get(i.holding.code)
         if not a:
@@ -169,6 +169,9 @@ async def anomaly_items(c: Context) -> list[BriefingItem]:
         if c.user.mode != "investor" or why.kind in ("disclosure", "disclosure_untimed", "disclosure_weak", "news"):
             sp = speech.end_sentence(sp) + " " + why.text
         extra["cause"] = why.kind
+        extra["cause_text"], extra["cause_short"] = why.text, why.short  # 알림 묶음·화면이 다시 쓴다
+        if why.related:  # 화면에 보여 줄 관련 보도 (원인 확정 아님)
+            extra["related_news"] = [{"title": n.title, "url": n.url, "published": n.published} for n in why.related]
         if why.kind.startswith("disclosure") and why.item:  # 이 공시는 따로 또 읽지 않는다 (build_briefing 이 합친다)
             extra["cause_key"] = f"disclosure:{why.item.code}:{why.item.title}:{why.item.published}"
         out.append(BriefingItem(
@@ -436,9 +439,12 @@ def bundle_anomalies(items: list[BriefingItem], today: str) -> BriefingItem:
     n = len(items)
     ups = sum(1 for i in items if i.data["change_rate"] > 0)
     head = f"보유 종목 {({2: '두', 3: '세', 4: '네'}.get(n, str(n)))} 개가 평소보다 크게 움직이고 있어요."
-    if ups in (0, n):
+    own = any(i.data.get("cause_short") for i in items)  # 종목마다 따로 근거(공시·보도)가 있으면 시장 흐름이라 하지 않는다
+    if ups in (0, n) and not own:
         head += " 같은 방향이라 시장 전체 흐름일 수 있어요."
-    parts = [f"{i.data.get('name', i.data['code'])} {speech.move(i.data['change_rate'])}" for i in items[:3]]
+    # 종목마다 짧은 이유 (cause.Cause.short). 없으면 등락만
+    parts = [speech.end_sentence(f"{i.data.get('name', i.data['code'])} {speech.move(i.data['change_rate'])}")
+             + (" " + i.data["cause_short"] if i.data.get("cause_short") else "") for i in items[:3]]
     return BriefingItem(key=f"anomaly-bundle:{today}:" + ",".join(sorted(i.data["code"] for i in items)), kind="anomaly",
                         title=f"보유 종목 {n}개 큰 움직임", score=items[0].score + 5 * (n - 1),
                         speech=head + " " + " ".join(speech.end_sentence(p) for p in parts),

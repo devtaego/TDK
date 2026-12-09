@@ -98,7 +98,7 @@ EARN = "연결재무제표기준영업(잠정)실적(공정공시)"
 def test_cause_priority():
     disc = _n(EARN, "disclosure", "202612081012")
     assert _why(6.0, 3.0, [disc], [_n("강세")]).kind == "disclosure"
-    assert _why(6.0, 3.0, [_n("기업설명회(IR)개최", "disclosure", "202612081012")], [_n("HBM 수주")]).kind == "news"
+    assert _why(6.0, 3.0, [_n("기업설명회(IR)개최", "disclosure", "202612081012")], [_n("SK하이닉스, HBM 수주", posted="202612081030")]).kind == "news"
     assert _why(2.0, 1.2, [], [], _idx(1.5)).kind == "market"
     assert _why(0.5, 0.4, [], [], _idx(-1.0)).kind == "normal"
     assert _why(5.0, 3.0, [], [], _idx(0.3)).kind == "unknown"
@@ -123,7 +123,7 @@ def test_weak_disclosure_is_mentioned_but_not_called_the_cause():
     contract = _n("단일판매ㆍ공급계약체결", "disclosure", "202612081012")  # weak (1.18배)
     c = _why(6.0, 3.0, [contract])
     assert c.kind == "disclosure_weak" and "보여요" not in c.text and "크게 움직이지 않아서" in c.text
-    assert _why(6.0, 3.0, [contract], [_n("HBM 수주")]).kind == "news"        # 다른 근거가 있으면 그쪽
+    assert _why(6.0, 3.0, [contract], [_n("SK하이닉스, HBM 수주", posted="202612081030")]).kind == "news"        # 다른 근거가 있으면 그쪽
     assert _why(0.5, 0.4, [contract]).kind == "normal"                         # 평소 범위면 말하지 않는다
 
 
@@ -159,6 +159,56 @@ def test_cause_without_posted_time_is_not_causal():
     assert c.kind == "disclosure_untimed" and "보여요" not in c.text and "알 수 없어요" in c.text
 
 
+def _news(title, posted):
+    return _n(title, posted=posted)
+
+
+def test_related_news_only_from_the_move_window():
+    old = _news("SK하이닉스, HBM 공급 계약 체결", "202612031000")      # 지난주 기사
+    untimed = _n("SK하이닉스, HBM 공급 계약 체결")                     # 시각 모름
+    assert _why(6.0, 3.0, [], [old, untimed]).kind == "unknown"
+    prev_eve = _news("SK하이닉스, HBM 공급 계약 체결", "202612071900")  # 어제 장 마감 뒤
+    c = _why(6.0, 3.0, [], [prev_eve])
+    assert c.kind == "news" and c.text.startswith("관련해서 어제 장 마감 뒤(19시)에 SK하이닉스, HBM 공급 계약 체결")
+    assert "보여요" not in c.text and c.text.endswith("이런 보도가 있었어요")
+    # 아침(장 전)이면 어제 움직임: 어제 저녁 정리 기사도 쓰지만, 그제 장중 기사는 그제 움직임이다
+    early = datetime(2026, 12, 8, 8, 0, tzinfo=clock.KST)
+    eve = _news("SK하이닉스, 수주 소식에 급등", "202612071700")
+    assert _why(6.0, 3.0, [], [eve], now=early).item.title == eve.title
+    assert _why(6.0, 3.0, [], [_news("SK하이닉스, 수주 소식에 급등", "202612041100")], now=early).kind == "unknown"
+
+
+def test_related_news_skips_price_only_and_opposite_direction():
+    price = _news("SK하이닉스 5% 상승 마감", "202612081500")
+    opposite = _news("SK하이닉스, 실적 우려에 급락", "202612081100")
+    assert _why(6.0, 3.0, [], [price, opposite]).kind == "unknown"
+    assert _why(-6.0, 3.0, [], [opposite]).kind == "news"
+
+
+def test_related_news_prefers_reasoned_move_story_and_groups_copies():
+    plain = _news("SK하이닉스 대표, 반도체 행사서 기조연설", "202612080900")
+    reason = _news("SK하이닉스, HBM 공급 계약 체결", "202612081000")
+    copies = [_news("[특징주] SK하이닉스, 엔비디아 수주 소식에 급등", "202612081040"),
+              _news("SK하이닉스 엔비디아 수주 소식에 급등", "202612081045"),
+              _news("SK하이닉스, 엔비디아 수주 소식에 '급등'", "202612081050")]
+    c = _why(6.0, 3.0, [], [plain, reason, *copies])
+    assert c.item.title == copies[0].title                 # 이유 + 같은 방향 움직임, 묶음에서 가장 먼저 나온 기사
+    assert "같은 내용 기사가 3건 나왔어요" in c.text
+    assert [n.title for n in c.related] == [copies[0].title, reason.title]
+    assert cause.same_story(copies[0].title, copies[2].title) and not cause.same_story(plain.title, reason.title)
+
+
+def test_cause_short_is_for_bundled_alerts():
+    disc = _n(EARN, "disclosure", "202612081012")
+    assert _why(6.0, 3.0, [disc]).short == "잠정 실적 공시가 먼저 나왔어요"
+    assert _why(6.0, 3.0, [], [_news("SK하이닉스, HBM 수주", "202612081030")]).short == "SK하이닉스, HBM 수주, 이런 보도가 있었어요"
+    assert _why(2.0, 1.2, [], [], _idx(1.5)).short == "" and _why(5.0, 3.0, [], []).short == ""
+
+
+def test_related_news_reads_naver_pubdate():
+    n = NewsItem(code="000660", title="SK하이닉스, HBM 수주", source="news", published="Tue, 08 Dec 2026 10:30:00 +0900")
+    assert cause.news_time(n) == datetime(2026, 12, 8, 10, 30, tzinfo=clock.KST)
+    assert _why(6.0, 3.0, [], [n]).kind == "news"
 
 
 def test_briefing_merges_cause_disclosure_into_anomaly(monkeypatch):
@@ -196,3 +246,29 @@ def test_local_anomaly_is_labelled_as_own_rule(monkeypatch):
     alerts = asyncio.run(briefing.build_alerts("label-test", mark=False))
     for x in (x for x in alerts if x.kind == "anomaly" and x.data.get("source") == "local"):
         assert "자체 판정" in x.title and "자체" not in x.speech
+
+
+def test_anomaly_alert_carries_related_news(monkeypatch):
+    """이상치 알림(build_alerts)에도 cause 의 관련 보도가 붙는다: 음성 한 문장 + data.related_news."""
+    from app.services.market import market
+    install(monkeypatch)
+    now = clock.now_kst()
+    if not clock.is_trading_day(now.date()):
+        return  # 휴장일에는 그날 움직임이 없다
+    at = now.replace(hour=10, minute=40).strftime("%a, %d %b %Y %H:%M:%S +0900")
+
+    async def news(code, name, price=False):
+        if code != "000660":
+            return []
+        return [NewsItem(code=code, source="news", title=t, published=at)
+                for t in ("SK하이닉스 5% 상승 마감", "[특징주] SK하이닉스, 엔비디아 수주 소식에 급등")]
+    async def no_disclosures(codes):
+        return []
+    monkeypatch.setattr(market, "news", news)
+    monkeypatch.setattr(market, "disclosures", no_disclosures)  # 공시가 있으면 공시가 먼저다
+    monkeypatch.setattr(market, "timed_disclosures", no_disclosures)
+    alerts = asyncio.run(briefing.build_alerts("alert-news", mark=False))
+    a = next(x for x in alerts if x.kind == "anomaly")
+    data = a.data if "code" in a.data else next(d for d in a.data["items"] if d["code"] == "000660")
+    assert data["cause"] == "news" and data["related_news"][0]["title"].endswith("수주 소식에 급등")
+    assert "엔비디아 수주 소식에 급등" in a.speech and "상승 마감" not in a.speech

@@ -413,6 +413,11 @@ class MarketService:
         results = await asyncio.gather(*(self.news(c, n) for c, n in codes_names))
         return list({i.title: i for r in results for i in r}.values())  # 두 종목이 함께 나온 기사는 한 번만
 
+    async def cause_news(self, codes_names: list[tuple[str, str]]) -> list[NewsItem]:
+        """이상 변동의 관련 보도 후보: 종목 이름 검색 + '이름 주가' 검색(특징주 기사가 잘 잡힌다)."""
+        results = await asyncio.gather(*(self.news(c, n, price=p) for c, n in codes_names for p in (False, True)))
+        return list({(i.code, i.title): i for r in results for i in r}.values())
+
     # ----- 코스피·코스닥 -----
     async def domestic(self) -> list[IndexQuote]:
         return await self._cached("domestic", 10, self.kiwoom.indices if self.kiwoom else None, [])

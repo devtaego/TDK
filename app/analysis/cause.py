@@ -17,9 +17,19 @@
   움직인 거래일(move_day)의 창 = (직전 거래일 15:30, move_day 15:30] 과 지금 중 이른 쪽
   - 게시 시각(posted_at, DART 웹)이 창 안이면 근거로 쓴다. "어제 장 마감 뒤 나온 …" 처럼 시각을 말한다
   - 게시 시각을 모르면 근거로 단정하지 않는다. 접수일이 그날이면 "공시가 있었어요(시각 미확인)" 로 사실만 말한다
+
+관련 보도 (related_news): 원인을 확정하지 않고 "관련해서 이런 보도가 있었어요" 로 제안만 한다.
+  - 시간 창: 직전 거래일 15:30 뒤 ~ 다음 장 시작(09:00) 전과 지금 중 이른 쪽. 네이버 발행 시각(pubDate)으로 본다.
+    움직이는 중·뒤에 나온 특징주 기사("○○, 수주 소식에 급등")도 기자가 정리한 이유라 쓴다. 시각을 모르는 기사는 쓰지 않는다
+    (미국 종목은 국내 장 시각과 맞지 않아 지금부터 36시간 안)
+  - 이유가 없는 시세 기사("○○ 3% 하락 마감")와 반대 방향을 말하는 기사는 뺀다
+  - 같은 보도자료를 옮긴 기사는 제목이 비슷한 것끼리 묶어 한 건으로 센다
+  - 순서: 이유 + 같은 방향 움직임을 함께 말하는 기사 > 이유 단서가 있는 기사 > 그 밖의 종목 기사, 같으면 묶인 기사 수가 많은 쪽
 """
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from email.utils import parsedate_to_datetime
+import re
 
 from .. import clock
 from ..schemas import IndexQuote, NewsItem
@@ -32,6 +42,20 @@ class Cause:
     kind: str  # disclosure / disclosure_untimed / news / market / disclosure_weak / normal / unknown
     text: str  # 이유 문장 (종목명 없이)
     item: NewsItem | None = None
+    related: list[NewsItem] | None = None  # 함께 보여 줄 관련 보도 (최대 2건, 화면용)
+
+    @property
+    def short(self) -> str:
+        """여러 종목을 하나로 묶은 알림에 종목마다 붙이는 짧은 이유. 공시·보도처럼 그 종목만의 근거가 있을 때만."""
+        if self.item is None:
+            return ""
+        if self.kind == "disclosure":
+            return f"{_label(self.item)} 공시가 먼저 나왔어요"
+        if self.kind == "disclosure_untimed":
+            return f"{_label(self.item)} 공시가 있었어요"
+        if self.kind == "news":
+            return f"{headline(self.item.title)}, 이런 보도가 있었어요"
+        return ""
 
 
 def _clean(title: str) -> str:
@@ -75,6 +99,87 @@ def when_text(t: datetime, today: date) -> str:
     return f"{day} {'오전' if t.hour < 12 else '오후'} {hm}"
 
 
+# ----- 관련 보도 -----
+UP = re.compile(r"급등|상승|강세|반등|오름|올라|올랐|상한가|신고가|치솟|뛰었|껑충|%대?↑")
+DOWN = re.compile(r"급락|하락|약세|내림|내려|내렸|떨어|하한가|신저가|폭락|추락|%대?↓")
+# 이유를 말하는 단서. '~소식에', '~기대에' 같은 말이나 사건 낱말
+REASON = re.compile(
+    r"소식|기대|우려|영향|효과|덕분|덕에|탓|때문|에\s*(급등|급락|강세|약세|상승|하락|반등)|"
+    r"수주|계약|실적|어닝|인수|합병|매각|증자|감자|분할|자사주|배당|소송|승인|허가|임상|출시|공급|협력|제휴|"
+    r"규제|제재|리콜|화재|사고|파업|조사|압수수색|횡령|상장폐지|거래정지|최대주주|경영권")
+PRICE_ONLY = re.compile(r"마감|장중|출발|개장|시총|시가총액|거래대금|외국인|기관|개인|순매수|순매도|\d+(\.\d+)?%")
+US_LOOKBACK = timedelta(hours=36)
+SIMILAR = 0.5  # 제목 글자 두 개씩 겹치는 비율이 이 이상이면 같은 기사로 본다
+
+
+def news_time(item: NewsItem) -> datetime | None:
+    """네이버 pubDate('Tue, 08 Dec 2026 13:00:00 +0900') 또는 'YYYYMMDDHHMM'. 모르면 None."""
+    try:
+        return parsedate_to_datetime(item.published).astimezone(clock.KST)
+    except (TypeError, ValueError, IndexError):
+        pass
+    for v in (item.posted_at, item.published):
+        if v and len(v) == 12 and v.isdigit():
+            return datetime.strptime(v, "%Y%m%d%H%M").replace(tzinfo=clock.KST)
+    return None
+
+
+def news_window(code: str, move_day: date, now: datetime) -> tuple[datetime, datetime]:
+    now = now.astimezone(clock.KST)
+    if not code[:1].isdigit():  # 미국 종목
+        return now - US_LOOKBACK, now
+    start = datetime.combine(clock.prev_trading_day(move_day), clock.MARKET_CLOSE, clock.KST)
+    nxt = move_day + timedelta(days=1)
+    while not clock.is_trading_day(nxt):
+        nxt += timedelta(days=1)
+    return start, min(datetime.combine(nxt, clock.MARKET_OPEN, clock.KST), now)
+
+
+def _bigrams(title: str) -> set[str]:
+    t = re.sub(r"^\s*(\[[^\]]{1,12}\]|【[^】]{1,12}】)\s*", "", title)
+    t = re.sub(r"[^0-9A-Za-z가-힣]", "", t).lower()
+    return {t[i:i + 2] for i in range(len(t) - 1)}
+
+
+def same_story(a: str, b: str) -> bool:
+    x, y = _bigrams(a), _bigrams(b)
+    return bool(x and y) and len(x & y) / min(len(x), len(y)) >= SIMILAR
+
+
+def _tier(title: str, up: bool) -> int | None:
+    """2: 이유와 같은 방향 움직임 / 1: 이유 단서 / 0: 그 밖의 종목 기사 / None: 쓰지 않는다."""
+    want, other = (UP, DOWN) if up else (DOWN, UP)
+    if other.search(title) and not want.search(title):
+        return None  # 반대 방향을 말하는 기사
+    reason, moved = bool(REASON.search(title)), bool(want.search(title))
+    if not reason and (moved or PRICE_ONLY.search(title)):
+        return None  # 이유 없는 시세 기사
+    return 2 if reason and moved else 1 if reason else 0
+
+
+def related_news(news: list[NewsItem], rate: float, move_day: date, now: datetime,
+                 limit: int = 2) -> list[tuple[NewsItem, int]]:
+    """(대표 기사, 묶인 기사 수) 를 고른 순서대로. 대표 기사는 묶음에서 가장 먼저 나온 것."""
+    if not news:
+        return []
+    start, end = news_window(news[0].code, move_day, now)
+    groups: list[list[tuple[NewsItem, datetime, int]]] = []
+    for n in news:
+        t = news_time(n)
+        tier = _tier(n.title, rate > 0)
+        if t is None or tier is None or not (start < t <= end):
+            continue
+        g = next((g for g in groups if same_story(g[0][0].title, n.title)), None)
+        (g.append((n, t, tier)) if g else groups.append([(n, t, tier)]))
+    ranked = sorted(groups, key=lambda g: (-max(x[2] for x in g), -len(g), min(x[1] for x in g)))
+    out = []
+    for g in ranked[:limit]:
+        best = max(x[2] for x in g)
+        rep = min((x for x in g if x[2] == best), key=lambda x: x[1])[0]
+        out.append((rep, len(g)))
+    return out
+
+
 MARKET_MIN = 1.0     # 지수가 이만큼(%) 움직여야 '시장 흐름' 이라 부른다
 MARKET_SHARE = 0.5   # 지수 등락이 종목 등락의 이 비율 이상이어야 한다
 
@@ -105,9 +210,13 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
         day = clock.spoken_day(move_day, now.date())
         return Cause("disclosure_untimed",
                      f"{day} {_label(d)} 공시가 있었는데, 게시 시각을 확인하지 못해 움직임과의 앞뒤는 알 수 없어요", d)
-    if news:
-        n = max(news, key=importance.base_score)
-        return Cause("news", f"관련해서 {headline(n.title)}, 이런 보도가 있었어요", n)
+    rel = related_news(news, rate, move_day, now)
+    if rel:
+        n, count = rel[0]
+        when = when_text(news_time(n), now.date())
+        many = f" 같은 내용 기사가 {count}건 나왔어요." if count >= 3 else ""
+        return Cause("news", f"관련해서 {when}에 {headline(n.title)}, 이런 보도가 있었어요.{many}".rstrip("."),
+                     n, [x for x, _ in rel])
     if not market_removed and market_explains(rate, index):
         return Cause("market", f"{index.name}도 {index.change_rate:+.1f}% 움직여서, 개별 이슈보다는 "
                                "시장 전체 흐름을 따라 움직인 것으로 보여요")
