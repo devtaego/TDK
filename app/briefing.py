@@ -249,7 +249,8 @@ async def macro_items(c: Context) -> list[BriefingItem]:
     if rates:
         sp = (sp + " " if sp else "") + speech.public(speech.market_rates_speech(rates) + ".")
     return [BriefingItem(key=f"macro:{c.today}", kind="macro", title="국내 주요 지표", score=40, speech=sp,
-                         data={"items": [{"label": n, "value": v} for n, v in rows],
+                         data={"items": [{"label": r[0], "value": r[1], "period_end": str(r[2]) if len(r) > 2 and r[2] else None}
+                                         for r in rows],
                                "rates": [{"label": n, "value": v, "unit": u} for n, v, u in rates]})]
 
 
@@ -266,16 +267,19 @@ async def weekly_items(c: Context) -> list[BriefingItem]:
     if not c.impacts:
         return []
     monday = date.today() - timedelta(days=date.today().weekday())
-    weekly = []  # (종목 이름, 주간 등락률, 주간 손익)
+    weekly, skipped = [], []  # (종목 이름, 주간 등락률, 주간 손익), 시세를 못 받은 종목 이름
     for h in [i.holding for i in c.impacts]:
         # 지난주 마지막 종가와 비교한다. 미국 종목은 잔고가 원화라서 같은 달러인 시세로 등락률을 구한다 (환율 변화는 빠진다)
         q, hist = await market.quote(h.code), await market.history(h.code, monday)
         if q and hist:
             ratio = q.price / hist[-1]
             weekly.append((h.name, (ratio - 1) * 100, h.value - h.value / ratio))
+        else:
+            skipped.append(h.name)
     if not weekly:
         return []
-    unknown = len(c.impacts) - len(weekly)
+    # 빠진 종목은 이름으로 (briefing 판): '키움증권은 이번 주 시세를 받지 못해 빼고 계산했어요'
+    label = ", ".join(skipped[:2]) + (" 등" if len(skipped) > 2 else "")
     delta = sum(w[2] for w in weekly)
     best, worst = max(weekly, key=lambda w: w[1]), min(weekly, key=lambda w: w[1])
     return [BriefingItem(
@@ -283,7 +287,7 @@ async def weekly_items(c: Context) -> list[BriefingItem]:
         speech=(f"이번 주 자산은 {speech.gain(delta)}. "
                 f"가장 강했던 종목은 {speech.josa_ro(best[0])}, {speech.move(best[1])}. "
                 f"가장 약했던 종목은 {speech.josa_ro(worst[0])}, {speech.move(worst[1])}."
-                + (f" {unknown}개 종목은 확인하지 못했어요." if unknown else "")),
+                + (f" {speech.josa(label, '은는')} 이번 주 시세를 받지 못해 빼고 계산했어요." if skipped else "")),
         data={"weekly_delta": delta})]
 
 

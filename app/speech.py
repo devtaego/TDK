@@ -236,8 +236,17 @@ def anomaly_speech(mode: Mode, name: str, rate: float, a: Anomaly, delta: float,
 
 
 # 거시 지표(금리, 실업률, 성장률) 문장
-def macro_speech(rows: list[tuple[str, float]]) -> str:
-    return public("최근 한국 주요 지표예요. " + ", ".join(f"{label} {rate_pct(v)}" for label, v in rows) + ".")
+def _period(label: str, d) -> str:
+    """지표 기준 시점: 성장률은 'N분기', 월 지표는 'N월', 기준금리는 생략 (briefing 판)."""
+    if not d or label == "기준금리":
+        return ""
+    return f"{(d.month - 1) // 3 + 1}분기 " if label == "경제성장률" else f"{d.month}월 "
+
+
+def macro_speech(rows: list[tuple]) -> str:
+    """rows: (이름, 값) 또는 (이름, 값, 기준 시점)."""
+    return public("최근 한국 주요 지표예요. " + ", ".join(
+        f"{_period(r[0], r[2] if len(r) > 2 else None)}{r[0]} {rate_pct(r[1])}" for r in rows) + ".")
 
 
 # 환율·국고채 문장

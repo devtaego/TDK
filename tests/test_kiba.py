@@ -68,3 +68,10 @@ def test_indices_are_read_with_their_own_dates():
 
 def test_macro_speech_reads_each_value_with_percent():
     assert macro_speech([("기준금리", 2.5), ("실업률", 3.1)]) == "최근 한국 주요 지표예요. 기준금리 2.5%, 실업률 3.1%."
+
+
+def test_macro_speech_names_the_period():
+    from datetime import date
+    s = macro_speech([("기준금리", 2.5, date(2026, 11, 27)), ("실업률", 2.7, date(2026, 10, 31)),
+                      ("경제성장률", 1.8, date(2026, 9, 30))])
+    assert s == "최근 한국 주요 지표예요. 기준금리 2.5%, 10월 실업률 2.7%, 3분기 경제성장률 1.8%."

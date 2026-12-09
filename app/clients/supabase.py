@@ -193,16 +193,18 @@ async def scheduled_events(start: date, end: date, codes: list[str] | None = Non
 
 
 # 기준금리·실업률·성장률 최신값
-async def latest_macro() -> list[tuple[str, float]]:
-    out: list[tuple[str, float]] = []
+async def latest_macro() -> list[tuple[str, float, date | None]]:
+    """[(이름, 값, 기준 시점)]. 기준 시점은 문장에서 'N월 실업률'·'N분기 경제성장률' 로 읽는다 (briefing 판)."""
+    out: list[tuple[str, float, date | None]] = []
     async with httpx.AsyncClient(**settings.supabase_http) as c:
         for label, series_id in MACRO_SERIES:
             r = await c.get("/economic_observations_latest", params={
-                "select": "value", "series_id": f"eq.{series_id}", "order": "period_end.desc", "limit": "1"})
+                "select": "value,period_end", "series_id": f"eq.{series_id}", "order": "period_end.desc", "limit": "1"})
             r.raise_for_status()
             rows = r.json()
             if rows and rows[0]["value"] is not None:
-                out.append((label, float(rows[0]["value"])))
+                pe = rows[0].get("period_end")
+                out.append((label, float(rows[0]["value"]), date.fromisoformat(str(pe)[:10]) if pe else None))
     return out
 
 
