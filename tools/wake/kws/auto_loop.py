@@ -206,6 +206,9 @@ def main() -> None:
         r, nd = st["round"], min(st["design"], a.max_design)
         log(f"=== {r}바퀴: 목소리 디자인 {nd}묶음 ===")
         prog(round=r, design=nd, epoch=0, epochs=a.epochs, curve=[], history=st.get("history", []), best=st["best"])
+        free = shutil.disk_usage(str(WAKE)).free / 1e9
+        if free < 3:  # 자료가 2GB 가까이 되므로, 꽉 차서 서버·앱까지 멈추지 않게 (12/9 18:29)
+            log(f"저장 공간 {free:.1f}GB < 3GB → 멈춤"); prog(stage="stopped", detail=f"저장 공간 부족 {free:.1f}GB"); break
         if not run([a.py, "tools/wake/make_data.py", "--eleven-voices", "45", "--design", str(nd), "--seed", "7"] + (["--eleven-cache-only"] if a.step == 0 else []), "data"):
             log("자료 만들기 실패 → 멈춤"); break
         if not FIXED.exists():  # 첫 바퀴의 시험셋을 얼려 두고 이후 모든 바퀴를 같은 시험으로 비교 (시험 목소리는 학습에 안 들어감)

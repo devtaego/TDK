@@ -180,6 +180,7 @@ async def health():
         "wake_model": (WAKE_DIR / "KibaWake.mlmodel").is_file(),
         "wake_thr": _wake_thr(),
         "diag_text": _diag_text(),
+        "disk_free_gb": round(__import__("shutil").disk_usage(str(WAKE_DIR.parent if WAKE_DIR.parent.exists() else ".")).free / 1e9, 1),  # 12/9 맥 저장 공간이 꽉 차 호출어 모델·로그가 멈춘 일
         "factcheck": _factcheck_stats(),  # 오너가 동의한 시험 동안만: 앱 진단 로그에 들은 말 글자를 남김
         "time": datetime.now(KST).isoformat(timespec="seconds"),
         "sources": {
@@ -241,9 +242,14 @@ async def chat(req: ChatRequest):
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="message가 비어 있어요")
     if not budget.take_chat(f"{req.user_id}:{req.device or '-'}"):
+        _logging.getLogger("kiba.timing").warning("chat 429 limit")
         raise HTTPException(status_code=429, detail="질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.")
+    import time as _time
+    t0 = _time.monotonic()
     try:  # 키움이 밀려도 대화가 무한히 기다리지 않게: 상한을 넘으면 짧게 사과하고 다음 질문을 받음
-        return await asyncio.wait_for(handle_chat(req), CHAT_TIMEOUT)
+        r = await asyncio.wait_for(handle_chat(req), CHAT_TIMEOUT)
+        _logging.getLogger("kiba.timing").warning("chat %dms tools=%s", int((_time.monotonic() - t0) * 1000), ",".join(r.tools_used or [])[:80])  # 응답 지연 분석용 (문장은 남기지 않음)
+        return r
     except asyncio.TimeoutError:
         _logging.getLogger("kiba").warning("chat timeout")
         return ChatResponse(session_id=req.session_id or secrets.token_hex(8), reply="지금 시세를 불러오는 게 늦어지고 있어요. 잠시 뒤에 다시 물어봐 주세요.",
@@ -273,9 +279,13 @@ async def speak(body: TTSRequest):
     """문장을 클로바 mp3(또는 맥 내장 목소리 m4a)로. 엔진이 없거나 실패하면 503 → 앱은 기기 TTS로 읽는다."""
     if not settings.tts_enabled:
         raise HTTPException(status_code=503, detail="서버 음성 합성이 꺼져 있어요 (클로바 키 없음, 맥 아님)")
+    import time as _time
+    t0 = _time.monotonic()
     try:
         audio = await tts.synthesize(body.text, body.rate, body.speaker)
-    except Exception:
+        _logging.getLogger("kiba.timing").warning("tts %dms %dch", int((_time.monotonic() - t0) * 1000), len(body.text))
+    except Exception as e:
+        _logging.getLogger("kiba.timing").warning("tts fail %dms %s", int((_time.monotonic() - t0) * 1000), type(e).__name__)
         # 503은 '서버 음성 없음'(앱이 이번 실행 동안 기기 음성으로 고정), 일시 실패는 502로 이번 문장만 기기 음성
         raise HTTPException(status_code=503 if not settings.tts_enabled else 502, detail="음성 합성에 실패했어요")
     return Response(content=audio, media_type=tts.media_type(), headers={"Cache-Control": "private, max-age=86400"})
@@ -349,10 +359,13 @@ async def stt_ask(request: Request):
     t0 = _time.monotonic()
     try:
         text = await stt_eleven.transcribe(body, terms)
-    except Exception:
+    except Exception as e:
+        _logging.getLogger("kiba.timing").warning("stt fail %dms %s", int((_time.monotonic() - t0) * 1000), type(e).__name__)
         raise HTTPException(status_code=503, detail="받아쓰기에 실패했어요")
     if not text:
+        _logging.getLogger("kiba.timing").warning("stt empty %dms %dB", int((_time.monotonic() - t0) * 1000), len(body))
         raise HTTPException(status_code=503, detail="받아쓰기 결과가 없어요")
+    _logging.getLogger("kiba.timing").warning("stt %dms %dB", int((_time.monotonic() - t0) * 1000), len(body))
     pick, src = text, "eleven"
     if apple:
         from .stt_pick import choose

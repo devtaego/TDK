@@ -30,8 +30,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     llm_model: str = "claude-haiku-5-5"  # 음성은 응답 속도가 중요해서 가벼운 모델 기본
     daily_llm_limit: int = 300  # 하루 LLM 호출 상한 (비용 관리). 넘으면 규칙 기반. 0이면 무제한
-    chat_per_min: int = 10  # 사용자별 1분 대화 요청 상한. 넘으면 429 + "잠깐 쉬었다가" 안내. 0이면 무제한
-    chat_per_day: int = 200  # 사용자별 하루 대화 요청 상한
+    chat_per_min: int = 20  # 사용자별 1분 대화 요청 상한. 넘으면 429 + "잠깐 쉬었다가" 안내. 0이면 무제한
+    chat_per_day: int = 2000  # 사용자별 하루 대화 요청 상한 (12/9: 200이면 하루 시연·연습에 막힘 — 14시에 429 226번. 비용은 daily_llm_limit이 막음)
 
     # 네이버 클로바 보이스 Premium (console.ncloud.com) - 서버 음성 합성. 없으면 앱이 기기 TTS 사용
     ncp_clova_id: str = ""

@@ -2712,7 +2712,12 @@ function nativeDict() {
   const words = () => ['키바야', '키바', '삼전', '하닉', '삼성전자', 'SK하이닉스', '엔비디아', '엔비', '테슬라', '테슬', '현차', '엔솔', '삼바', '셀트', 'SK바이오팜', '바팜', 'KT&G', '케이티앤지', '한미사이언스', '한미사', '내 수익률', '미국 증시', '브리핑', '공시', '코스피', '코스닥', '얼마야', '왜 떨어졌어', '왜 올랐어', '얼마예요', '어때', '알려 줘', '그만', '다음', '매수', '매도', '주문', '지정가', '뉴스', '일정', '환율', '나스닥'].concat(...[].concat((typeof A !== 'undefined' && A.HOLD) || [], (typeof A !== 'undefined' && A.WATCH) || [], (typeof A !== 'undefined' && A.US) || []).map(x => [x.name].concat(x.al || []))).filter((w, i, a) => w && a.indexOf(w) === i).slice(0, 100);
   window.kibaStt = o => {
     if (!o) return;
-    if (o.type === 'log') { diag('ns ' + o.text); return; }
+    if (o.type === 'log') {
+      diag('ns ' + o.text);
+      // 호출어 모델을 못 올림(12/9 18:31 맥 저장 공간이 꽉 찼을 때 등): 30초 뒤 다시 받아 올림, 최대 5번
+      if (/wake model fail/.test(o.text) && (S.mwRetry || 0) < 5) { S.mwRetry = (S.mwRetry || 0) + 1; setTimeout(() => { try { diag('ns wake model retry ' + S.mwRetry); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 30000); }
+      return;
+    }
     // 말소리 증거: 받아쓰기가 글자를 적은 시각. solo 대기 중이었으면 지금 깸 (잡음만으론 글자가 안 나옴)
     if ((o.type === 'partial' || o.type === 'final') && /[가-힣A-Za-z]/.test(o.text || '')) {
       S.heardAt = Date.now();
