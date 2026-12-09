@@ -2094,7 +2094,7 @@ function playFix(sec) { if (!S.play || !isFinite(sec) || sec <= 0) return; S.pla
 const fillAttr = () => { const P = S.play; if (!P || !S.speaking) return ''; return ` style="--pd:${P.dur.toFixed(2)}s;--pe:-${Math.min(P.dur, (Date.now() - P.t0) / 1000).toFixed(2)}s"`; };
 function say(text, done) {
   if (S.typedQuiet && S.set.quietType !== false) { setTimeout(() => done && done(), 0); return; }  // 글자로 물었을 때: 화면으로만 답함 (카드의 '듣기'로 읽기)
-  playStart(text);
+  playStart(text); diag('tts start ' + hangul(String(text || '')).length + 'ch' + (S.talk && S.talk.playing ? ' brief i=' + S.talk.i : ''));
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
   if (API.on && API.tts && S.sound && !say._noSrv && /^eleven/.test(API.src.tts || '') && S.set.voice !== 'device') return sayServer(text, done);  // ElevenLabs 목소리가 있으면 앱에서도 서버 음성 (늦거나 실패하면 기기 음성)
@@ -2770,7 +2770,7 @@ function wakeOff(note) {
   try { if (wrec) { const r = wrec; wrec = null; r.onend = null; r.stop(); } } catch (e) { }
   S.note = note || ''; render();
 }
-function bargeIn() { const T = S.talk; if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
+function bargeIn() { const T = S.talk; diag('barge playing=' + !!(T && T.playing) + ' speaking=' + !!S.speaking + (T && T.playing ? ' resumeAt=' + T.i : '')); if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
 function maybeAuto() {
   if (S.readHold) return;
   // 한 번 부르면 질문 하나: 답을 마치면 다시 듣지 않고 '키바야' 대기로. 키바가 되물은 경우(…까요? 등)만 이어서 들음
@@ -2861,7 +2861,7 @@ function playSeg() {
   const g = T.segs[T.i]; T.cap = g.t; T.lastSay = g.t; T.log.push({ a: g.t }); render();
   say(g.t, () => { if (S.talk !== T || !T.playing) return; T.i++; playSeg(); });
 }
-function resume() { const T = S.talk; T.pendingResume = false; T.i = T.resumeAt; T.resumeAt = null; T.playing = true; playFrom(); }
+function resume() { const T = S.talk; diag('resume i=' + T.resumeAt); T.pendingResume = false; T.i = T.resumeAt; T.resumeAt = null; T.playing = true; playFrom(); }
 function oneLine(slot) {
   const sn = SL[slot].snap, P = A.portfolio(sn), top = A.HOLD.map(x => ({ s: x, c: A.chgAt(x, sn) })).sort((a, b) => Math.abs(b.c) - Math.abs(a.c))[0];
   return (sn === 'week' ? '이번 주 ' : '오늘 ') + sign(Math.round(P.d), A.kmoney) + ' · ' + top.s.name + ' ' + sign(top.c, v => v.toFixed(1) + '%');
