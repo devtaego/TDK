@@ -714,8 +714,8 @@ function modelWake(c) {
   // 한 창만 튀는 소리(박수·다른 말 조각)로 깨지 않게: 0.7초 안에 기준을 넘는 창이 두 번 나와야 깸 ("키바야"는 0.25초 간격 창 여러 개에 걸쳐 잡힘)
   const now = Date.now();
   // 키바가 말하는 중엔 스피커 소리에 묻혀 점수가 한 창만 넘는 일이 많아 한 번이면 바로 끊음 (말하는 중 기준이 더 높음)
-  // 대기 중엔 두 창 모두 기준을 넘고, 그중 하나는 0.82 이상이어야 깸 (오너가 직접 부른 건 0.83~0.96, 혼자 켜진 건 대부분 0.5~0.8)
-  if (!talking && S.mwHit && now - S.mwHit < 700 && Math.max(c, S.mwHitC || 0) < 0.82) { S.mwHit = now; S.mwHitC = c; diag('ns wake model weak c=' + c.toFixed(2)); return; }
+  // 대기 중엔 두 창 모두 기준을 넘고, 그중 하나는 0.86 이상이어야 깸 (실기: 직접 부른 건 두 창 모두 0.85 이상·최대 0.87~0.97, 혼자 켜진 건 최대 0.76~0.84)
+  if (!talking && S.mwHit && now - S.mwHit < 700 && Math.max(c, S.mwHitC || 0) < 0.86) { S.mwHit = now; S.mwHitC = c; diag('ns wake model weak c=' + c.toFixed(2)); return; }
   if (!talking && !(S.mwHit && now - S.mwHit < 700)) { S.mwHit = now; S.mwHitC = c; diag('ns wake model hit1 c=' + c.toFixed(2) + (talking ? ' talk' : '')); return; }
   S.mwHit = 0;
   diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
