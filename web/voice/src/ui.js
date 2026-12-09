@@ -805,6 +805,7 @@ function modelWake(c) {
     S.talkPend = 0;
     // 두 번 넘었어도 받아쓰기에 키바 문장이 아닌 새 글자가 1.8초 안에 있어야 끊음 (헬리콥터·사이렌처럼 계속되는 소음은 멈춘 뒤에도 점수가 높게 나옴, 12/9 실제 소음 26% 오인)
     if (now - (S.newSpeechAt || 0) > 1800) { S.talkWait = { at: now, c }; diag('ns wake talk wait c=' + c.toFixed(2)); return; }
+    diag('ns wake talk ok' + (held ? ' held' : '') + ' sp=' + (now - S.newSpeechAt) + 'ms');
   }
   mwFire(c, talking);
 }
