@@ -158,7 +158,7 @@ def _wake_thr() -> dict | None:
     """모델마다 확률 눈금이 달라서, 모델 옆 KibaWake.json {"idle": 0.5, "talk": 0.7}의 기준값을 웹에 알려 줌 (없으면 웹 기본값). solo: 이 값 이상 두 창이면 받아쓰기 확인 없이 깸(발표자 목소리 모델용)."""
     try:
         j = json.loads((WAKE_DIR / "KibaWake.json").read_text(encoding="utf-8"))
-        return {k: float(j[k]) for k in ("idle", "talk", "solo") if k in j and 0.05 <= float(j[k]) <= 0.99} or None
+        return {k: float(j[k]) for k in ("idle", "talk", "solo", "mid", "pairHi", "pairLo") if k in j and 0.05 <= float(j[k]) <= 0.99} or None
     except Exception:
         return None
 
