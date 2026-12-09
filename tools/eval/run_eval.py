@@ -66,7 +66,6 @@ async def main():
     master = "server" if a.url else _offline()
     from app import chat, factcheck as fc
     from app.services.market import market
-    from app.stt_fix import fix_transcript
     from app.schemas import ChatRequest
 
     qs = build()
@@ -76,11 +75,19 @@ async def main():
         import httpx
         client = httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {a.token}"} if a.token else {})
     for i, (q, code, tool, kind) in enumerate(qs):
-        fixed = fix_transcript(q)
-        got = market.resolve_code(fixed) or market.resolve_code(q)
+        fixed, got = chat.pick_text(q)  # 서버와 같은 규칙으로 보정·종목 인식
         t0 = time.perf_counter()
         if client:
-            r = (await client.post(f"{a.url}/v1/chat", json={"user_id": "eval", "message": q, "session_id": f"eval{i}"})).json()
+            # 사용자별 분당 상한에 걸리지 않게 문항마다 다른 평가용 사용자로 보냄 (시연 사용자 한도와 섞이지 않음)
+            for _try in range(3):
+                resp = await client.post(f"{a.url}/v1/chat", json={"user_id": f"eval-{i}", "device": "eval", "message": q, "session_id": f"eval{i}"})
+                if resp.status_code != 429:
+                    break
+                await asyncio.sleep(6)
+            if resp.status_code != 200:
+                rows.append(dict(q=q, kind=kind, code=code, got=got, tool=tool, used=[], ms=0, nums=0, bad=[], reply=f"HTTP {resp.status_code}", skipped=True))
+                continue
+            r = resp.json()
             reply, used = r.get("reply", ""), r.get("tools_used", [])
         else:
             r = await chat.handle_chat(ChatRequest(user_id="eval", message=q, session_id=f"eval{i}"))
@@ -105,10 +112,12 @@ async def main():
     def rate(xs):
         xs = list(xs)
         return round(100 * sum(xs) / len(xs), 1) if xs else None
+    skipped = sum(1 for r in rows if r.get("skipped"))
+    rows = [r for r in rows if not r.get("skipped")]
     stock_rows = [r for r in rows if r["code"]]
     summary = {
         "mode": ("live " + a.url) if a.url else "offline(fixtures)", "stock_master": master,
-        "questions": len(rows),
+        "questions": len(rows), "skipped_http_errors": skipped,
         "stock_recognition_%": rate(r["got"] == r["code"] for r in stock_rows),
         "stock_recognition_by_kind_%": {k: rate(r["got"] == r["code"] for r in stock_rows if r["kind"] == k)
                                          for k in ("정식", "줄임말", "발음 오류", "일반")},

@@ -70,3 +70,13 @@ def test_chat_retries_then_blocks(monkeypatch):
     monkeypatch.setattr(chat, "llm_answer", bad_llm)
     r = asyncio.run(chat.handle_chat(ChatRequest(user_id="fc2", message="그 반도체 회사 요즘 어떤가")))
     assert r.reply.startswith("조회한 값과 숫자가 맞지 않아서")
+
+
+def test_exact_name_not_fixed_to_preferred(monkeypatch):
+    from app import chat
+    from app.services import market as m
+    from app import stt_fix
+    monkeypatch.setattr(m, "_listed", {"삼성전자": "005930", "삼성전자우": "005935"})
+    stt_fix._SPAN_IDX["n"] = -1
+    text, code = chat.pick_text("삼성전자 왜 올랐어")
+    assert code == "005930" and text == "삼성전자 왜 올랐어"

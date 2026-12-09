@@ -699,19 +699,27 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
     return r
 
 
+def pick_text(raw: str) -> tuple[str, str | None]:
+    """받아쓰기 보정을 쓸지 정하고 (문장, 종목 코드)를 돌려준다. 정확도 측정도 이 함수를 쓴다."""
+    fixed = fix_transcript(raw)
+    r_raw, r_fix = market.resolve_code(raw, fuzzy=False), (market.resolve_code(fixed) if fixed != raw else None)
+    # 원문에 종목 정식 이름이 그대로 있으면 보정하지 않음 ("삼성전자 왜 올랐어"가 '삼성전자우'로 바뀌던 것)
+    exact = bool(r_raw) and market.name_of(r_raw).replace(" ", "") in raw.replace(" ", "")
+    # 원문이 짧은 엉뚱한 종목에 걸려도("한미 서연 스" → '서연') 보정 문장이 다른 종목을 가리키면 보정을 씀 (긴 이름 우선으로 맞췄기 때문)
+    if fixed != raw and not exact and (not r_raw or (r_fix and r_fix != r_raw)):
+        return fixed, r_fix
+    return raw, r_raw
+
+
 async def _handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
     _prune_sessions()
     mode = req.mode or storage.get_settings(req.user_id).mode
     raw = strip_wake(req.message) or req.message.strip()  # 앱이 못 뺀 '키바야'도 서버에서 한 번 더 뺌
     # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
-    fixed = fix_transcript(raw)
-    # 원문이 짧은 엉뚱한 종목에 걸려도("한미 서연 스" → '서연') 보정 문장이 다른 종목을 가리키면 보정을 씀 (긴 이름 우선으로 맞췄기 때문)
-    r_raw, r_fix = market.resolve_code(raw, fuzzy=False), (market.resolve_code(fixed) if fixed != raw else None)
-    text = fixed if fixed != raw and (not r_raw or (r_fix and r_fix != r_raw)) else raw
+    text, code_now = pick_text(raw)
     heard = text if text != raw else None
     # 이어 묻기: "삼성전자 얼마야" 다음 "왜 올랐어"처럼 종목 없이 물으면 바로 앞 종목으로 이어서 답함
-    code_now = r_fix if text == fixed and fixed != raw else r_raw
     if code_now:
         _ref[session_id] = market.name_of(code_now)
     elif session_id in _ref and len(text) <= 25 and _FOLLOW.search(text) and not _MARKET_WORD.search(text):
