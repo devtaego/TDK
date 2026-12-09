@@ -996,6 +996,9 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kbr{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:10px 0;border:0;border-top:1px solid var(--k-line);background:none;font:inherit;text-align:left;color:var(--k-ink)}.kbgh+.kbr{border-top:0}
 .kbr .t{flex:1;min-width:0;font-size:15px;font-weight:500;line-height:1.5}.kbr .pl{flex:none;width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--k-bg2,#f5f6f8);color:var(--k-mut)}
 .kbr:active{background:rgba(0,0,0,.03)}.kbr em{font-style:normal;font-weight:700}
+.kmodep2{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;min-width:0}.kmodep2>span{font-size:13px;color:var(--k-mut);margin-right:4px}
+.kmodep2 button{height:36px;padding:0 14px;border:1px solid var(--k-line);background:#fff;color:var(--k-mut);border-radius:18px;font:inherit;font-size:14px;font-weight:600;position:relative}.kmodep2 button::before{content:'';position:absolute;inset:-4px -2px}
+.kmodep2 button.on{background:var(--k-ink,#1d1a21);border-color:var(--k-ink,#1d1a21);color:#fff}
 </style>
 </head>
 <body>
@@ -3439,7 +3442,7 @@ function scrAir() {
     if (S.thread != null) {
       fab = false;
       const th = S.thread === 'cur' && S.talk ? { log: S.talk.log } : past.find(p => p.t0 === S.thread) || { log: [] };
-      const thd = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button><button class="kmodep" data-go="setup">설명 · ${ML[S.mode]}</button>${S.thread !== 'cur' ? `<button class="kib" data-act="threaddel" aria-label="이 대화 삭제">${ki('trash')}</button>` : ''}<button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>`;
+      const thd = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button><div class="kmodep2" role="group" aria-label="키바 답변 말투"><span>답변</span>${[['easy', '쉽게'], ['normal', '자세히']].map(([k, n]) => `<button data-act="${S.mode === k ? '' : 'ezmode'}" aria-pressed="${S.mode === k}" class="${S.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>${S.thread !== 'cur' ? `<button class="kib" data-act="threaddel" aria-label="이 대화 삭제">${ki('trash')}</button>` : ''}<button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>`;
       main = `${S.delAsk === S.thread ? `<div class="card kdelc"><b>이 대화를 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">삭제</button></div></div>` : ''}
       <div class="kmsgs">${th.log.map((m, i) => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바${m.at ? ' · ' + esc(m.at) : ''}</small>${ansBlock(m.a, m.v, null) || `<p class="kmat">${emNum(m.a)}</p>`}<div class="ksayrow">${tsayBtn(i)}</div><em>키움 데이터 · 설명 ${ML[S.mode]}</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
       return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home', thd)}${main}</div>${S.newMsg ? `<button class="knew" data-act="tonew">${ki('ar', 16)} 새 메시지</button>` : ''}
