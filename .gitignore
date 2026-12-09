@@ -10,3 +10,4 @@ data/tts_cache/
 data/wake/
 tools/eval/result.json
 data/asr_eval.jsonl
+us_close.json

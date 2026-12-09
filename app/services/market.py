@@ -101,6 +101,7 @@ _listed: dict[str, str] | None = None
 _eng: dict[str, str] | None = None  # 상장사 영문명 → 코드 (영어로 받아쓴 종목명용, 처음 쓸 때 한 번 받음)
 _listed_lock = threading.Lock()
 _held_names: dict[str, str] = {}  # 보유 종목 이름 → 코드 (잔고를 받을 때마다 채움, 종목 목록이 없어도 바로 찾게)
+US_CLOSE_CACHE = "us_close.json"  # 미국 지수 마지막 정규장 값 (장이 닫힌 동안 같은 값으로 말하게)
 LISTED_CACHE = "listed_names.json"  # 종목 목록 디스크 캐시 (하루 유효). KRX 목록은 처음 받는 데 15초쯤 걸림
 
 
@@ -671,7 +672,33 @@ class MarketService:
     # ----- 해외 지수: 지수 추종 ETF 시세로 대신함 (지수 값이 아니라 ETF 가격·등락률이다) -----
     async def overseas(self) -> list[IndexQuote]:
         real = self._us_indices if (self.kiwoom or settings.fred_enabled) else None
-        return await self._cached("overseas", 300, real, [], stale=1800)
+        res = await self._cached("overseas", 300, real, [], stale=1800)
+        if not self.kiwoom:
+            return res
+        # 미국 장이 닫혀 있으면 마지막 정규장 값으로 고정 (12/9 20:34 '대체로 올랐어요' → 20:36 '떨어졌어요': 장 전 거래·일부 ETF 실패로 흔들림)
+        from datetime import datetime as _dt
+        from zoneinfo import ZoneInfo
+        ny = _dt.now(ZoneInfo("America/New_York"))
+        m = ny.hour * 60 + ny.minute
+        open_ = ny.weekday() < 5 and 570 <= m < 960
+        d = ny.date() if (ny.weekday() < 5 and m >= 570) else ny.date() - timedelta(days=1)
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+        key = d.isoformat()  # 지금 보여 줄(또는 진행 중인) 정규장 날짜
+        try:
+            with open(US_CLOSE_CACHE, encoding="utf-8") as f:
+                snap = json.load(f)
+        except Exception:
+            snap = {}
+        if not open_ and snap.get("key") == key and snap.get("items"):
+            return [IndexQuote(**x) for x in snap["items"]]
+        if res and len(res) >= len(US_INDEX_ETFS):  # 셋 다 받았을 때만 기록 (일부 실패한 묶음으로 고정하지 않게)
+            try:
+                with open(US_CLOSE_CACHE, "w", encoding="utf-8") as f:
+                    json.dump({"key": key, "items": [r.model_dump() for r in res]}, f, ensure_ascii=False)
+            except Exception:
+                pass
+        return res
 
     async def _us_indices(self) -> list[IndexQuote]:
         """미국 지수: 추종 ETF 시세(나스닥100·S&P500·다우, 같은 시각 기준). ETF를 못 받으면 FRED 실지수 종가."""

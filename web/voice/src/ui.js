@@ -1989,6 +1989,7 @@ function briefHero(slot, n) {
   else if (slot === 'evening') body = acct('오늘 마감 내 계좌') + (line('오늘 시장', first('market')) || line('공시', first('disclosure')) || line('뉴스', first('news'))) + line('다가올 일정', first('schedule'));  // 점심 카드(가장 좋음·약함)와 겹치지 않게
   else if (slot === 'night') body = (line('미국 장', first('overseas')) || acct('오늘 내 계좌')) + line('관심 종목', first('watch'));
   else body = acct('이번 주 내 계좌');
+  if (API.on && !its.length && (!c || c.busy)) body += '<div class="kbh2"><span class="l">소식을 불러오는 중이에요…</span></div>';  // LTE에서 몇 초 동안 계좌 한 줄만 보이던 것
   const when = sv ? `${esc(V.at)}에 받은 내용` : slot === realSlot() ? `${tm} 기준` : '지금 시세로 다시 만든 내용';
   return `<div class="card kbhero">
   <div class="kbh1"><b>${esc(SL[slot].label)}</b><span>${when}</span></div>
