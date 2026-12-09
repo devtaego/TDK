@@ -1372,7 +1372,7 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
       if (YES.test(t)) return { say: '', intent: 'resume', act: 'resume' };
       if (NO.test(t) && !/그만해|종료|끝/.test(t)) return { say: '알겠어요. 브리핑은 여기서 멈출게요. 더 궁금한 게 있으면 말씀하세요.', intent: 'noresume', act: 'drop' };
     }
-    if (/(그만|종료|끝내|끝낼|됐어|고마워|수고|끊어)/.test(t) || /^(키바\s?)?(꺼|꺼\s?줘|꺼\s?주세요|끄자|끄기|ㄲ)(요)?$/.test(t)) return { say: '네, 대화를 마칠게요. ' + (SLOTS[st.slot] && SLOTS[st.slot].snap === 'pre' ? '좋은 하루 보내세요.' : '언제든 다시 불러 주세요.'), intent: 'end', act: 'end' };
+    if (/(그만|종료|끝내|끝낼|됐어|고마워|수고|끊어)/.test(t) || /^(키바\s?)?(꺼|꺼라|꺼\s?줘|종료\s?해\s?줘|꺼\s?주세요|끄자|끄기|ㄲ)(요)?$/.test(t)) return { say: '네, 대화를 마칠게요. ' + (SLOTS[st.slot] && SLOTS[st.slot].snap === 'pre' ? '좋은 하루 보내세요.' : '언제든 다시 불러 주세요.'), intent: 'end', act: 'end' };
     // 주문 말은 '사 줘·팔아 줘·매수해 줘·주문 화면'처럼 시키는 말일 때만. "외국인 매수 어때?", "팔아야 돼?" 같은 질문은 주문 화면을 열지 않음
     var ORDQ = /(외국인|기관|개인|연기금|순)\s?(이|은|들)?\s?(매수|매도)|(매수|매도|팔아야|사야)\s?(했|하나|해야|할까|돼|되나|어때|중|세|량|우위|많)/;
     var ORDV = /(사\s?줘|사\s?줄래|사\s?주세요|살래|사고\s?싶|팔아\s?줘|팔아\s?주세요|팔래|팔고\s?싶|(매수|매도)\s?(해|할래|하고|주문|걸어|넣어)|주문\s?(해|할래|화면|창|넣|걸)|\d+\s?주\s?(사|팔|매수|매도)|(팔아|매수|매도)\s*[.!]?$|자동\s?매매)/;
@@ -2120,11 +2120,11 @@ function say(text, done) {
 // ---------- 음성 인식
 let rec = null, buf = '', bufT = null;
 // 1~2글자 조각("이", "주", "왜")은 말이 잘렸거나 주변 소리라 질문으로 보내지 않음. 짧아도 뜻이 분명한 대답·명령은 받음
-const SHORT_OK = /^(네|넵|응|어|예|아니|아뇨|그만|다음|계속|멈춰|정지|끝|좋아|됐어|싫어|매수|매도|확인|취소)[.!?~]?$/;
+const SHORT_OK = /^(네|넵|응|어|예|아니|아뇨|그만|종료|꺼|꺼줘|ㄲ|다음|계속|멈춰|정지|끝|좋아|됐어|싫어|매수|매도|확인|취소)[.!?~]?$/;
 // 말이 끝났는지: 침묵만 보지 않고 문장 끝 모양도 봄. "얼마야?", "어때", "사줘"처럼 끝나면 바로, "삼성전자는", "그리고"처럼 이어질 말이면 더 기다림
 const END_OK = /(야|어|요|까|니|냐|지|줘|해|해요|줄래|봐|래|다|죠|나요|가요|[?？!.])\s*$/, END_MORE = /(은|는|이|가|을|를|에|에서|의|도|만|하고|랑|이랑|그리고|근데|그런데|그럼|그래서|좀|그|저|음|어떻게|얼마나|몇)\s*$/;
 function endWait(t, nat) { const h = hangul(t || '').length; if (END_MORE.test(t || '')) return 1500; if (h <= 3) return 1000; if (END_OK.test(t || '')) return nat ? 150 : 450; return nat ? 500 : 750; }
-function tooShort(t) { const h = String(t || '').replace(/[^가-힣A-Za-z0-9]/g, ''); return h.length <= 2 && !SHORT_OK.test(String(t).trim()); }
+function tooShort(t) { const h = String(t || '').replace(/[^가-힣A-Za-z0-9]/g, ''); return h.length <= 2 && !SHORT_OK.test(String(t).trim()) && !endWords(t, true); }  // '종료·꺼·ㄲ' 같은 끝내는 말은 짧아도 받음
 function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMiss = 0; buf = ''; S.listening = false; S.interim = ''; clearTimeout(S.contT); if (!S.contOn) { try { DICT && DICT.stop().catch(() => { }); } catch (e) { } } if (t && !heardVoice()) { noiseOnly(); return; } if (t && tooShort(t) && !(S.screen === 'order')) { diag('drop short'); listen(); return; } if (t) submit(t); else render(); }
 function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDrop = (S.noiseDrop || 0) + 1; T.cap = '주변 소리만 들리고 말소리는 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말씀해 주세요.'; render(); say(T.cap, render); }
 function wireDict() {
@@ -2313,7 +2313,7 @@ function modelWake(c) {
   const talking = whTalking() || Date.now() - (S.spokeAt || 0) < 1000, thr = talking ? WAKE_THR.talk : WAKE_THR.idle;
   const selfSaid = talking && /[키기]\s?바\s?야/.test(String(S.echoTxt || '').slice(-120));
   if (c < thr || selfSaid || S.listening || S.awake || S.screen === 'order' || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) {
-    if (c >= 0.7 && Date.now() - mwLog > 1000) { mwLog = Date.now(); diag('ns wake model skip c=' + c.toFixed(2) + (talking ? ' talk' : '') + (selfSaid ? ' self' : '')); }
+    if (c >= 0.7 && Date.now() - mwLog > 1000) { mwLog = Date.now(); const why = c < thr ? 'low' : selfSaid ? 'self' : S.listening ? 'listening' : S.awake ? 'awake' : S.screen === 'order' ? 'order' : Date.now() - (S.wakeAt || 0) < 1500 ? 'cool' : 'voiceoff'; diag('ns wake model skip c=' + c.toFixed(2) + (talking ? ' talk' : '') + ' why=' + why); }
     return;
   }
   diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
@@ -2870,7 +2870,7 @@ function answer(t, after) {
 }
 // 답을 찾는 데 시간이 걸리면 먼저 "잠시만요"라고 말해 두고, 답이 오면 그 말이 끝난 뒤 이어서 말함
 const HOLD_LINES = ['잠시만요, 확인해 볼게요.', '네, 찾아볼게요.', '잠깐만요, 살펴볼게요.'];
-const END_HARD = /^(이제\s?)?(그만|꺼|꺼\s?줘|꺼\s?주세|꺼\s?줄래|끄자|끄기|끌게|ㄲ|대화\s?종료|대화\s?끝|그만해|그만할게|종료|종료해|끝|끝내|끝내자|끝낼게|끝이야|됐어|됐어요|됐습니다|수고했어|수고하셨어요|고마워|고마워요|감사합니다|바이바이|다음에|다음에\s?할게|나중에)(요)?$/;
+const END_HARD = /^(이제\s?)?(그만|종료\s?해\s?줘|종료\s?해\s?주세|끝내\s?줘|꺼라|꺼|꺼\s?줘|꺼\s?주세|꺼\s?줄래|끄자|끄기|끌게|ㄲ|대화\s?종료|대화\s?끝|그만해|그만할게|종료|종료해|끝|끝내|끝내자|끝낼게|끝이야|됐어|됐어요|됐습니다|수고했어|수고하셨어요|고마워|고마워요|감사합니다|바이바이|다음에|다음에\s?할게|나중에)(요)?$/;
 const END_SOFT = /^(아니|아니요|아뇨|아니오|노|없어|없어요|없음|없습니다|없네|괜찮아|괜찮아요|괜찮습니다|됐어|아니\s?없어(요)?|아니요\s?없어요|딱히|딱히\s?없어(요)?|없어\s?고마워(요)?|아니\s?괜찮아(요)?)$/;
 function endWords(t, asked) { const c = String(t || '').trim().replace(/[\s,.!?~]+$/g, '').replace(/^[\s,.!?~]+/, '').replace(/\s+/g, ' ').replace(/^(헤이\s?)?(키바|기바)(야)?[\s,.!?~]*/, '').replace(/\s?(키바|기바)$/, ''); return END_HARD.test(c) || (asked && END_SOFT.test(c)); }
 function holdOn(T) {
