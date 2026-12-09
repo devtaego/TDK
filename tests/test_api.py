@@ -230,3 +230,17 @@ def test_preferred_stock_never_falls_back_to_common():
     assert mk._find("삼성전자우세주사줘", names, "삼성전자우 세 주 사줘") == ""
     assert mk._find(mk._etf_spoken("코덱스 200 세 주").replace(" ", "").lower(), names) == "069500"
     assert mk._find(mk._etf_spoken("타이거 미국 에스앤피500").replace(" ", "").lower(), names) == "360750"
+
+
+def test_ohlc_week_month_grouping(monkeypatch):
+    import asyncio
+    from app.services.market import market
+    rows = [["20261201", 100, 110, 90, 105, 10], ["20261202", 105, 120, 100, 115, 20], ["20261208", 115, 118, 108, 110, 5], ["20270104", 110, 112, 100, 101, 7]]
+
+    async def fake(key, ttl, real, default):
+        return rows
+    monkeypatch.setattr(market, "_cached", fake)
+    w = asyncio.run(market.ohlc("005930", "w"))
+    assert w[0] == ["20261202", 100, 120, 90, 115, 30] and len(w) == 3
+    m = asyncio.run(market.ohlc("005930", "m"))
+    assert m[0] == ["20261208", 100, 120, 90, 110, 35] and len(m) == 2

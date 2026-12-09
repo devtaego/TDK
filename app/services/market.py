@@ -601,12 +601,27 @@ class MarketService:
         real = (lambda: self.kiwoom.daily_closes(code, days)) if self.kiwoom else None
         return await self._cached(f"hist:{code}", 600, real, [])
 
-    async def ohlc(self, code: str, days: int = 60) -> list[list]:
-        """차트용 일봉 (국내만). 10분 캐시."""
+    async def ohlc(self, code: str, period: str = "d", n: int = 60) -> list[list]:
+        """차트용 봉 (국내만): d 일봉, w 주봉, m 월봉. 일봉 한 번(최대 600거래일)을 받아 주·월로 묶는다. 10분 캐시."""
         if is_us(code):
             return []
-        real = (lambda: self.kiwoom.daily_ohlc(code, days)) if self.kiwoom else None
-        return await self._cached(f"ohlc:{code}:{days}", 600, real, [])
+        real = (lambda: self.kiwoom.daily_ohlc(code, 600)) if self.kiwoom else None
+        rows = await self._cached(f"ohlc:{code}", 600, real, [])
+        if period not in ("w", "m"):
+            return rows[-n:]
+        out: list[list] = []
+        for r in rows:
+            d = str(r[0])
+            try:
+                key = d[:6] if period == "m" else "%d-%02d" % date(int(d[:4]), int(d[4:6]), int(d[6:8])).isocalendar()[:2]
+            except ValueError:
+                continue
+            if out and out[-1][6] == key:
+                b = out[-1]
+                b[2], b[3], b[4], b[5], b[0] = max(b[2], r[2]), min(b[3], r[3]), r[4], b[5] + r[5], r[0]
+            else:
+                out.append([r[0], r[1], r[2], r[3], r[4], r[5], key])
+        return [b[:6] for b in out][-n:]
 
     async def series(self, code: str) -> list[tuple[str, float]]:
         """(거래일, 종가) 긴 시계열. 과거 공시 반응 분석용이라 하루 한 번 정도만 받는다."""

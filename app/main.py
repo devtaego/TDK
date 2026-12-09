@@ -512,14 +512,14 @@ async def orderbook(code: str):
 
 
 @app.get("/v1/chart/{code}", dependencies=[Depends(auth)])
-async def chart(code: str):
+async def chart(code: str, p: str = "d"):
     """답변 화면 [차트 보기]: 최근 20거래일 종가 (오래된 것 → 최근). 10분 캐시라 눌러도 키움을 매번 부르지 않는다."""
     if not _is_kr(code):
         raise HTTPException(status_code=404, detail="차트를 가져올 수 없어요")
-    closes, ohlc = await asyncio.gather(market.history(code, 20), market.ohlc(code, 60))
+    closes, ohlc = await asyncio.gather(market.history(code, 20), market.ohlc(code, p if p in ("d", "w", "m") else "d", 60))
     hs = await market.holdings(stale_ok=600)
     avg = next((h.avg_price for h in hs if h.code == code and h.qty), None)
-    return {"code": code, "closes": closes, "ohlc": ohlc, "avg": avg}
+    return {"code": code, "p": p, "closes": closes, "ohlc": ohlc, "avg": avg}
 
 
 @app.post("/v1/order", dependencies=[Depends(auth)])
