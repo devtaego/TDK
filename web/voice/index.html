@@ -2462,7 +2462,11 @@ function modelWake(c) {
   // 대기 중엔 두 창 모두 기준을 넘고, 그중 하나는 0.86 이상이어야 깸 (실기: 직접 부른 건 두 창 모두 0.85 이상·최대 0.87~0.97, 혼자 켜진 건 최대 0.76~0.84)
   // 대기 중엔 모델 점수만으로 깨지 않음 (12/9 실기: 혼자 켜진 소리도 0.88~0.99로 점수만으론 못 가름). 2초 안에 받아쓰기도 '키바야' 비슷한 글자를 적어야 깸(mwFuse).
   // 받아쓰기에 '키바야'가 그대로 적히면 모델 없이도 깸(contHear·wakeHear)
-  if (!talking) {
+  // 발표자 목소리로 다시 학습한 모델이면 KibaWake.json에 solo 기준을 두고, 0.7초 안에 두 창이 solo 이상이면 받아쓰기 확인 없이 바로 깸 (12/9 단기 개선)
+  const solo = WAKE_THR.solo && c >= WAKE_THR.solo && now - (S.mwSolo || 0) < 700;
+  if (!talking && WAKE_THR.solo && c >= WAKE_THR.solo && !solo) { S.mwSolo = now; }
+  if (!talking && solo) { S.mwSolo = 0; diag('ns wake solo c=' + c.toFixed(2)); }
+  else if (!talking) {
     if (now - (S.txPend || 0) < 2000) { S.txPend = 0; diag('ns wake fuse model c=' + c.toFixed(2)); }
     else { S.mwPend = now; diag('ns wake model pend c=' + c.toFixed(2)); return; }
   }
