@@ -601,6 +601,13 @@ class MarketService:
         real = (lambda: self.kiwoom.daily_closes(code, days)) if self.kiwoom else None
         return await self._cached(f"hist:{code}", 600, real, [])
 
+    async def ohlc(self, code: str, days: int = 60) -> list[list]:
+        """차트용 일봉 (국내만). 10분 캐시."""
+        if is_us(code):
+            return []
+        real = (lambda: self.kiwoom.daily_ohlc(code, days)) if self.kiwoom else None
+        return await self._cached(f"ohlc:{code}:{days}", 600, real, [])
+
     async def series(self, code: str) -> list[tuple[str, float]]:
         """(거래일, 종가) 긴 시계열. 과거 공시 반응 분석용이라 하루 한 번 정도만 받는다."""
         real = (lambda: self.kiwoom.daily_series(code)) if self.kiwoom else None

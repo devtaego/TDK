@@ -291,6 +291,21 @@ class KiwoomClient:
         closes = [abs(_num(r.get("cur_prc"))) for r in rows if r.get("dt") != today]
         return list(reversed(closes[:days]))
 
+    async def daily_ohlc(self, code: str, days: int = 60) -> list[list]:
+        """최근 days거래일 일봉 [[YYYYMMDD, 시, 고, 저, 종, 거래량], …] 오래된 것 → 최근 (오늘 포함, 수정주가)."""
+        d = await self._post(
+            "/api/dostk/chart",
+            "ka10081",
+            {"stk_cd": code, "base_dt": date.today().strftime("%Y%m%d"), "upd_stkpc_tp": "1"},
+        )
+        rows = d.get("stk_dt_pole_chart_qry", []) or []  # 최신 → 과거 순
+        out = []
+        for r in rows[:days]:
+            o, h, l, c = (abs(_num(r.get(k))) for k in ("open_pric", "high_pric", "low_pric", "cur_prc"))
+            if c > 0:
+                out.append([r.get("dt", ""), o or c, h or c, l or c, c, abs(_num(r.get("trde_qty")))])
+        return list(reversed(out))
+
     async def daily_series(self, code: str) -> list[tuple[str, float]]:
         """한 번 조회로 받을 수 있는 만큼의 (거래일 YYYYMMDD, 종가), 오래된 것 → 최근. 과거 공시 반응 분석용."""
         d = await self._post(
