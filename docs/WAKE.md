@@ -102,3 +102,8 @@
 ## 12/9 무음 모드 따르기 오작동 (앱 10판)
 - 증상: silent true/false가 10초마다 뒤집힘. 원인: SilentSwitch는 무음 시스템 사운드가 0.1초 안에 끝나면 무음으로 보는데, playAndRecord에서 마이크가 듣는 중이면 iOS가 시스템 사운드를 안 틀고 바로 끝냄 → 대기 마이크가 켜지면 늘 '무음'.
 - 앱 10판: 세션 설정 두 곳에 setAllowHapticsAndSystemSoundsDuringRecording(true). 웹: '무음 아님'은 바로 반영, '무음'은 두 번 연속일 때만. 9판 이하 앱은 마이크가 켜져 있을 때 온 '무음'을 버림(diag 'silent skip mic').
+
+## 12/9 말하는 중 0.9초 멈춤이 앱에서 한 번도 안 되던 것 (앱 11판)
+- mwHold는 TTSA.au(웹 <audio>)만 멈췄는데, 앱은 키바 목소리를 NativeTTS가 틀어서 TTSA.au가 늘 비어 있었음 → 'ns wake hold' 0건. 17:04 이후 말 끊기 16번 중 6번이 첫 호출 0.70~0.81로 못 깨고 2~3번째에 깸.
+- 앱 11판: tts 메시지에 pause/resume 추가(AVAudioPlayer·AVSpeechSynthesizer). 웹은 앱 11판 이상이면 애매한 점수(0.55~talk 기준)에서 앱에 pause → 0.9초 뒤 안 깼으면 resume. 간격 2.5초. 기록 'ns wake hold native'.
+- 스피커가 크면 키바 목소리에 묻힘: 설정 '말하는 중에도 잘 듣기'(에코 제거)는 기본 꺼짐 그대로(호출어 모델 입력이 달라져 실기 확인 전엔 기본값 안 바꿈).

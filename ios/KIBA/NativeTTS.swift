@@ -51,6 +51,17 @@ final class NativeTTS: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDeleg
         if !p.play() { player = nil; done(id, false) }
     }
 
+    // 말하는 중 '키바야' 점수가 애매하면(0.55~기준) 0.9초 멈춰 다음 창을 또렷하게 들음 (앱 11판, 웹 mwHold)
+    func pause() {
+        if let p = player, p.isPlaying { p.pause() }
+        if synth.isSpeaking { synth.pauseSpeaking(at: .immediate) }
+    }
+
+    func resume() {
+        if let p = player, !p.isPlaying { p.play() }
+        if synth.isPaused { synth.continueSpeaking() }
+    }
+
     func stop() {
         utter = nil
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }

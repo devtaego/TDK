@@ -2495,6 +2495,13 @@ function mwFire(c, talking) {
 function mwFuse(t) { const now = Date.now(); if (now - (S.mwPend || 0) < 2000) { S.mwPend = 0; diag('ns wake fuse text'); return true; } S.txPend = now; return false; }
 // 키바가 말하는 중 모델 점수가 오르기 시작하면 목소리를 0.9초 멈춰 다음 창을 또렷하게 들음 (아이폰은 소리 크기를 못 줄여 잠깐 멈춤). 깨지 않으면 이어서 재생
 function mwHold() {
+  // 앱은 키바 목소리를 앱이 직접 틀어서(NTTS) TTSA.au가 비어 있음 → 12/9까지 멈춤이 한 번도 안 됐음. 앱 11판부터 앱에 멈춤·이어 재생을 보냄
+  if (NTTS && window.KIBA_APPV >= 11) {
+    if (!whTalking() || S.mwHeld || Date.now() - (S.mwHeldAt || 0) < 2500) return;
+    S.mwHeld = S.mwHeldAt = Date.now(); try { window.webkit.messageHandlers.tts.postMessage({ cmd: 'pause' }); } catch (e) { return; } diag('ns wake hold native');
+    setTimeout(() => { S.mwHeld = 0; if (!S.listening && !S.awake && whTalking()) { try { window.webkit.messageHandlers.tts.postMessage({ cmd: 'resume' }); } catch (e) { } } }, 900);
+    return;
+  }
   const a = TTSA.au; if (!a || a.paused || S.mwHeld || Date.now() - (S.mwHeldAt || 0) < 4000) return;
   S.mwHeld = S.mwHeldAt = Date.now(); try { a.pause(); } catch (e) { return; } diag('ns wake hold');
   setTimeout(() => { S.mwHeld = 0; if (!S.listening && !S.awake && whTalking() && a.paused && TTSA.au === a) a.play().catch(() => { }); }, 900);
