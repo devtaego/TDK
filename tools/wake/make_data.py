@@ -432,6 +432,9 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--eleven-cache-only", action="store_true", help="일레븐랩스는 캐시에 있는 소리만 쓰고 새로 부르지 않음 (사용량 0)")
     ap.add_argument("--design", type=int, default=0, help="일레븐랩스 목소리 디자인으로 새로 만들 목소리 묶음 수 (한 묶음 = 새 목소리 3개, 키바야용·다른 말용 따로). 15%%는 시험용")
+    ap.add_argument("--rec-reps", type=int, default=0, help="내 녹음 '키바야' 하나당 늘릴 벌 수 (0이면 aug×3)")
+    ap.add_argument("--pos-esc-snr", default="", help="'키바야'(와 같은 비율의 다른 말)에 ESC-50 실제 소음(1~4겹)을 이 SNR 범위(dB)로 섞기, 예: 0,10")
+    ap.add_argument("--rec-holdout", type=int, default=0, help="내 녹음 '키바야' 중 이만큼은 학습에서 빼고 data/wake/auto/fixed/test_owner/kibaya로 (고정 시험)")
     ap.add_argument("--ratio", type=float, default=1.3, help="other 개수 상한 = kibaya 개수 × ratio (한쪽으로 쏠리면 '키바야'를 덜 잡음)")
     a = ap.parse_args()
     global CACHE_ONLY
@@ -519,8 +522,27 @@ def main() -> None:
                     (held["other"].append(w) if hold else src["other"].append(("design", w))); nneg += 1
         print("목소리 디자인:", a.design, "묶음 → 키바야 조각", npos, "· 다른 말 조각", nneg)
 
+    own = sorted((WAKE / "rec" / "kibaya").glob("*.wav"))
+    td0 = WAKE / "auto" / "fixed" / "test_owner" / "kibaya"
+    prev = {p.name for p in td0.glob("*.wav")} if td0.exists() else set()
+    # 한 번 시험용으로 뺀 파일은 계속 빼 둠 (녹음이 늘어도 시험 파일이 학습에 새지 않게). 처음엔 이름순 고르게
+    hold_own = ({p for p in own if p.name in prev} if prev else set(own[::max(1, len(own) // a.rec_holdout)][:a.rec_holdout])) if a.rec_holdout and own else set()
+    if hold_own:
+        td = WAKE / "auto" / "fixed" / "test_owner" / "kibaya"
+        td.mkdir(parents=True, exist_ok=True)
+        for p in hold_own:
+            if not (td / p.name).exists():
+                try:
+                    w = trim(read_wav(p))
+                except Exception:
+                    continue
+                if w:
+                    write_wav(td / p.name, place(norm(w, 0.5), SR) if len(w) < SR else norm(w[:SR], 0.5))
+        print("내 녹음 시험용(학습 제외):", len(hold_own), "→", td)
     for lb in ("kibaya", "other", "background"):
         for p in sorted((WAKE / "rec" / lb).glob("*.wav")):
+            if p in hold_own:
+                continue
             try:
                 x = read_wav(p)
             except Exception:
@@ -553,11 +575,24 @@ def main() -> None:
     def save(lb: str, x: list[float]) -> None:
         write_wav(out / lb / f"{n[lb]:05d}.wav", x); n[lb] += 1
 
+    snr = [float(v) for v in a.pos_esc_snr.split(",")] if a.pos_esc_snr else []
+    esc_w = [w for _, x in esc_clips({1, 2, 3, 4}) for w in loud_windows(x, 2)] if snr else []
+    print("양성 소음 섞기:", f"ESC 창 {len(esc_w)}개, SNR {snr}" if esc_w else "안 함")
+
+    def esc_mix(y: list[float]) -> list[float]:
+        """시끄러운 곳에서 부르기: 실제 소음 1초를 SNR(dB)에 맞춰 얹음 (말 부분 크기 기준)."""
+        nz = random.choice(esc_w)
+        sp = max(rms(trim(y) or y), 1e-4)
+        g = sp / max(rms(nz), 1e-5) / (10 ** (random.uniform(min(snr), max(snr)) / 20))
+        z = [v + g * e for v, e in zip(y, nz)]
+        pk = max(1e-6, max(abs(v) for v in z))
+        return [v * 0.95 / pk for v in z] if pk > 0.95 else z
+
     for s, x in src["kibaya"]:
         w = trim(x)
         if not w:
             continue
-        reps = a.aug * (3 if s == "rec" else 2)  # 내 목소리는 더 많이
+        reps = (a.rec_reps or a.aug * 3) if s == "rec" else a.aug * 2  # 내 목소리는 더 많이
         for k in range(reps):
             y = norm(w, random.uniform(0.15, 0.9))
             if k:  # 첫 벌은 그대로, 나머지는 빠르기·높낮이를 바꿔 다른 목소리처럼
@@ -574,6 +609,8 @@ def main() -> None:
                 y = room(y)[:len(y)]
             if k % 2 == 0:
                 y = [v + e for v, e in zip(y, noise(len(y), random.uniform(0.001, 0.02), k % 4 == 0))]
+            if esc_w and (k % 2 == 1 if s == "rec" else k % 4 == 1):  # 내 녹음은 절반, 나머지는 1/4을 실제 소음 위에서
+                y = esc_mix(y)
             save("kibaya", y)
     for s, x in src["other"]:
         w = trim(x)
@@ -587,6 +624,8 @@ def main() -> None:
                 c = place(c, SR) if len(c) < SR else c
                 if k % 2 == 0:
                     c = [v + e for v, e in zip(c, noise(len(c), random.uniform(0.001, 0.02), k % 4 == 0))]
+                elif esc_w and random.random() < 0.35:  # 다른 말도 같은 소음 위에 → '소음이 깔리면 키바야'로 배우지 않게
+                    c = esc_mix(c)
                 save("other", c)
     for i in range(max(150, n["kibaya"] // 4)):
         save("background", noise(SR, random.choice([0.0005, 0.002, 0.008, 0.03]), i % 2 == 0))

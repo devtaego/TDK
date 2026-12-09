@@ -795,6 +795,14 @@ function modelWake(c) {
   // 받아쓰기에 '키바야'가 그대로 적히면 모델 없이도 깸(contHear·wakeHear)
   // 발표자 목소리로 다시 학습한 모델이면 KibaWake.json에 solo 기준을 두고, 0.7초 안에 두 창이 solo 이상이면 받아쓰기 확인 없이 바로 깸 (12/9 단기 개선)
   // 12/9 20시 시끄러운 곳: 직접 부른 점수가 0.7~0.88이라 solo 0.90에 못 미치고 받아쓰기도 '키바야'를 못 적어 한 번도 못 깸 → 두 창 ≥0.80 + 받아쓰기 글자(말소리)면 깸 (r2 창 하나 ≥0.80: 다른 말 0.52%, 실제 소음 0.25%, 키바 목소리 0)
+  // 12/9 20:25 시끄러운 곳 놓침(0.90→0.69, 0.82→0.88, 0.80→0.91): 0.7초 안 두 창 중 큰 쪽 ≥0.88, 작은 쪽 ≥0.65면 글자 없이 깸.
+  // r2 고정셋: 키바야 86.3→89.4%, 다른 말 0.26→0.79%, 실제 소음 0→0.25%, 합성 소음 0%, 키바 목소리(대기 중 무관) 1/1293. 받아쓰기 확인 길은 대기 중 글자가 거의 안 와서 사실상 막혀 있었음
+  if (!talking) {
+    const hi = WAKE_THR.pairHi || 0.88, lo = WAKE_THR.pairLo || 0.65;
+    const prev = (S.mwRec || []).filter(r => now - r.t < 700 && now - r.t > 0 && Math.min(r.c, c) >= lo && Math.max(r.c, c) >= hi)[0];
+    S.mwRec = (S.mwRec || []).filter(r => now - r.t < 700).concat([{ t: now, c }]).slice(-6);
+    if (prev) { S.mwRec = []; S.mwSolo = 0; diag('ns wake pair c=' + prev.c.toFixed(2) + '/' + c.toFixed(2)); mwFire(Math.max(c, prev.c), false); return; }
+  }
   const soloT = WAKE_THR.solo ? Math.min(WAKE_THR.solo, WAKE_THR.mid || 0.8) : 0;
   const solo = soloT && c >= soloT && now - (S.mwSolo || 0) < 700;
   const soloMin = solo ? Math.min(c, S.mwSoloC || 0) : 0;  // 두 창 중 낮은 점수

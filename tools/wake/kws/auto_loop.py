@@ -125,6 +125,40 @@ def real_noise_set() -> Path | None:
     return d
 
 
+def owner_noisy_set() -> Path | None:
+    """고정 '내 목소리 + 실제 소음' 시험셋: test_owner(학습 제외한 내 녹음) × ESC 5겹 소음, SNR 0·5·10dB. 한 번 만들고 계속 같은 걸로."""
+    src, d = FIXED / "test_owner" / "kibaya", FIXED / "test_owner_noisy" / "kibaya"
+    if not src.exists() or not any(src.glob("*.wav")):
+        return None
+    if not d.exists() or not any(d.glob("*.wav")):
+        import random
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import make_data as md
+        nz = [w for _, x in md.esc_clips({5}) for w in md.loud_windows(x, 1)]
+        if not nz:
+            return None
+        rng = random.Random(20261209)
+        for f in sorted(src.glob("*.wav")):
+            y = md.read_wav(f)
+            sp = max(md.rms(md.trim(y) or y), 1e-4)
+            for snr in (0, 5, 10):
+                for j in range(2):
+                    e = rng.choice(nz)
+                    g = sp / max(md.rms(e), 1e-5) / (10 ** (snr / 20))
+                    z = [v + g * u for v, u in zip(y, e)]
+                    pk = max(abs(v) for v in z)
+                    md.write_wav(d / f"{f.stem}_{snr:02d}_{j}.wav", [v * 0.95 / pk for v in z] if pk > 0.95 else z)
+        log(f"고정 내 목소리+소음 시험셋 만듦 → {d}")
+    return d
+
+
+def app_thr() -> float:
+    try:
+        return float(json.loads((WAKE / "KibaWake.json").read_text())["idle"])
+    except Exception:
+        return 0.6
+
+
 def score(model: Path) -> dict | None:
     """고정 시험셋 채점. pos=처음 듣는 키바야, neg=다른 말, kiba=키바 자기 목소리."""
     try:
@@ -138,6 +172,9 @@ def score(model: Path) -> dict | None:
         rd = real_noise_set()
         zr = sc(rd.relative_to(FIXED)) if rd else np.zeros(0)
         z = np.concatenate([z, zr])  # 잡음 오인 = 합성 + 실제 소음 합쳐서
+        oc = sc("test_owner/kibaya") if (FIXED / "test_owner" / "kibaya").exists() else np.zeros(0)
+        od = owner_noisy_set()
+        on = sc(od.relative_to(FIXED)) if od else np.zeros(0)
     except Exception as e:
         log(f"채점 실패 {e}")
         return None
@@ -147,18 +184,26 @@ def score(model: Path) -> dict | None:
         # 잡음 오인 0.5% 이하 (12/9: 잡음으로 켜지지 않게), 다른 말 오인 3% 이하, 키바 목소리 오인 0
         if fo <= 0.03 and fk == 0 and fz <= 0.005 and (best is None or r > best["recall"]):
             best = {"thr": float(t), "recall": r, "fa_other": fo, "fa_noise": fz}
+    # 앱 기준값 그대로일 때의 성적 (--no-swap-thr로 기준값을 안 바꾸면 이걸로 비교해야 공정)
+    t0 = app_thr()
+    app = {"thr": t0, "recall": round(float((p >= t0).mean()), 4), "fa_other": round(float((n >= t0).mean()), 4),
+           "fa_kiba": round(float((k >= t0).mean()), 4), "fa_noise": round(float((z >= t0).mean()), 4) if len(z) else 0.0,
+           "owner": round(float((oc >= t0).mean()), 4) if len(oc) else None,
+           "owner_noisy": round(float((on >= t0).mean()), 4) if len(on) else None,
+           "owner_noisy0": round(float((on.reshape(-1, 6)[:, :2] >= t0).mean()), 4) if len(on) and len(on) % 6 == 0 else None,
+           "owner_hi": round(float((on >= 0.9).mean()), 4) if len(on) else None}
     if best is None:
-        return {"recall": 0.0, "n": [len(p), len(n), len(k)]}
+        return {"recall": 0.0, "n": [len(p), len(n), len(k)], "app": app}
     # solo(받아쓰기 확인 없이 깨는 기준): 다른 말·키바 목소리 오인이 모두 0인 가장 낮은 값, 기준값+0.08 이상
     solo = next((float(t) for t in np.round(np.arange(best["thr"], 0.99, 0.01), 2) if (n >= t).mean() == 0 and (k >= t).mean() == 0 and (len(z) == 0 or (z >= t).mean() == 0)), 0.97)
     best.update({"solo": round(min(0.92, max(solo, best["thr"] + 0.08)), 2),  # 상한 0.92: 0.96이면 실사용 깨움이 거의 막힘(12/9 20시, 두 창+받아쓰기 글자 조건이 소음을 막음)
                   "n": [len(p), len(n), len(k)],
                  "kiba_max": round(float(k.max()) if len(k) else 0, 3), "noise_max": round(float(z.max()) if len(z) else 0, 3), "n_noise": len(z),
-                 "fa_real": round(float((zr >= best["thr"]).mean()), 4) if len(zr) else None})
+                 "fa_real": round(float((zr >= best["thr"]).mean()), 4) if len(zr) else None, "app": app})
     return best
 
 
-def promote(model: Path, sc: dict) -> None:
+def promote(model: Path, sc: dict, keep_thr: bool = False) -> None:
     ts = f"{dt.datetime.now():%Y%m%d-%H%M}"
     BACKUP.mkdir(parents=True, exist_ok=True)
     for name in ("KibaWake.mlmodel", "KibaWake.json"):
@@ -167,6 +212,9 @@ def promote(model: Path, sc: dict) -> None:
             shutil.copy2(src, BACKUP / f"{Path(name).stem}-before-auto-{ts}{Path(name).suffix}")
     shutil.copy2(model, WAKE / "KibaWake.mlmodel")
     shutil.copy2(model, BACKUP / f"KibaWake-auto-{ts}.mlmodel")
+    if keep_thr:  # 기준값(KibaWake.json)은 그대로, 모델만
+        log(f"교체함 → 모델만 (기준값 그대로, 백업 {BACKUP})")
+        return
     thr = sc["thr"]
     j = {"idle": round(thr, 2), "talk": round(min(0.95, thr + 0.1), 2), "solo": sc["solo"]}
     (WAKE / "KibaWake.json").write_text(json.dumps(j), encoding="utf-8")
@@ -181,6 +229,12 @@ def main() -> None:
     ap.add_argument("--max-design", type=int, default=200)
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--margin", type=float, default=0.02, help="이만큼 더 잡아야 교체")
+    ap.add_argument("--rec-reps", type=int, default=0, help="make_data로 넘김: 내 녹음 키바야 벌 수")
+    ap.add_argument("--pos-esc-snr", default="", help="make_data로 넘김: 양성에 실제 소음 SNR 범위, 예 0,10")
+    ap.add_argument("--rec-holdout", type=int, default=0, help="make_data로 넘김: 내 녹음 시험용 개수")
+    ap.add_argument("--no-swap-thr", action="store_true", help="교체 때 KibaWake.json 기준값은 그대로 두고 모델만")
+    ap.add_argument("--owner-gate", action="store_true",
+                    help="교체 조건(앱 기준값에서): 키바 목소리 0, 다른 말 ≤ max(1%%, 지금), 잡음 ≤0.5%%, recall ≥ 지금, 내 목소리+소음 > 지금")
     ap.add_argument("--py", default=str(ROOT / ".venv" / "bin" / "python"), help="make_data.py를 돌릴 파이썬")
     a = ap.parse_args()
     until = dt.datetime.strptime(a.until, "%Y-%m-%d %H:%M")
@@ -199,6 +253,7 @@ def main() -> None:
             log(f"잡음 시험 넣고 지금 모델 다시 채점 {sc0}")
         prog(best=st["best"], history=st.get("history", []))
 
+    cur_app: dict = {}
     while True:
         if (AUTO / "STOP").exists():
             log("STOP 파일 → 멈춤"); break
@@ -210,7 +265,9 @@ def main() -> None:
         free = shutil.disk_usage(str(WAKE)).free / 1e9
         if free < 3:  # 자료가 2GB 가까이 되므로, 꽉 차서 서버·앱까지 멈추지 않게 (12/9 18:29)
             log(f"저장 공간 {free:.1f}GB < 3GB → 멈춤"); prog(stage="stopped", detail=f"저장 공간 부족 {free:.1f}GB"); break
-        if not run([a.py, "tools/wake/make_data.py", "--eleven-voices", "45", "--design", str(nd), "--seed", "7"] + (["--eleven-cache-only"] if a.step == 0 else []), "data"):
+        extra = (["--eleven-cache-only"] if a.step == 0 else []) + (["--rec-reps", str(a.rec_reps)] if a.rec_reps else []) \
+            + (["--pos-esc-snr", a.pos_esc_snr] if a.pos_esc_snr else []) + (["--rec-holdout", str(a.rec_holdout)] if a.rec_holdout else [])
+        if not run([a.py, "tools/wake/make_data.py", "--eleven-voices", "45", "--design", str(nd), "--seed", "7"] + extra, "data"):
             log("자료 만들기 실패 → 멈춤"); break
         if not FIXED.exists():  # 첫 바퀴의 시험셋을 얼려 두고 이후 모든 바퀴를 같은 시험으로 비교 (시험 목소리는 학습에 안 들어감)
             for d in ("test", "test_kiba"):
@@ -231,9 +288,21 @@ def main() -> None:
             log(f"{r}바퀴 점수 {sc} / 지금 최고 {st['best']}")
             best_r = (st["best"] or {}).get("recall", 0.0)
             up = bool(sc and sc.get("recall", 0) >= best_r + a.margin and sc.get("recall", 0) >= 0.85)
+            if a.owner_gate:
+                if not cur_app:  # 지금 앱 모델을 같은 잣대(앱 기준값·내 목소리 시험)로 먼저 채점
+                    c0 = score(WAKE / "KibaWake.mlmodel") if (WAKE / "KibaWake.mlmodel").exists() else None
+                    cur_app.update((c0 or {}).get("app") or {})
+                    log(f"지금 모델(앱 기준값) {cur_app}")
+                n_ = (sc or {}).get("app") or {}
+                up = bool(n_ and cur_app and n_["fa_kiba"] == 0 and n_["fa_other"] <= max(0.01, cur_app.get("fa_other", 0))
+                          and n_["fa_noise"] <= 0.005 and n_["recall"] >= cur_app.get("recall", 0)
+                          and (n_.get("owner_noisy") or 0) > (cur_app.get("owner_noisy") or 0))
+                log(f"내 목소리 기준 교체 판단 {up}: 새 {n_} / 지금 {cur_app}")
             if up:
                 prog(stage="promote", detail="새 모델로 교체 중")
-                promote(out, sc)
+                promote(out, sc, a.no_swap_thr)
+                if a.owner_gate:
+                    cur_app.clear(); cur_app.update(sc["app"])
                 st["best"] = sc
             st.setdefault("history", []).append({"round": r, "design": nd, "promoted": up, "at": f"{dt.datetime.now():%H:%M}", **(sc or {})})
             prog(history=st["history"], best=st["best"])
