@@ -2963,7 +2963,7 @@ function wakeOff(note) {
   try { if (wrec) { const r = wrec; wrec = null; r.onend = null; r.stop(); } } catch (e) { }
   S.note = note || ''; render();
 }
-function bargeIn() { S.follow = false; const T = S.talk; diag('barge playing=' + !!(T && T.playing) + ' speaking=' + !!S.speaking + (T && T.playing ? ' resumeAt=' + T.i : '')); if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
+function bargeIn() { S.follow = false; S.qid = (S.qid || 0) + 1; const T = S.talk;  /* 끊으면 이미 보낸 질문의 답(늦게 도착)은 버림: 12/9 18:27 끊은 뒤 2초 만에 옛 답이 재생됨 */ diag('barge playing=' + !!(T && T.playing) + ' speaking=' + !!S.speaking + (T && T.playing ? ' resumeAt=' + T.i : '')); if (T && T.playing) { T.playing = false; T.resumeAt = T.i; } hush(); }
 const FOLLOW_MS = 8000;  // 답 뒤 이어 묻기 시간
 function maybeAuto() {
   if (S.readHold) return;
