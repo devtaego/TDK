@@ -132,3 +132,9 @@
 - make_data: --rec-reps(내 녹음 벌 수), --pos-esc-snr 0,10(키바야에 ESC 1~4겹 실제 소음을 SNR로, 다른 말도 35% 같은 소음 위에), --rec-holdout N(내 녹음 N개는 학습 제외 → auto/fixed/test_owner, 한 번 뺀 파일은 계속 뺌).
 - auto_loop: --no-swap-thr(모델만 교체), --owner-gate(앱 기준값에서: 키바 목소리 0, 다른 말 ≤max(1%, 지금), 잡음 ≤0.5%, recall ≥ 지금, 내 목소리+소음(test_owner_noisy, SNR 0·5·10) > 지금일 때만 교체). score에 app{} 항목 추가.
 - 서버: 하루 음성 글자 상한(DAILY_TTS_CHARS)을 넘으면 /v1/tts 503 + /health tts가 일레븐 아님 → 앱은 무음 대신 기기 목소리(20:09~ 무음 답의 원인).
+
+## 12/9 23시 — owner-gate 비교를 공정하게 (새 내 목소리 시험셋)
+- 문제: --rec-holdout의 test_owner 10개는 r2가 학습에 쓴 녹음이라 r2(지금 앱 모델) 점수가 부풀려짐. r3가 내 목소리+소음에서 1개 차이로 떨어진 원인.
+- make_data --rec-holdout-new N: r2 교체 시각(--rec-new-after, 기본 2026-12-09 19:49) 뒤에 저장된(파일 수정 시각) data/wake/rec/kibaya 녹음 중 N개를 학습에서 빼고 auto/fixed/test_owner_new로. 한 번 고르면 그 파일 그대로 계속(녹음이 늘어도 새지 않음).
+- auto_loop: --rec-holdout-new N을 make_data로 넘김. 채점은 test_owner_new가 있으면 그것(+ test_owner_new_noisy, SNR 0·5·10 × 2)으로, 없으면 예전 test_owner. app{}에 owner_set·owner_n 기록. 시험셋이 바뀌면 지금 모델도 새 시험으로 다시 채점한 뒤 비교.
+- 새 녹음이 적으면(예: 10개 미만) 비교가 흔들리니 N은 녹음 수의 절반 이하로. 녹음 파일은 커밋·삭제하지 않음.

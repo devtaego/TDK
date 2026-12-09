@@ -423,6 +423,21 @@ def kiba_voice() -> str:
     return "aiUUgjHa4mpHf6UenZuf"  # app/config.py 기본 목소리
 
 
+def pick_new_holdout(own: list[Path], n: int, after: str, fixed: Path | None = None) -> set[Path]:
+    """after(현지 시각 'YYYY-MM-DD HH:MM') 뒤에 저장된 녹음 중 n개. 이미 고른 파일(fixed 폴더에 있는 이름)이 있으면 그대로 계속 씀
+    (녹음이 늘어도 시험 파일이 학습에 새지 않고, 바퀴마다 같은 시험으로 비교). 처음엔 시각순으로 고르게 뽑음."""
+    import datetime as _dt
+    fixed = fixed or WAKE / "auto" / "fixed" / "test_owner_new" / "kibaya"
+    prev = {p.name for p in fixed.glob("*.wav")} if fixed.exists() else set()
+    if prev:
+        return {p for p in own if p.name in prev}
+    cut = _dt.datetime.strptime(after, "%Y-%m-%d %H:%M").timestamp()
+    new = sorted((p for p in own if p.stat().st_mtime > cut), key=lambda p: (p.stat().st_mtime, p.name))
+    if not new or n <= 0:
+        return set()
+    return set(new[::max(1, len(new) // n)][:n])
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-eleven", action="store_true")
@@ -435,6 +450,10 @@ def main() -> None:
     ap.add_argument("--rec-reps", type=int, default=0, help="내 녹음 '키바야' 하나당 늘릴 벌 수 (0이면 aug×3)")
     ap.add_argument("--pos-esc-snr", default="", help="'키바야'(와 같은 비율의 다른 말)에 ESC-50 실제 소음(1~4겹)을 이 SNR 범위(dB)로 섞기, 예: 0,10")
     ap.add_argument("--rec-holdout", type=int, default=0, help="내 녹음 '키바야' 중 이만큼은 학습에서 빼고 data/wake/auto/fixed/test_owner/kibaya로 (고정 시험)")
+    ap.add_argument("--rec-holdout-new", type=int, default=0,
+                    help="--rec-new-after 이후 생긴 내 녹음 '키바야' 중 이만큼을 학습에서 빼고 data/wake/auto/fixed/test_owner_new/kibaya로 "
+                         "(지금 앱 모델이 학습에 못 본 녹음이라 owner-gate 비교가 공정해짐. 한 번 고르면 계속 같은 파일)")
+    ap.add_argument("--rec-new-after", default="2026-12-09 19:49", help="지금 앱 모델(r2) 교체 시각. 이 뒤에 저장된 녹음만 새 시험 후보")
     ap.add_argument("--ratio", type=float, default=1.3, help="other 개수 상한 = kibaya 개수 × ratio (한쪽으로 쏠리면 '키바야'를 덜 잡음)")
     a = ap.parse_args()
     global CACHE_ONLY
@@ -527,10 +546,25 @@ def main() -> None:
     prev = {p.name for p in td0.glob("*.wav")} if td0.exists() else set()
     # 한 번 시험용으로 뺀 파일은 계속 빼 둠 (녹음이 늘어도 시험 파일이 학습에 새지 않게). 처음엔 이름순 고르게
     hold_own = ({p for p in own if p.name in prev} if prev else set(own[::max(1, len(own) // a.rec_holdout)][:a.rec_holdout])) if a.rec_holdout and own else set()
-    if hold_own:
+    # 새 시험셋 (12/9 23시): 예전 test_owner 10개는 r2가 학습에 써서 r2 점수가 부풀려짐 → r2 교체 뒤 녹음에서 따로 뺌
+    hold_new = pick_new_holdout(own, a.rec_holdout_new, a.rec_new_after) - hold_own if a.rec_holdout_new and own else set()
+    if hold_new:
+        tdn = WAKE / "auto" / "fixed" / "test_owner_new" / "kibaya"
+        tdn.mkdir(parents=True, exist_ok=True)
+        for p in hold_new:
+            if not (tdn / p.name).exists():
+                try:
+                    w = trim(read_wav(p))
+                except Exception:
+                    continue
+                if w:
+                    write_wav(tdn / p.name, place(norm(w, 0.5), SR) if len(w) < SR else norm(w[:SR], 0.5))
+        print("새 내 녹음 시험용(학습 제외, 지금 모델도 못 본 것):", len(hold_new), "→", tdn)
+        hold_own = hold_own | hold_new
+    if hold_own - hold_new:
         td = WAKE / "auto" / "fixed" / "test_owner" / "kibaya"
         td.mkdir(parents=True, exist_ok=True)
-        for p in hold_own:
+        for p in hold_own - hold_new:
             if not (td / p.name).exists():
                 try:
                     w = trim(read_wav(p))
@@ -538,7 +572,7 @@ def main() -> None:
                     continue
                 if w:
                     write_wav(td / p.name, place(norm(w, 0.5), SR) if len(w) < SR else norm(w[:SR], 0.5))
-        print("내 녹음 시험용(학습 제외):", len(hold_own), "→", td)
+        print("내 녹음 시험용(학습 제외):", len(hold_own - hold_new), "→", td)
     for lb in ("kibaya", "other", "background"):
         for p in sorted((WAKE / "rec" / lb).glob("*.wav")):
             if p in hold_own:

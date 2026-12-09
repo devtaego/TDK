@@ -80,3 +80,26 @@ def test_make_data_speed_chunks():
     cs = md.chunks([0.0] * 48000, 16000, 3)
     assert len(cs) == 3 and all(len(c) == 16000 for c in cs)
     assert md.chunks([0.0] * 9000, 16000, 3) == [[0.0] * 9000]
+
+
+def test_new_owner_holdout_picks_only_recordings_after_swap(tmp_path):
+    """12/9: owner-gate가 r2가 학습한 예전 녹음으로 비교해 r2가 부풀려지던 것. r2 교체 뒤 녹음만 새 시험으로, 한 번 고르면 고정."""
+    import datetime as dt
+    md = _md()
+    rec = tmp_path / "rec"
+    rec.mkdir()
+    cut = dt.datetime(2026, 12, 9, 19, 49).timestamp()
+    own = []
+    for i in range(12):
+        f = rec / f"k{i:02d}.wav"
+        f.write_bytes(b"")
+        t = cut - 3600 + i * 600  # 앞 6개는 교체 전(…19:39), 뒤 6개는 교체 뒤
+        os.utime(f, (t, t))
+        own.append(f)
+    fixed = tmp_path / "fixed"
+    got = md.pick_new_holdout(own, 3, "2026-12-09 19:49", fixed)
+    assert len(got) == 3 and all(f.stat().st_mtime > cut for f in got)
+    fixed.mkdir()
+    for f in got:
+        (fixed / f.name).write_bytes(b"")
+    assert md.pick_new_holdout(own, 5, "2026-12-09 19:49", fixed) == got  # 한 번 고른 시험 파일은 그대로

@@ -125,9 +125,16 @@ def real_noise_set() -> Path | None:
     return d
 
 
-def owner_noisy_set() -> Path | None:
-    """고정 '내 목소리 + 실제 소음' 시험셋: test_owner(학습 제외한 내 녹음) × ESC 5겹 소음, SNR 0·5·10dB. 한 번 만들고 계속 같은 걸로."""
-    src, d = FIXED / "test_owner" / "kibaya", FIXED / "test_owner_noisy" / "kibaya"
+def owner_dir() -> str:
+    """내 목소리 시험셋 이름. test_owner_new(지금 앱 모델 교체 뒤 녹음, 어느 모델도 학습에 못 봄)가 있으면 그것,
+    없으면 예전 test_owner (r2가 이 10개로 학습해서 r2 점수가 부풀려짐: 12/9 r3가 1개 차이로 떨어진 원인)."""
+    return "test_owner_new" if any((FIXED / "test_owner_new" / "kibaya").glob("*.wav")) else "test_owner"
+
+
+def owner_noisy_set(name: str | None = None) -> Path | None:
+    """고정 '내 목소리 + 실제 소음' 시험셋: 내 녹음 시험셋 × ESC 5겹 소음, SNR 0·5·10dB. 한 번 만들고 계속 같은 걸로."""
+    name = name or owner_dir()
+    src, d = FIXED / name / "kibaya", FIXED / f"{name}_noisy" / "kibaya"
     if not src.exists() or not any(src.glob("*.wav")):
         return None
     if not d.exists() or not any(d.glob("*.wav")):
@@ -172,8 +179,9 @@ def score(model: Path) -> dict | None:
         rd = real_noise_set()
         zr = sc(rd.relative_to(FIXED)) if rd else np.zeros(0)
         z = np.concatenate([z, zr])  # 잡음 오인 = 합성 + 실제 소음 합쳐서
-        oc = sc("test_owner/kibaya") if (FIXED / "test_owner" / "kibaya").exists() else np.zeros(0)
-        od = owner_noisy_set()
+        on_name = owner_dir()
+        oc = sc(f"{on_name}/kibaya") if (FIXED / on_name / "kibaya").exists() else np.zeros(0)
+        od = owner_noisy_set(on_name)
         on = sc(od.relative_to(FIXED)) if od else np.zeros(0)
     except Exception as e:
         log(f"채점 실패 {e}")
@@ -191,7 +199,7 @@ def score(model: Path) -> dict | None:
            "owner": round(float((oc >= t0).mean()), 4) if len(oc) else None,
            "owner_noisy": round(float((on >= t0).mean()), 4) if len(on) else None,
            "owner_noisy0": round(float((on.reshape(-1, 6)[:, :2] >= t0).mean()), 4) if len(on) and len(on) % 6 == 0 else None,
-           "owner_hi": round(float((on >= 0.9).mean()), 4) if len(on) else None}
+           "owner_hi": round(float((on >= 0.9).mean()), 4) if len(on) else None, "owner_set": on_name, "owner_n": int(len(oc))}
     if best is None:
         return {"recall": 0.0, "n": [len(p), len(n), len(k)], "app": app}
     # solo(받아쓰기 확인 없이 깨는 기준): 다른 말·키바 목소리 오인이 모두 0인 가장 낮은 값, 기준값+0.08 이상
@@ -232,6 +240,8 @@ def main() -> None:
     ap.add_argument("--rec-reps", type=int, default=0, help="make_data로 넘김: 내 녹음 키바야 벌 수")
     ap.add_argument("--pos-esc-snr", default="", help="make_data로 넘김: 양성에 실제 소음 SNR 범위, 예 0,10")
     ap.add_argument("--rec-holdout", type=int, default=0, help="make_data로 넘김: 내 녹음 시험용 개수")
+    ap.add_argument("--rec-holdout-new", type=int, default=0,
+                    help="make_data로 넘김: r2 교체(12/9 19:49) 뒤 녹음 중 새 시험용 개수 → owner-gate가 test_owner_new로 비교")
     ap.add_argument("--no-swap-thr", action="store_true", help="교체 때 KibaWake.json 기준값은 그대로 두고 모델만")
     ap.add_argument("--owner-gate", action="store_true",
                     help="교체 조건(앱 기준값에서): 키바 목소리 0, 다른 말 ≤ max(1%%, 지금), 잡음 ≤0.5%%, recall ≥ 지금, 내 목소리+소음 > 지금")
@@ -266,7 +276,8 @@ def main() -> None:
         if free < 3:  # 자료가 2GB 가까이 되므로, 꽉 차서 서버·앱까지 멈추지 않게 (12/9 18:29)
             log(f"저장 공간 {free:.1f}GB < 3GB → 멈춤"); prog(stage="stopped", detail=f"저장 공간 부족 {free:.1f}GB"); break
         extra = (["--eleven-cache-only"] if a.step == 0 else []) + (["--rec-reps", str(a.rec_reps)] if a.rec_reps else []) \
-            + (["--pos-esc-snr", a.pos_esc_snr] if a.pos_esc_snr else []) + (["--rec-holdout", str(a.rec_holdout)] if a.rec_holdout else [])
+            + (["--pos-esc-snr", a.pos_esc_snr] if a.pos_esc_snr else []) + (["--rec-holdout", str(a.rec_holdout)] if a.rec_holdout else []) \
+            + (["--rec-holdout-new", str(a.rec_holdout_new)] if a.rec_holdout_new else [])
         if not run([a.py, "tools/wake/make_data.py", "--eleven-voices", "45", "--design", str(nd), "--seed", "7"] + extra, "data"):
             log("자료 만들기 실패 → 멈춤"); break
         if not FIXED.exists():  # 첫 바퀴의 시험셋을 얼려 두고 이후 모든 바퀴를 같은 시험으로 비교 (시험 목소리는 학습에 안 들어감)
@@ -289,6 +300,8 @@ def main() -> None:
             best_r = (st["best"] or {}).get("recall", 0.0)
             up = bool(sc and sc.get("recall", 0) >= best_r + a.margin and sc.get("recall", 0) >= 0.85)
             if a.owner_gate:
+                if cur_app and cur_app.get("owner_set") != owner_dir():
+                    cur_app.clear()  # 시험셋이 바뀌면(test_owner_new가 생김) 지금 모델도 새 시험으로 다시 채점
                 if not cur_app:  # 지금 앱 모델을 같은 잣대(앱 기준값·내 목소리 시험)로 먼저 채점
                     c0 = score(WAKE / "KibaWake.mlmodel") if (WAKE / "KibaWake.mlmodel").exists() else None
                     cur_app.update((c0 or {}).get("app") or {})
