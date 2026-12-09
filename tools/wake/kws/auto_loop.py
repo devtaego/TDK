@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -38,13 +39,56 @@ def log(msg: str) -> None:
         f.write(line + "\n")
 
 
-def run(cmd: list[str]) -> bool:
+# 실시간 화면(/app/wake-lab/)용 진행 상태: data/wake/auto/progress.json
+P: dict = {"stage": "idle", "detail": "", "round": 0, "design": 0, "epoch": 0, "epochs": 0, "curve": [], "history": [], "best": None,
+           "counts": {}, "started": None, "stage_at": None, "until": None, "running": True}
+
+
+def prog(**kw) -> None:
+    P.update(kw)
+    P["updated"] = dt.datetime.now().isoformat(timespec="seconds")
+    try:
+        tmp = AUTO / "progress.json.tmp"
+        tmp.write_text(json.dumps(P, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(AUTO / "progress.json")
+    except Exception:
+        pass
+
+
+EP = re.compile(r"epoch (\d+)/(\d+) loss ([\d.]+) 검증 ([\d.]+)%")
+DATA = re.compile(r"자료 kibaya (\d+) other (\d+) background (\d+)")
+MADE = re.compile(r"만든 자료: (\{.*\})")
+DES = re.compile(r"목소리 디자인: (\d+) 묶음 → 키바야 조각 (\d+) · 다른 말 조각 (\d+)")
+
+
+def run(cmd: list[str], stage: str) -> bool:
     log("$ " + " ".join(cmd[1:] if len(cmd) > 1 else cmd))
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-    tail = (r.stdout + r.stderr).strip().splitlines()[-6:]
+    prog(stage=stage, detail="", stage_at=dt.datetime.now().isoformat(timespec="seconds"))
+    pr = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    tail: list[str] = []
+    for line in pr.stdout:  # 한 줄씩 읽어 화면에 바로 반영
+        line = line.rstrip()
+        if not line:
+            continue
+        tail = (tail + [line])[-6:]
+        kw: dict = {"detail": line[:160]}
+        if (m := EP.search(line)):
+            P["curve"].append({"ep": int(m[1]), "loss": float(m[3]), "val": float(m[4])})
+            kw.update(epoch=int(m[1]), epochs=int(m[2]))
+        elif (m := DATA.search(line)):
+            kw["counts"] = dict(P["counts"], kibaya=int(m[1]), other=int(m[2]), background=int(m[3]))
+        elif (m := DES.search(line)):
+            kw["counts"] = dict(P["counts"], design_pos=int(m[2]), design_neg=int(m[3]))
+        elif (m := MADE.search(line)):
+            try:
+                kw["counts"] = dict(P["counts"], **json.loads(m[1]))
+            except Exception:
+                pass
+        prog(**kw)
+    pr.wait()
     for t in tail:
         log("  " + t[:200])
-    return r.returncode == 0
+    return pr.returncode == 0
 
 
 def score(model: Path) -> dict | None:
@@ -103,6 +147,7 @@ def main() -> None:
     state_f = AUTO / "state.json"
     st = json.loads(state_f.read_text()) if state_f.exists() else {"round": 0, "design": a.start, "best": None}
     kpy = sys.executable
+    prog(started=dt.datetime.now().isoformat(timespec="seconds"), until=a.until, history=st.get("history", []), best=st["best"], running=True)
 
     while True:
         if (AUTO / "STOP").exists():
@@ -111,7 +156,8 @@ def main() -> None:
             log(f"{a.until} 지남 → 멈춤"); break
         r, nd = st["round"], min(st["design"], a.max_design)
         log(f"=== {r}바퀴: 목소리 디자인 {nd}묶음 ===")
-        if not run([a.py, "tools/wake/make_data.py", "--eleven-voices", "45", "--design", str(nd), "--seed", "7"]):
+        prog(round=r, design=nd, epoch=0, epochs=a.epochs, curve=[], history=st.get("history", []), best=st["best"])
+        if not run([a.py, "tools/wake/make_data.py", "--eleven-voices", "45", "--design", str(nd), "--seed", "7"], "data"):
             log("자료 만들기 실패 → 멈춤"); break
         if not FIXED.exists():  # 첫 바퀴의 시험셋을 얼려 두고 이후 모든 바퀴를 같은 시험으로 비교 (시험 목소리는 학습에 안 들어감)
             for d in ("test", "test_kiba"):
@@ -120,16 +166,23 @@ def main() -> None:
             cur = WAKE / "KibaWake.mlmodel"
             st["best"] = score(cur) if cur.exists() else None
             log(f"지금 모델 점수 {st['best']}")
+            if st["best"]:
+                st.setdefault("history", []).append({"round": "지금", "design": 0, "promoted": True, "at": f"{dt.datetime.now():%H:%M}", **st["best"]})
         out = AUTO / f"r{r}.mlmodel"
-        if not run([kpy, "tools/wake/kws/train_kws.py", "--data", "data/wake", "--out", str(out), "--epochs", str(a.epochs), "--seed", str(r)]):
+        if not run([kpy, "tools/wake/kws/train_kws.py", "--data", "data/wake", "--out", str(out), "--epochs", str(a.epochs), "--seed", str(r)], "train"):
             log("학습 실패 → 다음 바퀴")
-        elif run([kpy, "tools/wake/kws/export_kws.py", str(out.with_suffix(".pt")), str(out), "data/wake"]):
+        elif run([kpy, "tools/wake/kws/export_kws.py", str(out.with_suffix(".pt")), str(out), "data/wake"], "export"):
+            prog(stage="score", detail="고정 시험셋 채점 중")
             sc = score(out)
             log(f"{r}바퀴 점수 {sc} / 지금 최고 {st['best']}")
             best_r = (st["best"] or {}).get("recall", 0.0)
-            if sc and sc.get("recall", 0) >= best_r + a.margin and sc.get("recall", 0) >= 0.85:
+            up = bool(sc and sc.get("recall", 0) >= best_r + a.margin and sc.get("recall", 0) >= 0.85)
+            if up:
+                prog(stage="promote", detail="새 모델로 교체 중")
                 promote(out, sc)
                 st["best"] = sc
+            st.setdefault("history", []).append({"round": r, "design": nd, "promoted": up, "at": f"{dt.datetime.now():%H:%M}", **(sc or {})})
+            prog(history=st["history"], best=st["best"])
         st["round"] = r + 1
         st["design"] = nd + a.step if nd < a.max_design else nd
         state_f.write_text(json.dumps(st, ensure_ascii=False, indent=1))
@@ -138,4 +191,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        prog(stage="stopped", running=False)

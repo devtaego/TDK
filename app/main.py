@@ -402,6 +402,47 @@ async def wake_model():
                         headers={"X-Wake-Ver": str(int(f.stat().st_mtime)), "Cache-Control": "no-cache"})
 
 
+_EL_QUOTA: dict = {"t": 0.0, "v": None}
+
+
+async def _eleven_quota() -> dict | None:
+    """일레븐랩스 이번 달 사용량 (1분 캐시). 키는 서버 안에서만 씀."""
+    import time
+    if not settings.elevenlabs_api_key:
+        return None
+    if time.time() - _EL_QUOTA["t"] < 60:
+        return _EL_QUOTA["v"]
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=8) as c:
+            r = await c.get("https://api.elevenlabs.io/v1/user/subscription", headers={"xi-api-key": settings.elevenlabs_api_key})
+        j = r.json() if r.status_code == 200 else {}
+        v = {"used": j.get("character_count"), "limit": j.get("character_limit")} if j else None
+    except Exception:
+        v = None
+    _EL_QUOTA.update(t=time.time(), v=v)
+    return v
+
+
+@app.get("/v1/wake/loop", dependencies=[Depends(auth)])
+async def wake_loop():
+    """호출어 자동 개선 루프(tools/wake/kws/auto_loop.py)의 진행 상태: /app/wake-lab/ 실시간 화면용. 사람 목소리·키는 없음."""
+    auto = WAKE_DIR / "auto"
+    try:
+        prog = json.loads((auto / "progress.json").read_text(encoding="utf-8"))
+    except Exception:
+        prog = {"stage": "none"}
+    try:
+        tail = (auto / "loop.log").read_text(encoding="utf-8").splitlines()[-30:]
+    except Exception:
+        tail = []
+    d = WAKE_DIR / "cache" / "design"
+    model = WAKE_DIR / "KibaWake.mlmodel"
+    return {**prog, "stop_file": (auto / "STOP").exists(), "design_dirs": sum(1 for _ in d.iterdir()) if d.is_dir() else 0,
+            "model_at": int(model.stat().st_mtime) if model.is_file() else None, "wake_thr": _wake_thr(),
+            "eleven": await _eleven_quota(), "log": tail}
+
+
 @app.post("/v1/wake/sample", dependencies=[Depends(auth)])
 async def wake_sample(request: Request, label: str = "kibaya"):
     """설정 › 호출어 녹음: 사용자가 직접 누르고 녹음한 짧은 소리(16kHz WAV)를 학습용으로 맥의 data/wake/rec/<label>에 저장한다.
