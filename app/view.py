@@ -31,7 +31,7 @@ async def build_view(text: str, used: list[str]) -> dict | None:
                 return None
             total = sum(h.value for h in hs)
             cost = sum(h.qty * h.avg_price for h in hs)
-            rows = sorted(({"name": h.name, "pr": round(h.profit_rate, 2), "chg": round(h.change_rate, 2), "value": round(h.value)} for h in hs),
+            rows = sorted(({"name": h.name, "pr": round(h.profit_rate, 2), "chg": round(h.change_rate, 2), "value": round(h.value), "pnl": round(h.qty * (h.price - h.avg_price))} for h in hs),
                           key=lambda r: -r["pr"])
             day = sum(h.value - h.value / (1 + h.change_rate / 100) for h in hs if h.change_rate > -100)  # 말 답·홈과 같은 '오늘' 기준
             prev = total - day

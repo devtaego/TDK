@@ -1028,6 +1028,13 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kcvol{display:block;grid-column:1;width:100%;height:32px}.kcvl{grid-column:2;align-self:end;justify-self:end;font-size:10.5px;color:#9aa0a8}.kcbox{grid-template-columns:minmax(0,1fr) 54px!important}
 .ktop .kstat{background:#fff!important;border:1px solid #eceaf0!important;color:#1a1a1a!important;box-shadow:0 1px 3px rgba(20,20,40,.08);height:40px;gap:8px;padding:0 15px 0 5px;font-size:16px;font-weight:600}
 .ktop .kstat .kvo{margin:0;width:40px;height:30px}.ktop .kstat em{color:var(--k-mut)}
+.kvpf .kvtot{margin:10px 0 12px}.kvpf .kvtot>small{display:block;font-size:13px;color:var(--k-mut);margin-bottom:2px}.kvpf .kvtot>span{font-size:30px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.kvpf .kvtot>span small{font-size:17px;margin-left:2px}
+.kvtiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}.kvt2{background:#f6f7f9;border-radius:14px;padding:11px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}.kvt2 small{font-size:13px;color:var(--k-mut)}.kvt2 b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kvt2 em{font-style:normal;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.kvlh{display:flex;justify-content:space-between;font-size:12.5px;color:var(--k-mut);padding:0 0 6px;border-bottom:1px solid var(--k-line)}
+.kvr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f1f2f4}.kvr:last-child{border-bottom:0}.kvr .n{min-width:0;display:flex;flex-direction:column;gap:2px}.kvr .n b{font-size:16px}.kvr .n small{font-size:12.5px;color:var(--k-mut);font-variant-numeric:tabular-nums}.kvr .n i{font-style:normal}
+.kvr .p{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none;font-variant-numeric:tabular-nums}.kvr .p b{font-size:16px}.kvr .p small{font-size:12.5px;font-weight:600}
+.kvpf .up{color:#e5342d}.kvpf .dn{color:#2f6fe4}
+.kfull summary{list-style:none;display:inline-flex;align-items:center;gap:4px;min-height:36px;font-weight:600;font-size:14px;color:var(--k-mut)}.kfull summary::-webkit-details-marker{display:none}.kfull summary::after{content:"";width:7px;height:7px;border-right:1.8px solid currentColor;border-bottom:1.8px solid currentColor;transform:rotate(45deg) translateY(-2px);margin-left:4px}.kfull[open] summary::after{transform:rotate(-135deg) translateY(-1px)}
 </style>
 </head>
 <body>
@@ -3878,14 +3885,14 @@ function viewCard(v, at) {
     <div class="kvp"><span>${pr}</span><em class="kvc ${sgn(v.chg)}">${v.chg > 0 ? '▲' : v.chg < 0 ? '▼' : ''} ${pctS(v.chg)}</em></div>
     ${v.qty ? `<div class="kvg"><span><small>보유</small>${wonN(v.qty)}주</span><span><small>평균 단가</small>${wonN(v.avg)}원</span><span><small>내 손익</small><b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></span></div>` : ''}</div>`;
   }
-  if (v.kind === 'pf') {
-    const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
-    return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
-    <div class="kvp"><span>${wonN(v.total)}<small>원</small></span>${v.day != null ? `<em class="kvc ${sgn(v.day)}">${dayW()} ${v.dp > 0 ? '+' : v.dp < 0 ? '−' : ''}${Math.abs(Math.round(v.dp * 100) / 100).toFixed(2)}%</em>` : `<em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em>`}</div>
-    ${v.day != null ? `<div class="kvs"><b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원</b> · 산 값 대비 <b class="${sgn(v.pr)}">${pctS(v.pr)}</b></div>` : ''}
-    <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
-    <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
-    <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar kvbar2"><i class="${sgn(r.pr)}" style="width:${Math.max(2, Math.abs(r.pr) / mx * 50)}%;${r.pr >= 0 ? 'left:50%' : 'right:50%'}"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
+  if (v.kind === 'pf') {  // 영웅문 잔고처럼: 총 평가금액 → 오늘·총 손익 두 칸 → 종목별 수익률과 손익 금액
+    const wS = n => (n > 0 ? '+' : n < 0 ? '−' : '') + wonN(Math.abs(n)) + '원';
+    const tile = (lab, won, pc) => `<div class="kvt2"><small>${lab}</small><b class="${sgn(won)}">${wS(won)}</b><em class="${sgn(pc)}">${pctS(pc)}</em></div>`;
+    return `<div class="kv kvpf"><div class="kvh"><b>내 계좌</b>${when}</div>
+    <div class="kvtot"><small>총 평가금액</small><span>${wonN(v.total)}<small>원</small></span></div>
+    <div class="kvtiles">${v.day != null ? tile(dayW() + ' 변동', v.day, v.dp) : ''}${tile('총 손익', v.pnl, v.pr)}</div>
+    <div class="kvlh"><span>종목</span><span>수익률 · 손익</span></div>
+    <div class="kvl2">${v.rows.map(r => `<div class="kvr"><span class="n"><b>${esc(r.name)}</b>${r.value ? `<small>${wonN(r.value)}원${r.chg != null ? ` · ${dayW()} <i class="${sgn(r.chg)}">${pctS(r.chg)}</i>` : ''}</small>` : ''}</span><span class="p"><b class="${sgn(r.pr)}">${pctS(r.pr)}</b>${r.pnl != null ? `<small class="${sgn(r.pnl)}">${wS(r.pnl)}</small>` : ''}</span></div>`).join('')}</div></div>`;
   }
   return '';
 }

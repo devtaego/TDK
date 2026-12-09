@@ -2215,14 +2215,14 @@ function viewCard(v, at) {
     <div class="kvp"><span>${pr}</span><em class="kvc ${sgn(v.chg)}">${v.chg > 0 ? '▲' : v.chg < 0 ? '▼' : ''} ${pctS(v.chg)}</em></div>
     ${v.qty ? `<div class="kvg"><span><small>보유</small>${wonN(v.qty)}주</span><span><small>평균 단가</small>${wonN(v.avg)}원</span><span><small>내 손익</small><b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></span></div>` : ''}</div>`;
   }
-  if (v.kind === 'pf') {
-    const mx = Math.max(1, ...v.rows.map(r => Math.abs(r.pr)));
-    return `<div class="kv"><div class="kvh"><b>내 계좌</b>${when}</div>
-    <div class="kvp"><span>${wonN(v.total)}<small>원</small></span>${v.day != null ? `<em class="kvc ${sgn(v.day)}">${dayW()} ${v.dp > 0 ? '+' : v.dp < 0 ? '−' : ''}${Math.abs(Math.round(v.dp * 100) / 100).toFixed(2)}%</em>` : `<em class="kvc ${sgn(v.pr)}">수익률 ${pctS(v.pr)}</em>`}</div>
-    ${v.day != null ? `<div class="kvs"><b class="${sgn(v.day)}">${v.day > 0 ? '+' : v.day < 0 ? '−' : ''}${wonN(Math.abs(v.day))}원</b> · 산 값 대비 <b class="${sgn(v.pr)}">${pctS(v.pr)}</b></div>` : ''}
-    <div class="kvs">평가손익 <b class="${sgn(v.pnl)}">${v.pnl > 0 ? '+' : ''}${wonN(v.pnl)}원</b></div>
-    <div class="kvs" style="margin-top:6px">종목별 수익률 (산 값 대비)</div>
-    <div class="kvl">${v.rows.map(r => `<div class="kvi"><span class="n">${esc(r.name)}</span><span class="kvbar kvbar2"><i class="${sgn(r.pr)}" style="width:${Math.max(2, Math.abs(r.pr) / mx * 50)}%;${r.pr >= 0 ? 'left:50%' : 'right:50%'}"></i></span><span class="p ${sgn(r.pr)}">${pctS(r.pr)}</span></div>`).join('')}</div></div>`;
+  if (v.kind === 'pf') {  // 영웅문 잔고처럼: 총 평가금액 → 오늘·총 손익 두 칸 → 종목별 수익률과 손익 금액
+    const wS = n => (n > 0 ? '+' : n < 0 ? '−' : '') + wonN(Math.abs(n)) + '원';
+    const tile = (lab, won, pc) => `<div class="kvt2"><small>${lab}</small><b class="${sgn(won)}">${wS(won)}</b><em class="${sgn(pc)}">${pctS(pc)}</em></div>`;
+    return `<div class="kv kvpf"><div class="kvh"><b>내 계좌</b>${when}</div>
+    <div class="kvtot"><small>총 평가금액</small><span>${wonN(v.total)}<small>원</small></span></div>
+    <div class="kvtiles">${v.day != null ? tile(dayW() + ' 변동', v.day, v.dp) : ''}${tile('총 손익', v.pnl, v.pr)}</div>
+    <div class="kvlh"><span>종목</span><span>수익률 · 손익</span></div>
+    <div class="kvl2">${v.rows.map(r => `<div class="kvr"><span class="n"><b>${esc(r.name)}</b>${r.value ? `<small>${wonN(r.value)}원${r.chg != null ? ` · ${dayW()} <i class="${sgn(r.chg)}">${pctS(r.chg)}</i>` : ''}</small>` : ''}</span><span class="p"><b class="${sgn(r.pr)}">${pctS(r.pr)}</b>${r.pnl != null ? `<small class="${sgn(r.pnl)}">${wS(r.pnl)}</small>` : ''}</span></div>`).join('')}</div></div>`;
   }
   return '';
 }
