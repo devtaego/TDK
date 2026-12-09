@@ -350,7 +350,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // 백그라운드 듣기: 꺼 두면(기본) 다른 앱으로 가거나 화면을 끄는 순간 음성 인식·말하기를 멈추고, 돌아오면 "키바야" 대기만 다시 켬
 try { S.set.bgListen = localStorage.getItem('kiba-bg') === '1'; S.set.aec = localStorage.getItem('kiba-aec') === '1'; } catch (e) { S.set.bgListen = false; }
 document.addEventListener('visibilitychange', () => {
-  if (S.set.bgListen) return;
+  if (S.set.bgListen || NATIVE) return;  // 아이폰 앱은 kibaBg가 마이크만 끄고 소리는 계속 둠
   if (document.visibilityState === 'hidden') {
     S.bgPaused = { wake: !!S.wakeOn };
     try { if (S.listening) { S.listening = false; DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } } catch (e) { }
@@ -376,8 +376,7 @@ window.kibaBg = bg => {
   if (bg) {
     if (!S.bgPaused) S.bgPaused = { wake: !!S.wakeOn };
     try { if (S.listening) { S.listening = false; DICT && DICT.stop().catch(() => { }); } } catch (e) { }
-    contStop(); if (S.wakeOn) wakeOff(''); hush();
-    if (S.talk && S.talk.playing) { S.talk.playing = false; S.talk.resumeAt = S.talk.i; }
+    contStop(); if (S.wakeOn) wakeOff('');  // 마이크만 끔: 브리핑·답 소리는 주머니 속에서도 계속 (이어폰으로 듣는 장면)
   } else if (S.bgPaused) { const p = S.bgPaused; S.bgPaused = null; if (p.wake) wakeOn(); else { render(); setTimeout(standbyOn, 300); } }
 };
 // 10분 동안 말·손길이 없으면 '키바야' 대기를 쉼 (주변 소리를 계속 받아쓰지 않게). 화면을 누르면 다시 켜짐
