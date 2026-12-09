@@ -72,3 +72,10 @@
 - 바꿈: willResignActive·didEnterBackground에서 stt.stop() + 웹 kibaBg(true), didBecomeActive에서 kibaBg(false)로 대기 재개. 앱이 active가 아니면 NativeSTT.start는 무시.
 - 웹: 상단 상태 표시를 눌러 '키바야 듣기' 켜기/끄기 (localStorage kiba-listen). 10분 동안 말·손길이 없으면 대기를 쉬고 화면을 누르면 다시 켬.
 - 그대로 둔 것: 대기 중 받아쓰기로 한 번 더 확인하는 방식(fuse)은 시연 뒤에 바꿀지 정함 (잘못 깨는 걸 막는 데 쓰임).
+
+## 앱 9판 (12/09) — 종목 전용 언어 모델
+- 호출어 모델은 그대로. 질문 받아쓰기 쪽만 바뀜.
+- 앱이 켜질 때 서버 /v1/stt/lm(종목 이름·질문 문장 약 950개, 횟수 가중)을 받아 iOS 17 SFCustomLanguageModelData로 기기 안에서 언어 모델을 만들고 캐시(Caches/kiba-lm, 버전 해시가 같으면 다시 안 만듦).
+- 켜면 질문도 기기 안 받아쓰기(requiresOnDeviceRecognition)에 이 모델을 붙여 씀. 끄면 예전처럼 애플 서버 받아쓰기.
+- 기본은 꺼짐. 관리자 › "종목 전용 언어 모델" 으로 켜고 끔(localStorage kiba-lm). 일레븐랩스가 주 경로이고, 아이폰 결과는 서버 choose()의 후보로 들어감.
+- 판단 기준: 관리자 › "음성 인식 측정"을 끈 상태·켠 상태로 한 번씩 읽고 /v1/admin/asr/summary 비교 (run 이름 끝에 " lm"). 종목 인식률이 오르면 기본값을 켜짐으로 바꿈.

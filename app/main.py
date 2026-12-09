@@ -336,7 +336,15 @@ async def stt_ask(request: Request):
         raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
     from .services import market as _mk
     words = [w for w in request.query_params.getlist("w")][:100]
-    terms = stt_eleven.keyterms(words, sorted(_mk._held_names)[:30])
+    apple = [a for a in request.query_params.getlist("a")][:4]  # 아이폰 인식 후보 (종목 사전으로 함께 비교)
+    # 두 단계 힌트: 아이폰 후보에서 짐작한 종목 이름을 일레븐랩스 힌트 맨 앞에 넣음 (보유 종목이 아니어도 그 종목을 잘 받아 적게)
+    from .chat import pick_text
+    guess = []
+    for a in apple:
+        _, c = pick_text(a)
+        if c and _mk.market.name_of(c) not in guess:
+            guess.append(_mk.market.name_of(c))
+    terms = stt_eleven.keyterms(guess + words, sorted(_mk._held_names)[:30])
     import time as _time
     t0 = _time.monotonic()
     try:
@@ -345,7 +353,38 @@ async def stt_ask(request: Request):
         raise HTTPException(status_code=503, detail="받아쓰기에 실패했어요")
     if not text:
         raise HTTPException(status_code=503, detail="받아쓰기 결과가 없어요")
-    return {"text": text, "ms": int((_time.monotonic() - t0) * 1000)}
+    pick, src = text, "eleven"
+    if apple:
+        from .stt_pick import choose
+        pick, src = choose(text, apple)
+    return {"text": pick, "eleven": text, "src": src, "ms": int((_time.monotonic() - t0) * 1000)}
+
+
+@app.get("/v1/stt/lm", dependencies=[Depends(auth)])
+async def stt_lm():
+    """아이폰 기기 안 받아쓰기에 붙일 '키바 전용 언어 모델' 학습 문장 (iOS 17+). 앱이 version이 바뀔 때만 다시 만든다."""
+    from .stt_lm import payload
+    return await asyncio.to_thread(payload)
+
+
+@app.get("/v1/admin/asr/sentences", dependencies=[Depends(auth)])
+async def asr_sentences():
+    from .asr_eval import SENTENCES
+    return {"sentences": SENTENCES}
+
+
+@app.post("/v1/admin/asr", dependencies=[Depends(auth)])
+async def asr_record(row: dict):
+    """음성 인식 측정 한 문장: 읽은 문장(ref)과 받아쓴 결과들. 소리는 받지 않는다."""
+    from . import asr_eval
+    asr_eval.record(row)
+    return {"ok": True}
+
+
+@app.get("/v1/admin/asr/summary", dependencies=[Depends(auth)])
+async def asr_summary(run: str | None = None):
+    from . import asr_eval
+    return asr_eval.summary(run)
 
 
 WAKE_DIR = Path(__file__).resolve().parent.parent / "data" / "wake"

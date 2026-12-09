@@ -958,13 +958,16 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const NSTT = NATIVE && window.webkit.messageHandlers.stt;
 let nsQ = Promise.resolve();
 // 질문 소리(WAV, base64) → /v1/stt/ask. 2.5초 안에 못 받으면 포기하고 아이폰 결과를 씀
-function elevenAsk(b64, words) {
+function elevenAsk(b64, words, apple) {
   let bin; try { bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); } catch (e) { return Promise.resolve(null); }
-  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 2500);
-  const q = (words || []).slice(0, 60).map(w => 'w=' + encodeURIComponent(w)).join('&');
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), S.asr ? 6000 : 2500);
+  // 아이폰 인식 후보도 같이 보냄: 서버가 종목 사전으로 일레븐랩스 결과와 비교해 알아듣는 문장을 고름
+  const q = (words || []).slice(0, 60).map(w => 'w=' + encodeURIComponent(w)).concat((apple || []).filter(Boolean).slice(0, 4).map(a => 'a=' + encodeURIComponent(a))).join('&');
   return fetch('/v1/stt/ask' + (q ? '?' + q : ''), { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'audio/wav' }), body: bin, signal: ctl.signal })
     .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => clearTimeout(tm));
 }
+// 앱 9판: 시작할 때 전용 언어 모델을 만들어 둠. 켜기는 관리자 화면에서 (기본 꺼짐, 측정으로 확인한 뒤 켬)
+if (NSTT && window.KIBA_APPV >= 9) setTimeout(() => { try { NSTT.postMessage({ cmd: 'lm', on: localStorage.getItem('kiba-lm') === '1' }); NSTT.postMessage({ cmd: 'lmload' }); } catch (e) { } }, 1500);
 let nsQuick = false;
 function nativeDict() {
   const cb = { p: [], f: [], s: [] }; let on = false, pend = null, lastP = '';
@@ -973,6 +976,8 @@ function nativeDict() {
   window.kibaStt = o => {
     if (!o) return;
     if (o.type === 'log') { diag('ns ' + o.text); return; }
+    // 키바 전용 언어 모델 (앱 9판): ready면 기기 안 받아쓰기에 종목 이름을 배운 모델이 붙음
+    if (o.type === 'lm') { window.KIBA_LM = o.state === 'ready'; S.lm = o; diag('lm ' + o.state + (o.ms ? ' ' + o.ms + 'ms' : '') + (o.error ? ' ' + o.error : '')); if (S.lmAsk) { S.lmAsk = false; kToast(o.state === 'ready' ? '전용 언어 모델을 켰어요' : o.state === 'off' ? '전용 언어 모델을 껐어요' : o.state === 'unsupported' ? 'iOS 17부터 쓸 수 있어요' : '전용 언어 모델을 만들지 못했어요'); } if (document.querySelector('.kadmg')) render(); return; }
     if (o.type === 'error') {
       diag('ns err ' + o.error); on = false; const code = o.error === 'not_granted' ? 'not_granted' : o.error;
       if (pend) { pend.rej(Object.assign(new Error(code), { code })); pend = null; } else emit('s', { state: 'idle', reason: code });
@@ -1008,9 +1013,10 @@ function nativeDict() {
       const ask = o.wav && API.on && API.src.stt_ask === 'eleven' && (S.listening || S.awake || speechWake(t) != null);
       if (ask) {
         lastP = ''; emit('p', { text: t }); diag('ns final ' + t.slice(0, 30) + ` [${o.srv ? 'srv' : 'dev'} c=${o.conf != null ? (+o.conf).toFixed(2) : '-'} ${o.ms || 0}ms wav]`);
-        const apple = t, words0 = words();
-        nsQ = nsQ.then(() => elevenAsk(o.wav, words0)).then(r => {
+        const apple = t, words0 = words(), cands = [o.text].concat(o.alts || []).filter((v, i, a) => v && a.indexOf(v) === i);
+        nsQ = nsQ.then(() => elevenAsk(o.wav, words0, cands)).then(r => {
           let x = r && r.text ? r.text.trim() : '';
+          if (asrTake({ apple: o.text, alts: o.alts || [], eleven: r && r.eleven || '', final: x || apple })) return;  // 인식 측정 중: 질문으로 보내지 않음
           if (x && speechWake(apple) != null && speechWake(x) == null) x = '키바야 ' + x;  // 부른 말은 아이폰이 잡았는데 일레븐랩스가 놓친 경우
           diag('ns eleven ' + (x ? (x === apple ? 'same' : 'diff') : 'fail') + ' ' + (r && r.ms || 0) + 'ms');
           if (!on) return;
@@ -1018,6 +1024,7 @@ function nativeDict() {
         });
         return;
       }
+      if (S.asr && S.listening && asrTake({ apple: o.text, alts: o.alts || [], eleven: '', final: t })) { lastP = ''; return; }
       lastP = ''; diag('ns final ' + t.slice(0, 30) + (t !== o.text ? ' (후보: ' + o.text.slice(0, 20) + ')' : '') + (o.srv != null ? ` [${o.srv ? 'srv' : 'dev'} c=${o.conf != null ? (+o.conf).toFixed(2) : '-'} ${o.ms || 0}ms n=${(o.alts || []).length}]` : '')); emit('f', { text: t });
     }
   };
@@ -1328,7 +1335,7 @@ function oneLine(slot) {
   return (sn === 'week' ? '이번 주 ' : '오늘 ') + sign(Math.round(P.d), A.kmoney) + ' · ' + top.s.name + ' ' + sign(top.c, v => v.toFixed(1) + '%');
 }
 function logHist(slot, st) { if (!slot) return; S.history = S.history.filter(h => h.slot !== slot); S.history.unshift({ slot, st, t: S.clock.time, sum: oneLine(slot) }); }
-function endTalk() { hush(); S.typedQuiet = false; if (S.contOn === 'sr' || S.contOn === 'dict') { S.listening = false; buf = ''; S.interim = ''; clearTimeout(bufT); clearTimeout(S.contT); } else contStop(); const T = S.talk; pastSave(T); if (S.thread === 'cur') S.thread = T ? T.t0 : null; if (T && T.slot && T.segs.length) logHist(T.slot, T.i >= T.segs.length ? '들음' : '중간 종료'); S.talk = null; S.listening = false; S.screen = 'air'; render(); setTimeout(standbyOn, 300); }
+function endTalk() { hush(); S.typedQuiet = false; S.asr = null; if (S.contOn === 'sr' || S.contOn === 'dict') { S.listening = false; buf = ''; S.interim = ''; clearTimeout(bufT); clearTimeout(S.contT); } else contStop(); const T = S.talk; pastSave(T); if (S.thread === 'cur') S.thread = T ? T.t0 : null; if (T && T.slot && T.segs.length) logHist(T.slot, T.i >= T.segs.length ? '들음' : '중간 종료'); S.talk = null; S.listening = false; S.screen = 'air'; render(); setTimeout(standbyOn, 300); }
 function answer(t, after) {
   const T = S.talk; let full = t;
   S.nuCnt = /(못 알아들었|잘 못 들었|다시 한번 말씀)/.test(t || '') ? (S.nuCnt || 0) + 1 : 0;  // 못 알아들은 답이 이어지면(주변 대화 등) 자동 다시 듣기를 멈춤
@@ -1374,6 +1381,7 @@ function bestAlt(r) {
 }
 async function submit(text, conf) {
   S.readHold = false;
+  if (S.asr && asrTake({ apple: '', alts: [], eleven: '', final: String(text || '') })) return;
   const raw = String(text || '').trim(); text = dropWake(raw);
   if (raw) { S.rawLog = [raw].concat(S.rawLog || []).slice(0, 5); try { localStorage.setItem('kiba-raw', JSON.stringify(S.rawLog)); } catch (x) { } }  // 진단용: 받아쓰기 원문 5개, 이 기기에만
   if (!text) { if (raw) answer('네, ' + A.ME + ' 님. 말씀하세요.'); return; }  // "키바야"만 들렸으면 질문으로 보내지 않고 다시 듣기
@@ -2024,6 +2032,30 @@ function scrTalkEz() {
   <div class="ezfoot">${b1}${b2}</div></div>`;
 }
 // 설정 맨 아래 '관리자 (시연용)': 시연 중 막히는 상황을 바로 푸는 버튼들. 접혀 있고, 서버 쪽은 접속 코드(API_TOKEN)가 있어야 동작
+// ---------- 음성 인식 측정 (관리자): 정해진 문장을 읽으면 받아쓴 결과를 서버에 남기고 다음 문장으로. 소리는 보내지 않음
+async function asrStart() {
+  try { const r = await apiFetch('/v1/admin/asr/sentences'); const j = await r.json(); S.asr = { i: 0, list: j.sentences || [], run: new Date().toISOString().slice(5, 16).replace('T', ' ') + (window.KIBA_LM ? ' lm' : ''), done: 0 }; }
+  catch (e) { kToast('서버에 연결하지 못했어요'); return; }
+  openTalk(null); asrShow(); render();
+}
+function asrShow() { const A_ = S.asr; if (!A_ || !S.talk) return; S.talk.cap = `인식 측정 ${A_.i + 1}/${A_.list.length} · 말하기를 누르고 읽어 주세요: “${A_.list[A_.i]}”`; S.talk.title = '음성 인식 측정'; }
+function asrTake(rec) {
+  const A_ = S.asr; if (!A_) return false;
+  S.listening = false; S.interim = '';
+  const row = Object.assign({ ref: A_.list[A_.i], run: A_.run, lm: !!window.KIBA_LM, device: NATIVE ? 'app' : 'web' }, rec);
+  apiFetch('/v1/admin/asr', { method: 'POST', headers: apiH(), body: JSON.stringify(row) }).catch(() => { });
+  diag('asr ' + (A_.i + 1));
+  A_.i++; A_.done++;
+  if (A_.i >= A_.list.length) {
+    S.asr = null; const run = A_.run;
+    apiFetch('/v1/admin/asr/summary?run=' + encodeURIComponent(run)).then(r => r.json()).then(j => {
+      const f = j.final || {}, e = j.eleven || {}, a = j.apple || {};
+      if (S.talk) S.talk.cap = `측정 끝 (${j.rows}문장) · 최종 종목 ${f['stock_%'] ?? '-'}% · 글자 오류 ${f['cer_%'] ?? '-'}% · 일레븐 ${e['stock_%'] ?? '-'}% · 아이폰 ${a['stock_%'] ?? '-'}%`;
+      render();
+    }).catch(() => { });
+  } else asrShow();
+  render(); return true;
+}
 function adminCard() {
   const b = (act, t, d, extra) => `<button class="kadm${act === 'admunlock' && oLockLeft() ? ' on' : ''}" data-act="${act}"${extra || ''}><b>${t}</b><small>${d}</small></button>`;
   const lk = oLockLeft();
@@ -2042,6 +2074,8 @@ function adminCard() {
   <div class="ksec">음성·화면</div><div class="kadmg">
     ${NATIVE && window.KIBA_APPV >= 4 ? b('admwake', '“키바야” 모델 다시 받기', '서버의 최신 호출어 모델로') : ''}
     ${b('admsilent', S.silent ? '무음 모드 해제(시연)' : '무음 모드 흉내', '무음 스위치 없이 동작 확인')}
+    ${b('admasr', '음성 인식 측정', '정해진 24문장을 읽어 인식률을 재요')}
+    ${NATIVE && window.KIBA_APPV >= 9 ? b('admlm', '종목 전용 언어 모델 ' + (localStorage.getItem('kiba-lm') === '1' ? '끄기' : '켜기'), S.lm ? ({ ready: '켜짐', off: '꺼짐', none: '만드는 중', error: '만들기 실패', unsupported: 'iOS 17 이상 필요' }[S.lm.state] || S.lm.state) + (S.lm.n ? ' · 문장 ' + S.lm.n + '개' : '') : '확인 중') : ''}
     ${b('admhealth', '서버 상태 보기', API.on ? '연결됨 · ' + admSrc(API.src) : '서버 연결 안 됨')}
     ${b('admreload', '화면 새로 고침', '최신 화면을 다시 불러와요')}
   </div>
@@ -2910,6 +2944,8 @@ document.addEventListener('click', e => {
   else if (a === 'admhealth') { fetch('/health').then(r => r.json()).then(h => { const sr = h.sources || {}; kToast(admSrc(sr) + (h.wake_thr ? ' · 호출어 기준 ' + JSON.stringify(h.wake_thr).replace(/[{}"]/g, '') : '')); }).catch(() => kToast('서버에 연결하지 못했어요')); }
   else if (a === 'admreload') { location.reload(); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
+  else if (a === 'admasr') { asrStart(); }
+  else if (a === 'admlm') { const on = localStorage.getItem('kiba-lm') !== '1'; try { localStorage.setItem('kiba-lm', on ? '1' : '0'); } catch (x) { } S.lmAsk = true; try { NSTT.postMessage({ cmd: 'lm', on }); if (on && (!S.lm || S.lm.state === 'error')) NSTT.postMessage({ cmd: 'lmload' }); } catch (e) { } render(); }
   else if (a === 'listentog') { listenSet(!S.set.voiceBarge, true); }
   else if (a === 'micbadge') { if (micOk() && S.micNoInput) { S.micNoInput = false; S.note = '마이크를 다시 켜 볼게요. 다른 앱이 마이크를 쓰고 있으면 닫아 주세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3000); if (S.wakeOn) wakeOff(''); setTimeout(wakeOn, 300); } else if (!micOk()) { S.micGuide = NATIVE ? (micDen() ? 'deny' : 'ask') : (MICPERM === 'denied' ? 'deny' : 'ask'); render(); } else if (!S.wakeOn) wakeOn(); else { S.note = '마이크가 켜져 있어요. “키바야”라고 불러 보세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }

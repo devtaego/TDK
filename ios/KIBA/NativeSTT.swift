@@ -36,6 +36,9 @@ final class NativeSTT {
     // '키바야' 전용 모델 (서버에서 받음, 없으면 꺼진 채로) + 설정 › 호출어 녹음 중이면 모든 문장의 소리를 웹에 넘김
     let wake = KibaWake()
     private var recording = false
+    // 키바 전용 언어 모델 (iOS 17+, 앱 9판): 서버 /v1/stt/lm의 종목·질문 문장으로 기기 안에서 만들어 기기 안 받아쓰기에 붙임
+    private var lmConfig: Any?
+    private var lmOn = true  // 웹 관리자에서 끄고 켬 (인식 측정 전후 비교)
     private var aec = false  // 에코 제거(voice processing): 키바 목소리를 마이크에서 빼서 말하는 중 "키바야"를 더 잘 들음. 웹 설정으로 켬
 
     static var state: String {
@@ -119,6 +122,57 @@ final class NativeSTT {
         if on { restartEngine() }
     }
 
+    func lm(_ want: Bool) {
+        lmOn = want
+        send(["type": "lm", "state": lmConfig == nil ? "none" : (want ? "ready" : "off")])
+        if on && last.isEmpty { silence?.invalidate(); newTask() }
+    }
+
+    func loadLM() {
+        if #available(iOS 17.0, *) { Task { await self.buildLM() } } else { send(["type": "lm", "state": "unsupported"]) }
+    }
+
+    @available(iOS 17.0, *)
+    private func buildLM() async {
+        do {
+            let base = Config.url
+            var rq = URLRequest(url: URL(string: "/v1/stt/lm", relativeTo: base)!.absoluteURL)
+            rq.timeoutInterval = 30
+            if let tok = URLComponents(url: base, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "token" })?.value {
+                rq.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+            }
+            let (d, resp) = try await URLSession.shared.data(for: rq)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let o = try JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let ver = o["version"] as? String, let ps = o["phrases"] as? [[Any]] else {
+                send(["type": "lm", "state": "error", "error": "download"]); return
+            }
+            let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kiba-lm", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let asset = dir.appendingPathComponent("kiba-\(ver).bin")
+            let cfg = SFSpeechLanguageModel.Configuration(languageModel: dir.appendingPathComponent("lm-\(ver)"),
+                                                          vocabulary: dir.appendingPathComponent("vocab-\(ver)"))
+            let t0 = Date()
+            if !FileManager.default.fileExists(atPath: asset.path) {
+                let data = SFCustomLanguageModelData(locale: Locale(identifier: "ko_KR"), identifier: "com.kiba.lm", version: ver)
+                for p in ps {
+                    guard let t = p.first as? String, let c = (p.last as? NSNumber)?.intValue, c > 0 else { continue }
+                    data.insert(phraseCount: SFCustomLanguageModelData.PhraseCount(phrase: t, count: c))
+                }
+                try await data.export(to: asset)
+            }
+            try await SFSpeechLanguageModel.prepareCustomLanguageModel(for: asset, clientIdentifier: "com.kiba.lm", configuration: cfg)
+            let ms = Int(Date().timeIntervalSince(t0) * 1000)
+            await MainActor.run {
+                self.lmConfig = cfg
+                self.send(["type": "lm", "state": self.lmOn ? "ready" : "off", "ver": ver, "n": ps.count, "ms": ms])
+                if self.on && self.last.isEmpty { self.newTask() }
+            }
+        } catch {
+            send(["type": "lm", "state": "error", "error": String(describing: error).prefix(160).description])
+        }
+    }
+
     func record(_ want: Bool) { recording = want; send(["type": "log", "text": "rec \(want)"]) }
 
     func reset() { guard on else { return }; silence?.invalidate(); silence = nil; newTask() }
@@ -172,8 +226,12 @@ final class NativeSTT {
         let r = SFSpeechAudioBufferRecognitionRequest()
         r.shouldReportPartialResults = true
         r.contextualStrings = words
-        let useSrv = srv && srvErrs < 2
+        let lmReady = lmOn && lmConfig != nil && rec.supportsOnDeviceRecognition
+        let useSrv = srv && srvErrs < 2 && !lmReady  // 전용 언어 모델이 있으면 질문도 기기 안에서 (종목 이름을 배운 모델)
         if !useSrv && rec.supportsOnDeviceRecognition && errs < 4 { r.requiresOnDeviceRecognition = true }  // 기기 안에서 처리: 빠르고 1분 제한 없음
+        if #available(iOS 17.0, *), lmReady, r.requiresOnDeviceRecognition, let c = lmConfig as? SFSpeechLanguageModel.Configuration {
+            r.customizedLanguageModel = c
+        }
         if useSrv { r.taskHint = .search }  // 짧은 질문 위주
         t0 = Date()
         if #available(iOS 16.0, *) { r.addsPunctuation = false }
