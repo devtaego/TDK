@@ -1,47 +1,63 @@
 # briefing → backend 인수인계 (2026-12-09)
 
-브리핑 기능은 backend 판으로 합친다. briefing 브랜치에서 만든 기능 중 backend 에 없는 것을
-backend 코드 모양 그대로 이 브랜치(`handoff/briefing-to-backend`)에 커밋해 두었다.
-backend 위(`03ce48e`)에 쌓은 커밋 5개라 `git cherry-pick 84f5228^..a75aeae` 또는 이 브랜치를 그대로 합치면 된다.
-테스트 281개 통과 (`pytest -q`).
+브리핑 기능은 backend 판으로 합친다. 그래서 briefing 브랜치의 `app/`·`tests/` 를 backend 판(`03ce48e`)으로 덮어쓰고,
+briefing 에만 있던 기능을 backend 코드 모양 그대로 그 위에 다시 얹었다. 새 브랜치는 만들지 않았다.
+
+- 지금 briefing 브랜치의 `app/`·`tests/`·`requirements.txt`·`.env.example` = backend `03ce48e` + 아래 커밋들
+- 덮어써서 바뀌거나 없어진 briefing 판 파일 50개는 `briefing-legacy/` 에 원래 경로로 있다. 실행·테스트 대상이 아니다(`pytest.ini` testpaths = tests). 합친 뒤 지운다
+- 테스트 312개 통과 (`pytest -q`)
+
+backend 로 가져갈 때는 `app/`·`tests/`·`requirements.txt`·`.env.example`·`pytest.ini` 를 그대로 가져가면 된다.
+아래 커밋을 하나씩 보면 무엇이 바뀌었는지 알 수 있다.
 
 ## 커밋별 내용
 
 | 커밋 | 무엇 | 없으면 생기는 일 |
 |---|---|---|
-| `84f5228` | 휴장일 달력 (`app/market_calendar.py`, `app/data/krx_holidays.json`) | 지금 코드는 공휴일을 모른다. 연휴 다음 날 연휴 전 공시를 놓치고, 같은 알림이 한 번 더 나간다 |
-| `89e3220` | 원·달러 환율·국고채 3년·10년 읽기 (`supabase.latest_market_rates`, `market.market_rates`, 아침 '국내 주요 지표'·대화) | 기준금리·실업률·성장률만 말한다 |
-| `28577d1` | `supabase.scheduled_events(start, end, codes)`: 종목 공시 일정은 내 보유 종목 것만 | 마이그레이션 27 의 KIND 공시 예정일(452건)이 모든 사용자에게 나간다 (한 주 100여 건) |
-| `901d11b` | 내 종목 공시 일정 점수 = 그 공시의 별점 × (1 + 보유 비중) | 공시 일정이 거시 일정과 같은 고정 점수로 묻힌다 |
-| `a75aeae` | `GET /v1/schedule`: 화면 '이번 주 일정' 카드, 공시 일정은 별 대신 반응도 | 카드가 화면 목업(SCHED)에 머문다 |
+| `8912387` | backend 판으로 덮어쓰기. 아래 다섯 가지가 이미 들어 있다 | |
+| | ① 휴장일 달력 (`market_calendar.py`, `data/krx_holidays.json`) | 연휴 다음 날 연휴 전 공시를 놓치고, 같은 알림이 한 번 더 나간다 |
+| | ② 원·달러 환율·국고채 3년·10년 읽기 | 기준금리·실업률·성장률만 말한다 |
+| | ③ 종목 공시 일정은 보유 종목 것만 (`supabase.scheduled_rows` codes) | 마이그레이션 27 의 KIND 공시 예정일 452건이 모든 사용자에게 나간다 |
+| | ④ 공시 일정 점수 = 그 공시의 별점 × (1 + 보유 비중) | 공시 일정이 거시 일정에 묻힌다 |
+| | ⑤ `GET /v1/schedule` 일정 카드 (공시 일정은 별 대신 반응도) | 카드가 화면 목업에 머문다 |
+| `088b3b8` | 거시 일정에 팀 DB 달력 별 (`supabase.calendar_stars`, `ScheduleEvent.stars`). 카드 별·브리핑 점수(별 × 10) | 카드 별이 연준 3·나머지 2 로 고정 |
+| `5808eb4` | 이상 변동은 데이터팀 판정(`air.anomaly_signals`)이 정본. 자체 판정은 팀 판정이 없는 국내 종목만, 장 마감 뒤만, 시장 지수 등락을 빼고. 거래일 말('어제'·'지난 금요일', `clock.py`) | 장중 자체 판정이 시장 급변일에 몰려 울리고(종목당 월 2.3회), 월요일 아침에 '어제'라고 한다 |
+| `00fd242` | 공시 중요도 = 데이터팀 공시 반응 측정 결과. 왜 움직였나(`cause.py`, DART 웹 게시 시각). 같은 회사 같은 유형 공시의 과거 반응(`precedent.py`) | 중요도가 키워드 표뿐이고, 움직임의 근거를 말하지 않는다 |
+| `c795751` | 다가오는 국내 거시 일정 × 내 종목 업종의 과거 반응 (`event_impact.py`, `supabase.sector_reactions`) | 일정만 말한다 |
+| `3c4f7f0` | 알림: 같은 종목 공시는 이상 변동 알림에 합치기, 여러 종목은 알림 하나로, 하루 최대 `alerts_daily_max` 개(기본 2) | 같은 일로 알림이 여러 번 온다 |
+| `aa908b8` | 거시 지표에 기준 시점('10월 실업률'·'3분기 경제성장률'), 주간 변화에서 빠진 종목은 이름으로 | |
 
 ## 규칙 요약
 
-### 공시 일정 거르기 (`28577d1`)
-- 국내(`KR:`) 일정만 읽는다. 미국은 FRED.
-- 사건마다 기간 밖 리비전까지 보고 **최신 리비전이 scheduled 인 것만** 남긴다. 날짜가 바뀐 공시 일정은 옛 날짜에 withdrawn 리비전이 올라오므로 옛 날짜가 빠진다.
-- 종목 공시 일정(`KR:KIND:…` 유상증자·주총·IR)은 `air.event_targets`(review_status ≠ rejected)로 **내 보유 종목에 걸린 것만**. codes 를 안 주면 넣지 않는다.
-- `scheduled_rows` 는 같은 규칙에 공시 유형(`type_code`)과 걸린 내 종목코드(`codes`)를 붙여 준다. `ScheduleEvent.type_code`·`codes` 가 여기서 채워진다.
+### 예정 일정
+- 국내(`KR:`) 일정만 Supabase 에서, 미국은 FRED.
+- 사건마다 기간 밖 리비전까지 보고 **최신 리비전이 scheduled 인 것만**. 날짜가 바뀐 공시 일정은 옛 날짜가 빠진다.
+- 종목 공시 일정(`KR:KIND:…`)은 `air.event_targets`(review_status ≠ rejected)로 **내 보유 종목에 걸린 것만**.
+- 브리핑 점수: 거시 일정 = 달력 별 × 10 (별을 모르는 미국 일정 5), 공시 일정 = `10 × 3 × 공시 중요도 × (1 + 보유 비중)`.
+- 카드: 거시 일정 `imp` = 달력 별 (미국 일정은 연준 3 · 나머지 2), 공시 일정 `imp: null` + `react: {level, times, text}`.
+- **화면(air-voice-integration) 할 일**: `imp` 가 null 이면 별 대신 `react.text` 를 보여 주기.
 
-### 공시 일정 점수 (`901d11b`, 사용자 결정)
-- `importance.issuer_schedule_score(base, weight) = 10 × 3 × base × (1 + weight)` — 별 하나 10점, 공시 중요도 base(0~1)는 별 3개 = 1.0 눈금.
-- base: 데이터팀 공시 반응 측정 칸(`air.disclosure_reaction_cells`)이 있으면 그 크기 (strong 0.7 + 0.1 × (배수 − 1), 최대 1.0 · weak 0.5 · none 0.3), 없으면 기존 키워드 표(`importance.base_score`).
-- 공시 유형 → 공시 이름: `importance.ISSUER_SCHEDULE_DISCLOSURE` (유상증자결정 · 주주총회소집결의 · 기업설명회(IR)개최).
-- 브리핑 '일정' 항목은 점수 순 2건. 거시·미국 일정은 5점 그대로 (backend 는 달력 중요도를 읽지 않는다).
-- 공시 반응 읽기 코드는 briefing 의 `analysis/disclosure_reaction.py` 를 가져왔다 (공시 알림 중요도에는 쓰지 않고 일정 점수·카드에만 쓴다).
+### 공시 반응 측정
+- 측정은 데이터팀(로컬)이 하고 결과만 Supabase 에 올린다: `air.disclosure_reaction_cells`(유형 × 섹터 × 규모 칸의 평소 대비 배수·95% 구간), `_stocks`(종목 섹터·규모), `_recent`(같은 종목·유형 최근 3건).
+- 앱(`analysis/disclosure_reaction.py`)은 그 결과를 **읽기만** 한다. 앱에 남은 해석은 세 가지다:
+  - 공시 제목으로 유형 고르기 (`TYPE_RULES`, 데이터팀 규칙을 그대로 옮김)
+  - 종목의 섹터·규모로 칸 고르기
+  - 배수·구간으로 strong / weak / none 나누기
+- 중요도: strong 0.7 + 0.1 × (배수 − 1)(최대 1.0) · weak 0.5 · none 0.3. 측정하지 않은 공시는 회사 상태 변화 1.0 · 측정 제외 0.3 · 그 밖 0.5. 표를 못 읽을 때만 키워드 표.
 
-### 일정 카드 (`a75aeae`)
-```
-GET /v1/schedule → {"events": [최대 6건]}
-공시 일정: {"n","t","imp": null, "kind": "disclosure", "codes": [...], "react": {"level","times","text"}}
-거시·미국: {"n","t","imp": 연준 3 / 나머지 2, "kind": "macro"}
-```
-- react.text: '평소의 1.6배' · '평소와 비슷'(구간이 1을 못 넘음) · '평소보다 크게'/'평소보다 조금 더'(칸의 배수 없음) · '반응 측정 전'(주총·IR).
-- **화면(air-voice-integration) 할 일**: imp 가 null 이면 별 대신 react.text 를 보여 주기. 지금 화면은 목업 SCHED 를 쓴다.
+### 이상 변동
+- 데이터팀 판정이 있으면 그것으로 말한다 (키 = 판정 거래일). 브리핑에는 장중 판정을 넣지 않고 알림에만.
+- 자체 판정은 화면 제목(' · 자체 판정')과 `data.source='local'` 에만 밝히고 음성으로는 말하지 않는다.
+- 왜 움직였나: 움직임 **전에** 나온 공시 > 뉴스 > 시장 지수 흐름 > 평소 범위 > 확인된 이유 없음. 단정하지 않는다('~로 보여요').
+
+### 공개 문장
+- 업종 반응·이상 변동 원인처럼 보유 종목 이름이 든 문장에는 `public()` 을 쓰지 않는다 (실서버에서 ElevenLabs 로 나가지 않는다).
 
 ## 남은 일
-- 주주총회·기업설명회(IR) 공시의 주가 반응 산정: 마이그레이션 27 로 새로 들어온 사건이라 데이터팀 공시 반응 측정(12개 유형)에 없다. 지금은 중요도 0.3, 카드는 '반응 측정 전'. 측정 칸이 생기면 `disclosure_reaction.TYPE_RULES` 에 유형을 더한다.
+- 주주총회·기업설명회(IR) 공시의 주가 반응 산정: 마이그레이션 27 로 새로 들어온 사건이라 데이터팀 측정(12개 유형)에 없다. 지금은 중요도 0.3, 카드는 '반응 측정 전'.
 
 ## 옮기지 않은 것
-- **내 종목 일정 비공개 표시(mine)**: 두지 않기로 결정 (2026-12-09). 공시 일정 문장도 다른 일정처럼 `public()` 으로 나간다.
-- **프리마켓에 다우·달러 말하지 않기**: backend 브리핑은 FRED 종가만 읽고 장중 시세(DIA·UUP)를 쓰지 않으므로 해당 없음. 장중 시세를 넣게 되면 그때 적용한다.
+- **내 종목 일정 비공개 표시(mine)**: 두지 않기로 결정 (2026-12-09).
+- **미국 증시 장중 시세(키움 ETF)와 프리마켓 다우·달러 침묵**: backend 는 FRED 종가만 날짜와 함께 읽는다. 장중 시세를 넣게 되면 그때 적용한다.
+- **수급 문장(flow)**: 업종 수급은 지우기로 결정. 종목 수급 문장도 브리핑에서 쓰지 않았다.
+- **주문(/v1/order)**: air-voice-integration 쪽 기능이다.
