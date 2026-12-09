@@ -30,7 +30,9 @@ from air_paths import duckdb_path
 
 def load_env_file():
     """프로젝트 루트의 .env(KEY=VALUE)를 읽어 환경변수에 넣는다. 이미 설정된 값은 덮어쓰지 않는다."""
-    p = Path(__file__).resolve().parent.parent / ".env"
+    # shared/.env 또는 이 폴더(shared/market-data/.env). 키움 키는 지금 이 폴더에 있다 (2026-12-09)
+    here = Path(__file__).resolve().parent
+    p = next((q for q in (here.parent / ".env", here / ".env") if q.exists()), here.parent / ".env")
     if not p.exists():
         return
     for line in p.read_text(encoding="utf-8").splitlines():
