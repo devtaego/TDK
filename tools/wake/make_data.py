@@ -240,6 +240,81 @@ def eleven(text: str, voice: str, stab: float, key: str, cache: Path) -> Path | 
     return p
 
 
+# ---------- 일레븐랩스 목소리 디자인: 설명으로 새 목소리를 즉석에서 만들어 '키바야'를 읽힘 (12/9, 사람 녹음 없이 목소리 수를 늘림)
+# 한 번 부르면 서로 다른 새 목소리 3개가 같은 글을 읽은 소리가 옴. 저장하지 않는 목소리라 계정 목소리 수와 무관.
+AGES = ["20대", "30대", "40대", "50대", "60대", "70대"]
+SEXES = ["남성", "여성"]
+TRAITS = ["낮고 굵은", "높고 맑은", "허스키한", "부드럽고 조용한", "또박또박 크게 말하는", "빠르게 말하는", "천천히 말하는",
+          "경상도 억양이 있는", "전라도 억양이 있는", "충청도 억양이 있는", "살짝 쉰", "밝고 활기찬", "무뚝뚝한", "콧소리가 섞인"]
+POS_SCRIPT = "키바야. ... 키바야? ... 키바야! ... 키바야. ... 키바야~ ... 키바야. ... 키바야? ... 키바야! ... 키바야. ... 키바야. ... 키바야? ... 키바야!"
+
+
+def neg_script() -> str:
+    ws = random.sample(NEG, 14) + random.sample(SENT, 4)
+    random.shuffle(ws)
+    return ". ... ".join(ws) + "."
+
+
+def design(desc: str, text: str, seed: int, key: str, cache: Path) -> list[list[float]]:
+    """설명으로 만든 새 목소리 3개가 text를 읽은 소리 (16kHz). 결과는 cache/design에 남겨 다시 돌려도 돈이 안 듦."""
+    d = cache / "design" / hashlib.md5(f"{desc}|{seed}|{text}".encode()).hexdigest()
+    if not d.exists():
+        import base64
+        import httpx
+        try:
+            r = httpx.post("https://api.elevenlabs.io/v1/text-to-voice/design", params={"output_format": "pcm_16000"},
+                           headers={"xi-api-key": key},
+                           json={"voice_description": desc, "text": text, "seed": seed, "model_id": "eleven_multilingual_ttv_v2"}, timeout=120)
+            if r.status_code != 200:
+                print("  목소리 디자인", r.status_code, r.text[:160])
+                return []
+            d.mkdir(parents=True, exist_ok=True)
+            for i, pv in enumerate(r.json().get("previews", [])):
+                raw = base64.b64decode(pv.get("audio_base_64", ""))
+                if raw[:4] == b"RIFF":
+                    (d / f"{i}.wav").write_bytes(raw)
+                elif raw[:3] == b"ID3" or raw[:2] in (b"\xff\xfb", b"\xff\xf3"):
+                    (d / f"{i}.mp3").write_bytes(raw)
+                    subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(d / f"{i}.mp3"), str(d / f"{i}.wav")], capture_output=True, timeout=60)
+                else:  # pcm_16000
+                    pcm = array.array("h", raw[: len(raw) // 2 * 2])
+                    if sys.byteorder == "big":
+                        pcm.byteswap()
+                    write_wav(d / f"{i}.wav", [v / 32768 for v in pcm])
+        except Exception as e:
+            print("  목소리 디자인 실패", e)
+            return []
+    out = []
+    for f in sorted(d.glob("*.wav")):
+        try:
+            out.append(read_wav(f))
+        except Exception:
+            pass
+    return out
+
+
+def split_words(x: list[float], frame: int = 320) -> list[list[float]]:
+    """긴 소리를 쉬는 곳(0.15초 이상 조용함)에서 잘라 낱말 하나씩 (0.25~1.3초만)."""
+    fr = [rms(x[i:i + frame]) for i in range(0, len(x), frame)]
+    if not fr:
+        return []
+    th = max(fr) * 0.08
+    segs, start, quiet = [], None, 0
+    for i, v in enumerate(fr + [0.0] * 10):
+        if v > th:
+            if start is None:
+                start = i
+            quiet = 0
+        elif start is not None:
+            quiet += 1
+            if quiet >= 8:
+                a, b = max(0, start - 2), min(len(fr), i - quiet + 3)
+                if 0.25 <= (b - a) * frame / SR <= 1.3:
+                    segs.append(x[a * frame:b * frame])
+                start, quiet = None, 0
+    return segs
+
+
 # 키바가 실제로 하는 말 (키바 목소리로 만들어 '아니다'로 많이 넣음: 자기 목소리에 깨지 않게)
 KIBA_SAYS = ["네, 말씀하세요", "키바예요", "키바가 알려 드릴게요", "필요하면 언제든 불러 주세요", "오늘 브리핑을 시작할게요",
              "삼성전자는 지금 7만 2천 원이에요", "어제보다 1.2퍼센트 올랐어요", "다음 소식이에요", "공시가 하나 있어요",
@@ -265,6 +340,7 @@ def main() -> None:
     ap.add_argument("--holdout", type=int, default=4, help="학습에 안 쓰고 시험에만 쓸 일레븐랩스 목소리 수 (처음 듣는 목소리 시험)")
     ap.add_argument("--aug", type=int, default=4, help="소리 하나당 늘릴 벌 수")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--design", type=int, default=0, help="일레븐랩스 목소리 디자인으로 새로 만들 목소리 묶음 수 (한 묶음 = 새 목소리 3개, 키바야용·다른 말용 따로). 15%는 시험용")
     ap.add_argument("--ratio", type=float, default=1.3, help="other 개수 상한 = kibaya 개수 × ratio (한쪽으로 쏠리면 '키바야'를 덜 잡음)")
     a = ap.parse_args()
     random.seed(a.seed)
@@ -333,6 +409,22 @@ def main() -> None:
                     if (p := eleven(t, v, stab, key, cache)): src["kibaya"].append(("eleven", read_wav(p)))
             for t in random.sample(NEG, 12) + random.sample(SENT, 4):
                 if (p := eleven(t, v, 0.5, key, cache)): src["other"].append(("eleven", read_wav(p)))
+
+    if key and a.design:
+        rng = random.Random(a.seed + 99)
+        npos = nneg = 0
+        for i in range(a.design):
+            desc = f"{rng.choice(AGES)} 한국인 {rng.choice(SEXES)}, {rng.choice(TRAITS)} 목소리. 휴대폰을 앞에 두고 이름을 부르듯 자연스럽게 말하는 한국어."
+            hold = i % 7 == 0  # 시험용: 학습에 안 쓰는 새 목소리 (처음 듣는 목소리 시험을 늘림)
+            for x in design(desc, POS_SCRIPT, 1000 + i, key, cache):
+                for w in split_words(x):
+                    (held["kibaya"].append(w) if hold else src["kibaya"].append(("design", w))); npos += 1
+            desc2 = f"{rng.choice(AGES)} 한국인 {rng.choice(SEXES)}, {rng.choice(TRAITS)} 목소리. 평소처럼 자연스럽게 말하는 한국어."
+            rs = random.getstate(); random.seed(2000 + i); txt = neg_script(); random.setstate(rs)
+            for x in design(desc2, txt, 2000 + i, key, cache):
+                for w in split_words(x):
+                    (held["other"].append(w) if hold else src["other"].append(("design", w))); nneg += 1
+        print("목소리 디자인:", a.design, "묶음 → 키바야 조각", npos, "· 다른 말 조각", nneg)
 
     for lb in ("kibaya", "other", "background"):
         for p in sorted((WAKE / "rec" / lb).glob("*.wav")):
