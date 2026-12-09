@@ -157,7 +157,10 @@ def esc_clips(folds: set[int]) -> list[tuple[str, list[float]]]:
     """ESC-50 실제 생활 소음을 16kHz로 (캐시 cache/esc16). 파일 이름 {fold}-{id}-{take}-{class}.wav. 1~4겹은 학습, 5겹은 고정 시험."""
     if not ESC_DIR.exists():
         return []
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError:  # 서버 .venv엔 numpy가 없음 (12/9 2바퀴 실패): 느리지만 순수 파이썬으로 (16kHz 캐시는 한 번만 만듦)
+        np = None
     c16 = WAKE / "cache" / "esc16"; c16.mkdir(parents=True, exist_ok=True)
     out = []
     for f in sorted(ESC_DIR.glob("*.wav")):
@@ -168,6 +171,8 @@ def esc_clips(folds: set[int]) -> list[tuple[str, list[float]]]:
         if fold not in folds:
             continue
         g = c16 / f.name
+        if not g.exists() and np is None:
+            write_wav(g, read_wav(f))
         if not g.exists():
             with wave.open(str(f)) as w:
                 sr, ch, raw = w.getframerate(), w.getnchannels(), w.readframes(w.getnframes())
