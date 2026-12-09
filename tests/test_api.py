@@ -221,3 +221,12 @@ def test_resolve_english_transcript(monkeypatch):
     monkeypatch.setattr(type(mk.settings), "dart_enabled", property(lambda s: True), raising=False)
     assert mk.market._resolve_eng("Contentree 중앙 3주 사줘") == "036420"
     assert mk.market._resolve_eng("삼성전자 얼마야") is None
+
+
+def test_preferred_stock_never_falls_back_to_common():
+    from app.services import market as mk
+    names = {"삼성전자": "005930", "LG": "003550", "LG화학": "051910", "LG화학우": "051915", "KODEX 200": "069500", "타이거일렉": "219130", "TIGER 미국S&P500": "360750"}
+    assert mk._find("lg화학우세주사줘", names, "LG화학우 세 주 사줘") == "051915"
+    assert mk._find("삼성전자우세주사줘", names, "삼성전자우 세 주 사줘") == ""
+    assert mk._find(mk._etf_spoken("코덱스 200 세 주").replace(" ", "").lower(), names) == "069500"
+    assert mk._find(mk._etf_spoken("타이거 미국 에스앤피500").replace(" ", "").lower(), names) == "360750"

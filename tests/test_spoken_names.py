@@ -11,7 +11,7 @@ def test_acronym_matches_spoken_form_both_ways():
 
 
 def test_preferred_stock_guard_kept():
-    assert m._find("삼성전자우", NAMES) is None
+    assert not m._find("삼성전자우", NAMES)
 
 
 def test_fuzzy_listed_name():

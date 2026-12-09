@@ -129,6 +129,41 @@ def _load_listed_cache() -> dict[str, str] | None:
     return None
 
 
+async def load_kiwoom_master(kiwoom) -> int:
+    """키움 종목 마스터(ka10099: 코스피·코스닥·ETF·ETN, 우선주 포함, 지금 상장된 것만)로 종목 목록을 바꾼다.
+    DART 목록은 상장폐지 회사·옛 이름이 섞이고 ETF·우선주가 없어서, 키움 목록을 받으면 그걸 쓴다. 하루 한 번, 파일 캐시."""
+    global _listed
+    try:
+        with open(LISTED_CACHE, encoding="utf-8") as f:
+            d = json.load(f)
+        if d.get("day") == date.today().isoformat() and d.get("src") == "kiwoom" and d.get("names"):
+            with _listed_lock:
+                _listed = d["names"]
+            return len(_listed)
+    except (OSError, ValueError):
+        pass
+    names: dict[str, str] = {}
+    for tp in ("0", "10", "8", "60"):
+        try:
+            for row in await kiwoom.stock_list(tp):
+                code, name = str(row.get("code") or "").strip(), str(row.get("name") or "").strip()
+                code = code[1:] if code[:1].isalpha() else code
+                if code and name:
+                    names.setdefault(name, code)
+        except Exception as e:
+            log.warning("키움 종목 목록(%s) 실패: %r", tp, e)
+    if len(names) < 1000:  # 일부만 받았으면 기존 목록 유지
+        return 0
+    with _listed_lock:
+        _listed = names
+    try:
+        with open(LISTED_CACHE, "w", encoding="utf-8") as f:
+            json.dump({"day": date.today().isoformat(), "src": "kiwoom", "names": names}, f, ensure_ascii=False)
+    except OSError as e:
+        log.warning("종목 목록 캐시 저장 실패: %r", e)
+    return len(names)
+
+
 def _listed_names() -> dict[str, str]:
     """DART 상장사 + KRX 종목 목록을 합쳐서 하루 한 번만 받는다 (DART 우선). 받은 목록은 파일에 저장해 재시작에도 다시 쓴다."""
     global _listed
@@ -203,14 +238,35 @@ def spoken(s: str) -> str:
 _AFTER_OK = re.compile(r"^(은|는|이|가|량|수량|평단|평균|을|를|도|의|랑|이랑|하고|만|에|와|과|주|얼마|왜|어때|어떄|뉴스|공시|주가|가격|시세|현재가|지금|오늘|요즘|몇|좀|전망|차트|사|팔|매수|매도|수익|$)")
 
 
+_ETF_KO = [("코덱스", "KODEX"), ("타이거", "TIGER"), ("케이비스타", "KBSTAR"), ("하나로", "HANARO"), ("라이즈", "RISE"), ("에이스", "ACE"),
+           ("아리랑", "ARIRANG"), ("에스앤피", "S&P"), ("에스엔피", "S&P"), ("에센피", "S&P")]
+_ETF_BRAND = re.compile(r"(?i)\b(kodex|tiger|kbstar|hanaro|rise|ace|sol|plus|arirang|kosef|timefolio|koact)\b")
+
+
+def _etf_spoken(text: str) -> str:
+    """ETF 브랜드를 한글로 받아쓴 경우(코덱스 200 → KODEX 200). 브랜드 뒤 '쏠·플러스'는 ETF 말일 때만 바꿈."""
+    t = text or ""
+    for ko, en in _ETF_KO:
+        t = t.replace(ko, en)
+    if re.search(r"(?i)kodex|tiger|kbstar|hanaro|rise|ace|arirang", t) is None:
+        t = re.sub(r"^쏠\s|(?<=\s)쏠\s", "SOL ", t)
+    return t
+
+
 def _find(t: str, names: dict[str, str], raw: str | None = None) -> str | None:
     """긴 이름부터 찾되, 이름 바로 뒤에 '우'가 붙으면(우선주 '삼성전자우') 보통주로 잘못 잡지 않는다.
     글자 그대로 못 찾으면 영문 약자를 읽는 소리로 바꿔 한 번 더 찾는다 (삼성SDS ↔ 삼성에스디에스)."""
     order = sorted(names, key=len, reverse=True)
+    pref: list[tuple[int, int]] = []  # '…우'(우선주)라서 건너뛴 자리: 그 안의 더 짧은 이름(LG화학우 → LG)으로도 잡지 않음
     for name in order:
         key = name.replace(" ", "").lower()
         i = t.find(key) if key else -1
-        if i >= 0 and not t[i + len(key):].startswith("우"):
+        if i >= 0 and t[i + len(key):].startswith("우"):
+            pref.append((i, i + len(key) + 1))
+            continue
+        if i >= 0 and any(a <= i < b for a, b in pref):
+            continue
+        if i >= 0:
             # 두 글자 한글 이름('테스')은 뒤에 다른 글자가 붙어 있으면 다른 낱말('테스트')이므로 건너뜀
             if raw is not None and len(key) <= 2 and re.fullmatch(r"[가-힣]+", key):
                 rr = re.sub(r"\s+", " ", raw.lower())
@@ -219,6 +275,8 @@ def _find(t: str, names: dict[str, str], raw: str | None = None) -> str | None:
                 if not ok:
                     continue
             return names[name]
+    if pref:
+        return ""  # 우선주를 말했는데 목록에 없으면 보통주로 바꾸지 않음 (엉뚱한 종목 주문 화면 방지). 빈 글자 = 더 찾지 말라는 뜻
     ts = spoken(t)
     for name in sorted(names, key=lambda n: len(spoken(n.replace(" ", "").lower())), reverse=True):
         key = spoken(name.replace(" ", "").lower())
@@ -358,7 +416,10 @@ class MarketService:
             hit = self._resolve(m.group(1))
             if hit:
                 return hit
-        return self._resolve(text) or self._held_prefix(text) or (self._resolve_fuzzy(text) if fuzzy else None) or (self._resolve_eng(text) if fuzzy else None)
+        r = self._resolve(text)
+        if r == "":
+            return None
+        return r or self._held_prefix(text) or (self._resolve_fuzzy(text) if fuzzy else None) or (self._resolve_eng(text) if fuzzy else None)
 
     def _resolve_eng(self, text: str) -> str | None:
         """받아쓰기가 국내 종목명을 영어로 적은 경우 (Contentree 중앙 → 콘텐트리중앙): DART 영문명 앞부분으로 찾음."""
@@ -407,6 +468,7 @@ class MarketService:
         return None
 
     def _resolve(self, text: str) -> str | None:
+        text = _etf_spoken(text)
         t = text.replace(" ", "").lower()
         if t.isdigit() and len(t) == 6:
             return t

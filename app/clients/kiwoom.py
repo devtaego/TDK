@@ -141,6 +141,32 @@ class KiwoomClient:
             raise KiwoomError(f"{api_id} 실패: {data.get('return_msg')}")
         return data
 
+    async def stock_list(self, mrkt_tp: str) -> list[dict]:
+        """ka10099 종목정보 리스트 (0 코스피, 10 코스닥, 8 ETF, 60 ETN). 이 TR만 응답 필드가 camelCase(code, name, state…).
+        cont-yn이 Y면 next-key로 이어 받는다."""
+        token = await self._get_token()
+        out: list[dict] = []
+        cont, nkey = "N", ""
+        for _ in range(30):
+            async with self._call_sem:
+                wait = self._last + self._gap - asyncio.get_running_loop().time()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                h = {"Content-Type": "application/json;charset=UTF-8", "authorization": f"Bearer {token}", "api-id": "ka10099"}
+                if cont == "Y":
+                    h.update({"cont-yn": "Y", "next-key": nkey})
+                r = await self._http.post(f"{self.base}/api/dostk/stkinfo", headers=h, json={"mrkt_tp": mrkt_tp})
+                self._last = asyncio.get_running_loop().time()
+            r.raise_for_status()
+            d = r.json()
+            if str(d.get("return_code", "0")) != "0":
+                raise KiwoomError(f"ka10099 실패: {d.get('return_msg')}")
+            out += d.get("list") or []
+            cont, nkey = r.headers.get("cont-yn", "N"), r.headers.get("next-key", "")
+            if cont != "Y" or not nkey:
+                break
+        return out
+
     async def stock_info(self, code: str) -> Quote:
         d = await self._post("/api/dostk/stkinfo", "ka10001", {"stk_cd": code})
         price, rate = abs(_num(d.get("cur_prc"))), _num(d.get("flu_rt"))

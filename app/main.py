@@ -66,6 +66,10 @@ async def lifespan(_app: FastAPI):
             try:
                 await market.holdings()
                 await market.market_glance()
+                if n == 0:  # 키움 종목 마스터(우선주·ETF 포함, 상장 중인 것만)로 종목 목록 교체
+                    from .services.market import load_kiwoom_master
+                    k = await load_kiwoom_master(market.kiwoom)
+                    _logging.getLogger(__name__).info("키움 종목 마스터 %d개", k)
                 if n == 0:  # 영어로 받아쓴 종목명용 영문 목록을 미리 (처음 물을 때 3초 멈추지 않게)
                     await asyncio.to_thread(market._resolve_eng, "warmup")
                 if n % 2 == 0:  # 브리핑 탭 미리 보기: 네 시간대 모두 (탭을 바꿔도 바로 뜸)
