@@ -613,10 +613,15 @@ async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
     system = SYSTEM_PROMPT.format(mode_guide=MODE_GUIDE[mode])
     used: list[str] = []
     ended = False
+    import logging as _lg
+    import time as _t
+    tlog = _lg.getLogger("kiba.timing")
     for _ in range(4):  # 도구 호출 최대 4번
+        t0 = _t.monotonic()
         resp = await client.messages.create(
             model=settings.llm_model, max_tokens=700, system=system, tools=TOOLS, messages=history,
         )
+        tlog.warning("llm %dms stop=%s", int((_t.monotonic() - t0) * 1000), resp.stop_reason)  # 응답 지연 분석 (12/9)
         history.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
         if resp.stop_reason != "tool_use":
             text = " ".join(b.text for b in resp.content if b.type == "text").strip()
@@ -626,13 +631,21 @@ async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
                 m = re.search(r"^.*[.?!요다죠까](?=\s|$)", text, re.S)
                 text = m.group(0) if m else text
             return text, used, ended
-        results = []
-        for b in resp.content:
-            if b.type == "tool_use":
-                used.append(b.name)
-                ended = ended or b.name == "end_conversation"
-                out = await run_tool(b.name, b.input or {})
-                results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, ensure_ascii=False)})
+        # 한 번에 여러 도구를 부르면 동시에 조회 (12/9: 시세+보유 종목을 차례로 불러 7.8초 걸린 질문)
+        calls = [b for b in resp.content if b.type == "tool_use"]
+        for b in calls:
+            used.append(b.name)
+            ended = ended or b.name == "end_conversation"
+        t1 = _t.monotonic()
+
+        async def _one(b):
+            try:
+                return await run_tool(b.name, b.input or {})
+            except Exception as e:
+                return {"error": f"조회 실패 {type(e).__name__}"}
+        outs = await asyncio.gather(*[_one(b) for b in calls])
+        tlog.warning("tools %dms %s", int((_t.monotonic() - t1) * 1000), ",".join(b.name for b in calls)[:80])
+        results = [{"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, ensure_ascii=False)} for b, out in zip(calls, outs)]
         history.append({"role": "user", "content": results})
     return "죄송해요, 답변을 만드는 데 시간이 걸리고 있어요. 다시 한 번 말씀해 주세요.", used, ended
 

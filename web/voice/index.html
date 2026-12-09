@@ -3132,8 +3132,14 @@ function holdOn(T) {
     T.cap = line; render();
     say(line, () => { h.done = true; if (h.cb) { const c = h.cb; h.cb = null; c(); } });
   }, 1300);
+  // 5초가 넘어가면 한 번 더 짧게 (12/9: 시세+계좌 질문이 7~8초, '잠시만요' 한마디 뒤 침묵이 길게 느껴짐)
+  h.t2 = setTimeout(() => {
+    if (S.talk !== T || S.listening || !h.said || !h.done || S.speaking) return;
+    h.done = false; T.cap = '거의 다 됐어요.'; render();
+    say('거의 다 됐어요.', () => { h.done = true; if (h.cb) { const c = h.cb; h.cb = null; c(); } });
+  }, 5000);
   // 답이 오면 '잠시만요'를 끝까지 기다리지 않고 바로 끊고 답함 (응답이 빨라 보이게)
-  h.after = fn => { clearTimeout(h.t); h.cb = null; if (!h.done) { h.done = true; hush(); } fn(); };
+  h.after = fn => { clearTimeout(h.t); clearTimeout(h.t2); h.cb = null; if (!h.done) { h.done = true; hush(); } fn(); };
   return h;
 }
 // 인식 후보 여러 개 중 키바가 알아듣는 문장을 고름 (첫 후보가 엉뚱해도 두 번째가 맞는 경우가 많음)
@@ -3183,8 +3189,8 @@ async function submit(text, conf) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T); S.pendQ = { text, at: Date.now(), T };
     apiChat.mode = S.modeOnce || null; S.modeOnce = null;
-    let j; try { j = await apiChat(text); } catch (e) { if (S.qid !== qid) { clearTimeout(h.t); return; } S.pendQ = null; if (!e.status && r.say && r.intent !== 'unknown') { h.after(() => { if (S.talk === T) answer('연결이 잠깐 끊겨서 마지막으로 받은 정보로 답할게요. ' + r.say); }); return; }  /* 시연 중 터널이 끊겨도 멈추지 않게: 휴대폰에 남은 잔고·시세로 답함 */ h.after(() => { if (S.talk === T) answer(e.status === 429 ? '질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.' : e.status === 401 ? '접속 코드가 맞지 않아서 서버가 받아 주지 않았어요. 키바 링크를 다시 열어 주세요.' : e.status ? '서버에서 답을 만들지 못했어요. 잠시 뒤 다시 말씀해 주세요.' : '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 말씀해 주세요.'); }); return; }
-    if (S.talk !== T || S.qid !== qid) { clearTimeout(h.t); return; }  // 그 사이 새 질문이 들어왔으면 이 답은 버림
+    let j; try { j = await apiChat(text); } catch (e) { if (S.qid !== qid) { clearTimeout(h.t); clearTimeout(h.t2); return; } S.pendQ = null; if (!e.status && r.say && r.intent !== 'unknown') { h.after(() => { if (S.talk === T) answer('연결이 잠깐 끊겨서 마지막으로 받은 정보로 답할게요. ' + r.say); }); return; }  /* 시연 중 터널이 끊겨도 멈추지 않게: 휴대폰에 남은 잔고·시세로 답함 */ h.after(() => { if (S.talk === T) answer(e.status === 429 ? '질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.' : e.status === 401 ? '접속 코드가 맞지 않아서 서버가 받아 주지 않았어요. 키바 링크를 다시 열어 주세요.' : e.status ? '서버에서 답을 만들지 못했어요. 잠시 뒤 다시 말씀해 주세요.' : '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 말씀해 주세요.'); }); return; }
+    if (S.talk !== T || S.qid !== qid) { clearTimeout(h.t); clearTimeout(h.t2); return; }  // 그 사이 새 질문이 들어왔으면 이 답은 버림
     S.pendQ = null;
     await new Promise(r => h.after(r)); if (S.talk !== T || S.qid !== qid) return;
     if (j.heard) { T.log[T.log.length - 1].fx = j.heard; T.me = text + ' → ' + j.heard; }
@@ -3214,7 +3220,7 @@ async function submit(text, conf) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
     const ai = await askAI(text);
-    if (S.talk !== T || S.qid !== qid) { clearTimeout(h.t); return; }
+    if (S.talk !== T || S.qid !== qid) { clearTimeout(h.t); clearTimeout(h.t2); return; }
     await new Promise(r => h.after(r)); if (S.talk !== T || S.qid !== qid) return;
     if (ai) { T.miss = 0; answer(ai); return; }
     T.miss = (T.miss || 0) + 1;
