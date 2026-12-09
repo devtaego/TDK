@@ -1,3 +1,4 @@
+import re
 """OpenDART 공시 검색 (list.json).
 
 corp_code 없이 날짜 범위로 전체 공시를 받은 뒤, 응답의 stock_code로 내 종목만 거른다.
@@ -69,6 +70,27 @@ def listed_names(api_key: str) -> dict[str, str]:
         code = (row.findtext("stock_code") or "").strip()
         if code:
             out[(row.findtext("corp_name") or "").strip()] = code
+    return out
+
+
+def eng_norm(n: str) -> str:
+    """영문 회사명 비교용: 소문자·영숫자만, 'co., ltd.'·'corp'·'inc' 같은 꼬리는 뺌."""
+    t = re.sub(r"[^a-z0-9]", "", (n or "").lower())
+    for tail in ("coltd", "corporation", "corp", "inc", "ltd", "co"):
+        if t.endswith(tail) and len(t) > len(tail) + 3:
+            t = t[: -len(tail)]
+    return t
+
+
+def listed_eng(api_key: str) -> dict[str, str]:
+    """상장사 영문명(정리한 것)→종목코드. 받아쓰기가 종목명을 영어로 적은 경우(Contentree → 콘텐트리중앙)에 씀."""
+    root = _corp_root(api_key)
+    out = {}
+    for row in root.findall("list"):
+        code = (row.findtext("stock_code") or "").strip()
+        e = eng_norm(row.findtext("corp_eng_name") or "")
+        if code and len(e) >= 4:
+            out.setdefault(e, code)
     return out
 
 

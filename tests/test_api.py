@@ -210,3 +210,14 @@ def test_health_has_ui_version_and_html_no_cache():
     assert len(c.get("/health").json()["ui"]) == 10
     r = c.get("/app/voice/index.html")
     assert r.status_code == 200 and r.headers.get("cache-control") == "no-cache"
+
+
+def test_resolve_english_transcript(monkeypatch):
+    from app.services import market as mk
+    from app.clients.dart import eng_norm
+    assert eng_norm("CONTENTREE JOONGANG CORP.") == "contentreejoongang"
+    monkeypatch.setattr(mk, "_eng", {"contentreejoongang": "036420", "samsungelectronics": "005930"})
+    monkeypatch.setattr(mk.settings, "dart_api_key", "x", raising=False)
+    monkeypatch.setattr(type(mk.settings), "dart_enabled", property(lambda s: True), raising=False)
+    assert mk.market._resolve_eng("Contentree 중앙 3주 사줘") == "036420"
+    assert mk.market._resolve_eng("삼성전자 얼마야") is None

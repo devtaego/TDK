@@ -1336,7 +1336,7 @@ async function submit(text, conf) {
   let r = cv();
   if (r.intent === 'order' && !r.act && API.on && /정보만 알려드리고/.test(r.say)) {  // 보유·관심에 없는 종목: 서버에서 종목을 찾아 주문 화면을 열 수 있게 붙임
     T.cap = '종목을 찾는 중…'; render();
-    try { const ab = new AbortController(), to = setTimeout(() => ab.abort(), 4000); const q = await apiFetch('/v1/stocks/resolve?q=' + encodeURIComponent(text.slice(0, 60)), { signal: ab.signal }); clearTimeout(to); const j = q.ok ? await q.json() : null; if (S.talk !== T || S.qid !== qid) return; if (j && A.addStock(j)) { r = cv(); if (!r.act) { const t2 = j.name + ' ' + text, r2 = A.converse(t2, { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay }); if (r2.act) r = r2; } } } catch (e) { }  /* 받아쓰기가 이름을 다르게 적은 경우(컨텐트리 중앙 → 콘텐트리중앙): 찾은 이름을 앞에 붙여 다시 */
+    try { const ab = new AbortController(), to = setTimeout(() => ab.abort(), 4000); const q = await apiFetch('/v1/stocks/resolve?q=' + encodeURIComponent(text.slice(0, 60)), { signal: ab.signal }); clearTimeout(to); const j = q.ok ? await q.json() : null; if (S.talk !== T || S.qid !== qid) return; if (!j || !j.code) r = { say: '말씀하신 종목을 찾지 못했어요. 종목 이름을 한 번 더 말씀해 주세요.', intent: 'order', q: text }; else if (A.addStock(j)) { r = cv(); if (!r.act) { const t2 = j.name + ' ' + text, r2 = A.converse(t2, { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay }); if (r2.act) r = r2; } } } catch (e) { }  /* 받아쓰기가 이름을 다르게 적은 경우(컨텐트리 중앙 → 콘텐트리중앙): 찾은 이름을 앞에 붙여 다시 */
   }
   T.pendingResume = false;
   favLearn(r.fixed || text, r.intent);

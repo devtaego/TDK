@@ -66,6 +66,8 @@ async def lifespan(_app: FastAPI):
             try:
                 await market.holdings()
                 await market.market_glance()
+                if n == 0:  # 영어로 받아쓴 종목명용 영문 목록을 미리 (처음 물을 때 3초 멈추지 않게)
+                    await asyncio.to_thread(market._resolve_eng, "warmup")
                 if n % 2 == 0:  # 브리핑 탭 미리 보기: 네 시간대 모두 (탭을 바꿔도 바로 뜸)
                     if n == 0:
                         await asyncio.sleep(15)  # 켜자마자 키움 대기열이 몰리지 않게 잔고·시장 다음에 조금 쉬었다가
@@ -440,7 +442,7 @@ async def stocks_resolve(q: str = Query(min_length=1, max_length=60)):
     code = market.resolve_code(q)
     if not code or market_is_us(code):
         return {}
-    if market.name_of(code).replace(" ", "") not in q.replace(" ", "") and not _re.search(r"사\s?줘|팔아|매수|매도|주문", q):
+    if market.name_of(code).replace(" ", "") not in q.replace(" ", "") and not _re.search(r"사\s?줘|사\s?달라|사\s?주세|사고\s?싶|담아|팔아|팔고\s?싶|매수|매도|주문", q):
         return {}  # 비슷한 발음으로만 찾았고 주문하는 말도 아니면 버림 ("제일 많이 오른 종목은" → 제일바이오)
     qt = await market.quote(code)
     if not qt or not qt.price:

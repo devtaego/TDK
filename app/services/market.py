@@ -91,6 +91,7 @@ def is_us(code: str) -> bool:
     return bool(code) and not code.isdigit()
 
 _listed: dict[str, str] | None = None
+_eng: dict[str, str] | None = None  # 상장사 영문명 → 코드 (영어로 받아쓴 종목명용, 처음 쓸 때 한 번 받음)
 _listed_lock = threading.Lock()
 _held_names: dict[str, str] = {}  # 보유 종목 이름 → 코드 (잔고를 받을 때마다 채움, 종목 목록이 없어도 바로 찾게)
 LISTED_CACHE = "listed_names.json"  # 종목 목록 디스크 캐시 (하루 유효). KRX 목록은 처음 받는 데 15초쯤 걸림
@@ -357,7 +358,27 @@ class MarketService:
             hit = self._resolve(m.group(1))
             if hit:
                 return hit
-        return self._resolve(text) or self._held_prefix(text) or (self._resolve_fuzzy(text) if fuzzy else None)
+        return self._resolve(text) or self._held_prefix(text) or (self._resolve_fuzzy(text) if fuzzy else None) or (self._resolve_eng(text) if fuzzy else None)
+
+    def _resolve_eng(self, text: str) -> str | None:
+        """받아쓰기가 국내 종목명을 영어로 적은 경우 (Contentree 중앙 → 콘텐트리중앙): DART 영문명 앞부분으로 찾음."""
+        ws = re.findall(r"[a-z][a-z0-9&]{3,}", (text or "").lower())
+        if not ws or not settings.dart_enabled:
+            return None
+        global _eng
+        if _eng is None:
+            try:
+                _eng = dart.listed_eng(settings.dart_api_key)
+            except Exception as e:
+                log.warning("DART 영문명 목록 로드 실패: %r", e)
+                _eng = {}
+        joined = re.sub(r"[^a-z0-9]", "", (text or "").lower())
+        for w in sorted(ws, key=len, reverse=True):
+            for key in (joined, w):
+                hits = sorted((n for n in _eng if n.startswith(key) or (len(key) >= 6 and key.startswith(n))), key=len)
+                if hits and key:
+                    return _eng[hits[0]]
+        return None
 
     def _resolve_fuzzy(self, text: str) -> str | None:
         """마지막 수단: 받아쓰기가 이름을 조금 틀리게 적은 경우 (제이컨텐츠리 → 제이콘텐트리). 종목 목록이 이미 있을 때만."""
