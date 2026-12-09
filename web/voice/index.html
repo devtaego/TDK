@@ -2487,8 +2487,11 @@ function modelWake(c) {
   // 12/9 20시 시끄러운 곳: 직접 부른 점수가 0.7~0.88이라 solo 0.90에 못 미치고 받아쓰기도 '키바야'를 못 적어 한 번도 못 깸 → 두 창 ≥0.80 + 받아쓰기 글자(말소리)면 깸 (r2 창 하나 ≥0.80: 다른 말 0.52%, 실제 소음 0.25%, 키바 목소리 0)
   const soloT = WAKE_THR.solo ? Math.min(WAKE_THR.solo, WAKE_THR.mid || 0.8) : 0;
   const solo = soloT && c >= soloT && now - (S.mwSolo || 0) < 700;
-  if (!talking && soloT && c >= soloT && !solo) { S.mwSolo = now; }
-  // 잡음(박수·문소리·키보드)으로 깨지 않게: solo로 깨려면 앞뒤 1.5초 안에 아이폰 받아쓰기가 글자를 하나라도 적어야 함 (말소리라는 증거). 아직 없으면 1.5초 기다렸다가 글자가 나오면 깸
+  const soloMin = solo ? Math.min(c, S.mwSoloC || 0) : 0;  // 두 창 중 낮은 점수
+  if (!talking && soloT && c >= soloT && !solo) { S.mwSolo = now; S.mwSoloC = c; }
+  // 두 창 모두 solo(0.9) 이상이면 글자 없이 바로 깸: 대기 중엔 받아쓰기 글자가 1.5초 안에 거의 안 와서(오늘 solo wait 35번 중 heard 1번, 20:09:59 0.95·0.98도 놓침) 확실한 호출까지 버려졌음. r2 시험: 두 창 ≥0.9면 실제·합성 소음 0%, 키바 목소리 0, 다른 말 0.26%
+  if (!talking && solo && WAKE_THR.solo && soloMin >= WAKE_THR.solo) { S.mwSolo = 0; diag('ns wake solo hi c=' + c.toFixed(2) + '/' + (S.mwSoloC || 0).toFixed(2)); mwFire(c, false); return; }
+  // 잡음(박수·문소리·키보드)으로 깨지 않게: 0.8~0.9 두 창이면 앞 1.5초~뒤 3초 안에 아이폰 받아쓰기가 글자를 하나라도 적어야 깸 (말소리라는 증거)
   if (!talking && solo && now - (S.heardAt || 0) > 1500) { S.mwSolo = 0; S.soloPend = { at: now, c }; diag('ns wake solo wait c=' + c.toFixed(2)); return; }
   if (!talking && solo) { S.mwSolo = 0; diag('ns wake solo c=' + c.toFixed(2)); }
   else if (!talking) {
@@ -2743,7 +2746,7 @@ function nativeDict() {
         }
       }
       const sp = S.soloPend; S.soloPend = null;
-      if (sp && Date.now() - sp.at < 1500 && !S.listening && !S.awake && S.screen !== 'order' && Date.now() - (S.wakeAt || 0) > 1500 && voiceOk()) { diag('ns wake solo heard c=' + sp.c.toFixed(2)); mwFire(sp.c, false); }
+      if (sp && Date.now() - sp.at < 3000 && !S.listening && !S.awake && S.screen !== 'order' && Date.now() - (S.wakeAt || 0) > 1500 && voiceOk()) { diag('ns wake solo heard c=' + sp.c.toFixed(2)); mwFire(sp.c, false); }
     }
     // 키바 전용 언어 모델 (앱 9판): ready면 기기 안 받아쓰기에 종목 이름을 배운 모델이 붙음
     if (o.type === 'lm') { window.KIBA_LM = o.state === 'ready'; S.lm = o; diag('lm ' + o.state + (o.ms ? ' ' + o.ms + 'ms' : '') + (o.error ? ' ' + o.error : '')); if (S.lmAsk) { S.lmAsk = false; kToast(o.state === 'ready' ? '전용 언어 모델을 켰어요' : o.state === 'off' ? '전용 언어 모델을 껐어요' : o.state === 'unsupported' ? 'iOS 17부터 쓸 수 있어요' : '전용 언어 모델을 만들지 못했어요'); } if (document.querySelector('.kadmg')) render(); return; }
