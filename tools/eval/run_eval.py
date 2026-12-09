@@ -77,19 +77,27 @@ async def main():
     for i, (q, code, tool, kind) in enumerate(qs):
         fixed, got = chat.pick_text(q)  # 서버와 같은 규칙으로 보정·종목 인식
         # 같은 시점 조회값: 질문 직전과 직후에 기대 도구·잔고를 조회 (장중엔 그 사이 값이 바뀔 수 있어 둘 다 근거로 씀)
-        async def snap():
-            o = []
+        async def snap(retry=True):
+            o, ok = [], True
             for name in (set(tool.split("|")) | {"get_portfolio", "get_quote"}) - {"*"}:
                 try:
-                    o.append(await chat.run_tool(name, {"stock": fixed}))
+                    r_ = await chat.run_tool(name, {"stock": fixed})
+                    ok = ok and not (isinstance(r_, dict) and r_.get("error") and name != "get_quote")
+                    o.append(r_)
                 except Exception:
-                    pass
+                    ok = False
             try:
-                o.append([h.model_dump() | {"profit_rate": h.profit_rate} for h in await market.holdings(stale_ok=30)])
+                hs_ = await market.holdings(stale_ok=30)
+                ok = ok and bool(hs_)
+                o.append([h.model_dump() | {"profit_rate": h.profit_rate} for h in hs_])
             except Exception:
-                pass
-            return o
-        before = await snap()
+                ok = False
+            if not ok and retry:  # 키움 호출 한도로 근거 조회가 빠졌으면 잠깐 쉬고 한 번 더
+                await asyncio.sleep(1.5)
+                o2, ok = await snap(False)
+                o += o2
+            return o, ok
+        before, ok1 = await snap()
         t0 = time.perf_counter()
         if client:
             # 사용자별 분당 상한에 걸리지 않게 문항마다 다른 평가용 사용자로 보냄 (시연 사용자 한도와 섞이지 않음)
@@ -107,7 +115,8 @@ async def main():
             r = await chat.handle_chat(ChatRequest(user_id="eval", message=q, session_id=f"eval{i}"))
             reply, used = r.reply, r.tools_used
         ms = (time.perf_counter() - t0) * 1000
-        outs = before + await snap()
+        after, ok2 = await snap()
+        outs = before + after
         for name in set(used or []) - set(tool.split("|")) - {"get_portfolio", "get_quote"}:
             try:
                 outs.append(await chat.run_tool(name, {"stock": fixed}))
@@ -116,7 +125,7 @@ async def main():
         nums = [s for s in fc.spoken_numbers(reply) if fc.checkable(s)]
         bad = fc.unverified(reply, fc.Sources.build(outs, q))
         rows.append(dict(q=q, kind=kind, code=code, got=got, tool=tool, used=used, ms=round(ms),
-                         nums=len(nums), bad=bad, reply=reply))
+                         nums=len(nums), bad=bad, reply=reply, src_ok=ok1 or ok2))
 
     def rate(xs):
         xs = list(xs)
@@ -132,8 +141,10 @@ async def main():
                                          for k in ("정식", "줄임말", "발음 오류", "일반")},
         "intent_%": rate((r["used"] or [""])[0] in r["tool"].split("|") for r in rows if r["tool"] != "*"),
         "llm_answers": sum(1 for r in rows if r["tool"] == "*" and r["used"]),
-        "numbers_checked": sum(r["nums"] for r in rows),
-        "number_match_%": rate([1] * (sum(r["nums"] for r in rows) - sum(len(r["bad"]) for r in rows)) + [0] * sum(len(r["bad"]) for r in rows)),
+        "numbers_checked": sum(r["nums"] for r in rows if r["src_ok"]),
+        "number_match_%": rate([1] * (sum(r["nums"] for r in rows if r["src_ok"]) - sum(len(r["bad"]) for r in rows if r["src_ok"]))
+                               + [0] * sum(len(r["bad"]) for r in rows if r["src_ok"])),
+        "rows_source_fetch_failed": sum(1 for r in rows if not r["src_ok"]),
         "latency_ms_p50": round(statistics.median(r["ms"] for r in rows)),
         "latency_ms_p95": round(p95([r["ms"] for r in rows])),
     }

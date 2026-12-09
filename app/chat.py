@@ -330,7 +330,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         extra = f" 지금 평가금액은 {krw_approx(total)}이고, 산 값과 비교한 전체 수익률은 {'플러스' if ret >= 0 else '마이너스'} {pct(ret)}예요." if cost else ""
         if movers:
             extra += " 오늘 많이 움직인 종목은 " + ", ".join(f"{h.name} {pct(h.change_rate)} {'상승' if h.change_rate >= 0 else '하락'}" for h in movers) + "이에요."
-        return f"오늘 내 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}. {pct(rate)} {'올랐어요' if day >= 0 else '떨어졌어요'}.{extra}", ["get_portfolio"]
+        return f"오늘 내 주식은 어제보다 {krw_approx(abs(day))} {'늘었어요' if day >= 0 else '줄었어요'}.{'' if abs(rate) < 0.05 else ' ' + pct(rate) + (' 올랐어요.' if day >= 0 else ' 떨어졌어요.')}{extra}", ["get_portfolio"]
     if not code and re.search(r"(외국인|기관).{0,6}(뭐|어떤|무슨|어느).{0,6}(샀|사|팔|팔았)|(외국인|기관).{0,4}(많이)?\s?(산|판)\s?(거|종목)", message):
         hs = await market.holdings(stale_ok=30)
         if not hs:
@@ -706,6 +706,8 @@ def pick_text(raw: str) -> tuple[str, str | None]:
     # 원문에 종목 정식 이름이 그대로 있으면 보정하지 않음 ("삼성전자 왜 올랐어"가 '삼성전자우'로 바뀌던 것)
     nm = market.name_of(r_raw) if r_raw else ""
     # 정식 이름(3자 이상)이 낱말 그대로 있을 때만: '서연'·'두산'처럼 짧거나 낱말 일부에 걸린 건 보정을 씀
+    if r_raw and r_fix and r_fix != r_raw and len(nm) >= 3 and market.name_of(r_fix).replace(" ", "").startswith(nm.replace(" ", "")):
+        return raw, r_raw  # '삼성 전자 왜' → '삼성전자우'처럼 뒤 낱말이 붙어 다른 종목이 된 보정은 버림
     exact = len(nm) >= 3 and bool(re.search(rf"(?<![가-힣A-Za-z0-9]){re.escape(nm)}(?![가-힣A-Za-z0-9])|(?<![가-힣A-Za-z0-9]){re.escape(nm)}(?=[은는이가을를도의]\b)", raw))
     # 원문이 짧은 엉뚱한 종목에 걸려도("한미 서연 스" → '서연') 보정 문장이 다른 종목을 가리키면 보정을 씀 (긴 이름 우선으로 맞췄기 때문)
     if fixed != raw and not exact and (not r_raw or (r_fix and r_fix != r_raw)):

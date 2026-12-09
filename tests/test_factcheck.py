@@ -91,3 +91,12 @@ def test_short_or_partial_name_still_fixed(monkeypatch):
     assert chat.pick_text("한미 서연 스 얼마야")[1] == "008930"
     assert chat.pick_text("두산에너빌러티 얼마야")[1] == "034020"
     assert chat.pick_text("두산 얼마야")[1] == "000150"
+
+
+def test_spaced_name_not_glued_to_preferred(monkeypatch):
+    from app import chat
+    from app.services import market as m
+    from app import stt_fix
+    monkeypatch.setattr(m, "_listed", {"삼성전자": "005930", "삼성전자우": "005935"})
+    stt_fix._SPAN_IDX["n"] = -1
+    assert chat.pick_text("삼성 전자 왜 올랐어")[1] == "005930"
