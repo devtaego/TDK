@@ -416,7 +416,8 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                 parts = [f"{josa(q.name, '은는')} {easy_move(q.change_rate)}" for q in wq[:5]]
             else:
                 parts = [f"{q.name} {move(q.change_rate, False)}" for q in wq[:5]]
-            sp = "관심 종목은 " + ", ".join(parts) + "."
+            # 쉬운 말은 '관심 종목은 카카오는…'처럼 조사가 겹쳐서 문장으로 나눔 (12/9)
+            sp = ("관심 종목 소식이에요. " + " ".join(p + "." for p in parts)) if mode == "easy" else "관심 종목은 " + ", ".join(parts) + "."
             if not big:
                 sp += " 크게 움직인 종목은 없어요."
             for q in big[:2]:

@@ -1979,14 +1979,14 @@ function briefHero(slot, n) {
   const best = (lb, x) => x ? `<div class="kbhm"><span>${lb}</span><b>${esc(x.n)}</b><em class="${ud(x.c)}">${sg(x.c)}${Math.abs(x.c).toFixed(2)}%</em></div>` : '';
   const first = k => its.find(x => x.kind === k);
   // 값 자리엔 제목('미국 증시'·'관심 종목'처럼 라벨과 같은 말) 대신 소식 첫 문장 (일정은 제목이 곧 내용)
-  const gist = it => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, ''); if (it.kind === 'schedule') return ti; const f = String(it.speech || '').replace(/^(요즘|지금|오늘)?\s*[^.]{0,14}(이에요|예요|입니다)\.\s*/, '').split(/(?<=[.?!])\s/)[0] || ti; return f.length > 70 ? f.slice(0, 68) + '…' : f; };
+  const gist = it => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, ''); if (it.kind === 'schedule') return ti; const qs = it.kind === 'watch' && it.data && it.data.quotes; if (qs && qs.length) return qs.slice().sort((a, b) => Math.abs(b.change_rate) - Math.abs(a.change_rate)).slice(0, 3).map(q => q.name + ' ' + (q.change_rate >= 0 ? '+' : '−') + Math.abs(q.change_rate).toFixed(1) + '%').join(' · '); const f = String(it.speech || '').replace(/^(요즘|지금|오늘)?\s*[^.]{0,14}(이에요|예요|입니다)\.\s*/, '').split(/(?<=[.?!])\s/)[0] || ti; return f.length > 70 ? f.slice(0, 68) + '…' : f; };
   const line = (lb, it) => it ? `<div class="kbh2"><span class="l">${lb}</span><div class="kbhl">${esc(gist(it))}</div></div>` : '';
   const acct = lb => hide ? '' : `<div class="kbh2"><span class="l">${lb}</span><div class="v"><b class="${ud(V.dp)}">${sg(V.dp)}${Math.abs(V.dp).toFixed(2)}%</b><span class="${ud(V.d)}">${sg(V.d)}${esc(A.won(Math.abs(Math.round(V.d))))}</span></div></div>`;
   const pair = (a, b) => V.up && V.dn && V.up.n !== V.dn.n ? `<div class="kbh3">${best(a, V.up)}${best(b, V.dn)}</div>` : '';
   let body;
   if (slot === 'morning') body = (line('밤사이 해외', first('overseas')) || acct('지난 거래일 내 계좌')) + line('오늘 챙길 일정', first('schedule'));
   else if (slot === 'lunch') body = acct('오전 장 내 계좌') + pair('오전 가장 좋음', '오전 가장 약함');
-  else if (slot === 'evening') body = acct('오늘 마감 내 계좌') + (line('오늘 시장', first('market')) || pair('오늘 가장 좋음', '오늘 가장 약함')) + line('다가올 일정', first('schedule'));
+  else if (slot === 'evening') body = acct('오늘 마감 내 계좌') + (line('오늘 시장', first('market')) || line('공시', first('disclosure')) || line('뉴스', first('news'))) + line('다가올 일정', first('schedule'));  // 점심 카드(가장 좋음·약함)와 겹치지 않게
   else if (slot === 'night') body = (line('미국 장', first('overseas')) || acct('오늘 내 계좌')) + line('관심 종목', first('watch'));
   else body = acct('이번 주 내 계좌');
   const when = sv ? `${esc(V.at)}에 받은 내용` : slot === realSlot() ? `${tm} 기준` : '지금 시세로 다시 만든 내용';
