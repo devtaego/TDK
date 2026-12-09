@@ -279,6 +279,16 @@ function acctBrief() {
   const view = { kind: 'pf', total: P.val, pr: P.ret, pnl: P.pl, day: d, dp: P.dp, rows: hs.map(h => ({ name: h.name, pr: (A.priceAt(h, sn) / h.avg - 1) * 100 })).sort((a, b) => b.pr - a.pr) };
   return { text: say.join(' '), view };
 }
+/* 말로 주문 화면 열기: 화면을 바로 열고, 그 화면에서 짧게 안내한 뒤 이어서 들음 (말이 끝날 때까지 기다리지 않음). 주문은 넣지 않음 */
+function orderGo(T, r) {
+    T.resumeAt = null; T.miss = 0; T.log.push({ a: r.say }); openOrder(r.code, r.side, r.fill, r.confirm);
+    const o = S.order, st = o && A.find(o.code); if (!o || !st) { answer(r.say); return; }
+    const sell = o.side === 'sell', ez = isEasy();
+    const line = o.sheet === 'confirm' ? '확인 창을 열었어요. 내용을 보고 확인 버튼을 직접 눌러 주세요.'
+      : o.qty > 0 ? `${st.name} ${o.qty}주 ${sell ? (ez ? '팔기' : '매도') : (ez ? '사기' : '매수')}로 채워 뒀어요. 맞으면 "주문해 줘"라고 말씀해 주세요.`
+      : `${st.name} 주문 화면이에요. 몇 주 ${sell ? '팔지' : '살지'} 말씀해 주세요.`;
+    o.say = line; renderPhone(); say(line, orderListen); orderEar();
+}
 /* 키바 홈 맨 위: 내 계좌 (총액 크게, 오늘 손익 색으로, 많이 움직인 종목, 키바에게 듣기) */
 /* 브리핑 재생 버튼 하나로: 듣기 전 '지금 듣기' → 재생 중 '정지' → 들은 뒤 '다시 듣기' */
 function bplayBtn(slot, c, sz) {
@@ -1530,7 +1540,11 @@ async function submit(text, conf) {
     if (j.heard) { T.log[T.log.length - 1].fx = j.heard; T.me = text + ' → ' + j.heard; }
     T.miss = 0;
     if (j.end_conversation) { T.resumeAt = null; answer(j.reply, () => setTimeout(endTalk, 300)); return; }
-    T.nextView = j.view || null; answer(j.reply); return;
+    if (j.view && j.view.kind === 'order' && j.view.code && A.addStock(j.view)) {  // 앱이 주문 말을 놓쳤을 때 서버가 알아들은 경우: 주문 화면만 엶
+      const r2 = A.converse(j.view.name + ' ' + (j.view.q || text), { snap: snap(), mode: S.mode, slot: S.slot, last: T.last, lastSay: T.lastSay });
+      if (r2.act === 'order') { orderGo(T, r2); return; }
+    }
+    T.nextView = j.view && j.view.kind !== 'order' ? j.view : null; answer(j.reply); return;
   }
   if (r.fixed) { T.log[T.log.length - 1].fx = r.fixed; T.me = text + ' → ' + r.fixed; }
   if (r.act === 'resume') { resume(); return; }
@@ -1541,15 +1555,7 @@ async function submit(text, conf) {
   if (r.act === 'mode') setMode(r.mode, true);
   if (r.q && r.intent !== 'mode') T.last = { q: r.q, ref: r.ref };
   if (r.act === 'end') { T.resumeAt = null; answer(r.say, () => setTimeout(endTalk, 300)); return; }
-  if (r.act === 'order') {  // 주문 화면을 바로 열고, 그 화면에서 짧게 안내한 뒤 이어서 들음 (말이 끝날 때까지 기다리지 않음)
-    T.resumeAt = null; T.miss = 0; T.log.push({ a: r.say }); openOrder(r.code, r.side, r.fill, r.confirm);
-    const o = S.order, st = o && A.find(o.code); if (!o || !st) { answer(r.say); return; }
-    const sell = o.side === 'sell', ez = isEasy();
-    const line = o.sheet === 'confirm' ? '확인 창을 열었어요. 내용을 보고 확인 버튼을 직접 눌러 주세요.'
-      : o.qty > 0 ? `${st.name} ${o.qty}주 ${sell ? (ez ? '팔기' : '매도') : (ez ? '사기' : '매수')}로 채워 뒀어요. 맞으면 "주문해 줘"라고 말씀해 주세요.`
-      : `${st.name} 주문 화면이에요. 몇 주 ${sell ? '팔지' : '살지'} 말씀해 주세요.`;
-    o.say = line; renderPhone(); say(line, orderListen); orderEar(); return;
-  }
+  if (r.act === 'order') { orderGo(T, r); return; }
   if (r.intent === 'unknown') {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T);
@@ -2630,7 +2636,7 @@ function orderVoice(text, hop) {
   text = String(text).replace(/제주/g, '세 주');  // 받아쓰기가 '세 주'를 '제주'로 적는 경우 (주문 화면에서만)
   // 주문 화면에서 다른 종목 이름을 말하면 그 종목 주문 화면으로 바꾼 뒤 같은 말을 적용 ("콘텐트리중앙 세 주 사 줘")
   if (!hop) {
-    const side = /(매도|팔)/.test(text) ? 'sell' : /(매수|사\s?줘|살래|사자|살게)/.test(text) ? 'buy' : o.side;
+    const tn = A.ordNorm(text), side = /(매도|팔)/.test(tn) ? 'sell' : /(매수|사\s?줘|살래|사자|살게)/.test(tn) ? 'buy' : o.side;
     const h = A.findStock(text);
     if (h && !h.us && h.s && h.s.code !== o.code) { openOrder(h.s.code, side); if (S.order && S.order.code === h.s.code) orderVoice(text, 1); return; }
     const rest = text.replace(/키바야?|[0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|주|개|원|만|천|사\s?줘|살래|팔아\s?줘|팔래|매수|매도|지정가|시장가|현재가|호가|올려|내려|더|빼|줘|로|으로|해|주문|넣어|확인|취소|뒤로|\s/g, '');

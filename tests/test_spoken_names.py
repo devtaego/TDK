@@ -102,4 +102,4 @@ def test_stocks_resolve_order_words_and_spoken_abbreviation(monkeypatch):
     c = TestClient(m.app)
     for q in ("뭐 했어? 삼성SDS 3주 사줄래? 응", "삼성SDS 세 주 살래", "삼성SDS 세주 사줘", "삼성SDS 얼마야"):
         assert c.get("/v1/stocks/resolve", params={"q": q}).json().get("code") == "018260", q
-    assert m._ORDER_WORDS.search("삼성SDS 세 주 살래") and not m._ORDER_WORDS.search("삼성SDS 얼마야")
+    assert m.order_intent.wants_order("삼성SDS 세 주 살래") and not m.order_intent.wants_order("삼성SDS 얼마야")

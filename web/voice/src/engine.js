@@ -346,6 +346,20 @@
     if (r1.intent === 'unknown') return r0;
     r1.fixed = f; return r1;
   }
+  // 주문 말 받아쓰기 변형을 대표 꼴로 (서버 app/order_intent.py normalize 와 같은 규칙). 종목 이름 '사조산업'은 건드리지 않게 끝·띄어쓰기 앞에서만
+  function ordNorm(t) {
+    var END = '(?=$|\\s|[.,!?~])', B = '(?:(?<![가-힣])|(?<=[주개]))';  // '회사 조사'·'사조산업' 같은 말 안의 '사'는 건드리지 않음
+    t = String(t || '')
+      .replace(new RegExp(B + '사\\s?(조|죠|주라고?|주쇼|줘요|줘라|줘봐|주십시오|주실래요?|줄래요)' + END, 'g'), '사줘')
+      .replace(new RegExp(B + '팔\\s?(아|어)\\s?(조|죠|주라|줘요|줘라|줘봐|버려|버리자|치워|라)?' + END, 'g'), '팔아줘')
+      .replace(/(매수|매도)\s?(좀\s?)?(해\s?줘|해\s?주세요|해\s?줄래요?|해\s?봐|해라|해요|하자|할게|할께|진행|부탁|좀|해)/g, '$1해')
+      .replace(/(구매|구입|매입)\s?(좀\s?)?(해\s?줘|해|하자|할게|할께)/g, '매수해')
+      .replace(/(처분|매각)\s?(좀\s?)?(해\s?줘|해|하자|할게|할께)/g, '매도해');
+    if (!/(뉴스|공시|소식|내용|요약|브리핑|일정|정보|대화)/.test(t))  // '뉴스 다 정리해 줘'는 주문이 아님
+      t = t.replace(/(전부|다|전량|몽땅|싹\s?다|싹|주식|\d+\s?주|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s?주)\s?(정리|털어)\s?(해\s?줘|해|줘|버려|하자)?/g, '$1 매도해');
+    for (var i = 0; i < 3; i++) t = t.replace(/(\s+(응|어|네|예|좀|빨리|지금|당장|제발|그래|키바야?)|\s*(부탁해요?|부탁합니다|부탁할게요?))[.,!?~]*\s*$/, '');  // 끝 군더더기
+    return t.trim();
+  }
   function converse0(text, st) {
     // st: {snap, mode, last:{intent, ref}, pendingResume, hasRest}
     var t = String(text || '').trim().replace(/^(헤이|해이|에이|hey)\s?(키바|기바|kiba)[\s,.!?]*/i, '').replace(/^(키바|기바)야[\s,.!?]*/, '').replace(/에이치\s?비\s?엠/g, 'HBM').replace(/에프\s?오\s?엠\s?씨/g, 'FOMC').replace(/에스\s?케이/g, 'SK').replace(/삼천(?=\s?(몇|은|는|이|주|얼마|왜|어때|수익|뉴스))/g, '삼전').replace(/하이\s?닉스|하이닉수|하인닉스|하니닉스/g, '하이닉스').replace(/삼성\s?전자/g, '삼성전자').replace(/(\d|몇)\s?쭈/g, '$1주').replace(/[.?!]+$/, ''), n = norm(t), mode = st.mode, snap = st.snap;
@@ -357,7 +371,9 @@
     if (/(그만|종료|끝내|끝낼|됐어|고마워|수고|끊어)/.test(t) || /^(키바\s?)?(꺼|꺼라|꺼\s?줘|종료\s?해\s?줘|꺼\s?주세요|끄자|끄기|ㄲ)(요)?$/.test(t)) return { say: '네, 대화를 마칠게요. ' + (SLOTS[st.slot] && SLOTS[st.slot].snap === 'pre' ? '좋은 하루 보내세요.' : '언제든 다시 불러 주세요.'), intent: 'end', act: 'end' };
     // 주문 말은 '사 줘·팔아 줘·매수해 줘·주문 화면'처럼 시키는 말일 때만. "외국인 매수 어때?", "팔아야 돼?" 같은 질문은 주문 화면을 열지 않음
     var ORDQ = /(외국인|기관|개인|연기금|순)\s?(이|은|들)?\s?(매수|매도)|(매수|매도|팔아야|사야)\s?(했|하나|해야|할까|돼|되나|어때|중|세|량|우위|많)/;
-    var ORDV = /(사\s?줘|사\s?줄래|사\s?주세요|사\s?달라|사\s?줄\s?수|담아\s?줘|팔아\s?달라|살래|사고\s?싶|팔아\s?줘|팔아\s?주세요|팔래|팔고\s?싶|(매수|매도)\s?(해|할래|하고|주문|걸어|넣어)|주문\s?(해|할래|화면|창|넣|걸)|호가\s?(창|화면)?\s?(좀\s?)?(보여|열어|띄워|켜|볼래|보자)|\d+\s?주\s?(사|팔|매수|매도)|(매수|매도)\s?(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?주|(팔아|매수|매도)\s*[.!]?$|자동\s?매매)/;
+    var ORDV = /(사\s?줘|사\s?줄래|사\s?주세요|사\s?달라|사\s?줄\s?수|담아\s?줘|팔아\s?달라|살래|사고\s?싶|팔아\s?줘|팔아\s?주세요|팔래|팔고\s?싶|살\s?[게께]|팔\s?[게께]|(^|\s|[가-힣a-z0-9])(사|팔)자(?![가-힣])|사\s?(둬|놔|놓아|두자|볼까|보자|볼게)|(매수|매도)\s?(해|할래|하고|주문|걸어|넣어)|주문\s?(해|할래|화면|창|넣|걸)|호가\s?(창|화면)?\s?(좀\s?)?(보여|열어|띄워|켜|볼래|보자)|\d+\s?주\s?(사|팔|매수|매도)|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?주\s?(사|팔)|(매수|매도)\s?(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?주|(팔아|매수|매도)\s*[.!]?$|자동\s?매매)/;
+    var t0 = t; t = ordNorm(t);  // 받아쓰기 변형(사조·사죠·팔아 버려·구매해·처분해…)과 끝 군더더기를 주문 말 하나로 맞춤
+    if (!(ORDV.test(t) && !ORDQ.test(t))) t = t0;
     if (ORDV.test(t) && !ORDQ.test(t)) {
       // 주문은 대신 하지 않음. 종목을 알면 영웅문 주문 화면을 그 종목으로 열어 단계만 줄여 줌
       if (/자동\s?매매/.test(t)) return { say: '자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
@@ -529,7 +545,7 @@
   var NUMW = '[\\d,.]+|[영공일이삼사오육륙칠팔구십백천만억\\d,.\\s]+|(?:스무|스물|열|아홉|여덟|일곱|여섯|다섯|네|넷|세|셋|두|둘|한|하나)+';
   function orderCmd(text, o) {
     // o: {side, type, qty, price, hold(보유 수량), buyMax, tick, px}. 반환 {patch, say, act}  act: 'confirm'(확인 창 열기) | 'close' | 'back' | 'nosend' | null
-    var t = String(text || '').replace(/키바야?\s*,?\s*/g, '').trim(), patch = {}, says = [], m;
+    var t = ordNorm(String(text || '').replace(/키바야?\s*,?\s*/g, '').trim()), patch = {}, says = [], m;  // '처분해'·'팔아 버려'도 매도로
     if (!t) return { patch: patch, say: '', act: null };
     var n = t.replace(/\s/g, '');
     if (/(되면|떨어지면|내려가면|오르면|올라가면|넘으면|도달하면|닿으면|예약|감시|스톱|손절|익절)/.test(t)) return { patch: patch, say: '가격 조건을 걸어 두는 주문은 할 수 없어요. 지금 거는 지정가나 시장가만 돼요.', act: null };
@@ -584,6 +600,6 @@
     return { patch: patch, say: say.trim(), act: null };
   }
   var api = { tick: tick, setHoldings: setHoldings, KRSCHED: KRSCHED, krSched: krSched, applySnapshot: applySnapshot, resetSnapshot: resetSnapshot, HOLD: HOLD, WATCH: WATCH, US: US, NEWS: NEWS, SCHED: SCHED, SLOTS: SLOTS, IDX: IDX, KR: KR, FX: FX, TERMS: TERMS, ME: ME,
-    won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, addStock: addStock, fix: fix, newsFor: newsFor, orderCmd: orderCmd, qtyNum: qtyNum, sinoNum: sinoNum };
+    won: won, kmoney: kmoney, pct: pct, spct: spct, priceAt: priceAt, chgAt: chgAt, dwonAt: dwonAt, portfolio: portfolio, rank: rank, briefing: briefing, markDelivered: markDelivered, sinceChanges: sinceChanges, converse: converse, find: find, findStock: findStock, addStock: addStock, fix: fix, newsFor: newsFor, orderCmd: orderCmd, ordNorm: ordNorm, qtyNum: qtyNum, sinoNum: sinoNum };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Air = api;
 })(this);

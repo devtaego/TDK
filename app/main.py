@@ -49,6 +49,7 @@ from .config import settings
 from .speech import tone
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
 from .services.market import market, is_us as market_is_us, is_kr as _is_kr
+from . import order_intent
 from .services.realtime import realtime
 from .analysis import alert_budget
 from . import tts
@@ -559,11 +560,6 @@ async def stocks_search(q: str = Query(min_length=1, max_length=20)):
     return {"items": await market.search(q)}
 
 
-# 주문하는 말 (web/voice engine.js ORDV 와 맞춤). 키바 대화는 주문 화면을 여는 데까지만 쓰고 /v1/order 는 부르지 않는다
-_ORDER_WORDS = _re.compile(r"사\s?줘|사\s?줄래|사\s?주세|사\s?달라|사\s?줄\s?수|살래|사고\s?싶|담아|팔아|팔래|팔고\s?싶|매수|매도|주문"
-                           r"|\d+\s?주\s?(사|팔)|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?주\s?(사|팔)")
-
-
 @app.get("/v1/stocks/resolve", dependencies=[Depends(auth)])
 async def stocks_resolve(q: str = Query(min_length=1, max_length=60)):
     """말한 문장에서 종목 하나를 찾아 현재가와 함께 돌려줌 (보유·관심에 없는 종목을 말로 주문 화면에 채울 때). 못 찾으면 빈 값."""
@@ -572,7 +568,7 @@ async def stocks_resolve(q: str = Query(min_length=1, max_length=60)):
         return {}
     from .services.market import spoken as _spoken
     said = _spoken(q.replace(" ", "").lower())  # 영문 약자는 읽는 소리로 맞춰 비교 (삼성SDS = 삼성에스디에스)
-    if _spoken(market.name_of(code).replace(" ", "").lower()) not in said and not _ORDER_WORDS.search(q):
+    if _spoken(market.name_of(code).replace(" ", "").lower()) not in said and not order_intent.wants_order(q):
         return {}  # 비슷한 발음으로만 찾았고 주문하는 말도 아니면 버림 ("제일 많이 오른 종목은" → 제일바이오)
     qt = await market.quote(code)
     if not qt or not qt.price:

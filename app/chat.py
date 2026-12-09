@@ -14,7 +14,7 @@ from collections import defaultdict
 
 from .plain import plain_disclosure, spoken_disclosure
 from .view import build_view
-from . import storage
+from . import order_intent, storage
 from .analysis import flow
 from .briefing import _when, build_briefing, ieyo, josa, josa_ro, macro_speech
 from .config import settings
@@ -90,7 +90,6 @@ def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
 
 
 LIST_RE = re.compile(r"뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|목록)|어떤\s?종목\s?(갖|가지|있)")
-ORDER_WORDS = ["사줘", "팔아", "매수해", "매도해", "주문해", "사 줘", "팔아줘", "구매해"]
 MAX_TURNS = 10
 
 _ref: dict[str, str] = {}  # 세션별 마지막으로 말한 종목 이름 (이어 묻기용)
@@ -231,7 +230,7 @@ def _wants_end(text: str) -> bool:
 
 def _wants_order(text: str) -> bool:
     # "팔아야 할까", "사도 될까"는 주문이 아니라 판단 질문: 정보만 답하는 쪽(_ADVICE)으로 보냄
-    return any(w in text for w in ORDER_WORDS) and not _ADVICE.search(text)
+    return order_intent.wants_order(text) and not _ADVICE.search(text)
 
 
 ORDER_REPLY = "주문은 키바가 대신 넣지 않아요. 키바 화면에서 '삼성전자 3주 18만 원에 사 줘'처럼 말하면 주문 화면을 채워 드리고, 마지막 확인은 직접 눌러 주세요."
@@ -760,6 +759,16 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
         _sessions.pop(session_id, None)
         return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)
     if _wants_order(text):
+        # 앱이 주문 말을 놓치고 여기로 보낸 경우의 안전망: 종목을 알면 주문 화면을 열라는 view 만 돌려준다.
+        # 주문은 넣지 않는다 (/v1/order 를 부르지 않음, 확인·비밀번호는 사람이 누름)
+        oc = code_now or market.resolve_code(text)
+        q = await market.quote(oc) if oc and not market_is_us(oc) else None
+        if q and q.price:
+            nm = q.name or market.name_of(oc)
+            return ChatResponse(session_id=session_id, reply=f"{nm} 주문 화면을 열게요. 마지막 확인은 직접 눌러 주세요.",
+                                end_conversation=False, tools_used=["order_screen"], heard=heard,
+                                view={"kind": "order", "code": oc, "name": nm, "price": q.price, "change_rate": q.change_rate,
+                                      "side": order_intent.side(text), "q": text})
         return ChatResponse(session_id=session_id, reply=ORDER_REPLY, end_conversation=False, tools_used=[], heard=heard)
 
     # 규칙 먼저: 규칙으로 답할 수 있으면 바로 답한다 (빠르고 비용 없고 문장이 검증돼 있음).

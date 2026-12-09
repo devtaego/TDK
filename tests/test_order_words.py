@@ -1,0 +1,71 @@
+"""주문 말 알아듣기 (12/9 22시: '사죠'·'매수 좀'·'팔아 버려' 같은 말이 시세 답으로 가던 것).
+앱(engine.js converse)과 서버(app/order_intent.py)가 같은 말을 같이 판단하는지, 서버 안전망이 주문 화면 view 만 돌려주는지.
+키바는 주문 화면을 열고 값을 채우는 데까지만. /v1/order 는 부르지 않는다."""
+import asyncio
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from app import chat, order_intent
+from app.schemas import ChatRequest, Quote
+from app.services import market as mk
+from tests.fixtures import install
+
+ENGINE = Path(__file__).resolve().parents[1] / "web/voice/src/engine.js"
+
+BUY = ["삼성전자 세 주 사조", "삼성전자 3주 사죠", "삼성전자 사주라", "삼성전자 두 주 사 줘요", "뭐 했어? 삼성전자 3주 사줄래? 응",
+       "삼성전자 매수해", "삼성전자 매수 좀", "삼성전자 매수 해 줘 부탁해", "삼성전자 구매해 줘", "삼성전자 살게", "삼성전자 사자",
+       "삼성전자 한 주 사 볼까", "삼성전자 세주 사줘", "삼성전자 세 주 살래"]
+SELL = ["SK하이닉스 팔아", "SK하이닉스 팔아 버려", "SK하이닉스 팔자", "SK하이닉스 매도해", "SK하이닉스 전부 정리해 줘",
+        "SK하이닉스 처분해", "SK하이닉스 팔게 응", "SK하이닉스 팔어", "SK하이닉스 두 주 털어 줘"]
+NOT_ORDER = ["삼성전자 사도 돼?", "외국인 매수 어때?", "SK하이닉스 팔아야 돼?", "삼성전자 뉴스 다 정리해 줘", "삼성전자 살까?",
+             "사조산업 얼마야", "삼성전자 얼마야", "그 회사 조사해 줘", "기관 순매도 많아?"]
+
+
+def test_server_rules():
+    for q in BUY:
+        assert order_intent.wants_order(q) and order_intent.side(q) == "buy", q
+    for q in SELL:
+        assert order_intent.wants_order(q) and order_intent.side(q) == "sell", q
+    for q in NOT_ORDER:
+        assert not order_intent.wants_order(q), q
+    assert order_intent.normalize("SK하이닉스 전부 정리해 줘") == "SK하이닉스 전부 매도해"  # '전부'는 남겨 수량(전량)으로 쓴다
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_app_rules_match_server():
+    js = (f"const A=require({json.dumps(str(ENGINE))});const st={{snap:'am',mode:'normal',slot:'lunch'}};"
+          f"console.log(JSON.stringify({json.dumps(BUY + SELL + NOT_ORDER)}.map(q=>{{const r=A.converse(q,st);"
+          "return [r.intent,r.act||null,r.side||null,(r.fill||{}).qty||0]})))")
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    got = dict(zip(BUY + SELL + NOT_ORDER, out))
+    for q in BUY:
+        assert got[q][1] == "order" and got[q][2] == "buy", (q, got[q])
+    for q in SELL:
+        assert got[q][1] == "order" and got[q][2] == "sell", (q, got[q])
+    for q in NOT_ORDER:
+        assert got[q][0] != "order", (q, got[q])
+    assert got["삼성전자 세 주 사조"][3] == 3 and got["SK하이닉스 두 주 털어 줘"][3] == 2
+
+
+def test_chat_safety_net_returns_order_screen_view_only(monkeypatch):
+    """앱이 놓쳐 서버로 온 주문 말: 보유하지 않은 종목(제주항공)도 주문 화면 view 만. 주문은 넣지 않는다."""
+    install(monkeypatch)
+    monkeypatch.setattr(mk, "_listed", {"제주항공": "089590", "삼성에스디에스": "018260"})
+
+    async def quote(code):
+        return Quote(code=code, name={"089590": "제주항공", "018260": "삼성에스디에스"}.get(code, code), price=9000, change_rate=1.0)
+    monkeypatch.setattr(mk.market, "quote", quote)
+    called = []
+    monkeypatch.setattr(mk.market, "kiwoom", type("K", (), {"place_order": lambda *a, **k: called.append(a)})())
+    for text, code, side in (("제주항공 세 주 사죠", "089590", "buy"), ("삼성SDS 매수 좀", "018260", "buy"),
+                             ("제주항공 팔아 버려", "089590", "sell")):
+        r = asyncio.run(chat.handle_chat(ChatRequest(user_id="ordw", message=text)))
+        assert r.view and r.view["kind"] == "order" and r.view["code"] == code and r.view["side"] == side, (text, r)
+        assert "주문 화면" in r.reply
+    assert not called
+    r = asyncio.run(chat.handle_chat(ChatRequest(user_id="ordw", message="제주항공 사도 돼?")))
+    assert not (r.view and r.view.get("kind") == "order")
