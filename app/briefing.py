@@ -25,7 +25,7 @@ SLOT_KINDS: dict[str, list[str]] = {
     "morning": ["overseas", "macro", "summary", "anomaly", "disclosure", "schedule"],
     "lunch": ["summary", "anomaly", "impact", "disclosure"],
     "close": ["summary", "anomaly", "impact", "disclosure"],
-    "night": ["overseas", "watch", "disclosure"],
+    "night": ["overseas", "disclosure"],  # 관심 종목 시세 항목은 뺐다 (12-09). 관심 종목은 공시·일정 대상으로만
     "weekend": ["weekly", "disclosure", "schedule"],
 }
 GREETING = {
@@ -263,14 +263,6 @@ async def macro_items(c: Context) -> list[BriefingItem]:
                                "rates": [{"label": n, "value": v, "unit": u} for n, v, u in rates]})]
 
 
-# 관심 종목 시세
-async def watch_items(c: Context) -> list[BriefingItem]:
-    return [BriefingItem(key=f"watch:{q.code}:{c.today}", kind="watch", title=f"관심 {q.name}", score=priority.watch(q.change_rate),
-                         speech=f"관심 종목 {speech.josa(q.name, '은는')} {'오늘' if is_us(q.code) else c.day} "
-                                f"{speech.move(q.change_rate)}.",
-                         data=q.model_dump()) for q in c.watch]
-
-
 # 한 주 동안의 자산 변화
 async def weekly_items(c: Context) -> list[BriefingItem]:
     if not c.impacts:
@@ -329,9 +321,9 @@ def issuer_reaction(ev: ScheduleEvent, table) -> dict:
     return {"level": best.level, "times": best.relative, "text": text}
 
 
-# 가까운 경제 일정 2건. 거시 일정은 달력 별 × 10 × (1 + 반응 업종 보유 비중), 내 종목 공시 일정은 그 공시의 별점 × (1 + 보유 비중) × 10
+# 가까운 경제 일정 2건 (보유·관심 종목의 공시 일정 포함). 거시 일정은 달력 별 × 10 × (1 + 반응 업종 보유 비중), 내 종목 공시 일정은 그 공시의 별점 × (1 + 보유 비중) × 10
 async def schedule_items(c: Context) -> list[BriefingItem]:
-    evs = await market.schedule(codes=[i.holding.code for i in c.impacts])
+    evs = await market.schedule(codes=list(dict.fromkeys([i.holding.code for i in c.impacts] + c.user.watchlist)))
     mine = sorted({code for ev in evs for code in ev.codes})
     table = await market.disclosure_table(mine) if mine else None
     weights = {i.holding.code: i.weight for i in c.impacts}
@@ -359,7 +351,7 @@ async def schedule_items(c: Context) -> list[BriefingItem]:
 
 MAKERS = {
     "summary": summary_items, "anomaly": anomaly_items, "impact": impact_items, "disclosure": disclosure_items,
-    "news": news_items, "overseas": overseas_items, "macro": macro_items, "watch": watch_items,
+    "news": news_items, "overseas": overseas_items, "macro": macro_items,
     "weekly": weekly_items, "schedule": schedule_items,
 }
 

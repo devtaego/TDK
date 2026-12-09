@@ -3,6 +3,7 @@
 실행:  uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 문서:  http://localhost:8000/docs  (Swagger에서 바로 호출해볼 수 있음)
 """
+import asyncio
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -133,12 +134,14 @@ async def portfolio():
 
 # 이번 주 일정 API
 @app.get("/v1/schedule", dependencies=[Depends(auth)])
-async def schedule():
+async def schedule(user_id: str = "demo"):
     """키바 화면 '이번 주 일정' 카드용, 7일 안 (briefing 브랜치에서 인수인계, 2026-12-09).
     내 종목 공시 일정은 별 대신 반응도: imp 는 null, react = {level, times, text}
     (그 공시 유형이 평소보다 몇 배 움직였나. 주총·IR 은 아직 재지 않아 '반응 측정 전').
     국내 거시 일정은 별(imp) = 팀 DB 달력 중요도(calendar_stars 1~3). 달력 별이 없는 미국 일정은 연준 3, 나머지 2."""
-    evs = await market.schedule(codes=[h.code for h in await market.holdings()])
+    user = await asyncio.to_thread(storage.or_default, UserSettings(), storage.get_settings, user_id)
+    codes = list(dict.fromkeys([h.code for h in await market.holdings()] + user.watchlist))  # 보유·관심 종목 공시 일정
+    evs = await market.schedule(codes=codes)
     mine = sorted({c for ev in evs for c in ev.codes})
     table = await market.disclosure_table(mine) if mine else None
     out = []

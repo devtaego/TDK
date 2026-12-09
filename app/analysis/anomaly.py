@@ -6,7 +6,7 @@
 
 규칙 (detect_adjusted, 2026-12-08 사용자 결정): 시장 지수 등락을 뺀 초과 등락으로 본다 (β=1)
   e = 종목 등락률 − 그 종목 시장 지수(코스피/코스닥) 등락률
-  평소 변동폭 = 직전 20거래일 e 의 모표준편차,  |종목 등락률| ≥ 3% 이고 |e| ÷ 평소 변동폭 ≥ 2.5
+  평소 변동폭 = 직전 40거래일 e 의 모표준편차 (12-09 20 → 40일. 상장 직후처럼 40일이 안 되면 있는 만큼, 최소 5개),  |종목 등락률| ≥ 3% 이고 |e| ÷ 평소 변동폭 ≥ 2.5
   지수 일봉을 못 받으면 지수를 빼지 않은 같은 규칙(detect)으로 대신하고 adjusted=False 로 남긴다
 
 근거 (과거 시세 2022-01 ~ 2026-12, 보통주 2,682종목): 지수를 빼면 종목당 월 0.73회, 종목 10% 이상이 한꺼번에
@@ -16,6 +16,8 @@
 import statistics
 from dataclasses import dataclass
 
+WINDOW = 40  # 평소 변동폭을 재는 등락 개수 (종가 41개). 모자라면 있는 만큼
+MIN_RETURNS = 5  # 이보다 적으면 판정하지 않는다
 Z_THRESHOLD = 2.5  # 평소의 2.5배 이상이면 '이상 변동'
 MIN_MOVE = 3.0  # 변동성이 아주 낮은 종목이 1%만 움직여도 울리는 걸 막는 최소 등락률(%)
 
@@ -30,9 +32,10 @@ class Anomaly:
 
 
 def detect(history: list[float], today_rate: float) -> Anomaly:
-    if len(history) < 6:
-        return Anomaly(z=0.0, daily_vol=0.0, is_anomaly=False)
+    history = history[-(WINDOW + 1):]
     rets = [(b / a - 1) * 100 for a, b in zip(history, history[1:]) if a]
+    if len(rets) < MIN_RETURNS:
+        return Anomaly(z=0.0, daily_vol=0.0, is_anomaly=False)
     vol = statistics.pstdev(rets) or 0.01
     z = today_rate / vol
     return Anomaly(z=z, daily_vol=vol, is_anomaly=abs(z) >= Z_THRESHOLD and abs(today_rate) >= MIN_MOVE)
@@ -41,13 +44,13 @@ def detect(history: list[float], today_rate: float) -> Anomaly:
 def detect_adjusted(stock: list[tuple[str, float]], index: dict[str, float], today_rate: float,
                     today_index_rate: float) -> Anomaly | None:
     """stock: 오늘 전 (거래일 YYYYMMDD, 종가) 오래된 것부터, index: {거래일: 지수 종가}.
-    직전 20거래일(19개 등락) 중 종목·지수가 다 있는 날로 평소 변동폭을 잰다. 5개 미만이면 None."""
-    pts = [(d, c, index.get(d)) for d, c in stock[-20:]]
+    직전 40거래일(종가 41개, 등락 40개) 중 종목·지수가 다 있는 날로 평소 변동폭을 잰다. 모자라면 있는 만큼, 5개 미만이면 None."""
+    pts = [(d, c, index.get(d)) for d, c in stock[-(WINDOW + 1):]]
     ex = []
     for (_, c0, i0), (_, c1, i1) in zip(pts, pts[1:]):
         if c0 and i0 and i1:
             ex.append((c1 / c0 - 1) * 100 - (i1 / i0 - 1) * 100)
-    if len(ex) < 5:
+    if len(ex) < MIN_RETURNS:
         return None
     vol = statistics.pstdev(ex) or 0.01
     e = today_rate - today_index_rate

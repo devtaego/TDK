@@ -233,11 +233,11 @@ class MarketService:
         return await self._cached(f"stats:{code}", 60, real, {})
 
     async def history(self, code: str, before: date | None = None) -> list[float]:
-        """before 전날까지 20일 종가 (비우면 오늘 제외, 오래된 것 → 최근)."""
+        """before 전날까지 41일 종가 (자체 판정 40개 등락용. 비우면 오늘 제외, 오래된 것 → 최근)."""
         real = None
         if self.kiwoom:
             closes = self.kiwoom.us_daily_closes if is_us(code) else self.kiwoom.daily_closes
-            real = lambda: closes(code, before=before)  # noqa: E731
+            real = lambda: closes(code, days=anomaly.WINDOW + 1, before=before)  # noqa: E731
         return await self._cached(f"hist:{code}:{before}", 600, real, [])
 
     async def dated_closes(self, code: str) -> list[tuple[str, float]]:

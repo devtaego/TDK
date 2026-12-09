@@ -91,3 +91,19 @@ def test_calendar_stars_attach_to_macro_schedule(monkeypatch):
     evs = asyncio.run(market._upcoming_events(7))
     assert [(e.title, e.stars) for e in evs] == [("금통위", 3), ("통화량 발표", None)]
     assert importance.schedule_score(3) == 30 and importance.schedule_score(None) == 5
+
+
+def test_briefing_schedule_covers_watchlist(monkeypatch):
+    """브리핑 일정은 보유 종목과 관심 종목의 공시 일정을 모두 본다."""
+    fixtures.install(monkeypatch)
+    seen = {}
+
+    async def schedule(days=7, codes=None):
+        seen["codes"] = codes
+        return []
+    monkeypatch.setattr(market, "schedule", schedule)
+    from app import storage
+    from app.schemas import UserSettings
+    storage.save_settings("watch-sched", UserSettings(watchlist=["035720"]))
+    asyncio.run(briefing.build_briefing("watch-sched", "morning", mark=False))
+    assert "035720" in seen["codes"] and len(seen["codes"]) > 1

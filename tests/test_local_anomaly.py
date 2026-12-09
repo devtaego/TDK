@@ -234,4 +234,19 @@ def test_priority_follows_portfolio():
     assert p.disclosure(1.0, 1.0) < p.SUMMARY
     assert p.overseas(0.5) > p.overseas(0.0)
     assert p.macro_schedule(3, 0.4) > p.macro_schedule(3, 0.0) == 30
-    assert p.watch(-8) > p.watch(0.5)
+
+
+def test_window_is_40_days_or_what_is_there():
+    """평소 변동폭은 직전 40개 등락으로. 그보다 짧으면 있는 만큼, 5개 미만이면 판정하지 않는다."""
+    from app.analysis import anomaly as an
+    calm = [100 * (1.01 if i % 2 else 0.99) ** 0 + (1 if i % 2 else 0) for i in range(60)]  # 하루 ±1% 안팎
+    wild = [100 + (10 if i % 2 else 0) for i in range(20)]                                 # 하루 ±10% 안팎
+    long = an.detect(wild + calm, 4.0)    # 앞의 큰 변동(20일)은 40일 창 밖이라 무시
+    assert long.is_anomaly and len(calm) >= an.WINDOW + 1
+    short = an.detect(calm[:12], 4.0)     # 11개 등락만 있어도 판정
+    assert short.is_anomaly
+    assert not an.detect(calm[:5], 4.0).is_anomaly  # 등락 4개: 판정 안 함
+    stock = [(f"2026{i:04d}", c) for i, c in enumerate(wild + calm)]
+    index = {d: 100.0 for d, _ in stock}
+    assert an.detect_adjusted(stock, index, 4.0, 0.0).is_anomaly
+    assert an.detect_adjusted(stock[:4], index, 4.0, 0.0) is None

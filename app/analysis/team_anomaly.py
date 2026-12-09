@@ -4,7 +4,7 @@
   흐름 5 (signal_scope='close')    장마감 후, 정규장 종가(15:30) 기준, 시장모형 ε = r − β·r_지수,
                                    기준선 60일 중앙값·1.4826×MAD, k_on 3.5 (docs/06-anomaly-rules.md)
   흐름 6 (signal_scope='intraday') 장중 5분봉, 시가 대비 누적 ε, 시간대 6구간 × 규모군 기준값 k (v4b)
-이 서버의 analysis/anomaly.py(20일 표준편차 2.5배 & 3%)는 팀 판정이 없을 때만 쓰는 대체 규칙이다.
+이 서버의 analysis/anomaly.py(40일 표준편차 2.5배 & 3%)는 팀 판정이 없을 때만 쓰는 대체 규칙이다.
 
 수익률 단위: raw_return·stock_return·excess_return 은 비율(0.0607 = 6.07%). stock_return·excess_return 은 log.
 원인은 판정에 들어 있지 않다 — 문장에서 원인을 말하지 않는다.

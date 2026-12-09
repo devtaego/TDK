@@ -224,14 +224,14 @@ def anomaly_speech(mode: Mode, name: str, rate: float, a: Anomaly, delta: float,
                     f"자산은 {gain(delta)}.")
         if mode == "investor":
             return (f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 지수 대비 초과 {_signed(a.excess)}, "
-                    f"20일 초과 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}.")
+                    f"40일 초과 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}.")
         return (f"{pre}{josa(name)} {_on(day, move(rate))}. 시장 움직임을 빼고 봐도 평소 하루 변동폭의 약 "
                 f"{abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}.")
     if mode == "easy":
         return (f"{pre}{josa(name)} {day} 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
                 f"보통 하루에 {a.daily_vol:.1f}% 정도 움직이는 종목이에요. 자산은 {gain(delta)}.")
     if mode == "investor":
-        return f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}."
+        return f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 40일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}."
     return f"{pre}{josa(name)} {_on(day, move(rate))}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
 
 
