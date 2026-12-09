@@ -201,9 +201,11 @@ const API = { on: false, tts: false, sid: null, user: 'demo', token: (() => { tr
 const apiH = () => Object.assign({ 'Content-Type': 'application/json' }, API.token ? { Authorization: 'Bearer ' + API.token } : {});
 const API_SLOT = { morning: 'morning', commute: 'morning', work: 'lunch', lunch: 'lunch', evening: 'close', night: 'night', sat: 'weekend', sun: 'weekend' };
 const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
+// 서버가 다시 켜지는 동안 앱이 켜졌거나 음성이 503이었으면: 15초마다 /health를 다시 보고 서버 목소리로 돌아감
+function healthRetry() { if (healthRetry.t || location.protocol.indexOf('http') !== 0) return; healthRetry.t = setTimeout(() => { healthRetry.t = null; fetch('/health').then(r => r.ok ? r.json() : null).then(h => { if (!h || h.status !== 'ok') { healthRetry(); return; } if (!API.on) { location.reload(); return; } API.src = h.sources || API.src; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || ''); diag('health back tts=' + API.tts); if (!API.tts) healthRetry(); }).catch(healthRetry); }, 15000); }
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
-    if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
+    if (!h || h.status !== 'ok') { API.noServer = true; render(); healthRetry(); return; }
     API.on = true; API.src = h.sources || {}; if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); if (h.diag_text) DIAG_TXT = true; API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
     if (/^eleven/.test(API.src.tts || '')) { try { const v = localStorage.getItem('kiba-ev'); if (v) S.set.voice = v; } catch (e) { } fetch('/v1/tts/voices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.voices) { API.evs = j.voices; API.evDef = j.default; if (S.screen === 'setup') render(); } }).catch(() => { }); }
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
@@ -433,11 +435,11 @@ function sayServer(text, done, again) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   // 목소리 통일: 서버 목소리가 늦어도 기기(여자) 목소리로 바로 넘기지 않고 한 번 더 기다림. 두 번 다 실패할 때만 기기 음성
-  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); sayServer(text, done, true); return; } diag('tts device fallback'); S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
+  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  // 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 diag('tts device fallback'); S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
   const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 7000 : 10000);
   fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify(Object.assign({ text: clean(text), rate: S.set.rate }, /^e:./.test(S.set.voice) ? { speaker: S.set.voice.slice(2) } : {})), signal: ac ? ac.signal : undefined }).then(r => {
     clearTimeout(tmo);
-    if (r.status === 503) API.tts = false;
+    if (r.status === 503) { API.tts = false; healthRetry(); }
     if (!r.ok) throw new Error('tts'); return r.blob();
   }).then(b => {
     if (my !== tok) return;

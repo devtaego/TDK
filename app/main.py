@@ -145,6 +145,10 @@ def _wake_thr() -> dict | None:
         return None
 
 
+def _diag_text() -> bool:
+    return os.getenv("KIBA_DIAG_TEXT") == "1" or settings.kiba_diag_text
+
+
 @app.get("/health")
 async def health():
     return {
@@ -152,7 +156,7 @@ async def health():
         "ui": ui_version(),
         "wake_model": (WAKE_DIR / "KibaWake.mlmodel").is_file(),
         "wake_thr": _wake_thr(),
-        "diag_text": os.getenv("KIBA_DIAG_TEXT") == "1",  # 오너가 동의한 시험 동안만: 앱 진단 로그에 들은 말 글자를 남김
+        "diag_text": _diag_text(),  # 오너가 동의한 시험 동안만: 앱 진단 로그에 들은 말 글자를 남김
         "time": datetime.now(KST).isoformat(timespec="seconds"),
         "sources": {
             "kiwoom": "real" if settings.kiwoom_enabled else "off",
@@ -262,7 +266,7 @@ async def diag(req: DiagReq):
     """아이폰 앱 진단 한 줄 (마이크·받아쓰기 상태). 소리나 대화 내용은 받지 않는다."""
     import logging
     m = req.m
-    if os.getenv("KIBA_DIAG_TEXT") != "1":  # 들은 말은 기본으로 남기지 않음: 한글·숫자 덩어리는 글자 수로만
+    if not _diag_text():  # 들은 말은 기본으로 남기지 않음: 한글·숫자 덩어리는 글자 수로만
         import re
         k = re.match(r"(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log |wake ))", m)
         if re.search(r"\[\d+자\]", m):  # 앱이 이미 글자 수로 가린 줄은 그대로 (뒤의 [srv c=.. ms] 수치 유지)
