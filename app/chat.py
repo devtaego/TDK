@@ -591,6 +591,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
 
 # ---------- LLM ----------
 _NOT_UNDERSTOOD = "못 알아들었"
+NUM_BLOCKED = "조회한 값과 숫자가 맞지 않아서 답을 멈췄어요. 종목 이름과 함께 한 번 더 물어봐 주세요."
 
 
 def tidy_llm(text: str, mode: Mode) -> str:
@@ -634,6 +635,35 @@ async def llm_answer(history: list, mode: Mode) -> tuple[str, list[str], bool]:
                 results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, ensure_ascii=False)})
         history.append({"role": "user", "content": results})
     return "죄송해요, 답변을 만드는 데 시간이 걸리고 있어요. 다시 한 번 말씀해 주세요.", used, ended
+
+
+async def _verify_numbers(answer: str, history: list, before: int, said: str, mode: Mode) -> str | None:
+    """Claude 답의 숫자를 이번 질문에서 조회한 값과 맞춰 본다. 안 맞으면 한 번 고쳐 쓰게 하고, 그래도 안 맞으면 버린다."""
+    from . import factcheck as fc
+
+    fc.STATS["checked"] += 1
+    src = fc.Sources.build(fc.tool_outputs_from(history[before:]), said)
+    bad = fc.unverified(answer, src)
+    if not bad:
+        fc.STATS["passed"] += 1
+        return answer
+    import logging
+    log = logging.getLogger("kiba")
+    log.warning("factcheck: 조회값에 없는 숫자 %s", bad)
+    if budget.take_llm():
+        history.append({"role": "user", "content": f"[검증] 방금 답의 {', '.join(bad)}는 조회한 값에 없어요. 도구 결과에 있는 숫자만 써서 같은 질문에 다시 짧게 답해 주세요. 계산이 필요하면 하지 말고 조회값을 그대로 말해 주세요."})
+        try:
+            r3, _, _ = await llm_answer(history, mode)
+        except Exception:
+            r3 = ""
+        r3 = tidy_llm(r3, mode) if r3 and not _UNSAFE.search(r3) else ""
+        src = fc.Sources.build(fc.tool_outputs_from(history[before:]), said)
+        if r3 and not fc.unverified(r3, src):
+            fc.STATS["fixed_on_retry"] += 1
+            return r3
+    fc.STATS["blocked"] += 1
+    log.warning("factcheck: 답을 버림")
+    return None
 
 
 _PRICE_Q = re.compile(r"^(.{1,20}?)\s*(주가|가격|시세|현재가)?\s*(얼마|얼마야|얼마예요|얼마에요|얼마지|얼마니|어때|어때요|알려\s?줘|알려\s?주세요)?[\s?.!]*$")
@@ -707,7 +737,12 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
         try:
             r2, u2, e2 = await llm_answer(history, mode)
             if r2 and not _UNSAFE.search(r2):
-                reply, used, ended, by_llm = tidy_llm(r2, mode), u2, e2, True
+                r2 = tidy_llm(r2, mode)
+                r2 = await _verify_numbers(r2, history, before, text, mode)
+                if r2:
+                    reply, used, ended, by_llm = r2, u2, e2, True
+                else:  # 조회값과 맞지 않는 숫자가 남은 답: 읽지 않고, 왜 멈췄는지만 말함
+                    reply, used = NUM_BLOCKED, u2
         except Exception:
             pass
         if not by_llm:

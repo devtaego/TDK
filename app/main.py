@@ -155,6 +155,11 @@ def _diag_text() -> bool:
     return os.getenv("KIBA_DIAG_TEXT") == "1" or settings.kiba_diag_text
 
 
+def _factcheck_stats() -> dict:
+    from .factcheck import STATS
+    return dict(STATS)
+
+
 @app.get("/health")
 async def health():
     return {
@@ -162,7 +167,8 @@ async def health():
         "ui": ui_version(),
         "wake_model": (WAKE_DIR / "KibaWake.mlmodel").is_file(),
         "wake_thr": _wake_thr(),
-        "diag_text": _diag_text(),  # 오너가 동의한 시험 동안만: 앱 진단 로그에 들은 말 글자를 남김
+        "diag_text": _diag_text(),
+        "factcheck": _factcheck_stats(),  # 오너가 동의한 시험 동안만: 앱 진단 로그에 들은 말 글자를 남김
         "time": datetime.now(KST).isoformat(timespec="seconds"),
         "sources": {
             "kiwoom": "real" if settings.kiwoom_enabled else "off",

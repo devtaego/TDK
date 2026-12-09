@@ -8,3 +8,4 @@ listed_names.json
 budget_usage.json*
 data/tts_cache/
 data/wake/
+tools/eval/result.json
