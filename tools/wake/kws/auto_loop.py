@@ -168,6 +168,7 @@ def main() -> None:
             log(f"지금 모델 점수 {st['best']}")
             if st["best"]:
                 st.setdefault("history", []).append({"round": "지금", "design": 0, "promoted": True, "at": f"{dt.datetime.now():%H:%M}", **st["best"]})
+            prog(best=st["best"], history=st.get("history", []))
         out = AUTO / f"r{r}.mlmodel"
         if not run([kpy, "tools/wake/kws/train_kws.py", "--data", "data/wake", "--out", str(out), "--epochs", str(a.epochs), "--seed", str(r)], "train"):
             log("학습 실패 → 다음 바퀴")
