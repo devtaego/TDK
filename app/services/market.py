@@ -1,6 +1,5 @@
 """데이터 소스를 한곳에 모은 서비스. 키가 없거나 호출이 실패하면 빈 값을 돌려준다 (목업 없음)."""
 import asyncio
-import json
 import logging
 import re
 import time
@@ -68,47 +67,23 @@ def _reason(e: BaseException) -> str:
     return f"HTTP {e.response.status_code}" if isinstance(e, httpx.HTTPStatusError) else f"{type(e).__name__} {e}"
 
 
-LISTED_CACHE = "listed_names.json"  # 종목 이름 목록 파일 캐시 (그날만 유효). 받는 데 약 20초 걸린다
-
-
-def _load_listed_cache() -> dict[str, str] | None:
-    """오늘 받아 둔 목록이 있으면 그것을 쓴다 (서버를 다시 켤 때마다 20초씩 기다리지 않게, briefing 판에서 가져옴)."""
-    try:
-        with open(LISTED_CACHE, encoding="utf-8") as f:
-            d = json.load(f)
-        if d.get("day") == date.today().isoformat() and d.get("names"):
-            return d["names"]
-    except (OSError, ValueError):
-        pass
-    return None
-
-
-# 상장사 이름 목록을 하루 한 번만 받아 캐시
+# 상장사 이름 목록을 한 번만 받아 캐시
 def _listed_names() -> dict[str, str]:
-    """DART 상장사 + KRX 종목 목록을 합쳐서 하루 한 번만 받는다 (DART 우선). 받은 목록은 파일에 저장해 재시작에도 쓴다."""
+    """DART 상장사 + KRX 종목 목록을 합쳐서 프로세스당 한 번만 받는다 (DART 우선)."""
     global _listed
     if _listed is None:
-        names = _load_listed_cache()
-        if names is None:
-            names = {}
-            if settings.dart_enabled:
-                try:
-                    names.update(dart.listed_names(settings.dart_api_key))
-                except Exception as e:  # shortcut: 실패하면 재시작 전까지 빈 목록 유지, 재시도 간격 두기로 upgrade
-                    log.warning("DART 상장사 목록 로드 실패: %s", _reason(e))
-            if settings.krx_enabled:
-                try:
-                    for name, code in krx.latest_listed_names(settings.krx_api_key).items():
-                        names.setdefault(name, code)  # DART에 있으면 DART 값을 유지
-                except Exception as e:
-                    log.warning("KRX 종목 목록 로드 실패: %s", _reason(e))
-            if names:
-                try:
-                    with open(LISTED_CACHE, "w", encoding="utf-8") as f:
-                        json.dump({"day": date.today().isoformat(), "names": names}, f, ensure_ascii=False)
-                except OSError as e:
-                    log.warning("종목 목록 캐시 저장 실패: %s", e)
-        _listed = names
+        _listed = {}
+        if settings.dart_enabled:
+            try:
+                _listed.update(dart.listed_names(settings.dart_api_key))
+            except Exception as e:  # shortcut: 실패하면 재시작 전까지 빈 목록 유지, 재시도 간격 두기로 upgrade
+                log.warning("DART 상장사 목록 로드 실패: %s", _reason(e))
+        if settings.krx_enabled:
+            try:
+                for name, code in krx.latest_listed_names(settings.krx_api_key).items():
+                    _listed.setdefault(name, code)  # DART에 있으면 DART 값을 유지
+            except Exception as e:
+                log.warning("KRX 종목 목록 로드 실패: %s", _reason(e))
     return _listed
 
 
@@ -140,13 +115,6 @@ def _mentions(title: str, code: str, name: str) -> bool:
         return bool(NEWS_FILTER[code][1].search(title))
     # 이름 바로 뒤가 숫자면 다른 회사다 ('이마트24'). '삼성전자 3분기'처럼 띄어 쓴 숫자는 괜찮다
     return any(re.search(r"\s*".join(map(re.escape, n.replace(" ", ""))) + r"(?!\d)", title, re.IGNORECASE) for n in _aliases(code, name) if n)
-
-
-# 한글 기사인지 확인 (briefing 판에서 가져옴)
-def _korean(title: str) -> bool:
-    """같은 내용의 영어판 기사는 귀로 듣기 어려워 뺀다. 한글이 글자의 절반이 안 되면 영문으로 본다."""
-    letters = [c for c in title if c.isalpha()]
-    return bool(letters) and sum(1 for c in letters if "가" <= c <= "힣") * 2 >= len(letters)
 
 
 # 며칠 안에 나온 기사인지 확인 (기본 일주일)
@@ -344,9 +312,9 @@ class MarketService:
             else None
         )
         items = await self._cached(f"news:{code}:{query}", 300, real, [])
-        # 종목과 무관하거나, 일주일이 넘었거나, 추천·예측이거나, 영문인 기사는 음성으로 읽지 않는다
+        # 종목과 무관하거나, 일주일이 넘었거나, 추천·예측인 기사는 음성으로 읽지 않는다
         return [i for i in items if _mentions(i.title, code, name) and _is_recent(i.published)
-                and not FORECAST.search(i.title.replace(" ", "")) and _korean(i.title)]
+                and not FORECAST.search(i.title.replace(" ", ""))]
 
     async def move_news(self, code: str, name: str, up: bool) -> NewsItem | None:
         """이 종목이 오른(내린) 것을 다룬 최근 하루 안의 기사."""

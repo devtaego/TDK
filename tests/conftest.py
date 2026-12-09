@@ -11,6 +11,3 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "supabase_key", "")
     monkeypatch.setattr(settings, "elevenlabs_api_key", "")
     monkeypatch.setattr(settings, "anthropic_api_key", "")  # 테스트 문장이 실제 Claude로 나가지 않도록
-    from app.services import market as market_module  # 종목 이름 목록 파일 캐시도 임시 폴더로
-    monkeypatch.setattr(market_module, "LISTED_CACHE", str(tmp_path / "listed_names.json"))
-    monkeypatch.setattr(market_module, "_listed", None)
