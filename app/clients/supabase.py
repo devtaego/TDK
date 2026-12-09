@@ -96,6 +96,18 @@ _NUM_COLS = ("z_score", "raw_return", "stock_return", "excess_return", "index_re
 _anomaly_denied = False  # 표 권한이 없으면 한 번만 남기고 다시 묻지 않는다
 
 
+async def anomaly_universe() -> set[str]:
+    """air.anomaly_universe (마이그레이션 28): 데이터팀 이상치 판정 대상 종목코드 (코스피 보통주 791, 2026-12-09 적재).
+    표가 없거나 권한이 없으면 빈 집합 — 그때 앱은 '코스피 + 끝자리 0' 규칙으로 근사한다."""
+    async with httpx.AsyncClient(**settings.supabase_http) as c:
+        try:
+            rows = await _get(c, "anomaly_universe", [("select", "symbol"), ("universe", "eq.kospi_common")])
+        except httpx.HTTPStatusError as e:
+            log.info("air.anomaly_universe 를 읽지 못함 (%s). 판정 대상은 규칙으로 근사한다", e.response.status_code)
+            return set()
+    return {r["symbol"] for r in rows}
+
+
 def anomalies_readable() -> bool:
     """air.anomaly_signals 를 읽을 수 있나 (한 번 401·403 을 받으면 재시작 전까지 False)."""
     return not _anomaly_denied

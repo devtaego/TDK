@@ -5,7 +5,7 @@ briefing 에만 있던 기능을 backend 코드 모양 그대로 그 위에 다�
 
 - 지금 briefing 브랜치의 `app/`·`tests/`·`requirements.txt`·`.env.example` = backend `03ce48e` + 아래 커밋들
 - 덮어써서 바뀌거나 없어진 briefing 판 파일 50개는 `briefing-legacy/` 에 원래 경로로 있다. 실행·테스트 대상이 아니다(`pytest.ini` testpaths = tests). 합친 뒤 지운다
-- 테스트 316개 통과 (`pytest -q`)
+- 테스트 317개 통과 (`pytest -q`)
 
 backend 로 가져갈 때는 `app/`·`tests/`·`requirements.txt`·`.env.example`·`pytest.ini` 를 그대로 가져가면 된다.
 아래 커밋을 하나씩 보면 무엇이 바뀌었는지 알 수 있다.

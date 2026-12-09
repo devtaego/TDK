@@ -149,6 +149,13 @@ def _team_connected(monkeypatch, mc):
         return []
     monkeypatch.setattr(market, "anomaly_signals", signals)
     monkeypatch.setattr(market, "team_judges", MarketService.team_judges.__get__(market))
+    monkeypatch.setattr(market, "team_universe", _universe(set()))
+
+
+def _universe(codes):
+    async def f():
+        return codes
+    return f
 
 
 def test_no_self_judgment_for_team_universe(monkeypatch):
@@ -169,6 +176,7 @@ def test_no_self_judgment_for_team_universe(monkeypatch):
     monkeypatch.setattr(market, "anomaly_signals", signals)
     monkeypatch.setattr(market, "market_code", kospi)
     monkeypatch.setattr(market, "team_judges", MarketService.team_judges.__get__(market))
+    monkeypatch.setattr(market, "team_universe", _universe(set()))
 
     def anomalies(user):
         b = asyncio.run(briefing.build_briefing(user, "close", mark=False))
@@ -192,3 +200,11 @@ def test_self_judgment_when_team_signals_unreadable(monkeypatch):
     assert asyncio.run(market.team_judges("000660")) is True
     monkeypatch.setattr(supabase, "_anomaly_denied", True)
     assert asyncio.run(market.team_judges("000660")) is False
+
+
+def test_universe_table_decides_team_stocks(monkeypatch):
+    """air.anomaly_universe 를 읽으면 그 목록으로 가린다 (코스피 ETF·리츠가 규칙으로 잘못 잡히지 않게)."""
+    _team_connected(monkeypatch, "001")
+    monkeypatch.setattr(market, "team_universe", _universe({"005930"}))
+    assert asyncio.run(market.team_judges("005930")) is True
+    assert asyncio.run(market.team_judges("000660")) is False  # 코스피·끝자리 0 이지만 목록에 없다
