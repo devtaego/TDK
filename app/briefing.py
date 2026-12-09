@@ -157,7 +157,8 @@ async def anomaly_items(c: Context) -> list[BriefingItem]:
             key = f"anomaly:{h.code}:{trading_day(h.code, clock.now_kst())}"
             sp = speech.anomaly_speech(c.user.mode, h.name, h.change_rate, a, i.delta, key in c.delivered,
                                        "오늘" if is_us(h.code) else c.day)
-            score, title = 50 + abs(a.z) * 5, title + " · 자체 판정"
+            # 팀 판정 점수(team_anomaly.score)와 같은 눈금: 기준값(2.5) 대비 배수, 4배(100점)에서 멈춘다
+            score, title = 50 + min(abs(a.z) / anomaly.Z_THRESHOLD, 4) * 12.5, title + " · 자체 판정"
             extra = {"z": round(a.z, 2), "source": "local", "market_adjusted": a.adjusted}
         # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
         why = cause.explain(h.change_rate, extra["z"] or 0.0, [d for d in discs if d.code == h.code],

@@ -208,3 +208,18 @@ def test_universe_table_decides_team_stocks(monkeypatch):
     monkeypatch.setattr(market, "team_universe", _universe({"005930"}))
     assert asyncio.run(market.team_judges("005930")) is True
     assert asyncio.run(market.team_judges("000660")) is False  # 코스피·끝자리 0 이지만 목록에 없다
+
+
+def test_local_anomaly_score_stops_at_100(monkeypatch):
+    """자체 판정 점수는 팀 판정처럼 기준값(2.5)의 4배(100점)에서 멈춘다. 그 아래는 예전 값(50 + |z| × 5)과 같다."""
+    from app.analysis.anomaly import Anomaly
+    install(monkeypatch)
+
+    def run(z):
+        async def judged(code, rate, hist=None):
+            return Anomaly(z=z, daily_vol=1.0, is_anomaly=True)
+        monkeypatch.setattr(market, "local_anomaly", judged)
+        b = asyncio.run(briefing.build_briefing(f"cap-{z}", "close", mark=False))
+        return next(i.score for i in b.items if i.kind == "anomaly" and i.data["code"] == "000660")
+    assert run(5.0) == 75
+    assert run(10.0) == run(40.0) == 100

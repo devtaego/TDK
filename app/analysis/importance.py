@@ -91,12 +91,6 @@ def schedule_score(stars: int | None) -> float:
     return 10 * stars if stars else 5
 
 
-# 거시 일정의 브리핑 점수
-def schedule_score(stars: int | None) -> float:
-    """달력 별 하나 10점: ★3 30 · ★2 20 · ★1 10. 달력 중요도가 없는 일정(미국 지표 등)은 5 (briefing 브랜치와 같은 값)."""
-    return 10 * stars if stars else 5
-
-
 # 내 종목 공시 일정의 브리핑 점수
 def issuer_schedule_score(base: float, weight: float) -> float:
     """그 공시의 별점 × (1 + 보유 비중), 별 하나 10점 (2026-12-09 사용자 결정, briefing 브랜치와 같은 식).
