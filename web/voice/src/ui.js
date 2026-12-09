@@ -330,6 +330,7 @@ function livePoll(force) {
   if (!API.idxAt || Date.now() - API.idxAt > 60000) { API.idxAt = Date.now(); fetch('/v1/indices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.indices && j.indices.length) { API.idx = j.indices; if (S.screen === 'home') renderPhone(); } }).catch(() => { }); }
   if (!API.glAt || Date.now() - API.glAt > 180000) { API.glAt = Date.now(); fetch('/v1/market/glance?user_id=' + API.user, { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j) { API.glance = j; if (S.screen === 'air') renderPhone(); } }).catch(() => { }); }
   if (!API.schedAt || Date.now() - API.schedAt > 600000) { API.schedAt = Date.now(); fetch('/v1/schedule', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.events) { API.sched = j.events; if (S.screen !== 'talk') renderPhone(); } }).catch(() => { }); }
+  if (!API.wAt || Date.now() - API.wAt > 60000) { API.wAt = Date.now(); fetch('/v1/watch?user_id=' + API.user, { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.quotes) { API.watch = j.quotes; if (S.screen === 'home') renderPhone(); } }).catch(() => { }); }
   fetch('/v1/portfolio', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => {
     API.pfErr = !(j && Array.isArray(j.holdings) && j.holdings.length);
     if (!API.pfErr) { API.pf = true; API.pfAt = Date.now(); try { localStorage.setItem('kiba-hold', JSON.stringify(j.holdings)); } catch (e) { } }
@@ -1613,8 +1614,9 @@ function scrHome() {
   </div>
   <div class="card kynow">
     <div class="kynh"><b>지금 이 순간</b></div>
-    <div class="kynchips"><span class="on">내 종목</span><span>등락률 순</span></div>
-    ${wt ? '<p class="kwait" style="padding:12px 0">불러오는 중…</p>' : mv.length ? mv.map((s, i) => { const c = A.chgAt(s, sn); return `<div class="kynr"><span class="n">${i + 1}</span><span class="av">${av(s)}</span><b>${esc(s.name)}</b><span class="r"><em class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</em><small>${A.won(A.priceAt(s, sn))}</small></span></div>`; }).join('') : '<p class="kempty">보유 종목이 없어요.</p>'}
+    <div class="kynchips" role="tablist">${[['hold', '내 종목'], ['watch', '관심 종목']].map(([k, n]) => `<button role="tab" data-act="nowtab" data-k="${k}" aria-selected="${(S.nowTab || 'hold') === k}" class="${(S.nowTab || 'hold') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${S.nowTab === 'watch' ? (() => { const L = (API.on ? (API.watch || []) : (A.WATCH || []).map(s => ({ code: s.code, name: s.name, price: A.priceAt(s, sn), change_rate: A.chgAt(s, sn) }))).filter(q => isFinite(q.change_rate)).sort((x, y) => Math.abs(y.change_rate) - Math.abs(x.change_rate)).slice(0, 5);
+      return L.length ? L.map((q, i) => { const tap = /^\d[0-9A-Z]{5}$/.test(q.code || ''); return `<${tap ? `button data-order="${esc(q.code)}" aria-label="${esc(q.name)} 주문 화면 열기"` : 'div'} class="kynr"><span class="n">${i + 1}</span><span class="av">${av(q)}</span><b>${esc(q.name)}</b><span class="r"><em class="${cls(q.change_rate)}">${sign(q.change_rate, v => v.toFixed(2) + '%')}</em><small>${A.won(q.price)}</small></span></${tap ? 'button' : 'div'}>`; }).join('') : `<p class="kwait" style="padding:12px 0">${API.on && !API.watch ? '불러오는 중…' : '키바 설정에서 관심 종목을 넣어 주세요.'}</p>`; })() : wt ? '<p class="kwait" style="padding:12px 0">불러오는 중…</p>' : mv.length ? mv.map((s, i) => { const c = A.chgAt(s, sn); return `<div class="kynr"><span class="n">${i + 1}</span><span class="av">${av(s)}</span><b>${esc(s.name)}</b><span class="r"><em class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</em><small>${A.won(A.priceAt(s, sn))}</small></span></div>`; }).join('') : '<p class="kempty">보유 종목이 없어요.</p>'}
   </div>
   </div>
   ${ix ? `<div class="kyidx"><span class="kychip">지수</span><b>${esc(ix.name)}</b><span class="sp" style="flex:1"></span><span class="${cls(ix.change_rate)}">${ix.value.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="${cls(ix.change_rate)}">${sign(ix.change_rate, v => v.toFixed(2) + '%')}</span></div>` : ''}
@@ -1881,7 +1883,7 @@ function scrAir() {
     main = `<div class="card knext kalt"><span class="kchip">${ki('bell', 21)}</span><span style="flex:1"><b>중요 변화 알림</b><span>이상 변동·주요 공시 시 알려드려요</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div>
     <div class="row kwq"><span><b>근무 중엔 진동만</b><small>${esc(S.set.workFrom)} ~ ${esc(S.set.workTo)}</small></span>${tg(S.set.workQuiet, 'opt', 'workQuiet')}</div>
     <div class="ksec kdemo">지금 확인된 변화<button data-act="demoalert">시연용 알림 보기</button></div>
-    ${!S.set.alertOn ? `<div class="card kemptyc"><b>중요 변화 알림이 꺼져 있어요</b><p>위 스위치를 켜면 큰 변화를 알려 드려요.</p></div>` : API.on && !PV.alert && !live.length ? '<p class="kempty">확인하는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => `<div class="card kalc"><span class="kchip${x.kind === 'anomaly' ? (x.up ? ' up' : ' dn') : ''}">${ki(x.kind === 'anomaly' && x.up ? 'trendup' : AIC[x.kind] || 'bell', 21)}</span><div class="tx"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><button class="kplay3" data-pv="alert:${i}" aria-label="${esc(x.title)} 음성으로 듣기">${ki('play', 18)}</button></div>`).join('') : '<p class="kempty">지금은 큰 변화가 없어요.</p>'}`;
+    ${!S.set.alertOn ? `<div class="card kemptyc"><b>중요 변화 알림이 꺼져 있어요</b><p>위 스위치를 켜면 큰 변화를 알려 드려요.</p></div>` : API.on && !PV.alert && !live.length ? '<p class="kempty">확인하는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => `<div class="card kalc"><span class="kchip${x.kind === 'anomaly' ? (x.up ? ' up' : ' dn') : ''}">${ki(x.kind === 'anomaly' && x.up ? 'trendup' : AIC[x.kind] || 'bell', 21)}</span><div class="tx"><b>${x.code && S.set.watchList.map(wlSrv).includes(x.code) && !A.HOLD.some(h => h.code === x.code) ? '<em class="kwtag">관심</em>' : ''}${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><button class="kplay3" data-pv="alert:${i}" aria-label="${esc(x.title)} 음성으로 듣기">${ki('play', 18)}</button></div>`).join('') : '<p class="kempty">지금은 큰 변화가 없어요.</p>'}`;
     PV._alert = it;
   } else {
     const past = pastLoad(), cur = S.talk && S.talk.log.some(m => m.u) ? [{ t0: S.talk.t0, title: S.talk.log.find(m => m.u).u, n: S.talk.log.length, cur: true }] : [];
@@ -2632,6 +2634,7 @@ document.addEventListener('click', e => {
   if (d.wl) { const L = S.set.watchList, i = L.indexOf(d.wl); i >= 0 ? L.splice(i, 1) : L.push(d.wl); S.rows = null; wlSave(); render(); return; }
   if (d.wladd) { const L = S.set.watchList; if (L.length < 10 && !L.includes(d.wladd)) { L.push(d.wladd); S.set.wlNames = Object.assign({}, S.set.wlNames, { [d.wladd]: d.wlname || d.wladd }); S.rows = null; wlSave(); } render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
+  if (d.act === 'nowtab') { S.nowTab = d.k; renderPhone(); return; }
   if (d.order) { openOrder(d.order); return; }
   if (S.order && S.screen === 'order') {
     const o = S.order, s = A.find(o.code);

@@ -427,6 +427,14 @@ async def portfolio():
     }
 
 
+@app.get("/v1/watch", dependencies=[Depends(auth)])
+async def watch(user_id: str = "demo"):
+    """관심 종목 현재가·등락 (홈 '지금 이 순간' 관심 탭)."""
+    wl = storage.get_settings(user_id).watchlist[:10]
+    qs = await asyncio.gather(*(market.quote(c) for c in wl), return_exceptions=True)
+    return {"quotes": [{"code": q.code, "name": q.name, "price": q.price, "change_rate": q.change_rate} for q in qs if q and not isinstance(q, Exception)]}
+
+
 @app.get("/v1/indices", dependencies=[Depends(auth)])
 async def indices():
     """영웅문 홈 아래 지수 띠용 코스피·코스닥 (키움 ka20001, 1분 캐시). 키가 없으면 빈 목록."""
