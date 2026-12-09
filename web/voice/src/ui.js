@@ -745,15 +745,15 @@ function wrecTake(o) {
 }
 function scrWakeRec() {
   const W = S.wrec, N = S.wrecN || {}, k = N.kibaya || 0, o = N.other || 0;
-  const tip = W ? (W.label === 'kibaya' ? '“키바야”라고 한 번 말하고 1초 쉬어 주세요. 거리와 목소리 크기를 조금씩 바꾸면 더 좋아요.' : `아래 말을 한 번 읽고 1초 쉬어 주세요.`) : '';
-  const say = W ? (W.label === 'kibaya' ? '키바야' : WREC_OTHER[W.n % WREC_OTHER.length]) : '';
+  const tip = W ? (W.label === 'background' ? 'TV나 옆 사람 대화처럼 평소 주변 소리를 틀어 두세요. 말소리가 잡힐 때마다 저장돼요. “키바야”는 말하지 마세요.' : W.label === 'kibaya' ? '“키바야”라고 한 번 말하고 1초 쉬어 주세요. 거리와 목소리 크기를 조금씩 바꾸면 더 좋아요.' : `아래 말을 한 번 읽고 1초 쉬어 주세요.`) : '';
+  const say = W ? (W.label === 'background' ? '주변 소리 듣는 중' : W.label === 'kibaya' ? '키바야' : WREC_OTHER[W.n % WREC_OTHER.length]) : '';
   return sb() + `<div class="body set kpad">${kbHead('setup', 'air')}
   <div class="ksec">“키바야” 목소리 녹음</div>
   <div class="card"><b style="font-size:18px;font-weight:800">내 목소리로 더 잘 알아듣게</b><div class="k" style="margin-top:6px">“키바야” 30번, 비슷한 다른 말 15번을 녹음하면 키바가 부르는 소리를 더 정확하게 알아들어요. 녹음한 소리는 키바 서버(맥)에만 저장하고, 호출어 학습에만 써요.</div>
-  <div class="row" style="margin-top:10px"><span>지금까지<br><span class="k">“키바야” ${k}번 · 다른 말 ${o}번${N.model ? ' · 전용 모델 있음' : ''}</span></span></div></div>
+  <div class="row" style="margin-top:10px"><span>지금까지<br><span class="k">“키바야” ${k}번 · 다른 말 ${o}번${N.background ? ' · 주변 소리 ' + N.background + '번' : ''}${N.model ? ' · 전용 모델 있음' : ''}</span></span></div></div>
   ${W ? `<div class="card" aria-live="polite" style="text-align:center"><div class="k">${esc(tip)}</div><div style="font-size:34px;font-weight:800;margin:14px 0 6px">${esc(say)}</div><div style="font-size:18px;font-weight:700;font-variant-numeric:tabular-nums">${W.n} / ${W.goal}</div><div class="k" style="margin-top:6px;min-height:20px">${W.heard ? '들은 말: ' + esc(W.heard) : '듣고 있어요…'}${W.fail ? ' · 저장 실패 ' + W.fail + '번' : ''}</div></div>
   <button class="kbtn w" data-act="wrecstop" style="width:100%">녹음 멈추기</button>`
-    : `<button class="kbtn" data-act="wrec" data-lb="kibaya" style="width:100%">“키바야” 녹음 시작</button><button class="kbtn w" data-act="wrec" data-lb="other" style="width:100%;margin-top:10px">다른 말 녹음 시작</button>`}
+    : `<button class="kbtn" data-act="wrec" data-lb="kibaya" style="width:100%">“키바야” 녹음 시작</button><button class="kbtn w" data-act="wrec" data-lb="other" style="width:100%;margin-top:10px">다른 말 녹음 시작</button><button class="kbtn w" data-act="wrec" data-lb="background" style="width:100%;margin-top:10px">주변 소리 녹음 시작 (TV·옆 사람 말소리)</button>`}
   ${S.note ? `<div class="kinfo" role="status">${ki('info', 15)}${esc(S.note)}</div>` : ''}
   </div>`;
 }
