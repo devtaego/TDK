@@ -62,6 +62,12 @@ def take_tts(chars: int) -> bool:
     return True
 
 
+def tts_left() -> int | None:
+    """오늘 남은 서버 음성 글자 수 (상한 없으면 None)."""
+    lim = settings.daily_tts_chars
+    return max(0, lim - _today()["tts"]) if lim else None
+
+
 def usage() -> dict:
     u = _today()
     return {"llm": u["llm"], "llm_limit": settings.daily_llm_limit, "tts_chars": u["tts"], "tts_limit": settings.daily_tts_chars}

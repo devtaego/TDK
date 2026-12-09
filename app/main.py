@@ -287,7 +287,7 @@ async def speak(body: TTSRequest):
     except Exception as e:
         _logging.getLogger("kiba.timing").warning("tts fail %dms %s", int((_time.monotonic() - t0) * 1000), type(e).__name__)
         # 503은 '서버 음성 없음'(앱이 이번 실행 동안 기기 음성으로 고정), 일시 실패는 502로 이번 문장만 기기 음성
-        raise HTTPException(status_code=503 if not settings.tts_enabled else 502, detail="음성 합성에 실패했어요")
+        raise HTTPException(status_code=503 if isinstance(e, tts.BudgetOut) or not settings.tts_enabled else 502, detail="음성 합성에 실패했어요")
     return Response(content=audio, media_type=tts.media_type(), headers={"Cache-Control": "private, max-age=86400"})
 
 

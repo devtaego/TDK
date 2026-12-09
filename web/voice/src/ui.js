@@ -473,11 +473,11 @@ function sayServer(text, done, again) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   // 목소리 통일: 서버 목소리가 늦어도 기기(여자) 목소리로 바로 넘기지 않고 한 번 더 기다림. 두 번 다 실패할 때만 기기 음성
-  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  /* 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 */ S.speaking = false; if (S.set.voice !== 'device' && /^eleven/.test(API.src.tts || '')) { diag('tts text only'); S.textOnlyAt = Date.now(); healthRetry(); S.spokeAt = Date.now(); setTimeout(() => done && done(), 300); return; } diag('tts device fallback'); say._noSrv = true; say(text, done); say._noSrv = false; };
+  const fall = () => { if (my !== tok) return; if (S.tts503) { S.tts503 = false; S.speaking = false; diag('tts 503 device'); say._noSrv = true; say(text, done); say._noSrv = false; return; }  /* 서버 음성 끝(하루 상한 등): 글자만 두지 않고 기기 목소리로 (12/9 20:09 무음 답) */ if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  /* 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 */ S.speaking = false; if (S.set.voice !== 'device' && /^eleven/.test(API.src.tts || '')) { diag('tts text only'); S.textOnlyAt = Date.now(); healthRetry(); S.spokeAt = Date.now(); setTimeout(() => done && done(), 300); return; } diag('tts device fallback'); say._noSrv = true; say(text, done); say._noSrv = false; };
   const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 7000 : 10000);
   fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify(Object.assign({ text: clean(text), rate: S.set.rate }, /^e:./.test(S.set.voice) ? { speaker: S.set.voice.slice(2) } : {})), signal: ac ? ac.signal : undefined }).then(r => {
     clearTimeout(tmo);
-    if (r.status === 503) { API.tts = false; healthRetry(); }
+    if (r.status === 503) { API.tts = false; S.tts503 = true; API.src.tts = 'device'; healthRetry(); }
     if (!r.ok) throw new Error('tts'); return r.blob();
   }).then(b => {
     if (my !== tok) return;

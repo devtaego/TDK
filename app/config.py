@@ -101,7 +101,10 @@ class Settings(BaseSettings):
         eng = (self.tts_engine or "auto").lower()
         if eng in ("auto", "eleven", "elevenlabs") and self.elevenlabs_api_key:
             from . import tts as _t
-            if not _t.eleven_down():
+            from . import budget as _b
+            left = _b.tts_left()
+            # 하루 글자 상한이 거의 찼으면 일레븐을 건너뜀 → /health가 기기 음성으로 알려 앱이 무음 대신 아이폰 목소리로 읽음 (12/9 20:09)
+            if not _t.eleven_down() and (left is None or left >= 300):
                 return "eleven"
         if eng in ("auto", "clova") and self.ncp_clova_id and self.ncp_clova_secret:
             return "clova"

@@ -141,7 +141,7 @@ async def _eleven(text: str, rate: float, voice: str | None = None) -> bytes:
     audio = _disk_get(key)  # 같은 문장(고정 안내·브리핑 문구)은 디스크에 남겨 다시 쓰기: 비용·지연 없음
     if audio is None:
         if not budget.take_tts(len(text)):
-            raise RuntimeError("하루 음성 글자 상한을 넘었어요")
+            raise BudgetOut("하루 음성 글자 상한을 넘었어요")
         async with httpx.AsyncClient(timeout=httpx.Timeout(8, connect=3)) as c:
             r = await c.post(ELEVEN_URL.format(voice=voice), params={"output_format": settings.eleven_format},
                              headers={"xi-api-key": settings.elevenlabs_api_key},
@@ -175,11 +175,15 @@ def _macos(text: str, rate: float) -> bytes:
             return f.read()
 
 
+class BudgetOut(RuntimeError):
+    """하루 음성 글자 상한 초과: /v1/tts가 503 → 앱은 오늘 남은 시간 기기 음성으로."""
+
+
 async def synthesize(text: str, rate: float = 1.0, speaker: str | None = None) -> bytes:
     if settings.tts_kind == "eleven":
         return await _eleven(_spoken(text), rate, speaker)
     if settings.tts_kind == "clova" and not budget.take_tts(len(_spoken(text))):
-        raise RuntimeError("하루 클로바 음성 글자 상한을 넘었어요")  # /v1/tts가 503 → 앱은 기기 음성으로
+        raise BudgetOut("하루 클로바 음성 글자 상한을 넘었어요")  # /v1/tts가 503 → 앱은 기기 음성으로
     if settings.tts_kind == "macos":
         key = hashlib.sha1(f"macos|{settings.macos_voice}|{rate:.2f}|{_spoken(text)}".encode()).hexdigest()
         if key in _cache:
