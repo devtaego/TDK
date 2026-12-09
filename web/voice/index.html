@@ -1050,6 +1050,8 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .ksil{display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 9px;margin-right:6px;border-radius:13px;background:#f1f2f5;color:#4b5060;font-size:12px;font-weight:700}.ksil svg{width:14px;height:14px}
 .kwq2{margin-top:8px}
 .kadmin{margin-top:18px}.kadmg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kadm{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:64px;padding:10px 12px;border:1px solid var(--k-line);border-radius:14px;background:#fff;font:inherit;text-align:left;color:var(--k-ink)}.kadm b{font-size:14.5px}.kadm small{font-size:12px;color:var(--k-mut);line-height:1.35}.kadm:active{background:#f3f4f6}.kadm.on{border-color:#e5484d;background:#fff5f5}.kadm.on small{color:#c62828}
+.osheet .ocard{position:relative;touch-action:pan-y}.ograb{display:block;width:40px;height:5px;border-radius:3px;background:rgba(127,127,127,.45);margin:-8px auto 12px}.osx{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;opacity:.75}.osx:active{background:rgba(127,127,127,.2)}.ocard h3{padding-right:40px}.opin h3{padding:0 40px}
+body:has(.osheet) .kbdbtn{display:none}
 </style>
 </head>
 <body>
@@ -1738,6 +1740,8 @@ function tone(f, t0, d, v) { const c = AC, o = c.createOscillator(), g = c.creat
 function startRing() { stopRing(); if (!S.sound) return; try { ac(); const once = () => { const t = AC.currentTime; [0, .45].forEach(o => { tone(880, t + o, .32); tone(1320, t + o, .32, .05); }); }; once(); ringT = setInterval(once, 2000); } catch (e) { } }
 function stopRing() { clearInterval(ringT); ringT = null; }
 // 알림 진동: 앱은 진짜 진동(앱 7판, 옛 앱은 묵직한 톡), 웹은 navigator.vibrate. quiet(근무 중·무음 모드)면 '삐삐' 소리 없이 진동만
+// 무음 모드에서 소리 대신 짧은 '톡' 진동 (호출어 알아들음·답 나옴). 진동 모터 패턴(buzz)보다 짧고 약함
+function tick() { try { if (NATIVE && window.webkit.messageHandlers.haptic) window.webkit.messageHandlers.haptic.postMessage('medium'); else if (navigator.vibrate) navigator.vibrate(40); } catch (e) { } }
 function buzz(quiet) { try { if (NATIVE && window.webkit.messageHandlers.haptic) window.webkit.messageHandlers.haptic.postMessage(window.KIBA_APPV >= 7 ? 'vibrate' : 'heavy'); else if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) { } if (quiet || !S.sound || silentNow()) return; try { ac(); const t = AC.currentTime; tone(150, t, .16, .25); tone(150, t + .26, .16, .25); } catch (e) { } }
 
 // ---------- 파형: 소리가 있을 때만 움직임
@@ -2183,7 +2187,7 @@ window.kibaSilent = v => { const was = S.silent; S.silent = !!v; if (was !== S.s
 const silentNow = () => !!S.silent && S.set.followSilent !== false;
 const workNow = () => S.set.workQuiet && (API.on ? inWork(nowHM()) : inWork(S.clock.time));
 function say(text, done) {
-  if (silentNow()) { const T = S.talk, br = T && T.playing && T.segs && T.segs.length; diag('tts silent'); if (!S.silentToast) { S.silentToast = 1; kToast('무음 모드라 소리 없이 글자로 보여 드려요'); } setTimeout(() => done && done(), br ? Math.min(9000, 800 + clean(String(text || '')).length * 110) : 0); return; }  // 브리핑은 읽을 시간만큼 기다렸다 다음 항목
+  if (silentNow()) { const T = S.talk, br = T && T.playing && T.segs && T.segs.length; diag('tts silent'); if (!br || !T.i) tick(); if (!S.silentToast) { S.silentToast = 1; kToast('무음 모드라 소리 없이 글자로 보여 드려요'); } setTimeout(() => done && done(), br ? Math.min(9000, 800 + clean(String(text || '')).length * 110) : 0); return; }  // 브리핑은 읽을 시간만큼 기다렸다 다음 항목
   if (S.typedQuiet && S.set.quietType !== false) { setTimeout(() => done && done(), 0); return; }  // 글자로 물었을 때: 화면으로만 답함 (카드의 '듣기'로 읽기)
   playStart(text); diag('tts start ' + hangul(String(text || '')).length + 'ch' + (S.talk && S.talk.playing ? ' brief i=' + S.talk.i : ''));
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
@@ -2809,7 +2813,7 @@ function wakeFuzzy(t) {
   return -1;
 }
 const wakeRest = t => { const m = t.match(WAKE); if (m) return t.slice(m.index + m[0].length).replace(/^[\s,.!?~]+/, ''); const e = wakeFuzzy(t); return e >= 0 ? t.slice(e).replace(/^[\s,.!?~]+/, '') : null; };
-function chime() { if (!S.sound || silentNow()) return; try { ac(); const t = AC.currentTime; tone(988, t, .12, .08); tone(1319, t + .11, .16, .08); } catch (e) { } }
+function chime() { if (silentNow()) { tick(); return; } if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(988, t, .12, .08); tone(1319, t + .11, .16, .08); } catch (e) { } }
 function sleepWake(quiet) { clearTimeout(awT); clearTimeout(wT); S.awake = false; wbuf = ''; S.interim = ''; if (!quiet && S.talk && !S.speaking) { S.talk.cap = '필요하면 언제든 “키바야”라고 불러 주세요.'; } render(); }
 function wakeHit(rest) {
   bargeIn(); chime(); S.awake = true; wbuf = dropWake(rest || ''); S.noti = null; utterStart();
@@ -3677,6 +3681,7 @@ function adminCard() {
     ${b('admunlock', '주문 잠금 풀기', lk ? `지금 잠김 · ${Math.ceil(lk / 60000)}분 남음` : '비밀번호 5번 틀린 10분 잠금 해제')}
     ${b('admpin', '주문 비밀번호 0000으로', '바꾼 번호를 기본값으로 되돌려요')}
     ${b('admtok', '주문 인증 다시 묻기', '5분 유지 중인 인증을 지금 끝내요')}
+    <button class="kadm" data-opt="pinFixed" aria-pressed="${!S.set.pinFixed}"><b>키패드 숫자 섞기 ${S.set.pinFixed ? '꺼짐' : '켜짐'}</b><small>${S.set.pinFixed ? '1~9, 0 순서로 고정돼 있어요' : '누를 때마다 숫자 위치가 바뀌어요'}</small></button>
   </div>
   <div class="ksec">브리핑·알림</div><div class="kadmg">
     ${[['morning', '아침'], ['lunch', '점심'], ['evening', '퇴근길'], ['night', '취침 전']].filter(([k]) => SL[k]).map(([k, n]) => b('admbrief', n + ' 브리핑 듣기', '시간과 상관없이 바로', ` data-k="${k}"`)).join('')}
@@ -4114,7 +4119,7 @@ const OMOCK = () => API.on && API.src.order === 'mock';  // 모의계좌 주문�
 const OTOK = { t: '', exp: 0, keep: true };
 const oTokOk = () => OTOK.t && Date.now() < OTOK.exp;
 const oHdr = () => ({ 'X-Order-Token': OTOK.t });
-const shuffle10 = () => { const a = [...'0123456789']; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const shuffle10 = () => { if (S.set.pinFixed) return [...'1234567890']; const a = [...'0123456789']; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const AUTHB = () => NATIVE && window.KIBA_APPV >= 7 && window.webkit && webkit.messageHandlers && webkit.messageHandlers.auth;
 // 앱이 Face ID 결과를 돌려줌: ok면 키체인의 번호로 서버 확인, 실패·취소면 숫자판
 window.kibaAuth = (st, v) => {
@@ -4167,19 +4172,34 @@ async function pinSubmit(pin, fromFace) {
 }
 function pinKey(k) {
   const P = S.pinS; if (!P || P.busy || P.face) return;
-  if (k === 'del') { P.pin = P.pin.slice(0, -1); renderPhone(); return; }
+  if (k === 'del' || k === 'clr') { P.pin = k === 'clr' ? '' : P.pin.slice(0, -1); renderPhone(); return; }
   if (P.pin.length >= 4) return;
   P.pin += k; if (!/분 동안/.test(P.msg)) P.msg = ''; renderPhone();
   if (P.pin.length === 4) pinSubmit(P.pin);
+}
+// 아래에서 올라오는 창 공통: 위쪽 손잡이 막대 + 오른쪽 위 닫기(✕). 바깥 어두운 곳 누르기·아래로 끌기·Esc로도 닫힘 (sheetClose)
+const oX = act => `<i class="ograb" aria-hidden="true"></i><button class="osx" data-act="${act}" aria-label="닫기">${ki('x', 20)}</button>`;
+function sheetClose() {
+  if (S.pinS) { if (!S.pinS.busy) pinClose(); return true; }
+  if (S.order && S.order.sheet && S.order.sheet !== 'sending') { S.order.sheet = null; renderPhone(); return true; }
+  return false;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetClose()) e.preventDefault(); });
+{ // 아래로 끌어내려 닫기: 손잡이·제목 쪽에서 시작해 90px 넘게 내리면 닫힘
+  let y0 = null, card = null;
+  document.addEventListener('pointerdown', e => { const c = e.target.closest('.osheet .ocard'); if (!c || e.target.closest('button,input,label') || (c.scrollTop || 0) > 0) return; card = c; y0 = e.clientY; }, { passive: true });
+  document.addEventListener('pointermove', e => { if (y0 == null) return; const dy = Math.max(0, e.clientY - y0); card.style.transform = `translateY(${dy}px)`; card.style.transition = 'none'; }, { passive: true });
+  const end = e => { if (y0 == null) return; const dy = e.clientY - y0, c = card; y0 = null; card = null; c.style.transition = 'transform .18s ease-out'; if (dy > 90 && sheetClose()) return; c.style.transform = ''; };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
 }
 function pinSheet() {
   const P = S.pinS; if (!P) return '';
   const t = { auth: '주문 비밀번호', old: '지금 비밀번호', new1: '새 비밀번호', new2: '새 비밀번호 한 번 더' }[P.mode];
   const sub = P.face ? 'Face ID로 확인하는 중이에요' : { auth: '키바 주문 비밀번호 숫자 4자리를 눌러 주세요', old: '지금 쓰는 주문 비밀번호를 눌러 주세요', new1: '새로 쓸 숫자 4자리를 눌러 주세요. 실제 계좌 비밀번호는 쓰지 마세요', new2: '방금 누른 4자리를 다시 눌러 주세요' }[P.mode];
-  return `<div class="osheet"><div class="ocard opin" role="dialog" aria-label="${t}"><h3>${t}</h3><p class="k">${sub}</p>
+  return `<div class="osheet"><div class="ocard opin" role="dialog" aria-modal="true" aria-label="${t}">${oX('pinx')}<h3>${t}</h3><p class="k">${sub}</p>
     <div class="opdots" aria-label="${P.pin.length}자리 입력됨">${[0, 1, 2, 3].map(i => `<i class="${i < P.pin.length ? 'on' : ''}"></i>`).join('')}</div>
     <p class="opmsg" role="alert">${esc(P.msg || '')}</p>
-    <div class="opkeys${P.face ? ' dim' : ''}">${P.keys.slice(0, 9).map(k => `<button data-opin="${k}">${k}</button>`).join('')}<button data-act="pinx" class="opx">취소</button><button data-opin="${P.keys[9]}">${P.keys[9]}</button><button data-opin="del" class="opx" aria-label="지우기">${ki('cl', 20)}</button></div>
+    <div class="opkeys${P.face ? ' dim' : ''}">${P.keys.slice(0, 9).map(k => `<button data-opin="${k}">${k}</button>`).join('')}<button data-opin="clr" class="opx">전체 삭제</button><button data-opin="${P.keys[9]}">${P.keys[9]}</button><button data-opin="del" class="opx" aria-label="지우기">${ki('cl', 20)}</button></div>
     ${P.mode === 'auth' ? `<label class="opkeep"><input type="checkbox" data-act="okeep" ${OTOK.keep ? 'checked' : ''}> 5분 동안 다시 묻지 않기</label>` : ''}
   </div></div>`;
 }
@@ -4255,15 +4275,15 @@ function scrOrder() {
     </div>
   </div>
   `}
-  ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수(사기)' : '매도(팔기)'} 주문 확인</h3>
+  ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true">${oX('osheetx')}<h3>${buy ? '매수(사기)' : '매도(팔기)'} 주문 확인</h3>
     <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수(사기)' : '매도(팔기)'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>${hotTxt}
     ${OMOCK() ? '<p class="k" style="margin:8px 0 0">모의투자 계좌로 주문이 나가요.</p>' : ''}<div class="obtns"><button data-act="osheetx">취소</button><button class="obtn ${o.side}" data-act="osend">확인</button></div></div></div>` : ''}
   ${S.pinS ? pinSheet() : ''}
   ${o.sheet === 'sending' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>키움 모의계좌로 보내는 중…</h3></div></div>` : ''}
-  ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}
-  ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>${o.cancelled ? '주문을 취소했어요' : '모의계좌에 주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.</p>
+  ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('osheetx')}<h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}
+  ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('osheetx')}<h3>${o.cancelled ? '주문을 취소했어요' : '모의계좌에 주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.</p>
     <div class="obtns">${o.cancelled || o.type === 'market' ? '<button data-act="osheetx">주문 화면</button>' : '<button data-act="ocancel">미체결 취소</button>'}<button class="obtn" style="background:var(--p-acc)" data-act="oback">키바로 돌아가기</button></div></div></div>` : ''}
-  ${o.sheet === 'done' && !o.ordNo ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문 확인까지 끝났어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">시연 화면이라 실제 주문은 나가지 않았어요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.<br>메뉴에서 들어오면 종목 검색부터 시작해야 해요.</p>
+  ${o.sheet === 'done' && !o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('osheetx')}<h3>주문 확인까지 끝났어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">시연 화면이라 실제 주문은 나가지 않았어요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.<br>메뉴에서 들어오면 종목 검색부터 시작해야 해요.</p>
     <div class="obtns"><button data-act="osheetx">주문 화면</button><button class="obtn" style="background:var(--p-acc)" data-act="oback">키바로 돌아가기</button></div></div></div>` : ''}
   </div>`;
 }
@@ -4426,6 +4446,7 @@ function render() { document.documentElement.classList.toggle('easy', isEasy());
 document.addEventListener('toggle', e => { if (e.target.closest && e.target.closest('#scr .ktalk')) S.readHold = true; }, true);
 document.addEventListener('click', e => {
   if (S.screen === 'talk' && e.target.closest('#scr .ktalk') && !e.target.closest('[data-act="mic"],[data-act="talknow"],[data-say],.kbar')) S.readHold = true;
+  if (e.target.classList && e.target.classList.contains('osheet') && sheetClose()) return;
   const b = e.target.closest('button,[data-act]');
   // 키바가 말하는 중에 대화 화면 빈 곳을 톡 누르면 바로 멈추고 듣기 (아이폰은 재생 중 '키바야'를 못 들을 때가 있어 확실한 대체 수단)
   // (없앰) 말하는 중 화면 아무 데나 누르면 끼어들기: 전체 문장 보기·글 읽기 중 실수로 마이크가 켜져서. 멈춤은 '정지', 듣기는 '말하기'·“키바야”로
