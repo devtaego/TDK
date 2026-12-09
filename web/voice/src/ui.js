@@ -204,7 +204,7 @@ const API_MODE = { easy: 'easy', normal: 'normal', pro: 'investor' };
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); return; }
-    API.on = true; API.src = h.sources || {}; if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
+    API.on = true; API.src = h.sources || {}; if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); if (h.diag_text) DIAG_TXT = true; API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
     if (/^eleven/.test(API.src.tts || '')) { try { const v = localStorage.getItem('kiba-ev'); if (v) S.set.voice = v; } catch (e) { } fetch('/v1/tts/voices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.voices) { API.evs = j.voices; API.evDef = j.default; if (S.screen === 'setup') render(); } }).catch(() => { }); }
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
@@ -805,7 +805,7 @@ function whWav(chunks, n, sr) {
    말소리 구간(VAD)을 잡아 끝나면 보내고, 결과를 onFinal로 넘김 → 기존 '키바야' 대기·듣기·이어 듣기 코드가 그대로 동작 */
 // 앱 진단: 서버 로그에 한 줄 남김 (소리·내용은 안 보냄)
 // 진단 기록: 기본은 들은 말 내용을 보내지 않음(한글은 '[n자]'로 가림). ?debug=1 또는 localStorage kiba-debug=1일 때만 앞 12자까지
-const DIAG_TXT = /[?&]debug=1/.test(location.search) || (() => { try { return localStorage.getItem('kiba-debug') === '1'; } catch (e) { return false; } })();
+let DIAG_TXT = /[?&]debug=1/.test(location.search) || (() => { try { return localStorage.getItem('kiba-debug') === '1'; } catch (e) { return false; } })();
 const DIAG_PFX = /^(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log |wake ))/;
 const diagMask = m => { m = String(m); if (DIAG_TXT) return m.replace(/[가-힣A-Za-z][^\n]{12,}/g, x => x.slice(0, 12) + '…'); const k = m.match(DIAG_PFX); if (k) { const tl = (m.match(/\s\[(?:srv|dev|후보)[^\]]*\]$/) || [''])[0], body = m.slice(k[1].length, m.length - tl.length); return k[1] + '[' + body.replace(/\s/g, '').length + '자]' + tl; } return m.replace(/[가-힣][가-힣0-9\s,.?!]*/g, x => '[' + x.replace(/\s/g, '').length + '자]'); };
 function diag(m) { if (!NATIVE || !API.on) return; m = diagMask(m); try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200) }) }).catch(() => { }); } catch (e) { } }
