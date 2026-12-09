@@ -1052,6 +1052,8 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kadmin{margin-top:18px}.kadmg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kadm{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:64px;padding:10px 12px;border:1px solid var(--k-line);border-radius:14px;background:#fff;font:inherit;text-align:left;color:var(--k-ink)}.kadm b{font-size:14.5px}.kadm small{font-size:12px;color:var(--k-mut);line-height:1.35}.kadm:active{background:#f3f4f6}.kadm.on{border-color:#e5484d;background:#fff5f5}.kadm.on small{color:#c62828}
 .osheet .ocard{position:relative;touch-action:pan-y}.ograb{display:block;width:40px;height:5px;border-radius:3px;background:rgba(127,127,127,.45);margin:-8px auto 12px}.osx{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;opacity:.75}.osx:active{background:rgba(127,127,127,.2)}.ocard h3{padding-right:40px}.opin h3{padding:0 40px}
 body:has(.osheet) .kbdbtn{display:none}
+/* 작은 버튼은 모양은 그대로, 누르는 영역만 44px 이상으로 (점검 12/9; .tg·.kkbd2·.omic은 위에 이미 있음) */
+.khsay,.chips button,.ezback{position:relative}.khsay::before,.chips button::before,.ezback::before{content:"";position:absolute;inset:-6px -2px}
 </style>
 </head>
 <body>

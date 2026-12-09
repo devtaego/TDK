@@ -1052,6 +1052,8 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kadmin{margin-top:18px}.kadmg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kadm{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:64px;padding:10px 12px;border:1px solid var(--k-line);border-radius:14px;background:#fff;font:inherit;text-align:left;color:var(--k-ink)}.kadm b{font-size:14.5px}.kadm small{font-size:12px;color:var(--k-mut);line-height:1.35}.kadm:active{background:#f3f4f6}.kadm.on{border-color:#e5484d;background:#fff5f5}.kadm.on small{color:#c62828}
 .osheet .ocard{position:relative;touch-action:pan-y}.ograb{display:block;width:40px;height:5px;border-radius:3px;background:rgba(127,127,127,.45);margin:-8px auto 12px}.osx{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;opacity:.75}.osx:active{background:rgba(127,127,127,.2)}.ocard h3{padding-right:40px}.opin h3{padding:0 40px}
 body:has(.osheet) .kbdbtn{display:none}
+/* 작은 버튼은 모양은 그대로, 누르는 영역만 44px 이상으로 (점검 12/9; .tg·.kkbd2·.omic은 위에 이미 있음) */
+.khsay,.chips button,.ezback{position:relative}.khsay::before,.chips button::before,.ezback::before{content:"";position:absolute;inset:-6px -2px}
 </style>
 </head>
 <body>
@@ -1997,7 +1999,7 @@ function homeToday() {
     ${tiles.length ? `<div class="khts">${tiles.slice(0, 3).map(tile).join('')}</div>` : ''}
     ${up + dn ? `<div class="khb"><div class="khbl"><span class="up">오른 종목 ${up.toLocaleString('ko-KR')}</span><span class="dn">내린 종목 ${dn.toLocaleString('ko-KR')}</span></div><div class="khbar" role="img" aria-label="오른 종목 ${upP}%, 내린 종목 ${100 - upP}%"><i style="width:${upP}%"></i></div></div>` : ''}
     ${th.length ? `<div class="khth"><small>오늘 강한 업종</small>${th.map(t => `<span>${esc(t.name)} <b class="up">${esc(pc(t.rate))}</b></span>`).join('')}</div>` : ''}
-    ${mine.length ? `<div class="khm"><small>내 종목 중 크게 움직인</small>${mine.map(x => `<span><b>${esc(x.s.name)}</b>${x.h ? '' : '<em class="kwtag">관심</em>'}<i class="${cls(x.d)}">${esc(pc(x.d))}</i></span>`).join('')}</div>` : ''}
+    ${mine.filter(x => !x.h).length ? `<div class="khm"><small>관심 종목 중 크게 움직인</small>${mine.filter(x => !x.h).map(x => `<span><b>${esc(x.s.name)}</b><i class="${cls(x.d)}">${esc(pc(x.d))}</i></span>`).join('')}</div>` : ''}
     ${al ? `<button class="khal" data-go="air" data-ktab="alert"><i></i><span>${esc(al.title)}</span>${ki('cr', 16)}</button>` : ''}
     <button class="khnext" data-go="air" data-ktab="brief">${ki('cal', 16)}<span>다음 브리핑 <b>${esc(nextBrief())}</b></span>${ki('cr', 16)}</button>
   </div>`;
@@ -3030,6 +3032,7 @@ async function submit(text, conf) {
   if (raw) { S.rawLog = [raw].concat(S.rawLog || []).slice(0, 5); try { localStorage.setItem('kiba-raw', JSON.stringify(S.rawLog)); } catch (x) { } }  // 진단용: 받아쓰기 원문 5개, 이 기기에만
   if (!text) { if (raw) answer('네, ' + A.ME + ' 님. 말씀하세요.'); return; }  // "키바야"만 들렸으면 질문으로 보내지 않고 다시 듣기
   if (S.screen === 'order' && S.order && !/(왜|뉴스|공시|수익률|브리핑)/.test(text)) { orderVoice(text); return; }
+  if (/(차트|그래프)/.test(text)) { const h = A.findStock(text); if (h && !h.us && h.s && !(S.chart && S.chart.code === h.s.code)) chartLoad(h.s.code, /주봉|주간/.test(text) ? 'w' : /월봉|월간/.test(text) ? 'm' : 'd'); }  // "삼성전자 차트 보여줘" → 답 카드에 차트를 바로 펼침
   const pq = S.pendQ; S.pendQ = null;
   if (pq && S.talk === pq.T && Date.now() - pq.at < 2500 && pq.T.cap === '생각하는 중…') {  // 앞 질문 답을 기다리는 중에 이어 말한 부분: 앞 질문과 합쳐서 다시 물음 (앞 답은 버림)
     const L = pq.T.log; if (L.length && L[L.length - 1].u === pq.text) L.pop(); text = pq.text + ' ' + text; diag('q merge');
@@ -4087,9 +4090,25 @@ function oFill(o, patch, s) {
   if (patch.qty != null) o.qty = Math.max(0, Math.min(patch.qty, oMax(o, s)));
 }
 // 주문 화면 음성 명령: "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로", "주문 넣어"(확인 창만 열기)
-function orderVoice(text) {
+function orderVoice(text, hop) {
   const o = S.order, s = A.find(o.code); if (!s) return;
   text = String(text).replace(/제주/g, '세 주');  // 받아쓰기가 '세 주'를 '제주'로 적는 경우 (주문 화면에서만)
+  // 주문 화면에서 다른 종목 이름을 말하면 그 종목 주문 화면으로 바꾼 뒤 같은 말을 적용 ("콘텐트리중앙 세 주 사 줘")
+  if (!hop) {
+    const side = /(매도|팔)/.test(text) ? 'sell' : /(매수|사\s?줘|살래|사자|살게)/.test(text) ? 'buy' : o.side;
+    const h = A.findStock(text);
+    if (h && !h.us && h.s && h.s.code !== o.code) { openOrder(h.s.code, side); if (S.order && S.order.code === h.s.code) orderVoice(text, 1); return; }
+    const rest = text.replace(/키바야?|[0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|주|개|원|만|천|사\s?줘|살래|팔아\s?줘|팔래|매수|매도|지정가|시장가|현재가|호가|올려|내려|더|빼|줘|로|으로|해|주문|넣어|확인|취소|뒤로|\s/g, '');
+    if (!h && API.on && /[가-힣A-Za-z]{3,}/.test(rest) && /(사|팔|매수|매도|주문)/.test(text)) {
+      o.say = '종목을 찾는 중…'; renderPhone();
+      apiFetch('/v1/stocks/resolve?q=' + encodeURIComponent(text.slice(0, 60))).then(r => r.ok ? r.json() : null).then(j => {
+        if (S.order !== o) return;
+        if (j && j.code && j.code !== o.code && A.addStock(j)) { openOrder(j.code, side); if (S.order && S.order.code === j.code) orderVoice(text, 1); return; }
+        o.say = ''; orderVoice(text, 1);
+      }).catch(() => { if (S.order === o) { o.say = ''; orderVoice(text, 1); } });
+      return;
+    }
+  }
   S.interim = ''; o.heard = text;
   const r = A.orderCmd(text, { easy: isEasy(), side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: API.on ? null : oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()) });
   if (r.act === 'back') { o.say = ''; document.querySelector('[data-act=oback]') && document.querySelector('[data-act=oback]').click(); return; }
