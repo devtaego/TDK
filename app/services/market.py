@@ -7,8 +7,9 @@ import threading
 import time
 from datetime import date, timedelta
 
+from .. import clock
 from ..clients import air_db, calendar, dart, index_fred, krx, news
-from ..analysis import precedent
+from ..analysis import anomaly, precedent
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -196,8 +197,10 @@ def _listed_names() -> dict[str, str]:
                     log.warning("DART 상장사 목록 로드 실패: %r", e)
             if settings.krx_enabled:
                 try:
-                    for name, code in krx.latest_listed_names(settings.krx_api_key).items():
-                        names.setdefault(name, code)  # DART에 있으면 DART 값을 유지
+                    if listed := krx.latest_listed_names(settings.krx_api_key):
+                        # DART에는 상장폐지된 회사('도움', '기린')도 있어 KRX 목록에 있는 코드만 남긴다 (backend 브랜치 수정)
+                        codes = set(listed.values())
+                        names = listed | {n: c for n, c in names.items() if c in codes}
                 except Exception as e:
                     log.warning("KRX 종목 목록 로드 실패: %r", e)
             if names:
@@ -671,8 +674,9 @@ class MarketService:
         if not codes:
             return []
         key = "disc:" + ",".join(sorted(codes))
-        real = (lambda: dart.recent_disclosures(settings.dart_api_key, codes)) if settings.dart_enabled else None
-        return await self._cached(key, 300, real, [])
+        async def real():  # 고유번호를 아는 종목은 회사별로 받는다 (전체 목록은 하루 20쪽이 넘는다)
+            return await dart.recent_disclosures(settings.dart_api_key, codes, await asyncio.to_thread(_corp_codes))
+        return await self._cached(key, 300, real if settings.dart_enabled else None, [])
 
     async def news_for(self, codes_names: list[tuple[str, str]]) -> list[NewsItem]:
         results = await asyncio.gather(*(self.news(c, n) for c, n in codes_names))
@@ -813,11 +817,73 @@ class MarketService:
         real = (lambda: air_db.macro(settings.air_database_url)) if settings.air_db_enabled else None
         return await self._cached("macro", 3 * 3600, real, [])
 
-    async def anomaly_signals(self, codes: list[str], days: int = 3) -> list[dict]:
-        """흐름 5(장마감 후 이상치 판정)가 올린 판정. 아직 적재 전이면 빈 목록."""
-        since = date.today() - timedelta(days=days)
-        real = (lambda: air_db.anomalies(settings.air_database_url, codes, since)) if settings.air_db_enabled else None
-        return await self._cached("anom:" + ",".join(sorted(codes)), 600, real, [])
+    async def market_rates(self) -> list[dict]:
+        """원·달러 환율(서울 외환시장 종가)·국고채 3년·10년 최신값 (팀 AIR DB, ECOS). 30분 재사용."""
+        real = (lambda: air_db.market_rates(settings.air_database_url)) if settings.air_db_enabled else None
+        return await self._cached("market_rates", 1800, real, [])
 
+    # ----- 이상 변동: 데이터팀 판정이 정본, 없으면 자체 판정 (backend 브랜치에서 옮김, 2026-12-09) -----
+    async def anomaly_signals(self, codes: list[str], days: int = 5) -> list[dict]:
+        """데이터팀 이상치 판정(air.anomaly_signals) 최근 days 일. 1분 재사용 (장중 판정이 5분마다 들어온다)."""
+        codes = sorted(c for c in codes if not is_us(c))
+        since = date.today() - timedelta(days=days)
+        real = (lambda: air_db.anomalies(settings.air_database_url, codes, since)) \
+            if settings.air_db_enabled and codes else None
+        return await self._cached(f"anom:{','.join(codes)}:{since}", 60, real, [])
+
+    async def team_judged(self, code: str) -> bool:
+        """데이터팀이 이 종목의 지금 등락을 이미 판정했나. 그러면 판정 행이 없는 것은 '이상 없음'이다.
+        대상 목록에 있어도 그날 팀 결과가 올라오지 않았으면 False (서버가 직접 계산한다)."""
+        if is_us(code) or not settings.air_db_enabled:
+            return False
+        dsn = settings.air_database_url
+        if code not in await self._cached("team_universe", 24 * 3600, lambda: air_db.anomaly_universe(dsn), set()):
+            return False
+        now = clock.now_kst()
+        day, scope = clock.move_day(now), "intraday" if clock.kr_session_at(now) == "regular" else "close"
+        return await self._cached(f"team_ran:{day}:{scope}", 60, lambda: air_db.anomaly_ran(dsn, day, scope), False)
+
+    async def kosdaq_codes(self) -> set[str]:
+        """코스닥 종목코드 (키움 ka10099 mrkt_tp=10). 하루 재사용. 실패하면 빈 집합."""
+        real = (lambda: self.kiwoom.market_codes("10")) if self.kiwoom else None
+        return await self._cached("kosdaq_codes", 24 * 3600, real, set())
+
+    async def market_code(self, code: str) -> str | None:
+        """'001' 코스피 / '101' 코스닥. 코스닥 목록을 못 받으면 None (코스피라고 넘겨짚지 않는다)."""
+        if is_us(code):
+            return None
+        kosdaq = await self.kosdaq_codes()
+        return ("101" if code in kosdaq else "001") if kosdaq else None
+
+    async def index_for(self, code: str) -> IndexQuote | None:
+        """그 종목이 속한 시장 지수 (코스피/코스닥). 모르면 None."""
+        mc = await self.market_code(code)
+        if mc is None:
+            return None
+        name = "코스닥" if mc == "101" else "코스피"
+        return next((i for i in await self.kr_indices() if i.name == name), None)
+
+    async def index_daily(self, market_code: str) -> dict[str, float]:
+        """지수 일봉 {거래일: 종가} (키움 ka20006). 6시간 재사용."""
+        async def real():
+            return dict(await self.kiwoom.index_daily(market_code)) or None
+        return await self._cached(f"idxd:{market_code}", 6 * 3600, real if self.kiwoom else None, {})
+
+    async def local_anomaly(self, code: str, rate: float, hist: list[float] | None = None) -> anomaly.Anomaly:
+        """키바 자체 이상 변동 판정. 데이터팀 β·평소 변동폭이 있으면 β 로 시장 영향을 빼고 3.5배 기준(detect_beta),
+        없으면 지수 등락을 그대로 빼고(detect_adjusted), 지수·날짜 붙은 종가를 못 받으면(미국 종목 포함) 지수를 빼지 않고(detect) 본다."""
+        if not is_us(code) and (mc := await self.market_code(code)):
+            day = clock.move_day(clock.now_kst())
+            real = (lambda: air_db.anomaly_baseline(settings.air_database_url, code, day)) if settings.air_db_enabled else None
+            base, quote = await asyncio.gather(self._cached(f"baseline:{code}:{day}", 3600, real, None), self.index_for(code))
+            if base and quote and base.get("sigma_daily"):
+                return anomaly.detect_beta(base, rate, quote.change_rate)
+            ser, idx = await asyncio.gather(self.series(code), self.index_daily(mc))
+            before = day.strftime("%Y%m%d")
+            if ser and idx and quote:
+                a = anomaly.detect_adjusted([x for x in ser if x[0] < before], idx, rate, quote.change_rate)
+                if a:
+                    return a
+        return anomaly.detect(hist if hist is not None else await self.history(code), rate)
 
 market = MarketService()

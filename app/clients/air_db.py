@@ -4,7 +4,8 @@
 - 예정 일정: air.event_versions (stage='scheduled') + air.events.case_key
 - 일정이 종목에 주는 영향: air.event_instrument_impacts → air.event_sector_impact_profiles (업종 반응, 별점)
 - 기준금리: air.economic_observations (BOK_BASE_RATE)
-- 이상치 판정: air.anomaly_signals (흐름 5가 적재. 2026-12-07 현재 0건)
+- 이상치 판정: air.anomaly_signals (흐름 5 종가·흐름 6 장중), 판정 대상 air.anomaly_universe, 종목별 β·평소 변동폭 air.intraday_baselines
+- 환율·국고채: air.economic_observations (ECOS 일별 시장 지표)
 
 air 스키마는 RLS로 anon 접근이 막혀 있어 서버 측 자격으로만 읽는다. 두 가지 길이 있다.
 - AIR_DATABASE_URL(Postgres 연결 문자열)이 있으면 읽기 전용 트랜잭션으로 SQL 조회
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 import httpx
 
@@ -66,11 +67,25 @@ select (select value from o order by period_end desc limit 1) as now,
           date '1900-01-01')) as since
 """
 
+ANOMALY_COLS = ("signal_id,trade_date,direction,signal_scope,bar_time,time_bucket,z_score,raw_return,stock_return,"
+                "excess_return,index_code,index_return,beta,threshold_on,baseline_scale,param_version,judged_at")
 ANOMALY_SQL = """
-select i.symbol, a.trade_date, a.direction, a.z_score, a.stock_return, a.excess_return, a.index_code
+select i.symbol, """ + ",".join("a." + c for c in ANOMALY_COLS.split(",")) + """
   from air.anomaly_signals a join air.instruments i on i.instrument_id = a.instrument_id
- where i.symbol = any($1::text[]) and a.trade_date >= $2
+ where i.symbol = any($1::text[]) and a.trade_date >= $2 and a.signal_kind = 'price'
  order by a.trade_date desc, abs(a.z_score) desc
+"""
+# 데이터팀 판정 대상 종목 (마이그레이션 28), 종목별 β·평소 변동폭 (21·29), 그날 판정이 올라왔나
+UNIVERSE_SQL = "select symbol from air.anomaly_universe where universe = 'kospi_common'"
+BASELINE_SQL = """
+select b.beta, b.sigma_daily, b.daily_median, b.data_asof, b.last_day
+  from air.intraday_baselines b join air.instruments i on i.instrument_id = b.instrument_id
+ where i.symbol = $1 and b.data_asof < $2 and b.data_asof >= $3
+ order by b.data_asof desc, b.computed_at desc limit 1
+"""
+RAN_SQL = """
+select 1 from air.anomaly_signals
+ where trade_date = $1 and signal_scope = $2 and signal_kind = 'price' and param_version not like 'approx%' limit 1
 """
 
 _pool = None
@@ -136,10 +151,65 @@ async def base_rate(dsn: str) -> dict | None:
     return {"rate": float(r["now"]), "asof": r["asof"], "before": _f(r["before"]), "since": r["since"]}
 
 
+# 이상치 판정 숫자 열 (수익률은 비율: 0.0607 = 6.07%)
+_NUM_COLS = ("z_score", "raw_return", "stock_return", "excess_return", "index_return", "beta",
+             "threshold_on", "baseline_scale")
+
+
+def _anomaly_row(r: dict) -> dict:
+    x = dict(r)
+    x |= {k: _f(r.get(k)) for k in _NUM_COLS}
+    td = r["trade_date"]
+    x["trade_date"] = td if isinstance(td, date) else date.fromisoformat(str(td)[:10])
+    x["signal_scope"] = r.get("signal_scope") or "close"
+    x["bar_time"] = str(r["bar_time"])[:5] if r.get("bar_time") else None
+    return x
+
+
 async def anomalies(dsn: str, codes: list[str], since: date) -> list[dict]:
+    """air.anomaly_signals: 흐름 5(signal_scope='close', 종가·시장모형 β)·흐름 6('intraday', 5분봉) 판정.
+    데이터팀 판정이 정본이고, 서버 자체 판정(analysis/anomaly.py)은 팀 판정이 없을 때만 쓴다. 원인은 판정에 들어 있지 않다."""
     rows = await _fetch(dsn, ANOMALY_SQL, codes, since) if dsn else await _rest_anomaly_rows(codes, since)
-    return [{**r, "z_score": _f(r["z_score"]), "stock_return": _f(r["stock_return"]),
-             "excess_return": _f(r["excess_return"])} for r in rows]
+    out = [_anomaly_row(r) for r in rows]
+    out.sort(key=lambda r: (r["trade_date"], abs(r["z_score"] or 0)), reverse=True)
+    return out
+
+
+async def anomaly_universe(dsn: str) -> set[str]:
+    """데이터팀이 이상 변동을 판정하는 종목코드 (코스피 보통주 약 790개)."""
+    if dsn:
+        return {r["symbol"] for r in await _fetch(dsn, UNIVERSE_SQL)}
+    async with _rest_client() as http:
+        return {r["symbol"] for r in await _Rest(http).get("anomaly_universe", [
+            ("select", "symbol"), ("universe", "eq.kospi_common")])}
+
+
+async def anomaly_baseline(dsn: str, code: str, day: date) -> dict | None:
+    """air.intraday_baselines: day 판정에 쓸 β·평소 변동폭 (day 전날까지 자료로 만든 가장 최근 것). 없으면 None.
+    2주 넘게 갱신되지 않았거나 거래가 멈춘 종목(last_day 가 data_asof 보다 이르다)의 값은 쓰지 않는다."""
+    oldest = day - timedelta(days=14)
+    if dsn:
+        rows = await _fetch(dsn, BASELINE_SQL, code, day, oldest)
+    else:
+        async with _rest_client() as http:
+            rows = await _Rest(http).get("intraday_baselines", [
+                ("select", "beta,sigma_daily,daily_median,data_asof,last_day,instruments!inner(symbol)"),
+                ("instruments.symbol", f"eq.{code}"), ("data_asof", f"lt.{day}"), ("data_asof", f"gte.{oldest}"),
+                ("order", "data_asof.desc,computed_at.desc"), ("limit", "1")])
+    if not rows or str(rows[0]["last_day"])[:10] != str(rows[0]["data_asof"])[:10]:
+        return None
+    return {k: float(rows[0][k] or 0) for k in ("beta", "sigma_daily", "daily_median")}
+
+
+async def anomaly_ran(dsn: str, day: date, scope: str) -> bool:
+    """그날 데이터팀 판정(scope: close·intraday)이 올라왔나. 손으로 넣은 근사값(approx…)은 세지 않는다.
+    shortcut: 표에 이상 변동만 있어 한 건도 없던 날은 '안 돌았다'로 본다. 팀이 실행 기록 표를 올리면 바꾼다."""
+    if dsn:
+        return bool(await _fetch(dsn, RAN_SQL, day, scope))
+    async with _rest_client() as http:
+        return bool(await _Rest(http).get("anomaly_signals", [
+            ("select", "signal_id"), ("trade_date", f"eq.{day}"), ("signal_scope", f"eq.{scope}"),
+            ("signal_kind", "eq.price"), ("param_version", "not.like.approx*"), ("limit", "1")]))
 
 
 # ----- Supabase REST (PostgREST) 읽기: AIR_DATABASE_URL이 없을 때. 위 SQL과 같은 행 모양을 만든다 -----
@@ -259,19 +329,15 @@ async def _rest_anomaly_rows(codes: list[str], since: date) -> list[dict]:
             return []
         try:
             rows = await db.get("anomaly_signals", [
-                ("select", "instrument_id,trade_date,direction,z_score,stock_return,excess_return,index_code"),
-                ("instrument_id", _in(sym)), ("trade_date", f"gte.{since}"), ("order", "trade_date.desc")])
+                ("select", "instrument_id," + ANOMALY_COLS), ("instrument_id", _in(sym)),
+                ("trade_date", f"gte.{since}"), ("signal_kind", "eq.price"), ("order", "trade_date.desc")])
         except httpx.HTTPStatusError as e:
             if e.response.status_code in (401, 403):  # 표 권한이 아직 없음 (GRANT 전). 반복 경고 대신 한 번만 남긴다
                 _anomaly_denied = True
                 log.info("air.anomaly_signals 읽기 권한 없음 (%s). 이상치 판정은 빈 값으로 둔다", e.response.status_code)
                 return []
             raise
-    out = [{"symbol": sym[r["instrument_id"]], "trade_date": _d(r["trade_date"]), "direction": r["direction"],
-            "z_score": r["z_score"], "stock_return": r["stock_return"], "excess_return": r["excess_return"],
-            "index_code": r["index_code"]} for r in rows]
-    out.sort(key=lambda r: (r["trade_date"], abs(r["z_score"] or 0)), reverse=True)
-    return out
+    return [{**{k: v for k, v in r.items() if k != "instrument_id"}, "symbol": sym[r["instrument_id"]]} for r in rows]
 
 
 # ---------- 국내 주요 지표 최신값 (backend 브랜치 macro.py를 옮김, 읽기만) ----------
@@ -308,3 +374,32 @@ async def macro(dsn: str) -> list[dict]:
             if rows:
                 latest[sid] = rows[0]
     return macro_rows(latest)
+
+
+# ---------- 원·달러 환율·국고채 최신값 (backend 브랜치에서 옮김, 2026-12-09) ----------
+# (음성에 읽을 이름, 계열 ID, 단위): ECOS 일별 시장 지표. 환율은 서울 외환시장 15:30 종가, 금리는 금투협 최종호가수익률.
+# 로컬 수집기 air-local/ecos_market 이 평일 09:40·17:40 에 economic_observations 에 올린다
+MARKET_RATE_SERIES = [("원·달러 환율", "KR_USDKRW_CLOSE", "KRW"), ("국고채 3년", "KR_KTB_3Y", "%"),
+                      ("국고채 10년", "KR_KTB_10Y", "%")]
+MARKET_RATE_SQL = """
+select series_id, value, period_end from air.economic_observations
+ where series_id = $1 order by period_end desc, last_observed_at desc limit 1
+"""
+
+
+async def market_rates(dsn: str) -> list[dict]:
+    """[{label, series_id, value, unit, period_end}]. 같은 날 값이 여러 번 올라오면 마지막에 관측된 값. 값이 없는 계열은 뺀다."""
+    out = []
+    for label, sid, unit in MARKET_RATE_SERIES:
+        if dsn:
+            rows = await _fetch(dsn, MARKET_RATE_SQL, sid)
+        else:
+            async with _rest_client() as http:
+                rows = await _Rest(http).get("economic_observations", [
+                    ("select", "series_id,value,period_end"), ("series_id", f"eq.{sid}"),
+                    ("order", "period_end.desc,last_observed_at.desc"), ("limit", "1")])
+        if rows and rows[0].get("value") is not None:
+            pe = rows[0].get("period_end")
+            out.append({"label": label, "series_id": sid, "value": float(rows[0]["value"]), "unit": unit,
+                        "period_end": _d(pe) if isinstance(pe, str) else pe})
+    return out

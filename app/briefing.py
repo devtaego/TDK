@@ -8,13 +8,13 @@ from .speech import tone
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from . import storage
-from .analysis import anomaly, cause, importance, precedent
+from . import clock, storage
+from .analysis import anomaly, cause, importance, precedent, team_anomaly
 from .analysis.impact import portfolio_impacts
 from .schemas import BriefingItem, BriefingResponse, Mode, Slot
-from .services.market import market
+from .services.market import is_us, market
 from .plain import easy_cause, easy_move, plain_disclosure, plain_news, spoken_disclosure
-from .speech import gain, headline, krw_approx, move, pct, signed_krw
+from .speech import gain, headline, krw_approx, market_rates_speech, move, pct, signed_krw
 
 KST = ZoneInfo("Asia/Seoul")
 
@@ -113,7 +113,7 @@ def _signed(rate: float) -> str:
 def before_open(now: datetime | None = None) -> bool:
     """장이 열리기 전(평일 9시 전·주말): 시세의 등락은 지난 거래일 것. 홈 '오늘'과 같은 기준으로 말하려고 시각으로 정함."""
     now = now or datetime.now(KST)
-    return now.weekday() >= 5 or now.hour < 9
+    return clock.move_day(now) != now.astimezone(KST).date()  # 주말·휴장일(휴장일 달력)·9시 전
 
 
 def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str, now: datetime | None = None,
@@ -158,12 +158,60 @@ def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: floa
 
 
 def anomaly_speech(mode: Mode, name: str, rate: float, a: anomaly.Anomaly, delta: float, repeated: bool) -> str:
+    """키바 자체 판정 문장. '자체 판정'이라는 말은 음성에 넣지 않는다 (화면 제목에만)."""
     pre = "앞서 알려드린 대로 " if repeated else ""
+    if a.adjusted:  # 시장 지수 등락(β 또는 지수 그대로)을 뺀 판정
+        if mode == "easy":
+            return (f"{pre}{josa(name)} 오늘 시장 전체 흐름을 빼고 봐도 평소보다 훨씬 크게 "
+                    f"{'올랐어요' if rate > 0 else '떨어졌어요'}. 그래서 내 돈이 {gain(delta)}.")
+        if mode == "investor":
+            return (f"{pre}{name} 이상 변동, {_signed(rate)}, 지수 대비 초과 {_signed(a.excess or 0)}, "
+                    f"평소 초과 변동폭 대비 {abs(a.z):.1f}배, 손익 기여 {signed_krw(delta)}.")
+        return (f"{pre}{josa(name)} {move(rate)}. 시장 움직임을 빼고 봐도 평소 하루 변동폭의 약 "
+                f"{abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}.")
     if mode == "easy":
         return f"{pre}{josa(name)} 오늘 평소보다 훨씬 크게 {'올랐어요' if rate > 0 else '떨어졌어요'}. 그래서 내 돈이 {gain(delta)}."
     if mode == "investor":
         return f"{pre}{name} 이상 변동, {_signed(rate)}, 20일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {signed_krw(delta)}."
     return f"{pre}{josa(name)} {move(rate)}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
+
+
+async def find_anomalies(stocks: list[tuple[str, float]], histories: list[list[float]] | None = None,
+                         slot: str = "") -> dict:
+    """(종목코드, 등락률)들 중 이상 변동만 {코드: 데이터팀 판정 행(dict) 또는 자체 판정(Anomaly)} (backend 브랜치에서 옮김).
+    - 데이터팀 판정(air.anomaly_signals 흐름 5 종가·흐름 6 장중)이 정본. 브리핑(slot 있음)에는 장중 판정을 넣지 않고
+      알림·대화(slot '')에만 쓴다
+    - 팀이 판정을 마친 종목인데 판정 행이 없으면 이상 없음 (market.team_judged)
+    - 나머지는 장중에도 자체 판정: 팀 β·평소 변동폭이 있으면 β만큼 시장 영향을 빼고 3.5배 기준 (market.local_anomaly)"""
+    codes = [c for c, _ in stocks]
+    if not codes:
+        return {}
+    now = clock.now_kst()
+    since = clock.prev_trading_day(now.date())  # 더 오래된 판정은 말하지 않는다
+    if histories is None:
+        histories = await asyncio.gather(*(market.history(c) for c in codes))
+    team = await market.anomaly_signals(codes, days=(now.date() - since).days)
+    day = clock.move_day(now)
+
+    async def judge(code: str, rate: float, hist: list[float]):
+        t = None if is_us(code) else team_anomaly.pick(team, code, day, slot or None, intraday=not slot)
+        if t:
+            return t
+        if await market.team_judged(code):
+            return None
+        a = await market.local_anomaly(code, rate, hist)
+        return a if a.is_anomaly else None
+    got = await asyncio.gather(*(judge(c, r, h) for (c, r), h in zip(stocks, histories)))  # 종목마다 따로 기다리지 않게
+    return {c: a for (c, _), a in zip(stocks, got) if a}
+
+
+def anomaly_parts(a, mode: Mode, name: str, rate: float, delta: float, repeated: bool) -> tuple[str, float, dict]:
+    """판정 하나 → (문장, 점수, 화면 data). 데이터팀 판정(dict)이면 그 문장·점수를 쓴다."""
+    if isinstance(a, dict):
+        return (team_anomaly.speech(a, name, mode, clock.now_kst().date()), team_anomaly.score(a),
+                {"z": a.get("z_score"), "source": "team", "scope": a["signal_scope"], "bar_time": a.get("bar_time")})
+    return (anomaly_speech(mode, name, rate, a, delta, repeated), 50 + abs(a.z) * 5,
+            {"z": round(a.z, 2), "source": "local", "market_adjusted": a.adjusted})
 
 
 def bundle_anomalies(items: list[BriefingItem], mode: Mode, today: str) -> BriefingItem:
@@ -282,6 +330,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         market.kr_schedule(codes),
         market.macro() if "macro" in kinds else asyncio.sleep(0, []),
     )
+    rates = await market.market_rates() if "macro" in kinds else []
     glance_g = await market.market_glance() if "market" in kinds else {}
     for q in watch_quotes:
         if q:
@@ -306,24 +355,24 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     anomaly_keys = {f"anomaly:{c}:{today}" for c in codes}
     alerted = storage.already_delivered(user_id, list(anomaly_keys))
     if "anomaly" in kinds:
-        for imp, hist in zip(impacts_by_code(impacts, codes), histories):
+        found = await find_anomalies([(h.code, h.change_rate) for h in holdings], histories, slot)
+        for imp in impacts_by_code(impacts, codes):
             h = imp.holding
-            a = anomaly.detect(hist, h.change_rate)
-            if a.is_anomaly:
+            a = found.get(h.code)
+            if a:
                 key = f"anomaly:{h.code}:{today}"
                 anomaly_codes.add(h.code)
+                sp, score, extra = anomaly_parts(a, mode, h.name, h.change_rate, imp.delta, key in alerted)
                 # 왜 움직였나: 오늘 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
-                c = cause.explain(h.change_rate, a.z, [d for d in discs if d.code == h.code],
+                c = cause.explain(h.change_rate, extra["z"] or 0.0, [d for d in discs if d.code == h.code],
                                   [n for n in news if n.code == h.code],
                                   [x.change_rate for x in holdings if x.code != h.code])
-                sp = anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, key in alerted)
                 if mode != "investor" or c.kind in ("disclosure", "news"):
                     sp = _end(sp) + " " + (easy_cause(c.kind, c.item.title if c.item else None, c.text, h.name) if mode == "easy" else c.text)
                 item = BriefingItem(
                     key=key, kind="anomaly", title=f"{h.name} {'급등' if h.change_rate > 0 else '급락'}",
-                    score=50 + abs(a.z) * 5, speech=sp,
-                    data={"code": h.code, "change_rate": h.change_rate, "z": round(a.z, 2), "delta": imp.delta,
-                          "cause": c.kind},
+                    score=score, speech=sp,
+                    data={"code": h.code, "change_rate": h.change_rate, "delta": imp.delta, "cause": c.kind, **extra},
                 )
                 items.append(item)
                 if c.kind == "disclosure" and c.item:
@@ -401,10 +450,11 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                                   data={"indices": [i.model_dump() for i in indices]}))
 
     # 국내 주요 지표 (팀 DB에 값이 있을 때만, 아침에)
-    if "macro" in kinds and macro_rows:
-        items.append(BriefingItem(key=f"macro:{today}", kind="macro", title="국내 주요 지표", score=40,
-                                  speech=macro_speech(mode, macro_rows),
-                                  data={"items": [{**r, "period_end": str(r["period_end"])} for r in macro_rows]}))
+    if "macro" in kinds and (macro_rows or rates):
+        sp = " ".join(x for x in (macro_speech(mode, macro_rows), market_rates_speech(rates, mode)) if x)
+        items.append(BriefingItem(key=f"macro:{today}", kind="macro", title="국내 주요 지표", score=40, speech=sp,
+                                  data={"items": [{**r, "period_end": str(r["period_end"])} for r in macro_rows],
+                                        "rates": [{**r, "period_end": str(r["period_end"])} for r in rates]}))
 
     # 관심 종목
     if "watch" in kinds:  # 관심 종목: 한 카드에 종목별 오늘 등락, 크게 움직였고 오늘 공시가 있으면 그 공시 이름 (보유 중인 종목은 뺌)
@@ -493,15 +543,16 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
         asyncio.gather(*(market.history(c) for c in codes)), market.disclosures(codes)
     )
     alerts: list[BriefingItem] = []
-    for imp, hist in zip(impacts_by_code(impacts, codes), histories):
+    found = await find_anomalies([(h.code, h.change_rate) for h in holdings], list(histories))
+    for imp in impacts_by_code(impacts, codes):
         h = imp.holding
-        a = anomaly.detect(hist, h.change_rate)
-        if a.is_anomaly:
+        a = found.get(h.code)
+        if a:
+            sp, score, extra = anomaly_parts(a, mode, h.name, h.change_rate, imp.delta, False)
             alerts.append(BriefingItem(
                 key=f"anomaly:{h.code}:{today}", kind="anomaly",
-                title=f"{h.name} {h.change_rate:+.1f}% 평소보다 큰 움직임", score=50 + abs(a.z) * 5,
-                speech=anomaly_speech(mode, h.name, h.change_rate, a, imp.delta, False),
-                data={"code": h.code, "name": h.name, "change_rate": h.change_rate, "z": round(a.z, 2)},
+                title=f"{h.name} {h.change_rate:+.1f}% 평소보다 큰 움직임", score=score, speech=sp,
+                data={"code": h.code, "name": h.name, "change_rate": h.change_rate, **extra},
             ))
     names = {h.code: h.name for h in holdings}
     for d in discs:

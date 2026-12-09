@@ -61,6 +61,21 @@ def move(rate: float, polite: bool = True) -> str:
     return f"{pct(rate)} {verb}"
 
 
+def rate_level(v: float) -> str:
+    """금리 수준 읽기. 2.905 -> '2.91%' (등락률 pct 와 달리 소수 둘째 자리까지)"""
+    return f"{v:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+def market_rates_speech(rows: list[dict], mode: str = "normal") -> str:
+    """원·달러 환율·국고채 문장. rows: [{label, value, unit}] (market.market_rates).
+    '원·달러 환율 1,432.5원, 국고채 3년 2.91%' 처럼 이름과 값만. 쉬움 모드는 환율만 짧게."""
+    if mode == "easy":
+        fx = next((r for r in rows if r["unit"] == "KRW"), None)
+        return f"1달러는 {fx['value']:,.0f}원 정도예요." if fx else ""
+    parts = [f"{r['label']} {r['value']:,.1f}원" if r["unit"] == "KRW" else f"{r['label']} {rate_level(r['value'])}" for r in rows]
+    return ", ".join(parts) + "." if parts else ""
+
+
 def gain(amount: float) -> str:
     """손익 금액을 서술어로."""
     if abs(amount) < 1:

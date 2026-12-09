@@ -323,6 +323,17 @@ class KiwoomClient:
         rows = d.get("stk_dt_pole_chart_qry", []) or []
         return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if r.get("dt"))
 
+    async def market_codes(self, mrkt_tp: str) -> set[str]:
+        """시장별 상장 종목코드 (ka10099, 0=코스피, 10=코스닥). 이상 변동에서 뺄 시장 지수를 고르는 데 쓴다."""
+        return {_code(str(r.get("code") or "")) for r in await self.stock_list(mrkt_tp) if r.get("code")}
+
+    async def index_daily(self, inds_cd: str) -> list[tuple[str, float]]:
+        """업종(지수) 일봉 ka20006 첫 쪽: (거래일 YYYYMMDD, 종가), 오래된 것부터. 코스피 001, 코스닥 101.
+        종가는 100배 정수로 오지만(데이터팀 09_kiwoom_index_daily) 등락률만 쓰므로 그대로 둔다 (backend 브랜치)."""
+        d = await self._post("/api/dostk/chart", "ka20006", {"inds_cd": inds_cd, "base_dt": date.today().strftime("%Y%m%d")})
+        rows = next((v for v in d.values() if isinstance(v, list)), [])
+        return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if isinstance(r, dict) and r.get("dt"))
+
     async def investor_flow(self, code: str) -> list[dict]:
         """일자별 투자자 순매수 금액(백만원), 최신 → 과거. [{dt, ind, frgn, orgn}]
 

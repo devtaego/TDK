@@ -26,9 +26,16 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
         market.news(code, market.name_of(code)), _soon(market.investor_flow(code), []))
     if not q:
         return {"cause": "none", "text": "", "precedent": None}
-    a = anomaly.detect(hist, q.change_rate)
+    # 브리핑·알림과 같은 이상 변동 기준 (데이터팀 판정 > 팀 β·평소 변동폭 > 지수 차감 > 20일 변동폭). 늦으면 20일 변동폭으로
+    from .briefing import find_anomalies
+    t = (await _soon(find_anomalies([(code, q.change_rate)], [hist]), {})).get(code)
+    if isinstance(t, dict):
+        z = t.get("z_score") or 0.0
+    else:
+        a = t or await _soon(market.local_anomaly(code, q.change_rate, hist), None) or anomaly.detect(hist, q.change_rate)
+        z = a.z
     peers = [h.change_rate for h in holdings if h.code != code]
-    c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, peers)
+    c = cause.explain(q.change_rate, z, [d for d in discs if d.code == code], news, peers)
     text = c.text + "."
     if mode == "easy":  # 쉽게: '공시'·공시 제목 대신 무슨 소식인지 풀어서
         text = easy_cause(c.kind, c.item.title if c.item else None, c.text, q.name) + "."
@@ -42,7 +49,7 @@ async def move_reason(code: str, mode: str = "normal") -> dict:
     if fl:  # 수급은 원인 단정이 아니라 사실로 덧붙인다
         text += " " + fl
     return {"cause": c.kind, "text": text, "precedent": prec.__dict__ if prec else None, "flow": fl,
-            "change_rate": q.change_rate, "name": q.name, "z": round(a.z, 2)}
+            "change_rate": q.change_rate, "name": q.name, "z": round(z, 2)}
 
 
 SCHED_FILTERS = [
