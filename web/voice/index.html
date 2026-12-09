@@ -2484,8 +2484,10 @@ function modelWake(c) {
   // 대기 중엔 모델 점수만으로 깨지 않음 (12/9 실기: 혼자 켜진 소리도 0.88~0.99로 점수만으론 못 가름). 2초 안에 받아쓰기도 '키바야' 비슷한 글자를 적어야 깸(mwFuse).
   // 받아쓰기에 '키바야'가 그대로 적히면 모델 없이도 깸(contHear·wakeHear)
   // 발표자 목소리로 다시 학습한 모델이면 KibaWake.json에 solo 기준을 두고, 0.7초 안에 두 창이 solo 이상이면 받아쓰기 확인 없이 바로 깸 (12/9 단기 개선)
-  const solo = WAKE_THR.solo && c >= WAKE_THR.solo && now - (S.mwSolo || 0) < 700;
-  if (!talking && WAKE_THR.solo && c >= WAKE_THR.solo && !solo) { S.mwSolo = now; }
+  // 12/9 20시 시끄러운 곳: 직접 부른 점수가 0.7~0.88이라 solo 0.90에 못 미치고 받아쓰기도 '키바야'를 못 적어 한 번도 못 깸 → 두 창 ≥0.80 + 받아쓰기 글자(말소리)면 깸 (r2 창 하나 ≥0.80: 다른 말 0.52%, 실제 소음 0.25%, 키바 목소리 0)
+  const soloT = WAKE_THR.solo ? Math.min(WAKE_THR.solo, WAKE_THR.mid || 0.8) : 0;
+  const solo = soloT && c >= soloT && now - (S.mwSolo || 0) < 700;
+  if (!talking && soloT && c >= soloT && !solo) { S.mwSolo = now; }
   // 잡음(박수·문소리·키보드)으로 깨지 않게: solo로 깨려면 앞뒤 1.5초 안에 아이폰 받아쓰기가 글자를 하나라도 적어야 함 (말소리라는 증거). 아직 없으면 1.5초 기다렸다가 글자가 나오면 깸
   if (!talking && solo && now - (S.heardAt || 0) > 1500) { S.mwSolo = 0; S.soloPend = { at: now, c }; diag('ns wake solo wait c=' + c.toFixed(2)); return; }
   if (!talking && solo) { S.mwSolo = 0; diag('ns wake solo c=' + c.toFixed(2)); }
