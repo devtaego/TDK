@@ -83,3 +83,23 @@ def test_stock_info_prefers_consistent_price(monkeypatch):
     k = KiwoomClient.__new__(KiwoomClient)
     q = asyncio.run(k.stock_info("005930"))
     assert q.price == 187000 and q.change_rate == 0.38
+
+
+def test_stocks_resolve_order_words_and_spoken_abbreviation(monkeypatch):
+    """12/9 21:55 '삼성SDS 3주 사줄래'에서 주문 화면이 안 열리던 문제: 키움 이름은 '삼성에스디에스'라 문장에 그대로 없고
+    '사줄래'·'살래'가 주문 말 목록에 없었다. 영문 약자는 읽는 소리로 비교하고, 주문 말은 engine.js ORDV 와 맞춘다."""
+    from fastapi.testclient import TestClient
+    from app import main as m
+    from app.schemas import Quote
+    from app.services import market as mk
+
+    async def fake_quote(code):
+        return Quote(code=code, name="삼성에스디에스", price=150000, change_rate=0.5)
+
+    monkeypatch.setattr(m.market, "quote", fake_quote)
+    monkeypatch.setattr(m.settings, "api_token", "", raising=False)
+    monkeypatch.setattr(mk, "_listed", {"삼성에스디에스": "018260", "삼성전자": "005930"})
+    c = TestClient(m.app)
+    for q in ("뭐 했어? 삼성SDS 3주 사줄래? 응", "삼성SDS 세 주 살래", "삼성SDS 세주 사줘", "삼성SDS 얼마야"):
+        assert c.get("/v1/stocks/resolve", params={"q": q}).json().get("code") == "018260", q
+    assert m._ORDER_WORDS.search("삼성SDS 세 주 살래") and not m._ORDER_WORDS.search("삼성SDS 얼마야")
