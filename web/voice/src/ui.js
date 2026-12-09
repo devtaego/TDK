@@ -435,7 +435,7 @@ function sayServer(text, done, again) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   // 목소리 통일: 서버 목소리가 늦어도 기기(여자) 목소리로 바로 넘기지 않고 한 번 더 기다림. 두 번 다 실패할 때만 기기 음성
-  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  // 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 diag('tts device fallback'); S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
+  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  /* 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 */ diag('tts device fallback'); S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
   const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 7000 : 10000);
   fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify(Object.assign({ text: clean(text), rate: S.set.rate }, /^e:./.test(S.set.voice) ? { speaker: S.set.voice.slice(2) } : {})), signal: ac ? ac.signal : undefined }).then(r => {
     clearTimeout(tmo);
