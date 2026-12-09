@@ -147,7 +147,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_market_glance", "description": "오늘 국내 시장 한눈에: 코스피·코스닥 오른/떨어진 종목 수, 오늘 강한 테마, 시장 전체 외국인·기관 순매수/순매도 1위 종목. '오늘 시장 어때', '뭐가 올랐어', '외국인 시장에서 뭐 샀어'에 쓴다.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러 환율(전 영업일 기준)을 조회한다.",
+    {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러·원·엔(100엔당)·원·유로 환율(전 영업일 기준)을 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string", "description": "선택. 종목명"}}}},
@@ -198,8 +198,10 @@ async def run_tool(name: str, args: dict) -> dict:
         return {**g, "suggested_speech": glance_speech(g, "normal") if g else ""} if g else {"error": "시장 데이터를 가져오지 못했어요"}
     if name == "get_kr_market":
         fx = await market.fx()
+        jp, eu = await market.fx_cross("jpy"), await market.fx_cross("eur")
         return {"indices": [i.model_dump() for i in await market.kr_indices()],
-                "usdkrw": fx.model_dump() if fx else None, "note": "환율은 전 영업일 기준"}
+                "usdkrw": fx.model_dump() if fx else None, "jpykrw_per100": jp.model_dump() if jp else None,
+                "eurkrw": eu.model_dump() if eu else None, "note": "환율은 전 영업일 기준. 엔화는 100엔당 원"}
     if name == "get_schedule":
         code = market.resolve_code(args.get("stock", "")) if args.get("stock") else None
         kr = await upcoming(args.get("stock", ""), code)
@@ -392,6 +394,13 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         why = " 미국 종목의 움직임 이유는 아직 분석하지 않아요." if "왜" in t else ""
         mv = easy_move(q.change_rate) if mode == "easy" else move(q.change_rate)
         return f"{fix}{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {mv}.{why}", ["get_quote"]
+    cross = "jpy" if re.search(r"엔화|엔\s?환율|일본\s?돈|원엔", t) else "eur" if re.search(r"유로", t) else None
+    if cross and not code:
+        fx = await market.fx_cross(cross)
+        if not fx:
+            return ("엔화" if cross == "jpy" else "유로") + " 환율은 지금 가져오지 못했어요. 원·달러 환율은 알려 드릴 수 있어요.", ["get_fx"]
+        unit = "100엔에" if cross == "jpy" else "1유로에"
+        return f"{'원·엔' if cross == 'jpy' else '원·유로'} 환율은 전 영업일 기준 {unit} {fx.value:,.1f}원이고, {move(fx.change_rate)}.", ["get_fx"]
     if any(k in t for k in ["환율", "달러", "원달러", "원화"]) and not code:
         fx = await market.fx()
         if not fx:
@@ -403,15 +412,18 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not want:
             return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]
         if mode == "easy":
-            return " ".join(f"{josa(i.name, '은는')} 오늘 {easy_move(i.change_rate)}." for i in want), ["get_kr_market"]
+            return " ".join(f"{josa(i.name, '은는')} {i.value:,.0f}, 오늘 {move(i.change_rate)}." for i in want), ["get_kr_market"]  # 쉬운 말이어도 지수 값·등락률은 넣음 (12/9 점검)
         return " ".join(f"{josa(i.name, '은는')} {i.value:,.2f}, 오늘 {move(i.change_rate)}." for i in want), ["get_kr_market"]
     if not (code and not market_is_us(code)) and (any(k in t for k in ["미국", "나스닥", "해외", "뉴욕", "s&p"]) or re.search(r"다우(?!기술|데이타|데이터)", t)) and not re.search(r"언제|일정|발표|결정|회의", t):  # '다우기술'은 국내 종목, 일정 질문은 아래 일정으로
         idx = await market.overseas()
         if not idx:
             return "미국 증시 데이터는 아직 연결되어 있지 않아요.", ["get_overseas_market"]
         if mode == "easy":
+            nq = next((i for i in idx if "나스닥" in i.name), None) if "나스닥" in t else None
+            if nq:  # '나스닥 어때'처럼 콕 집어 물으면 그 지수를 숫자와 함께
+                return f"{nq.name} 지수는 어젯밤 {nq.value:,.0f}, {move(nq.change_rate)}.", ["get_overseas_market"]
             avg = sum(i.change_rate for i in idx) / len(idx)
-            return f"미국 주식시장은 어젯밤 전체적으로 {easy_move(avg)}.", ["get_overseas_market"]
+            return f"미국 주식시장은 어젯밤 평균 {move(avg)}.", ["get_overseas_market"]
         return "미국 증시는 " + ", ".join(f"{i.name} {move(i.change_rate, False)}" for i in idx) + "을 기록했어요.", ["get_overseas_market"]
     if "금리" in t and any(k in t for k in ["몇", "얼마", "지금", "현재", "기준금리는", "기준금리가"]) and not any(k in t for k in ["언제", "발표", "결정일", "일정"]):
         br = await market.base_rate()

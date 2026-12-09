@@ -305,3 +305,17 @@ def test_admin_pin_reset(monkeypatch):
     assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 403
     assert client.post("/v1/admin/order-pin-reset").json()["ok"]
     assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 200
+
+
+def test_fx_cross_math(monkeypatch):
+    import asyncio
+    from app.clients import index_fred
+    from app.schemas import IndexQuote
+    vals = {"DEXKOUS": IndexQuote(name="k", value=1400.0, change_rate=0.0), "DEXJPUS": IndexQuote(name="j", value=140.0, change_rate=0.0),
+            "DEXUSEU": IndexQuote(name="e", value=1.1, change_rate=0.0)}
+    async def fake(name, sid, key):
+        return vals[sid]
+    monkeypatch.setattr(index_fred, "fetch_index", fake)
+    jp = asyncio.run(index_fred.fetch_cross("jpy", "k"))
+    eu = asyncio.run(index_fred.fetch_cross("eur", "k"))
+    assert round(jp.value, 1) == 1000.0 and round(eu.value, 1) == 1540.0 and abs(jp.change_rate) < 1e-9

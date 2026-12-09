@@ -30,3 +30,17 @@ async def fetch_index(name: str, series_id: str, api_key: str) -> IndexQuote:
 
 
 FX_SERIES = ("원·달러 환율", "DEXKOUS")  # 1달러당 원화, 전 영업일 기준 (보통 하루 늦게 올라옴)
+
+
+# 엔·유로는 FRED에 원화 직접 시리즈가 없어서 달러 기준 두 시리즈로 계산: 100엔당 원 = 원/달러 ÷ 엔/달러 × 100, 1유로당 원 = 원/달러 × 달러/유로
+FX_CROSS = {"jpy": ("원·엔 환율(100엔당)", "DEXJPUS", "div100"), "eur": ("원·유로 환율", "DEXUSEU", "mul")}
+
+
+async def fetch_cross(kind: str, api_key: str) -> IndexQuote:
+    name, sid, how = FX_CROSS[kind]
+    krw = await fetch_index("krw", FX_SERIES[1], api_key)
+    other = await fetch_index("x", sid, api_key)
+    prev_k, prev_o = krw.value / (1 + krw.change_rate / 100), other.value / (1 + other.change_rate / 100)
+    f = (lambda k, o: k / o * 100) if how == "div100" else (lambda k, o: k * o)
+    now, prev = f(krw.value, other.value), f(prev_k, prev_o)
+    return IndexQuote(name=name, value=now, change_rate=(now / prev - 1) * 100)

@@ -750,6 +750,12 @@ class MarketService:
         n, sid = index_fred.FX_SERIES
         return await self._cached("fx", 3600, lambda: index_fred.fetch_index(n, sid, settings.fred_api_key), None)
 
+    async def fx_cross(self, kind: str) -> IndexQuote | None:
+        """원·엔(100엔당)·원·유로 환율 (FRED, 전 영업일 기준). kind: jpy | eur"""
+        if not settings.fred_enabled or kind not in index_fred.FX_CROSS:
+            return None
+        return await self._cached("fx:" + kind, 3600, lambda: index_fred.fetch_cross(kind, settings.fred_api_key), None)
+
     async def schedule(self) -> list[ScheduleEvent]:
         return await self._cached("schedule", 6 * 3600, lambda: calendar.upcoming_events(settings.fred_api_key), [])
 
