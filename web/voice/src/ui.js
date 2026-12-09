@@ -768,6 +768,8 @@ function modelWake(c) {
   const selfSaid = talking && /[키기]\s?바\s?야/.test(String(S.echoTxt || '').slice(-120));
   if (talking && !selfSaid && c >= 0.55 && c < thr) mwHold();
   // 듣는 중에 다시 "키바야"(연속 호출): 듣기를 처음부터 다시 (받은 조각 버리고 8초 타이머 새로)
+  // 질문하는 도중의 말소리도 모델이 0.8~0.98을 줘서 질문이 계속 버려지던 것(12/9 18:28, 2분에 13번): 받은 글자가 하나도 없고 solo 기준 이상일 때만 다시 듣기
+  if (S.listening && !talking && c >= thr && (buf.trim() || S.interim || c < (WAKE_THR.solo || 0.9))) { if (c >= 0.85 && Date.now() - mwLog > 1000) { mwLog = Date.now(); diag('ns wake relisten skip c=' + c.toFixed(2)); } return; }
   if (S.listening && !talking && c >= thr && S.contOn && Date.now() - (S.wakeAt || 0) > 1500) { S.wakeAt = Date.now(); buf = ''; S.interim = ''; clearTimeout(bufT); clearTimeout(S.contT); S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; if (S.talk) S.talk.cap = '필요하면 다시 “키바야”라고 불러 주세요.'; render(); } }, 8000); diag('ns wake relisten c=' + c.toFixed(2)); renderPhone(); return; }
   // 듣는 중(listening·awake)인데 키바가 다시 말하고 있으면(알림·다음 답이 겹침) 그 '키바야'는 끊기로 받음. 12/9 기록: 'skip talk why=listening' c 0.88~0.95가 31번 버려져 여러 번 불러야 끊기던 주범
   const busy = (S.listening || S.awake) && !whTalking();
@@ -790,6 +792,12 @@ function modelWake(c) {
   else if (!talking) {
     if (now - (S.txPend || 0) < 2000) { S.txPend = 0; diag('ns wake fuse model c=' + c.toFixed(2)); }
     else { S.mwPend = now; diag('ns wake model pend c=' + c.toFixed(2)); return; }
+  }
+  // 말하는 중: 한 창만 넘으면 바로 끊지 않고 0.9초 멈춘 뒤(키바 목소리 없이) 1.5초 안에 다시 기준을 넘으면 끊음. 키바 자기 목소리·알림 문장에 속아 혼자 끊기던 것(12/9 18:28:49 c=0.94)
+  if (talking && whTalking()) {
+    const held = S.mwHeld && now - S.mwHeld < 1500;  // 이미 멈춘 상태(키바 목소리 없음)에서 넘은 점수면 바로 끊음
+    if (!held && now - (S.talkPend || 0) > 1500) { S.talkPend = now; S.mwHeldAt = 0; mwHold(); diag('ns wake talk pend c=' + c.toFixed(2)); return; }
+    S.talkPend = 0;
   }
   mwFire(c, talking);
 }
