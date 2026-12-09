@@ -8,6 +8,7 @@ import Speech
 import LocalAuthentication
 import Security
 import AudioToolbox
+import AppIntents
 
 @main
 struct KIBAApp: App {
@@ -122,6 +123,8 @@ struct KibaWebView: UIViewRepresentable {
                 coord.stt.stop()
             }
         }
+        // 시리에서 넘어온 질문: 웹이 떠 있으면 바로, 아직 안 떴으면 didFinish에서
+        NotificationCenter.default.addObserver(forName: SiriAsk.note, object: nil, queue: .main) { [weak coord = context.coordinator] _ in coord?.pushSiri() }
         wv.load(URLRequest(url: Config.url))
         return wv
     }
@@ -173,7 +176,7 @@ struct KibaWebView: UIViewRepresentable {
                 case "wake": stt.wake.load()  // '키바야' 전용 모델을 서버에서 (다시) 받음
                 case "rec": stt.record(o["on"] as? Bool ?? false)  // 설정 › 호출어 녹음
                 case "aec": stt.echo(o["on"] as? Bool ?? false)  // 설정 › 에코 제거 (앱 5판)
-                case "lm": stt.lm(o["on"] as? Bool ?? true)  // 키바 전용 언어 모델 켜기/끄기 (앱 9판)
+                case "lm": stt.lm(o["on"] as? Bool ?? true, wake: o["wake"] as? Bool)  // 키바 전용 언어 모델 켜기/끄기 (앱 9판)
                 case "lmload": stt.loadLM()
                 case "pace": stt.pace(o["slow"] as? Bool ?? false)  // 편하게 듣기
                 default: stt.stop()
@@ -219,9 +222,17 @@ struct KibaWebView: UIViewRepresentable {
             UIImpactFeedbackGenerator(style: style).impactOccurred()
         }
 
+        func pushSiri() {
+            guard let q = SiriAsk.pending, let web, !web.isLoading else { return }
+            SiriAsk.pending = nil
+            guard let d = try? JSONSerialization.data(withJSONObject: [q]), let j = String(data: d, encoding: .utf8) else { return }
+            web.evaluateJavaScript("window.kibaSiri && window.kibaSiri(\(j)[0])", completionHandler: nil)
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             retry?.invalidate(); retry = nil
             pushMic()  // 새로고침 뒤에도 최신 권한 상태로
+            if SiriAsk.pending != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.pushSiri() } }
             DispatchQueue.main.async { self.parent.offline = false }
         }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed() }
@@ -293,5 +304,43 @@ enum SilentSwitch {
         u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
         d.append("data".data(using: .ascii)!); u32(bytes); d.append(Data(count: bytes))
         return d
+    }
+}
+
+
+// ---------- 시리로 키바 부르기 (앱 9판): "시리야, 키바에게 물어보기" → 시리가 질문을 받아 앱을 열고 키바 대화로 넘김.
+// 애플의 진짜 호출어(기기 전용 칩)를 쓰므로 '키바야' 모델이 안 될 때 시연 보험. 주문은 하지 않음 (질문만 전달)
+enum SiriAsk {
+    static var pending: String?
+    static let note = Notification.Name("KibaSiriAsk")
+    static func deliver(_ q: String) {
+        pending = q
+        DispatchQueue.main.async { NotificationCenter.default.post(name: note, object: nil) }
+    }
+}
+
+@available(iOS 16.0, *)
+struct AskKibaIntent: AppIntent {
+    static var title: LocalizedStringResource = "키바에게 물어보기"
+    static var description = IntentDescription("키바를 열고 질문을 바로 전합니다")
+    static var openAppWhenRun: Bool = true
+    @Parameter(title: "질문", requestValueDialog: IntentDialog("무엇을 물어볼까요?"))
+    var question: String?
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        SiriAsk.deliver(question ?? "")
+        return .result()
+    }
+}
+
+@available(iOS 16.0, *)
+struct KibaShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: AskKibaIntent(), phrases: [
+            "\(.applicationName)에게 물어보기",
+            "\(.applicationName) 열어 줘",
+            "\(.applicationName)야",
+            "Ask \(.applicationName)"
+        ], shortTitle: "키바에게 물어보기", systemImageName: "waveform")
     }
 }

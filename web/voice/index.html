@@ -2218,6 +2218,8 @@ function playStart(text) { S.play = { t0: Date.now(), dur: Math.max(1.2, clean(S
 function playFix(sec) { if (!S.play || !isFinite(sec) || sec <= 0) return; S.play = { t0: Date.now(), dur: sec }; document.querySelectorAll('#scr .kfill').forEach(b => { b.style.setProperty('--pd', sec.toFixed(2) + 's'); b.style.setProperty('--pe', '0s'); b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; }); }
 const fillAttr = () => { const P = S.play; if (!P || !S.speaking) return ''; return ` style="--pd:${P.dur.toFixed(2)}s;--pe:-${Math.min(P.dur, (Date.now() - P.t0) / 1000).toFixed(2)}s"`; };
 // 아이폰 무음 모드(앱 7판이 무음 스위치를 알려 줌): 무음이면 키바도 소리 없이 글자로만 (설정 › '무음 모드 따르기', 기본 켬)
+// 시리에서 넘어온 질문 (앱 9판 "시리야, 키바에게 물어보기"): 질문이 있으면 바로 묻고, 없으면 듣기 시작
+window.kibaSiri = q => { try { q = String(q || '').trim(); diag('siri ' + (q ? 'ask' : 'open')); S.noti = null; if (!S.talk) openTalk(null); S.screen = 'talk'; if (q) submit(q); else { S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); } render(); } catch (e) { diag('siri err ' + e); } };
 window.kibaSilent = v => { const was = S.silent; S.silent = !!v; if (was !== S.silent) { diag('silent ' + S.silent); renderPhone(); } };
 const silentNow = () => !!S.silent && S.set.followSilent !== false;
 const workNow = () => S.set.workQuiet && (API.on ? inWork(nowHM()) : inWork(S.clock.time));

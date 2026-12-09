@@ -39,6 +39,7 @@ final class NativeSTT {
     // 키바 전용 언어 모델 (iOS 17+, 앱 9판): 서버 /v1/stt/lm의 종목·질문 문장으로 기기 안에서 만들어 기기 안 받아쓰기에 붙임
     private var lmConfig: Any?
     private var lmOn = true
+    private var lmWake = true  // 대기 중 받아쓰기에도 전용 언어 모델 (웹 cmd lm의 wake)
     private var slow = false  // 편하게 듣기: 말 끝을 두 배 더 기다림 (중장년, 앱 9판)  // 웹 관리자에서 끄고 켬 (인식 측정 전후 비교)
     private var aec = false  // 에코 제거(voice processing): 키바 목소리를 마이크에서 빼서 말하는 중 "키바야"를 더 잘 들음. 웹 설정으로 켬
 
@@ -125,8 +126,9 @@ final class NativeSTT {
 
     func pace(_ s: Bool) { slow = s }
 
-    func lm(_ want: Bool) {
+    func lm(_ want: Bool, wake: Bool? = nil) {
         lmOn = want
+        if let wake { lmWake = wake }
         send(["type": "lm", "state": lmConfig == nil ? "none" : (want ? "ready" : "off")])
         if on && last.isEmpty { silence?.invalidate(); newTask() }
     }
@@ -232,7 +234,9 @@ final class NativeSTT {
         let lmReady = lmOn && lmConfig != nil && rec.supportsOnDeviceRecognition
         let useSrv = srv && srvErrs < 2 && !lmReady  // 전용 언어 모델이 있으면 질문도 기기 안에서 (종목 이름을 배운 모델)
         if !useSrv && rec.supportsOnDeviceRecognition && errs < 4 { r.requiresOnDeviceRecognition = true }  // 기기 안에서 처리: 빠르고 1분 제한 없음
-        if #available(iOS 17.0, *), lmReady, r.requiresOnDeviceRecognition, let c = lmConfig as? SFSpeechLanguageModel.Configuration {
+        // '키바야' 대기(기기 안)에도 전용 언어 모델을 붙임: 모델 문장에 '키바야'가 가장 큰 가중치로 들어 있어 받아쓰기가 '키바야'로 적을 확률이 오름 (대기 깨우기는 모델 점수+받아쓰기 글자가 같이 맞아야 함)
+        let lmWakeReady = !srv && lmWake && lmConfig != nil
+        if #available(iOS 17.0, *), lmReady || lmWakeReady, r.requiresOnDeviceRecognition, let c = lmConfig as? SFSpeechLanguageModel.Configuration {
             r.customizedLanguageModel = c
         }
         if useSrv { r.taskHint = .search }  // 짧은 질문 위주
