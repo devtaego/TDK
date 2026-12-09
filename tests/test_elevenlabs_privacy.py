@@ -60,7 +60,7 @@ def test_only_public_briefing_items_leave(sent, mode):
             assert say(i["speech"]) == (b"eleven" if i["kind"] in PUBLIC_KINDS else b"local"), i["kind"]
     for a in client.get("/v1/alerts", params={"mark": False}).json()["alerts"]:
         assert say(a["speech"]) == b"local"
-    assert kinds >= PUBLIC_KINDS | {"summary", "anomaly", "impact", "disclosure", "news", "watch", "weekly"}
+    assert kinds >= PUBLIC_KINDS | {"summary", "anomaly", "impact", "disclosure", "watch", "weekly"}
 
 
 @pytest.mark.parametrize("question, where", [

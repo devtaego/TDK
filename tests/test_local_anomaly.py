@@ -211,7 +211,7 @@ def test_universe_table_decides_team_stocks(monkeypatch):
 
 
 def test_local_anomaly_score_stops_at_100(monkeypatch):
-    """자체 판정 점수는 팀 판정처럼 기준값(2.5)의 4배(100점)에서 멈춘다. 그 아래는 예전 값(50 + |z| × 5)과 같다."""
+    """자체 판정 세기는 팀 판정처럼 기준값(2.5)의 4배에서 멈춘다 (priority.anomaly)."""
     from app.analysis.anomaly import Anomaly
     install(monkeypatch)
 
@@ -221,5 +221,17 @@ def test_local_anomaly_score_stops_at_100(monkeypatch):
         monkeypatch.setattr(market, "local_anomaly", judged)
         b = asyncio.run(briefing.build_briefing(f"cap-{z}", "close", mark=False))
         return next(i.score for i in b.items if i.kind == "anomaly" and i.data["code"] == "000660")
-    assert run(5.0) == 75
-    assert run(10.0) == run(40.0) == 100
+    assert run(5.0) < run(10.0) == run(40.0) <= 100
+
+
+def test_priority_follows_portfolio():
+    """같은 사건이면 많이 가진 종목이 위로. 회사 상태가 바뀌는 공시는 조금 가져도 일반 공시보다 위. 자산 요약을 넘는 항목은 없다."""
+    from app.analysis import priority as p
+    assert p.anomaly(5, 2.5, 0.30) > p.anomaly(5, 2.5, 0.02)
+    assert p.anomaly(100, 2.5, 1.0) == 100
+    assert p.disclosure(0.7, 0.30) > p.disclosure(0.7, 0.02)
+    assert p.disclosure(1.0, 0.0) > p.disclosure(0.99, 1.0)
+    assert p.disclosure(1.0, 1.0) < p.SUMMARY
+    assert p.overseas(0.5) > p.overseas(0.0)
+    assert p.macro_schedule(3, 0.4) > p.macro_schedule(3, 0.0) == 30
+    assert p.watch(-8) > p.watch(0.5)

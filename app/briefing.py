@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from . import clock, speech, storage
 from .market_calendar import last_trading_day
-from .analysis import anomaly, cause, event_impact, importance, precedent, team_anomaly
+from .analysis import anomaly, cause, event_impact, importance, precedent, priority, team_anomaly
 from .analysis.impact import Impact, portfolio_impacts, total_profit_rate
 from .clients.supabase import sector_name
 from .schemas import BriefingItem, BriefingResponse, NewsItem, Quote, ScheduleEvent, Slot, UserSettings
@@ -21,10 +21,11 @@ KST = ZoneInfo("Asia/Seoul")
 
 # 시간대별로 어떤 정보를 넣을지 (기획서 5. 이용 상황 표 기준)
 SLOT_KINDS: dict[str, list[str]] = {
-    "morning": ["overseas", "macro", "summary", "anomaly", "disclosure", "news", "schedule"],
-    "lunch": ["summary", "anomaly", "impact", "disclosure", "news"],
-    "close": ["summary", "anomaly", "impact", "disclosure", "news"],
-    "night": ["overseas", "watch", "disclosure", "news"],
+    # 뉴스는 브리핑 항목으로 읽지 않는다 (12-09). 이상 변동의 근거(cause)로만 쓴다. 점수는 analysis/priority.py
+    "morning": ["overseas", "macro", "summary", "anomaly", "disclosure", "schedule"],
+    "lunch": ["summary", "anomaly", "impact", "disclosure"],
+    "close": ["summary", "anomaly", "impact", "disclosure"],
+    "night": ["overseas", "watch", "disclosure"],
     "weekend": ["weekly", "disclosure", "schedule"],
 }
 GREETING = {
@@ -129,7 +130,7 @@ async def summary_items(c: Context) -> list[BriefingItem]:
         return []
     rate = total_profit_rate([i.holding for i in c.impacts])
     return [BriefingItem(
-        key=f"summary:{c.today}:{c.slot}", kind="summary", title="내 자산 요약", score=100,
+        key=f"summary:{c.today}:{c.slot}", kind="summary", title="내 자산 요약", score=priority.SUMMARY,
         speech=speech.summary_speech(c.user.mode, c.total, c.day_delta, rate, c.slot, c.day),
         data={"total": c.total, "day_delta": c.day_delta, "profit_rate": round(rate, 2)})]
 
@@ -150,15 +151,16 @@ async def anomaly_items(c: Context) -> list[BriefingItem]:
         title = f"{h.name} {'급등' if h.change_rate > 0 else '급락'}"
         if isinstance(a, dict):  # 데이터팀 판정
             key = f"anomaly:{h.code}:{a['trade_date']}"
-            sp, score = team_anomaly.speech(a, h.name, c.user.mode, date.today()), team_anomaly.score(a)
+            sp = team_anomaly.speech(a, h.name, c.user.mode, date.today())
+            score = priority.anomaly(a.get("z_score") or 0, a.get("threshold_on") or 3.5, i.weight)
             extra = {"z": a.get("z_score"), "source": "team", "scope": a["signal_scope"], "bar_time": a.get("bar_time"),
                      "signal": {k: str(v) if isinstance(v, date) else v for k, v in a.items()}}
         else:
             key = f"anomaly:{h.code}:{trading_day(h.code, clock.now_kst())}"
             sp = speech.anomaly_speech(c.user.mode, h.name, h.change_rate, a, i.delta, key in c.delivered,
                                        "오늘" if is_us(h.code) else c.day)
-            # 팀 판정 점수(team_anomaly.score)와 같은 눈금: 기준값(2.5) 대비 배수, 4배(100점)에서 멈춘다
-            score, title = 50 + min(abs(a.z) / anomaly.Z_THRESHOLD, 4) * 12.5, title + " · 자체 판정"
+            # 팀 판정과 같은 눈금: 기준값(2.5) 대비 배수 + 보유 비중
+            score, title = priority.anomaly(a.z, anomaly.Z_THRESHOLD, i.weight), title + " · 자체 판정"
             extra = {"z": round(a.z, 2), "source": "local", "market_adjusted": a.adjusted}
         # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
         why = cause.explain(h.change_rate, extra["z"] or 0.0, [d for d in discs if d.code == h.code],
@@ -180,7 +182,7 @@ async def anomaly_items(c: Context) -> list[BriefingItem]:
 async def impact_items(c: Context) -> list[BriefingItem]:
     return [BriefingItem(
         key=f"impact:{i.holding.code}:{c.today}:{c.slot}", kind="impact",
-        title=f"{i.holding.name} {speech.move(i.holding.change_rate, False)}", score=30 + i.share_of_move * 20,
+        title=f"{i.holding.name} {speech.move(i.holding.change_rate, False)}", score=priority.impact(i.share_of_move),
         speech=speech.impact_speech(c.user.mode, i.holding.name, i.holding.change_rate, i.delta, i.weight,
                                     "오늘" if is_us(i.holding.code) else c.day),
         data={"code": i.holding.code, "change_rate": i.holding.change_rate, "delta": i.delta, "weight": i.weight},
@@ -191,13 +193,14 @@ async def impact_items(c: Context) -> list[BriefingItem]:
 def _article_items(c: Context, articles: list[NewsItem]) -> list[BriefingItem]:
     out = []
     for n in articles:
-        name, sc = c.names.get(n.code, n.code), importance.score(n, c.weights.get(n.code, 0.0))
+        w = c.weights.get(n.code, 0.0)
+        name, sc, base = c.names.get(n.code, n.code), importance.score(n, w), importance.base_score(n)
         is_disc = n.source == "disclosure"
         say = speech.disclosure_speech if is_disc else speech.news_speech
         out.append(BriefingItem(
             # 공시는 접수일까지 넣어, 며칠 뒤 같은 제목으로 나온 새 공시를 놓치지 않는다
             key=f"{n.source}:{n.code}:{n.title}" + (f":{n.published}" if is_disc else ""), kind=n.source, title=f"[{'공시' if is_disc else '뉴스'}] {name}",
-            score=20 + sc * 30 if is_disc else 10 + sc * 20, speech=say(c.user.mode, name, n.title),
+            score=priority.disclosure(base, w) if is_disc else 10 + sc * 20, speech=say(c.user.mode, name, n.title),
             data={"code": n.code, "title": n.title, "url": n.url, "importance": sc}))
     return sorted((i for i in out if i.key not in c.delivered), key=lambda i: i.score, reverse=True)
 
@@ -240,7 +243,8 @@ async def news_items(c: Context) -> list[BriefingItem]:
 # 미국 증시
 async def overseas_items(c: Context) -> list[BriefingItem]:
     indices = await market.overseas()
-    return [BriefingItem(key=f"overseas:{c.today}:{c.slot}", kind="overseas", title="미국 증시", score=90,
+    us = sum(w for code, w in c.weights.items() if is_us(code))  # 미국 종목을 가진 만큼 위로
+    return [BriefingItem(key=f"overseas:{c.today}:{c.slot}", kind="overseas", title="미국 증시", score=priority.overseas(us),
                          speech=speech.overseas_speech(c.user.mode, indices),
                          data={"indices": [i.model_dump() for i in indices]})] if indices else []
 
@@ -253,7 +257,7 @@ async def macro_items(c: Context) -> list[BriefingItem]:
     sp = speech.macro_speech(rows) if rows else ""
     if rates:
         sp = (sp + " " if sp else "") + speech.public(speech.market_rates_speech(rates) + ".")
-    return [BriefingItem(key=f"macro:{c.today}", kind="macro", title="국내 주요 지표", score=40, speech=sp,
+    return [BriefingItem(key=f"macro:{c.today}", kind="macro", title="국내 주요 지표", score=priority.MACRO, speech=sp,
                          data={"items": [{"label": r[0], "value": r[1], "period_end": str(r[2]) if len(r) > 2 and r[2] else None}
                                          for r in rows],
                                "rates": [{"label": n, "value": v, "unit": u} for n, v, u in rates]})]
@@ -261,7 +265,7 @@ async def macro_items(c: Context) -> list[BriefingItem]:
 
 # 관심 종목 시세
 async def watch_items(c: Context) -> list[BriefingItem]:
-    return [BriefingItem(key=f"watch:{q.code}:{c.today}", kind="watch", title=f"관심 {q.name}", score=8,
+    return [BriefingItem(key=f"watch:{q.code}:{c.today}", kind="watch", title=f"관심 {q.name}", score=priority.watch(q.change_rate),
                          speech=f"관심 종목 {speech.josa(q.name, '은는')} {'오늘' if is_us(q.code) else c.day} "
                                 f"{speech.move(q.change_rate)}.",
                          data=q.model_dump()) for q in c.watch]
@@ -288,7 +292,7 @@ async def weekly_items(c: Context) -> list[BriefingItem]:
     delta = sum(w[2] for w in weekly)
     best, worst = max(weekly, key=lambda w: w[1]), min(weekly, key=lambda w: w[1])
     return [BriefingItem(
-        key=f"weekly:{c.today}", kind="weekly", title="이번 주 자산 변화", score=95,
+        key=f"weekly:{c.today}", kind="weekly", title="이번 주 자산 변화", score=priority.WEEKLY,
         speech=(f"이번 주 자산은 {speech.gain(delta)}. "
                 f"가장 강했던 종목은 {speech.josa_ro(best[0])}, {speech.move(best[1])}. "
                 f"가장 약했던 종목은 {speech.josa_ro(worst[0])}, {speech.move(worst[1])}."
@@ -325,16 +329,21 @@ def issuer_reaction(ev: ScheduleEvent, table) -> dict:
     return {"level": best.level, "times": best.relative, "text": text}
 
 
-# 가까운 경제 일정 2건. 거시 일정은 달력 별 × 10, 내 종목 공시 일정은 그 공시의 별점 × (1 + 보유 비중) × 10
+# 가까운 경제 일정 2건. 거시 일정은 달력 별 × 10 × (1 + 반응 업종 보유 비중), 내 종목 공시 일정은 그 공시의 별점 × (1 + 보유 비중) × 10
 async def schedule_items(c: Context) -> list[BriefingItem]:
     evs = await market.schedule(codes=[i.holding.code for i in c.impacts])
     mine = sorted({code for ev in evs for code in ev.codes})
     table = await market.disclosure_table(mine) if mine else None
     weights = {i.holding.code: i.weight for i in c.impacts}
 
+    def exposed(ev: ScheduleEvent) -> float:
+        hit = {i["code"] for i in event_impact.ranked({"impacts": ev.impacts})
+               if i["status"] == "ready" and i["reaction"] >= event_impact.TWO_STAR_MULTIPLE}
+        return sum(weights.get(code, 0.0) for code in hit)
+
     def score(ev: ScheduleEvent) -> float:
-        if not ev.codes:
-            return importance.schedule_score(ev.stars)  # 거시 일정: 달력 별 × 10, 별을 모르는 미국 일정 5
+        if not ev.codes:  # 거시 일정: 달력 별 × 10 × (1 + 과거에 뚜렷이 반응한 업종의 내 보유 비중)
+            return priority.macro_schedule(ev.stars, exposed(ev))
         return max(importance.issuer_schedule_score(issuer_base(ev, code, table), weights.get(code, 0.0))
                    for code in ev.codes)
 

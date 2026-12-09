@@ -42,12 +42,6 @@ def pick(rows: list[dict], code: str, today: date, slot: str | None = None, intr
     return None
 
 
-def score(row: dict) -> float:
-    """브리핑·알림 정렬 점수. 기준값 대비 몇 배 넘었나로 본다 (k 가 시간대·규모군마다 달라 |z| 만으로는 비교가 안 된다)."""
-    z, k = abs(row.get("z_score") or 0), row.get("threshold_on") or 3.5
-    return 50 + min(z / k, 4) * 12.5
-
-
 def pct(v: float | None) -> str:
     return "" if v is None else f"{v * 100:+.2f}%"
 

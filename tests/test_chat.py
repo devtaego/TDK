@@ -109,8 +109,8 @@ def test_critical_disclosure_of_tiny_holding_comes_before_others(monkeypatch):
     for name, fn in (("holdings", holdings), ("disclosures", disclosures), ("macro", macro)):
         monkeypatch.setattr(market, name, fn)
     items = asyncio.run(build_briefing("critical-test", "morning", mark=False)).items
-    assert [i.kind for i in items[:3]] == ["summary", "overseas", "disclosure"]
-    assert "거래정지" in items[2].speech
+    assert [i.kind for i in items[:2]] == ["summary", "disclosure"]  # 미국 종목이 없으면 미국 증시는 아래로
+    assert "거래정지" in items[1].speech
 
 
 def test_critical_score_always_beats_normal():

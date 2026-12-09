@@ -34,4 +34,5 @@ def test_morning_schedule_item_adds_sector_reaction(monkeypatch):
     monkeypatch.setattr(market, "schedule", schedule)
     r = asyncio.run(briefing.build_briefing("demo", "morning", mark=False))
     s = next(i for i in r.items if i.kind == "schedule")
-    assert s.score == 30 and "1.4배" in s.speech and s.speech.startswith("모레 소비자물가 발표 일정이 있어요.")
+    assert s.score > 30  # ★3 × (1 + 반응 업종 보유 비중)
+    assert "1.4배" in s.speech and s.speech.startswith("모레 소비자물가 발표 일정이 있어요.")
