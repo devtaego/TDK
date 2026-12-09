@@ -175,6 +175,7 @@ struct KibaWebView: UIViewRepresentable {
                 case "aec": stt.echo(o["on"] as? Bool ?? false)  // 설정 › 에코 제거 (앱 5판)
                 case "lm": stt.lm(o["on"] as? Bool ?? true)  // 키바 전용 언어 모델 켜기/끄기 (앱 9판)
                 case "lmload": stt.loadLM()
+                case "pace": stt.pace(o["slow"] as? Bool ?? false)  // 편하게 듣기
                 default: stt.stop()
                 }
                 return

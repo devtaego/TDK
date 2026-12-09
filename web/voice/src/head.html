@@ -588,6 +588,8 @@ html.app:not(.scr-talk) .kbdbtn,html.app.scr-talk .kbdbtn{display:none}html.app 
 html.kbup .kcomp{transform:translateY(calc(-1 * var(--kb) + env(safe-area-inset-bottom)));transition:transform .2s}html.kbup .knew{display:none}html.kbup.app .nav{visibility:hidden}
 /* 간편모드(피그마 '간편모드' v2): 본문 17px+, 보조 16px, 버튼 19px, 말하기는 모든 화면 아래 같은 자리 */
 html.easy .scr.kb{--k-mut:#5a4f5c}
+/* 편하게 듣기(중장년): 답·자막·설명 글씨를 키움 */
+html.calm .kb .cap{font-size:24px;line-height:1.6}html.calm .kb .me.live{font-size:22px}html.calm .kb .row .k,html.calm .kb small{font-size:15px}html.calm .kb .kfull div{font-size:18px}
 html.easy .ktabs button{font-size:18px;height:50px;font-weight:700}
 html.easy .ktabs button.on::before{height:44px}
 .kwq{display:flex;align-items:center;justify-content:space-between;padding:0 6px}.kwq b{display:block;font-size:17px;font-weight:700}.kwq small{font-size:14px;color:var(--k-mut)}

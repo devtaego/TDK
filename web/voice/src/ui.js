@@ -921,7 +921,7 @@ function whisperDict() {
           if (db > X.floor + 6) { X.spoke = true; }
           const quiet = db < Math.max(X.floor + 6, X.peak - 28);
           if (quiet) X.sil += dur; else { X.sil = 0; X.vo += dur; pulse(); }
-          const len = X.n / sr, why = X.spoke && X.sil >= 0.7 ? 'silence' : len >= (X.man ? 8 : 6) ? 'max' : '';
+          const len = X.n / sr, why = X.spoke && X.sil >= (S.set.calm ? 1.2 : 0.7) ? 'silence' : len >= (X.man ? 8 : 6) ? 'max' : '';
           if (why) {
             const c = X.seg, n = X.n, vo = X.vo, pk = X.peak; X.seg = []; X.n = 0; X.pre = []; X.ring = []; X.vo = 0; X.sil = 0;
             if (vo >= 0.3 && X.spoke) send(c, n, sr, { vo: Math.round(vo * 1000), pk: Math.round(pk), why, fl: Math.round(X.floor), man: X.man ? 1 : 0 });
@@ -1401,6 +1401,8 @@ async function submit(text, conf) {
   // 대화를 끝내는 말: "종료·그만·끝·됐어…"는 언제나, "없어·아니·괜찮아" 같은 짧은 거절은 "더 궁금한 거 있으세요?" 뒤일 때만
   if (endWords(text, asked) && !T.playing) { T.resumeAt = null; answer('네, 대화를 마칠게요. 언제든 다시 불러 주세요.', () => setTimeout(() => { endTalk(); S.ktab = 'home'; render(); }, 300)); return; }
   // 화면 전환 말: "글씨 크게 해 줘 / 간편모드" ↔ "글씨 작게 / 일반 화면"
+  const calmCmd = /편하게\s*듣기\s*(켜|해|모드)?\s*(줘|주세요)?$/.test(text) ? true : /편하게\s*듣기\s*(꺼|끄|그만)/.test(text) ? false : null;
+  if (calmCmd != null && text.length <= 20) { calmSet(calmCmd); answer(calmCmd ? '네, 지금부터 쉬운 말로 조금 천천히 말씀드릴게요.' : '네, 원래 속도로 돌아갈게요.'); return; }
   const ezCmd = /(글씨|글자).{0,6}(크게|키워|커)|간편\s*(모드|화면)|큰\s*글(씨|자)/.test(text) ? true : /(글씨|글자).{0,6}(작게|줄여)|일반\s*(모드|화면)/.test(text) ? false : null;
   if (ezCmd != null && text.length <= 20) { if (ezCmd !== ywEasy()) easySwitch(ezCmd); answer(ezCmd ? '네, 영웅문 홈을 간편 모드로 바꿨어요. 원래대로 하려면 일반 모드라고 말해 주세요.' : '네, 영웅문 홈을 일반 모드로 바꿨어요.'); return; }
   if (conf != null && conf > 0 && conf < (noisy() ? 0.3 : 0.45) && A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot }).intent === 'unknown') { answer('잘 못 알아들었어요. 한 번만 다시 말씀해 주세요.'); return; }
@@ -1588,6 +1590,16 @@ const ywEasy = () => !!S.set.easy;
 try { S.set.whisper = localStorage.getItem('kiba-wh') !== '0'; } catch (e) { }
 try { S.set.easy = /[?&]easy=1/.test(location.search) || localStorage.getItem('kiba-easy') === '1'; } catch (e) { }
 function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy', on ? '1' : '0'); } catch (e) { } uiSave(); }
+/* 편하게 듣기(중장년 기본값, 12/9 기획 v2): 쉬운 말 + 조금 느린 목소리 + 큰 글씨 + 영웅문 간편 홈 + 말 끝을 더 기다림 */
+try { S.set.calm = /[?&]calm=1/.test(location.search) || localStorage.getItem('kiba-calm') === '1'; } catch (e) { }
+function calmApply() {
+  document.documentElement.classList.toggle('calm', !!S.set.calm);
+  try { if (typeof NSTT !== 'undefined' && NSTT) NSTT.postMessage({ cmd: 'pace', slow: !!S.set.calm }); } catch (e) { }
+}
+function calmSet(on) {
+  S.set.calm = !!on; try { localStorage.setItem('kiba-calm', on ? '1' : '0'); } catch (e) { }
+  S.mode = on ? 'easy' : 'normal'; S.set.rate = on ? 0.9 : 1.0; apiMode(S.mode); setEasy(on); calmApply();
+}
 /* 일반↔간편 전환: 새로 불러오지 않고 그 자리에서. 되는 브라우저(사파리 18+, 크롬)는 View Transition으로 부드럽게, '동작 줄이기'면 바로 */
 function easySwitch(on) {
   const go = () => { setEasy(on); render(); };
@@ -2116,6 +2128,7 @@ function scrSetup() {
   </div>
   ${NATIVE ? `<div class="card klist">${link('mic', '“키바야” 목소리 녹음', '내 목소리로 녹음하면 더 잘 알아들어요', 'data-act="ssub" data-sub="wake"')}</div>` : ''}
   <div class="ksec">답 듣기</div>
+  <div class="card">${row('편하게 듣기', '쉬운 말 · 조금 천천히 · 큰 글씨 · 말을 끝까지 기다려요', tg(!!S.set.calm, 'act', 'calm'))}</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '전문 용어 없이 일상적인 말로 설명해요. 퍼센트 대신 내 돈으로 얼마인지 알려 드려요.', normal: '퍼센트, 평균 단가, 공시 이름까지 넣어서 자연스럽게 말해 줘요.' }[S.mode] || ''}</div></div>
   <div class="card">${row('목소리', '', voiceSel)}<div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   <div class="card">${row('글자로 물으면 소리 없이 답하기', '화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요', tg(S.set.quietType !== false, 'opt', 'quietType'))}${NATIVE ? row('아이폰 무음 모드 따르기', (S.silent ? '지금 무음 모드예요 · ' : '') + '무음 모드면 키바도 소리 없이 글자로만 보여 줘요', tg(S.set.followSilent !== false, 'opt', 'followSilent')) : ''}</div>
@@ -2944,6 +2957,7 @@ document.addEventListener('click', e => {
   else if (a === 'admhealth') { fetch('/health').then(r => r.json()).then(h => { const sr = h.sources || {}; kToast(admSrc(sr) + (h.wake_thr ? ' · 호출어 기준 ' + JSON.stringify(h.wake_thr).replace(/[{}"]/g, '') : '')); }).catch(() => kToast('서버에 연결하지 못했어요')); }
   else if (a === 'admreload') { location.reload(); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
+  else if (a === 'calm') { calmSet(!S.set.calm); kToast(S.set.calm ? '편하게 듣기를 켰어요. 쉬운 말로 조금 천천히 말할게요' : '편하게 듣기를 껐어요'); render(); }
   else if (a === 'admasr') { asrStart(); }
   else if (a === 'admlm') { const on = localStorage.getItem('kiba-lm') !== '1'; try { localStorage.setItem('kiba-lm', on ? '1' : '0'); } catch (x) { } S.lmAsk = true; try { NSTT.postMessage({ cmd: 'lm', on }); if (on && (!S.lm || S.lm.state === 'error')) NSTT.postMessage({ cmd: 'lmload' }); } catch (e) { } render(); }
   else if (a === 'listentog') { listenSet(!S.set.voiceBarge, true); }
@@ -3040,6 +3054,7 @@ try { speechSynthesis.onvoiceschanged = () => { renderEng(); if (S.screen === 's
   const go = () => { if (el.dataset.out) return; el.dataset.out = '1'; el.classList.add('out'); setTimeout(() => el.remove(), 260); };
   el.addEventListener('pointerdown', go); setTimeout(go, 1800);
 })();
+if (/[?&]calm=1/.test(location.search)) calmSet(true); else calmApply();
 render();
 if (window.claude && window.claude.use) {
   window.claude.use('dictation').then(x => { if (x) { DICT = x; wireDict(); render(); } }).catch(() => { });

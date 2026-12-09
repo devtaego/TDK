@@ -38,7 +38,8 @@ final class NativeSTT {
     private var recording = false
     // 키바 전용 언어 모델 (iOS 17+, 앱 9판): 서버 /v1/stt/lm의 종목·질문 문장으로 기기 안에서 만들어 기기 안 받아쓰기에 붙임
     private var lmConfig: Any?
-    private var lmOn = true  // 웹 관리자에서 끄고 켬 (인식 측정 전후 비교)
+    private var lmOn = true
+    private var slow = false  // 편하게 듣기: 말 끝을 두 배 더 기다림 (중장년, 앱 9판)  // 웹 관리자에서 끄고 켬 (인식 측정 전후 비교)
     private var aec = false  // 에코 제거(voice processing): 키바 목소리를 마이크에서 빼서 말하는 중 "키바야"를 더 잘 들음. 웹 설정으로 켬
 
     static var state: String {
@@ -121,6 +122,8 @@ final class NativeSTT {
         send(["type": "log", "text": "aec \(want)"])
         if on { restartEngine() }
     }
+
+    func pace(_ s: Bool) { slow = s }
 
     func lm(_ want: Bool) {
         lmOn = want
@@ -256,7 +259,7 @@ final class NativeSTT {
                         self.silence?.invalidate()
                         // 질문이 끝난 모양("…얼마야", "…어때", "…알려 줘")이면 0.3초, 아니면 0.6초 조용할 때 문장을 끝냄
                         let done = t.range(of: "(얼마야|얼마예요|얼마지|얼마|어때|어때요|어떄|알려\\s?줘|알려\\s?주세요|해\\s?줘|떨어졌어|떨어졌지|올랐어|내렸어|뭐야|뭐예요|있어|있나|됐어|했어|니|나요|까)\\??$", options: .regularExpression) != nil
-                        self.silence = Timer.scheduledTimer(withTimeInterval: done ? 0.3 : 0.6, repeats: false) { [weak self] _ in
+                        self.silence = Timer.scheduledTimer(withTimeInterval: (done ? 0.3 : 0.6) * (self.slow ? 2 : 1), repeats: false) { [weak self] _ in
                             guard let self, g == self.gen else { return }
                             self.finish(self.last)
                         }
