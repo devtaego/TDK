@@ -244,3 +244,10 @@ def test_ohlc_week_month_grouping(monkeypatch):
     assert w[0] == ["20261202", 100, 120, 90, 115, 30] and len(w) == 3
     m = asyncio.run(market.ohlc("005930", "m"))
     assert m[0] == ["20261208", 100, 120, 90, 110, 35] and len(m) == 2
+
+
+def test_chat_mode_once_override():
+    from app.chat import portfolio_detail  # noqa: F401  (설명 방식이 실제로 다른 문장을 만드는지는 test_chat에서 봄)
+    a = client.post("/v1/chat", json={"message": "내 수익률 어때", "mode": "easy", "device": "mode_t1"})
+    assert a.status_code == 200, a.text
+    assert client.post("/v1/chat", json={"message": "안녕", "mode": "bogus"}).status_code == 422

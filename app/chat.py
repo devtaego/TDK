@@ -660,7 +660,7 @@ async def handle_chat(req: ChatRequest) -> ChatResponse:
 async def _handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
     _prune_sessions()
-    mode = storage.get_settings(req.user_id).mode
+    mode = req.mode or storage.get_settings(req.user_id).mode
     raw = strip_wake(req.message) or req.message.strip()  # 앱이 못 뺀 '키바야'도 서버에서 한 번 더 뺌
     # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
     fixed = fix_transcript(raw)

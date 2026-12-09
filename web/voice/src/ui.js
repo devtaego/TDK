@@ -370,7 +370,7 @@ function devId() { try { let v = localStorage.getItem('kiba-dev'); if (!v) { v =
 function kToast(t) { let el = document.getElementById('ktoast'); if (!el) { el = document.createElement('div'); el.id = 'ktoast'; el.setAttribute('role', 'status'); document.body.appendChild(el); } el.textContent = t; el.className = 'on'; clearTimeout(kToast.t); kToast.t = setTimeout(() => { el.className = ''; }, 1800); }
 async function apiChat(text) {
   const ac = window.AbortController ? new AbortController() : null, to = ac && setTimeout(() => ac.abort(), 15000);  // 서버가 응답 없이 멈추면 15초 뒤 포기 (무한 대기 방지)
-  let r; try { r = await apiFetch('/v1/chat', Object.assign({ method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid, device: devId() }) }, ac ? { signal: ac.signal } : {})); } finally { clearTimeout(to); }
+  let r; try { r = await apiFetch('/v1/chat', Object.assign({ method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid, device: devId(), mode: apiChat.mode || undefined }) }, ac ? { signal: ac.signal } : {})); } finally { clearTimeout(to); }
   if (!r.ok) { const e = new Error('chat ' + r.status); e.status = r.status; throw e; }
   const j = await r.json(); API.sid = j.session_id; return j;
 }
@@ -1358,6 +1358,7 @@ async function submit(text, conf) {
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T); S.pendQ = { text, at: Date.now(), T };
+    apiChat.mode = S.modeOnce || null; S.modeOnce = null;
     let j; try { j = await apiChat(text); } catch (e) { if (S.qid !== qid) { clearTimeout(h.t); return; } S.pendQ = null; if (!e.status && r.say && r.intent !== 'unknown') { h.after(() => { if (S.talk === T) answer('연결이 잠깐 끊겨서 마지막으로 받은 정보로 답할게요. ' + r.say); }); return; }  /* 시연 중 터널이 끊겨도 멈추지 않게: 휴대폰에 남은 잔고·시세로 답함 */ h.after(() => { if (S.talk === T) answer(e.status === 429 ? '질문이 너무 많이 몰렸어요. 잠깐 쉬었다가 다시 물어봐 주세요.' : e.status === 401 ? '접속 코드가 맞지 않아서 서버가 받아 주지 않았어요. 키바 링크를 다시 열어 주세요.' : e.status ? '서버에서 답을 만들지 못했어요. 잠시 뒤 다시 말씀해 주세요.' : '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 말씀해 주세요.'); }); return; }
     if (S.talk !== T || S.qid !== qid) { clearTimeout(h.t); return; }  // 그 사이 새 질문이 들어왔으면 이 답은 버림
     S.pendQ = null;
@@ -1822,7 +1823,7 @@ function scrAir() {
     if (S.thread != null) {
       fab = false;
       const th = S.thread === 'cur' && S.talk ? { log: S.talk.log } : past.find(p => p.t0 === S.thread) || { log: [] };
-      const thd = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button><div class="kmodep2" role="group" aria-label="키바 답변 말투"><span>답변</span>${[['easy', '쉽게'], ['normal', '자세히']].map(([k, n]) => `<button data-act="${S.mode === k ? '' : 'ezmode'}" aria-pressed="${S.mode === k}" class="${S.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>${S.thread !== 'cur' ? `<button class="kib" data-act="threaddel" aria-label="이 대화 삭제">${ki('trash')}</button>` : ''}<button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>`;
+      const thd = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button>${S.thread !== 'cur' ? `<button class="kib" data-act="threaddel" aria-label="이 대화 삭제">${ki('trash')}</button>` : ''}<button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>`;
       main = `${S.delAsk === S.thread ? `<div class="card kdelc"><b>이 대화를 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">삭제</button></div></div>` : ''}
       <div class="kmsgs">${th.log.map((m, i) => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바${m.at ? ' · ' + esc(m.at) : ''}</small>${ansBlock(m.a, m.v, null) || `<p class="kmat">${emNum(m.a)}</p>`}<div class="ksayrow">${tsayBtn(i)}</div><em>키움 데이터 · 설명 ${ML[S.mode]}</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
       return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home', thd)}${main}</div>${S.newMsg ? `<button class="knew" data-act="tonew">${ki('ar', 16)} 새 메시지</button>` : ''}
@@ -2209,7 +2210,7 @@ function scrTalk() {
     <div class="klbl khrow"><span>키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : T.at && !hear ? ' · ' + esc(T.at) + ' 기준' : ''}</span><span class="khbtns"><button class="kkbd2" data-act="kbd" aria-label="글로 쓰기" aria-pressed="${document.documentElement.classList.contains('kbd')}">${ki('kb', 16)}<span class="t"> 글로 쓰기</span></button></span></div>
     ${brief && T.segs[T.i] ? briefChips(T.segs[T.i].t) : ''}
     ${(() => { const blk = !hear && !think && !brief && T.me && T.cap === T.lastSay ? ansBlock(T.cap, T.view, null) : ''; return blk || `<div class="cap" aria-live="polite">${emNum(T.cap)}</div>`; })()}
-    ${(() => { const x = S.speaking && !brief && T.lastSay && T.cap === T.lastSay ? `<button class="kkbd2 ksayit kfill on" data-act="ansstop"${fillAttr()}>${ki('pause', 16)} 정지</button>` : T.lastSay && !hear && !brief && !think && !S.speaking ? `<button class="kkbd2 ksayit" data-act="sayit">${ki('play', 16)} ${S.typedQuiet && S.set.quietType !== false ? '소리로 듣기' : '다시 듣기'}</button>` : ''; return x ? `<div class="ksayrow">${x}</div>` : ''; })()}
+    ${(() => { const x = S.speaking && !brief && T.lastSay && T.cap === T.lastSay ? `<button class="kkbd2 ksayit kfill on" data-act="ansstop"${fillAttr()}>${ki('pause', 16)} 정지</button>` : T.lastSay && !hear && !brief && !think && !S.speaking ? `<button class="kkbd2 ksayit" data-act="sayit">${ki('play', 16)} ${S.typedQuiet && S.set.quietType !== false ? '소리로 듣기' : '다시 듣기'}</button>` + (API.on && T.log.some(m => m.u) ? `<button class="kkbd2 kremode" data-act="remode">${S.mode === 'easy' ? '더 자세히' : '더 쉽게'}</button>` : '') : ''; return x ? `<div class="ksayrow">${x}</div>` : ''; })()}
     ${asked ? stockCard() : ''}
     ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? liveCap(S.interim) : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="color:#c27a00;font-size:13px">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
@@ -2663,6 +2664,7 @@ document.addEventListener('click', e => {
   else if (a === 'kend') { quitHear(); endTalk(); }
   else if (a === 'kbd') { const on = document.documentElement.classList.toggle('kbd'); if (on) { if (S.listening) { if (S.talk && /^듣고 있어요/.test(S.talk.cap || '')) S.talk.cap = '글로 물어보세요.'; quitHear(); } hush(); $('txt').focus(); } render(); }
   else if (a === 'talktype') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '궁금한 걸 글자로 써 주세요.'; } S.screen = 'talk'; document.documentElement.classList.add('kbd'); render(); setTimeout(() => $('txt').focus(), 50); }
+  else if (a === 'remode') { const T = S.talk, q = T && [...T.log].reverse().find(m => m.u); if (q) { S.modeOnce = S.mode === 'easy' ? 'normal' : 'easy'; submit(q.u); } }
   else if (a === 'sayit') { if (S.talk && S.talk.sayit && S.speaking) { hush(); S.speaking = false; S.talk.sayit = false; if (S.talk.sayQ != null) S.typedQuiet = S.talk.sayQ; render(); } else if (S.talk) { const T = S.talk, q = S.typedQuiet; T.sayQ = q; S.typedQuiet = false; T.sayit = true; say(T.lastSay || T.cap, () => { T.sayit = false; S.typedQuiet = q; render(); }); render(); } }
   else if (a === 'pfref') livePoll(true);
   else if (a === 'chart') chartToggle(b.dataset.code);
