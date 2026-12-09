@@ -89,7 +89,9 @@ def headline(title: str) -> str:
     t = re.sub(r"[\"'“”‘’「」『』]", "", t)
     t = re.sub(r"\s*[\[\]()<>【】]\s*", " ", t)
     t = re.sub(r"\s{2,}", " ", t)
-    t = re.sub(r"(\s*,\s*)+", ", ", t)  # '수출, , , 9억불' 같은 빈 쉼표
+    # '수출, , , 9억불' 같은 빈 쉼표 (숫자 사이 쉼표 '16만3,500원'은 그대로)
+    t = re.sub(r"(\s*,\s*)+", lambda m: m.group(0) if m.group(0) == "," and 0 < m.start() and m.end() < len(t)
+               and t[m.start() - 1].isdigit() and t[m.end()].isdigit() else ", ", t)
     return t.strip(" ,")
 
 

@@ -15,11 +15,17 @@ from .plain import easy_cause  # noqa: E402
 async def move_reason(code: str, mode: str = "normal") -> dict:
     """반환: {"cause": 원인 종류, "text": 말할 문장(종목명 제외), "precedent": 과거 반응 요약 또는 None}"""
     today = date.today().strftime("%Y%m%d")
-    q, hist, holdings, discs = await asyncio.gather(
-        market.quote(code), market.history(code), market.holdings(), market.disclosures([code]))
+    async def _flows():  # 수급은 덧붙이는 정보라 늦으면(키움 대기) 기다리지 않음: '왜 움직였나' 답이 5~10초 걸리던 원인
+        try:
+            return await asyncio.wait_for(market.investor_flow(code), 2.5)
+        except Exception:
+            return []
+    # 시세·과거 종가·잔고·공시·뉴스·수급을 한 번에 (전에는 두 번에 나눠 기다렸음)
+    q, hist, holdings, discs, news, flows = await asyncio.gather(
+        market.quote(code), market.history(code), market.holdings(stale_ok=30), market.disclosures([code]),
+        market.news(code, market.name_of(code)), _flows())
     if not q:
         return {"cause": "none", "text": "", "precedent": None}
-    news, flows = await asyncio.gather(market.news(code, q.name), market.investor_flow(code))
     a = anomaly.detect(hist, q.change_rate)
     peers = [h.change_rate for h in holdings if h.code != code]
     c = cause.explain(q.change_rate, a.z, [d for d in discs if d.code == code], news, peers)

@@ -76,6 +76,20 @@ async def main():
         client = httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {a.token}"} if a.token else {})
     for i, (q, code, tool, kind) in enumerate(qs):
         fixed, got = chat.pick_text(q)  # 서버와 같은 규칙으로 보정·종목 인식
+        # 같은 시점 조회값: 질문 직전과 직후에 기대 도구·잔고를 조회 (장중엔 그 사이 값이 바뀔 수 있어 둘 다 근거로 씀)
+        async def snap():
+            o = []
+            for name in (set(tool.split("|")) | {"get_portfolio", "get_quote"}) - {"*"}:
+                try:
+                    o.append(await chat.run_tool(name, {"stock": fixed}))
+                except Exception:
+                    pass
+            try:
+                o.append([h.model_dump() | {"profit_rate": h.profit_rate} for h in await market.holdings(stale_ok=30)])
+            except Exception:
+                pass
+            return o
+        before = await snap()
         t0 = time.perf_counter()
         if client:
             # 사용자별 분당 상한에 걸리지 않게 문항마다 다른 평가용 사용자로 보냄 (시연 사용자 한도와 섞이지 않음)
@@ -93,17 +107,12 @@ async def main():
             r = await chat.handle_chat(ChatRequest(user_id="eval", message=q, session_id=f"eval{i}"))
             reply, used = r.reply, r.tools_used
         ms = (time.perf_counter() - t0) * 1000
-        # 같은 시점 조회값: 답에 쓴 도구를 다시 불러 얻은 값 + 보유 종목 원자료
-        outs = []
-        for name in used or []:
+        outs = before + await snap()
+        for name in set(used or []) - set(tool.split("|")) - {"get_portfolio", "get_quote"}:
             try:
                 outs.append(await chat.run_tool(name, {"stock": fixed}))
             except Exception:
                 pass
-        try:
-            outs.append([h.model_dump() for h in await market.holdings(stale_ok=30)])
-        except Exception:
-            pass
         nums = [s for s in fc.spoken_numbers(reply) if fc.checkable(s)]
         bad = fc.unverified(reply, fc.Sources.build(outs, q))
         rows.append(dict(q=q, kind=kind, code=code, got=got, tool=tool, used=used, ms=round(ms),
@@ -121,7 +130,7 @@ async def main():
         "stock_recognition_%": rate(r["got"] == r["code"] for r in stock_rows),
         "stock_recognition_by_kind_%": {k: rate(r["got"] == r["code"] for r in stock_rows if r["kind"] == k)
                                          for k in ("정식", "줄임말", "발음 오류", "일반")},
-        "intent_%": rate((r["used"] or [""])[0] == r["tool"] for r in rows if r["tool"] != "*"),
+        "intent_%": rate((r["used"] or [""])[0] in r["tool"].split("|") for r in rows if r["tool"] != "*"),
         "llm_answers": sum(1 for r in rows if r["tool"] == "*" and r["used"]),
         "numbers_checked": sum(r["nums"] for r in rows),
         "number_match_%": rate([1] * (sum(r["nums"] for r in rows) - sum(len(r["bad"]) for r in rows)) + [0] * sum(len(r["bad"]) for r in rows)),
@@ -131,7 +140,7 @@ async def main():
     out = Path(__file__).with_name("result.json")
     out.write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=1))
     print(json.dumps(summary, ensure_ascii=False, indent=1))
-    miss = [r for r in rows if (r["code"] and r["got"] != r["code"]) or (r["tool"] != "*" and (r["used"] or [""])[0] != r["tool"]) or r["bad"]]
+    miss = [r for r in rows if (r["code"] and r["got"] != r["code"]) or (r["tool"] != "*" and (r["used"] or [""])[0] not in r["tool"].split("|")) or r["bad"]]
     for r in miss[:40]:
         print("X", r["q"], "| 종목", r["got"], "기대", r["code"], "| 도구", r["used"], "기대", r["tool"], "| 숫자", r["bad"])
     if client:

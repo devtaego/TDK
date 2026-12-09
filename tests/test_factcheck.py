@@ -80,3 +80,14 @@ def test_exact_name_not_fixed_to_preferred(monkeypatch):
     stt_fix._SPAN_IDX["n"] = -1
     text, code = chat.pick_text("삼성전자 왜 올랐어")
     assert code == "005930" and text == "삼성전자 왜 올랐어"
+
+
+def test_short_or_partial_name_still_fixed(monkeypatch):
+    from app import chat
+    from app.services import market as m
+    from app import stt_fix
+    monkeypatch.setattr(m, "_listed", {"서연": "007860", "한미사이언스": "008930", "두산": "000150", "두산에너빌리티": "034020"})
+    stt_fix._SPAN_IDX["n"] = -1
+    assert chat.pick_text("한미 서연 스 얼마야")[1] == "008930"
+    assert chat.pick_text("두산에너빌러티 얼마야")[1] == "034020"
+    assert chat.pick_text("두산 얼마야")[1] == "000150"

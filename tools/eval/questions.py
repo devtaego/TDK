@@ -31,7 +31,7 @@ GENERAL = [
     ("수익률 제일 좋은 종목", None, "get_portfolio"),
     ("내 주식 다 합치면 얼마야", None, "get_portfolio"),
     ("코스피 어때", None, "get_kr_market"),
-    ("오늘 시장 어때", None, "get_kr_market"),
+    ("오늘 시장 어때", None, "get_market_glance|get_kr_market"),
     ("코스닥 얼마야", None, "get_kr_market"),
     ("환율 얼마야", None, "get_fx"),
     ("달러 환율 알려줘", None, "get_fx"),

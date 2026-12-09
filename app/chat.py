@@ -704,7 +704,9 @@ def pick_text(raw: str) -> tuple[str, str | None]:
     fixed = fix_transcript(raw)
     r_raw, r_fix = market.resolve_code(raw, fuzzy=False), (market.resolve_code(fixed) if fixed != raw else None)
     # 원문에 종목 정식 이름이 그대로 있으면 보정하지 않음 ("삼성전자 왜 올랐어"가 '삼성전자우'로 바뀌던 것)
-    exact = bool(r_raw) and market.name_of(r_raw).replace(" ", "") in raw.replace(" ", "")
+    nm = market.name_of(r_raw) if r_raw else ""
+    # 정식 이름(3자 이상)이 낱말 그대로 있을 때만: '서연'·'두산'처럼 짧거나 낱말 일부에 걸린 건 보정을 씀
+    exact = len(nm) >= 3 and bool(re.search(rf"(?<![가-힣A-Za-z0-9]){re.escape(nm)}(?![가-힣A-Za-z0-9])|(?<![가-힣A-Za-z0-9]){re.escape(nm)}(?=[은는이가을를도의]\b)", raw))
     # 원문이 짧은 엉뚱한 종목에 걸려도("한미 서연 스" → '서연') 보정 문장이 다른 종목을 가리키면 보정을 씀 (긴 이름 우선으로 맞췄기 때문)
     if fixed != raw and not exact and (not r_raw or (r_fix and r_fix != r_raw)):
         return fixed, r_fix

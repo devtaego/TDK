@@ -178,6 +178,9 @@ class KiwoomClient:
             if abs(implied - price) / price > 0.002 and abs((implied / base - 1) * 100 - rate) < 0.05:
                 log.info("ka10001 %s cur_prc %r → %r (base %r pred %r flu %r)", code, price, implied, base, diff, rate)
                 price = implied
+        if not rate and base > 0 and price > 0 and abs(price / base - 1) > 0.0005:
+            # 등락률이 비어 0으로 온 응답: '보합'이라고 잘못 말하지 않게 기준가로 계산
+            rate = round((price / base - 1) * 100, 2)
         return Quote(code=code, name=d.get("stk_nm", code), price=price, change_rate=rate)
 
     async def sector_index(self, mrkt_tp: str, inds_cd: str, name: str) -> IndexQuote:
@@ -268,6 +271,10 @@ class KiwoomClient:
             )
         # 당일 등락률 채우기 (호출은 _post에서 한 번에 하나씩 처리됨)
         quotes = await asyncio.gather(*(self.stock_info(h.code) for h in holdings), return_exceptions=True)
+        if any(not isinstance(q, Quote) for q in quotes):  # 키움 호출 한도(429) 등으로 빠진 종목만 한 번 더
+            await asyncio.sleep(0.6)
+            quotes = [q if isinstance(q, Quote) else (await asyncio.gather(self.stock_info(h.code), return_exceptions=True))[0]
+                      for h, q in zip(holdings, quotes)]
         for h, q in zip(holdings, quotes):
             if isinstance(q, Quote):
                 h.change_rate = q.change_rate
