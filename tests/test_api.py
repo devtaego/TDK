@@ -319,3 +319,16 @@ def test_fx_cross_math(monkeypatch):
     jp = asyncio.run(index_fred.fetch_cross("jpy", "k"))
     eu = asyncio.run(index_fred.fetch_cross("eur", "k"))
     assert round(jp.value, 1) == 1000.0 and round(eu.value, 1) == 1540.0 and abs(jp.change_rate) < 1e-9
+
+
+def test_guest_token_read_only(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "api_token", "owner")
+    monkeypatch.setattr(settings, "guest_token", "guest")
+    g = {"Authorization": "Bearer guest"}
+    assert client.post("/v1/chat", json={"user_id": "demo", "message": "삼성전자 얼마야"}, headers=g).status_code == 200
+    assert client.post("/v1/order", json={"code": "005930", "side": "buy", "qty": 1}, headers=g).status_code == 403
+    assert client.post("/v1/order/pin", json={"pin": "0000"}, headers=g).status_code == 403
+    assert client.post("/v1/admin/order-unlock", headers=g).status_code == 403
+    assert client.put("/v1/users/demo/settings", json={}, headers=g).status_code == 403
+    assert client.post("/v1/chat", json={"user_id": "demo", "message": "hi"}, headers={"Authorization": "Bearer nope"}).status_code == 401

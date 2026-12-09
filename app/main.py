@@ -107,11 +107,23 @@ app = FastAPI(title="키바 API", version="0.1.0",
               description="영웅문 내 음성 투자 비서 '키바'의 백엔드", lifespan=lifespan)
 
 
-def auth(authorization: str = Header(default="")):
-    """앱 → 서버 인증. API_TOKEN을 설정하면 'Authorization: Bearer <토큰>' 필수."""
+# 보기 전용(팀원 공유) 토큰으로 막는 요청: 주문·주문 비밀번호·관리자·설정 저장·전달 기록 초기화·호출어 녹음·진단 로그
+_GUEST_BLOCK = _re.compile(r"^/v1/(order|admin|wake/sample|diag)|^/v1/users/[^/]+/(settings|reset-delivered)$")
+
+
+def is_guest(token: str) -> bool:
+    return bool(settings.guest_token) and secrets.compare_digest(token, settings.guest_token)
+
+
+def auth(request: Request, authorization: str = Header(default="")):
+    """앱 → 서버 인증. API_TOKEN을 설정하면 'Authorization: Bearer <토큰>' 필수. GUEST_TOKEN은 보기 전용."""
     if not settings.api_token:
         return
     token = authorization.removeprefix("Bearer ").strip()
+    if is_guest(token):
+        if request.method != "GET" and _GUEST_BLOCK.search(request.url.path):
+            raise HTTPException(status_code=403, detail="보기 전용 링크에서는 주문과 설정 변경을 할 수 없어요")
+        return
     if not secrets.compare_digest(token, settings.api_token):
         raise HTTPException(status_code=401, detail="인증 실패")
 
@@ -660,7 +672,7 @@ async def stream(request: Request, user_id: str = "demo", token: str = ""):
     브라우저 EventSource는 헤더를 못 붙여서, API_TOKEN을 켰다면 ?token= 으로 받는다.
     이벤트: quote {code, price, change_rate, time} / alert {code, name, change_rate, z, speech} / status {status}
     """
-    if settings.api_token and not secrets.compare_digest(token, settings.api_token):
+    if settings.api_token and not secrets.compare_digest(token, settings.api_token) and not is_guest(token):
         raise HTTPException(status_code=401, detail="인증 실패")
     hs = await market.holdings()
     codes = {h.code: h.name for h in hs}

@@ -68,6 +68,8 @@ class Settings(BaseSettings):
 
     # 앱 → 서버 인증 토큰. 비워두면 인증 없이 열림(로컬 개발용)
     api_token: str = ""
+    # 팀원 공유용 보기 전용 토큰. 이 토큰으로는 주문·관리자·설정 저장·녹음 업로드가 막힌다 (비워두면 공유 링크 없음)
+    guest_token: str = ""
 
     db_path: str = "air.db"
 
