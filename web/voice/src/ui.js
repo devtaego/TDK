@@ -2126,8 +2126,9 @@ function kchart(C, now) {
 }
 // 영웅문 일봉 차트처럼(과하지 않게): 캔들(오름 빨강·내림 파랑), 5·20일 이동평균, 오른쪽 가격 눈금, 현재가 박스, 최고·최저, 평단 점선, 아래 거래량
 function kcandle(C, now) {
-  const R = C.ohlc.map(r => r.slice()), n = R.length, last = R[n - 1];
-  if (now > 0) { last[4] = now; last[2] = Math.max(last[2], now); last[3] = Math.min(last[3], now); }
+  const R = C.ohlc.map(r => r.slice()), n = R.length, last = R[n - 1], p = C.p || 'd', U = { d: '일', w: '주', m: '개월' }[p] || '일';
+  C._R = R;
+  if (now > 0 && p === 'd') { last[4] = now; last[2] = Math.max(last[2], now); last[3] = Math.min(last[3], now); }
   const W = 300, H = 150, VH = 32, P = 10, hi = Math.max(...R.map(r => r[2])), lo = Math.min(...R.map(r => r[3]));
   const avg = C.avg > 0 && C.avg > lo - (hi - lo) * 0.3 && C.avg < hi + (hi - lo) * 0.3 ? C.avg : 0;
   const top = Math.max(hi, avg || hi), bot = Math.min(lo, avg || lo), rg = top - bot || 1;
@@ -2143,29 +2144,56 @@ function kcandle(C, now) {
   const ticks = [top, (top + bot) / 2, bot].map(p => `<span class="kcy" style="top:${(Y(p) / H * 100).toFixed(1)}%">${owon(Math.round(p))}</span>`).join('');
   const first = R[0][4], ch = (last[4] / first - 1) * 100, upAll = last[4] >= (R[n - 2] ? R[n - 2][4] : first);
   const d0 = String(R[0][0] || ''), d1 = String(last[0] || ''), md = d => d.length === 8 ? `${+d.slice(4, 6)}.${+d.slice(6)}` : '';
-  return `<div class="kchart kcnd">
-  <div class="kchh"><span><i style="background:#f08a24"></i>MA5 <i style="background:#22a05a"></i>MA20${avg ? ' <i class="dash"></i>평단' : ''}</span><b class="${ch >= 0 ? 'up' : 'dn'}">${n}일 ${ch >= 0 ? '+' : '−'}${Math.abs(ch).toFixed(2)}%</b></div>
-  <div class="kcbox"><div class="kchw"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="최근 ${n}거래일 일봉, 기간 등락 ${ch.toFixed(1)}%, 최고 ${owon(hi)}원, 최저 ${owon(lo)}원${avg ? ', 평균 단가 ' + owon(avg) + '원' : ''}">
+  // 한 줄 해설: 숫자로 확인되는 사실만 (20${U} 평균선 위/아래, 최근 5${U} 거래량 배율). 사라·팔라는 말 없음
+  const m20 = ma(20)[n - 1], v5 = R.slice(-5).reduce((a, r) => a + r[5], 0) / Math.min(5, n), v20 = R.slice(-20).reduce((a, r) => a + r[5], 0) / Math.min(20, n);
+  const note = [m20 ? `${U === '개월' ? '20개월' : '20' + U} 평균선보다 ${Math.abs((last[4] / m20 - 1) * 100).toFixed(1)}% ${last[4] >= m20 ? '위' : '아래'}에 있어요` : '', v20 > 0 ? `최근 5${U === '개월' ? '개월' : U} 거래량은 20${U === '개월' ? '개월' : U} 평균의 ${(v5 / v20).toFixed(1)}배예요` : ''].filter(Boolean).join('. ');
+  return `<div class="kchart kcnd${C.loading ? ' busy' : ''}">
+  <div class="kcpr" role="group" aria-label="차트 기간">${[['d', '일'], ['w', '주'], ['m', '월']].map(([k, t]) => `<button data-act="chartp" data-k="${k}" aria-pressed="${p === k}" class="${p === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <div class="kchh"><span><i style="background:#f08a24"></i>${p === 'd' ? 'MA5' : '5' + (p === 'w' ? '주' : '월')} <i style="background:#22a05a"></i>${p === 'd' ? 'MA20' : '20' + (p === 'w' ? '주' : '월')}${avg ? ' <i class="dash"></i>평단' : ''}</span><b class="${ch >= 0 ? 'up' : 'dn'}">${n}${U} ${ch >= 0 ? '+' : '−'}${Math.abs(ch).toFixed(2)}%</b></div>
+  <div class="kcbox"><div class="kchw" tabindex="0" aria-label="차트를 누르고 끌거나 좌우 화살표로 봉마다 시가·고가·저가·종가·거래량 보기"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="최근 ${n}거래일 일봉, 기간 등락 ${ch.toFixed(1)}%, 최고 ${owon(hi)}원, 최저 ${owon(lo)}원${avg ? ', 평균 단가 ' + owon(avg) + '원' : ''}">
     ${[0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${W}" y1="${(H * f).toFixed(1)}" y2="${(H * f).toFixed(1)}" stroke="#eceef2" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('')}
     ${avg ? `<line x1="0" x2="${W}" y1="${Y(avg).toFixed(1)}" y2="${Y(avg).toFixed(1)}" stroke="#8b8f98" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : ''}
     ${candles}${line(ma(5), '#f08a24')}${line(ma(20), '#22a05a')}
   </svg>${mark(ih, hi, '최고', 'hi')}${mark(il, lo, '최저', 'lo')}${avg ? `<span class="kcavg" style="top:${(Y(avg) / H * 100).toFixed(1)}%">평단 ${owon(Math.round(avg))}</span>` : ''}</div>
   <div class="kcax">${ticks}<span class="kcnow ${upAll ? 'up' : 'dn'}" style="top:${(Y(last[4]) / H * 100).toFixed(1)}%">${owon(last[4])}</span></div>
   <svg class="kcvol" viewBox="0 0 ${W} ${VH}" preserveAspectRatio="none" aria-hidden="true">${vols}</svg><span class="kcvl">거래량</span></div>
-  <div class="kchl" style="margin-right:56px"><span>${md(d0)}</span><span>${md(d1)}</span></div></div>`;
+  <div class="kchl" style="margin-right:56px"><span>${md(d0)}</span><span>${md(d1)}</span></div>
+  ${note ? `<p class="kcnote">${ki('info', 14)}${esc(note)}.</p>` : ''}</div>`;
 }
 function chartToggle(code) {
   if (S.chart && S.chart.code === code) { S.chart = null; renderPhone(); return; }
-  if (!API.on) { S.chart = { code, closes: [], err: '서버에 연결하면 차트를 보여드려요' }; renderPhone(); return; }
-  const C = S.chart = { code, busy: true };
-  renderPhone();
-  apiFetch('/v1/chart/' + code, {}).then(r => r.ok ? r.json() : null).then(d => {
-    if (S.chart !== C) return;
-    C.busy = false; C.closes = d ? d.closes : []; if (!d) C.err = '차트를 가져오지 못했어요';
-    renderPhone();
-    setTimeout(() => { const el = document.querySelector('#scr .kchart'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);  // 아래 고정줄에 가리지 않게
-  }).catch(() => { if (S.chart === C) { C.busy = false; C.err = '차트를 가져오지 못했어요'; renderPhone(); } });
+  chartLoad(code, 'd');
 }
+function chartLoad(code, p) {
+  if (!API.on) { S.chart = { code, p, closes: [], err: '서버에 연결하면 차트를 보여드려요' }; renderPhone(); return; }
+  const old = S.chart && S.chart.code === code ? S.chart : null;
+  const C = S.chart = { code, p, busy: !old, closes: old ? old.closes : [], ohlc: old ? old.ohlc : null, avg: old ? old.avg : null, loading: !!old };
+  renderPhone();
+  apiFetch('/v1/chart/' + code + '?p=' + p, {}).then(r => r.ok ? r.json() : null).then(d => {
+    if (S.chart !== C) return;
+    C.busy = C.loading = false; C.closes = d ? d.closes : []; C.ohlc = d && d.ohlc || []; C.avg = d && d.avg; if (!d) C.err = '차트를 가져오지 못했어요';
+    renderPhone();
+    if (!old) setTimeout(() => { const el = document.querySelector('#scr .kchart'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);  // 아래 고정줄에 가리지 않게
+  }).catch(() => { if (S.chart === C) { C.busy = C.loading = false; C.err = '차트를 가져오지 못했어요'; renderPhone(); } });
+}
+// 차트를 누르고 끌면 그 봉의 시가·고가·저가·종가·거래량 (키보드: 차트에 초점을 두고 ←→)
+function kcHover(i) {
+  const C = S.chart, R = C && C._R, box = document.querySelector('#scr .kcnd .kchw'); if (!R || !box) return;
+  i = Math.max(0, Math.min(R.length - 1, i)); C.hv = i;
+  const r = R[i], d = String(r[0] || ''), x = (i + 0.5) / R.length * 100, prev = i > 0 ? R[i - 1][4] : r[1], ch = (r[4] / prev - 1) * 100;
+  let ln = box.querySelector('.kcx'), tip = box.querySelector('.kctip');
+  if (!ln) { ln = document.createElement('i'); ln.className = 'kcx'; box.appendChild(ln); tip = document.createElement('div'); tip.className = 'kctip'; tip.setAttribute('role', 'status'); box.appendChild(tip); }
+  ln.style.left = x + '%'; tip.className = 'kctip' + (x > 55 ? ' l' : '');
+  tip.style.left = x + '%';
+  tip.innerHTML = `<b>${d.length === 8 ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}` : ''}</b><span>시가 ${owon(r[1])}</span><span>고가 ${owon(r[2])}</span><span>저가 ${owon(r[3])}</span><span>종가 <em class="${ch >= 0 ? 'up' : 'dn'}">${owon(r[4])} (${ch >= 0 ? '+' : '−'}${Math.abs(ch).toFixed(2)}%)</em></span><span>거래량 ${Math.round(r[5]).toLocaleString('ko-KR')}</span>`;
+  clearTimeout(kcHover.t); kcHover.t = setTimeout(kcLeave, 4000);
+}
+function kcLeave() { const b = document.querySelector('#scr .kcnd .kchw'); if (b) b.querySelectorAll('.kcx,.kctip').forEach(e => e.remove()); if (S.chart) S.chart.hv = null; }
+function kcAt(e) { const box = e.target.closest && e.target.closest('.kcnd .kchw'); if (!box || !S.chart || !S.chart._R) return; const rc = box.getBoundingClientRect(); kcHover(Math.floor((e.clientX - rc.left) / rc.width * S.chart._R.length)); }
+document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.kcnd .kchw')) { S.kcDrag = true; kcAt(e); } }, true);
+document.addEventListener('pointermove', e => { if (S.kcDrag) { kcAt(e); e.preventDefault(); } }, { passive: false });
+document.addEventListener('pointerup', () => { S.kcDrag = false; });
+document.addEventListener('keydown', e => { if (!(e.target.closest && e.target.closest('.kcnd .kchw')) || !S.chart || !S.chart._R) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); kcHover((S.chart.hv == null ? S.chart._R.length : S.chart.hv) + (e.key === 'ArrowLeft' ? -1 : 1)); } else if (e.key === 'Escape') kcLeave(); });
 /* 키바가 말하는 동안 '키바야'를 듣고 있는지: 초록 점 = 듣는 중, 회색 = 마이크가 잠깐 꺼짐 (화면을 누르면 끊을 수 있음) */
 function micDot() {
   if (!S.set.voiceBarge && !S.wakeOn) return '';
@@ -2688,6 +2716,7 @@ document.addEventListener('click', e => {
   else if (a === 'sayit') { if (S.talk && S.talk.sayit && S.speaking) { hush(); S.speaking = false; S.talk.sayit = false; if (S.talk.sayQ != null) S.typedQuiet = S.talk.sayQ; render(); } else if (S.talk) { const T = S.talk, q = S.typedQuiet; T.sayQ = q; S.typedQuiet = false; T.sayit = true; say(T.lastSay || T.cap, () => { T.sayit = false; S.typedQuiet = q; render(); }); render(); } }
   else if (a === 'pfref') livePoll(true);
   else if (a === 'chart') chartToggle(b.dataset.code);
+  else if (a === 'chartp') { if (S.chart && S.chart.p !== b.dataset.k) chartLoad(S.chart.code, b.dataset.k); }
   else if (a === 'tonew') { S.newMsg = false; const ob = $('scr').querySelector('.kthread'); if (ob) ob.scrollTo({ top: ob.scrollHeight, behavior: 'smooth' }); renderPhone(); }
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
   else if (a === 'wrec') { S.note = ''; wrecStart(b.dataset.lb); }
