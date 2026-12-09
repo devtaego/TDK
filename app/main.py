@@ -560,8 +560,9 @@ async def order_pin(req: PinReq):
         _PIN["fails"] += 1
         if _PIN["fails"] >= PIN_MAX_FAIL:
             _PIN["fails"], _PIN["lock_until"], _PIN["tokens"] = 0, now + PIN_LOCK, {}  # 잠기면 이미 받은 토큰도 무효
-            raise HTTPException(status_code=423, detail="비밀번호를 5번 틀려서 10분 동안 주문할 수 없어요")
-        raise HTTPException(status_code=403, detail=f"비밀번호가 맞지 않아요 ({PIN_MAX_FAIL - _PIN['fails']}번 남았어요)")
+            raise HTTPException(status_code=423, detail=f"비밀번호를 5번 틀려서 {datetime.fromtimestamp(_PIN['lock_until'], KST):%H:%M}까지 주문할 수 없어요")
+        left = PIN_MAX_FAIL - _PIN["fails"]
+        raise HTTPException(status_code=403, detail="비밀번호가 맞지 않아요. 한 번 더 틀리면 10분 동안 주문이 막혀요" if left == 1 else f"비밀번호가 맞지 않아요 ({left}번 남았어요)")
     if req.new_pin:
         salt = secrets.token_hex(8)
         storage.kv_set("order_pin", salt + ":" + _pin_hash(req.new_pin, salt))
