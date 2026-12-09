@@ -2651,7 +2651,7 @@ function orderVoice(text, hop) {
     }
   }
   S.interim = ''; o.heard = text;
-  const r = A.orderCmd(text, { easy: isEasy(), side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: API.on ? null : oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()) });
+  const r = A.orderCmd(text, { easy: isEasy(), side: o.side, type: o.type, qty: o.qty, price: o.price, hold: s.qty || 0, buyMax: API.on ? null : oMax(Object.assign({}, o, { side: 'buy' }), s), tick: otick(o.price || A.priceAt(s, snap())), px: A.priceAt(s, snap()), sheet: o.sheet });
   if (r.act === 'back') { o.say = ''; document.querySelector('[data-act=oback]') && document.querySelector('[data-act=oback]').click(); return; }
   if (r.act === 'close') { o.sheet = null; o.say = '확인 창을 닫았어요.'; renderPhone(); say(o.say); return; }
   if (o.sheet === 'confirm' && r.act === 'confirm' && !Object.keys(r.patch).length) { o.say = '마지막 확인은 화면의 확인 버튼을 직접 눌러 주세요.'; renderPhone(); say(o.say); return; }
@@ -2661,7 +2661,7 @@ function orderVoice(text, hop) {
 }
 // 주문 화면에서는 말한 뒤 바로 다시 들음: 수량·가격을 이어서 말로 고칠 수 있게 (확인 버튼은 사람이 직접)
 // 주문 화면: 키바가 안내하는 동안에도 들음(앱 받아쓰기만). 안내 문장을 그대로 다시 들은 말은 버리고, 다른 말이 들리면 안내를 끊고 바로 반영
-const ORDW = /(\d|하나|둘|셋|넷|다섯|열|한|두|세|주|개|호가|칸|틱|원|시장가|지정가|현재가|매수|매도|사|팔|주문|넣어|뒤로|취소|닫아|그만|얼마|더|줄여|빼|최대|절반|반)/;
+const ORDW = /(\d|하나|둘|셋|넷|다섯|열|한|두|세|주|개|호가|칸|틱|원|시장가|지정가|현재가|매수|매도|사|팔|주문|넣어|뒤로|취소|닫아|그만|종료|끝|꺼|됐어|홈|처음|나가|아니|안\s?해|안\s?할|다른|얼마|더|줄여|빼|최대|절반|반)/;
 const onorm = t => String(t || '').replace(/[^가-힣0-9]/g, '');
 function orderEcho(t) { const o = S.order; if (S.screen !== 'order' || !o || !(S.speaking || Date.now() - (S.spokeAt || 0) < 1200)) return false; const h = onorm(t); return !h || onorm(o.say).includes(h); }
 function orderEar() {

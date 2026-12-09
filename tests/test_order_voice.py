@@ -93,3 +93,24 @@ def test_other_samsung_companies_are_not_samsung_electronics(t):
 @pytest.mark.parametrize("t", ["삼성 얼마야", "삼전 얼마야", "삼성전자 왜 떨어졌어"])
 def test_samsung_electronics_still_found(t):
     assert find(t) == "삼성전자"
+
+
+def test_exit_words_leave_order_screen():
+    """12/9: 종료·끝·꺼·됐어·홈으로는 주문 화면을 나가고(back), 확인 창이 열려 있으면 창만 닫는다(close)."""
+    for t in ("종료", "종료해", "끝", "끝내", "꺼", "키바 꺼", "됐어", "이제 됐어", "홈으로", "처음으로", "나가", "그만", "안 할래", "주문 취소"):
+        assert oc(t)["act"] == "back", t
+    for t in ("취소", "주문 취소", "아니", "안 해", "됐어", "그만"):
+        assert oc(t, sheet="confirm")["act"] == "close", t
+    assert oc("끝까지 다 사")["act"] != "back"
+
+
+def test_order_cancel_never_opens_confirm():
+    """'주문 취소'의 '주문'이 확인 창 열기로 걸리던 버그."""
+    for t in ("주문 취소", "주문 취소해 줘", "미체결 주문 취소"):
+        assert oc(t)["act"] != "confirm", t
+    assert "영웅문" in oc("미체결 주문 취소")["say"]
+
+
+def test_other_stock_asks_name():
+    r = oc("다른 종목")
+    assert r["act"] is None and "종목 이름" in r["say"] and r["patch"] == {}

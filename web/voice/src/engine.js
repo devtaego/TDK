@@ -544,12 +544,18 @@
   }
   var NUMW = '[\\d,.]+|[영공일이삼사오육륙칠팔구십백천만억\\d,.\\s]+|(?:스무|스물|열|아홉|여덟|일곱|여섯|다섯|네|넷|세|셋|두|둘|한|하나)+';
   function orderCmd(text, o) {
-    // o: {side, type, qty, price, hold(보유 수량), buyMax, tick, px}. 반환 {patch, say, act}  act: 'confirm'(확인 창 열기) | 'close' | 'back' | 'nosend' | null
+    // o: {side, type, qty, price, hold(보유 수량), buyMax, tick, px, sheet('confirm'이면 확인 창이 열림)}. 반환 {patch, say, act}  act: 'confirm'(확인 창 열기) | 'close' | 'back' | 'nosend' | null
     var t = ordNorm(String(text || '').replace(/키바야?\s*,?\s*/g, '').trim()), patch = {}, says = [], m;  // '처분해'·'팔아 버려'도 매도로
     if (!t) return { patch: patch, say: '', act: null };
     var n = t.replace(/\s/g, '');
     if (/(되면|떨어지면|내려가면|오르면|올라가면|넘으면|도달하면|닿으면|예약|감시|스톱|손절|익절)/.test(t)) return { patch: patch, say: '가격 조건을 걸어 두는 주문은 할 수 없어요. 지금 거는 지정가나 시장가만 돼요.', act: null };
-    if (/(뒤로|나가|그만|닫아|안\s?할래|취소해|취소)/.test(t) && !/(주문\s?취소|미체결)/.test(t)) return { patch: patch, say: '', act: /(뒤로|나가|그만|안\s?할래)/.test(t) ? 'back' : 'close' };
+    // 그만두는 말 (12/9 주문 화면 점검: '종료·끝·꺼·됐어·홈으로'는 안 먹고 '주문 취소'는 확인 창을 열던 것)
+    // 확인 창이 열려 있으면 창만 닫고(close), 아니면 주문 화면을 나가 키바로(back). 키바 대화 끝내기(converse end)와는 따로
+    if (/미체결/.test(t)) return { patch: patch, say: '미체결 주문 취소는 영웅문 화면에서 직접 해 주세요.', act: null };
+    var sheet = o.sheet === 'confirm';
+    if (sheet && /(취소|아니|아냐|안\s?해|안\s?할|안\s?살|안\s?팔|닫아|그만|됐어|잠깐|다시\s?할게)/.test(t)) return { patch: patch, say: '', act: 'close' };
+    if (/(취소|뒤로|나가|그만|닫아|종료|끝내|끝낼|^끝(이야|이에요|요)?$|\s끝$|됐어|됐다|홈으로|처음으로|안\s?할래|안\s?할게|안\s?살래|안\s?팔래|안\s?해)/.test(t) || /(^|\s|키바\s?)(꺼|꺼\s?줘|꺼라|끄자)(요)?$/.test(t)) return { patch: patch, say: '', act: sheet ? 'close' : 'back' };
+    if (/다른\s?(종목|거|주식|회사)/.test(t)) return { patch: patch, say: '어떤 종목으로 바꿀까요? 종목 이름을 말씀해 주세요.', act: null };
     if (/(매도|팔)/.test(t)) patch.side = 'sell'; else if (/(매수|사\s?줘|살래|사자|사\b|살게)/.test(t)) patch.side = 'buy';
     if (/시장가/.test(n)) says.push('말로는 지정가만 정할 수 있어요. 시장가는 화면에서 직접 눌러 주세요');  // 음성 실수가 가격으로 화면에 드러나도록
     else if (/(지정가|현재가)/.test(n)) { patch.type = 'limit'; if (/현재가/.test(n) && o.px) patch.price = o.px; }
