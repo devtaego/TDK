@@ -473,7 +473,7 @@ function sayServer(text, done, again) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
   // 목소리 통일: 서버 목소리가 늦어도 기기(여자) 목소리로 바로 넘기지 않고 한 번 더 기다림. 두 번 다 실패할 때만 기기 음성
-  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  /* 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 */ S.speaking = false; if (S.set.voice !== 'device' && /^eleven/.test(API.src.tts || '')) { diag('tts text only'); healthRetry(); S.spokeAt = Date.now(); setTimeout(() => done && done(), 300); return; } diag('tts device fallback'); say._noSrv = true; say(text, done); say._noSrv = false; };
+  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); S.speaking = true; setTimeout(() => { if (my === tok) sayServer(text, done, true); }, 1500); return; }  /* 서버가 막 다시 켜지는 중일 수 있어 1.5초 뒤 */ S.speaking = false; if (S.set.voice !== 'device' && /^eleven/.test(API.src.tts || '')) { diag('tts text only'); S.textOnlyAt = Date.now(); healthRetry(); S.spokeAt = Date.now(); setTimeout(() => done && done(), 300); return; } diag('tts device fallback'); say._noSrv = true; say(text, done); say._noSrv = false; };
   const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 7000 : 10000);
   fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify(Object.assign({ text: clean(text), rate: S.set.rate }, /^e:./.test(S.set.voice) ? { speaker: S.set.voice.slice(2) } : {})), signal: ac ? ac.signal : undefined }).then(r => {
     clearTimeout(tmo);
@@ -1311,6 +1311,7 @@ function bargeIn() { S.follow = false; S.qid = (S.qid || 0) + 1; const T = S.tal
 const FOLLOW_MS = 8000;  // 답 뒤 이어 묻기 시간
 function maybeAuto() {
   if (S.readHold) return;
+  if (Date.now() - (S.textOnlyAt || 0) < 3000) { diag('auto skip text only'); render(); return; }  // 목소리를 못 내고 글자로만 답했으면(서버 재시작 중 등) 이어 듣기 마이크를 켜지 않음 — 혼자 켜진 것처럼 보임 (12/9 20:13)
   // 한 번 부르면 질문 하나: 답을 마치면 다시 듣지 않고 '키바야' 대기로. 키바가 되물은 경우(…까요? 등)만 이어서 들음
   const T0 = S.talk, asked0 = T0 && (T0.pendingResume || /(\?|다시 말씀해 주세요\.|말씀하세요\.|말씀해 주세요\.)\s*$/.test(T0.lastSay || T0.cap || ''));  // 되묻거나 '다시 말씀해 주세요'면 이어서 들음
   // 12/9 오너 결정: '키바야' 한 번에 일 하나 + 답이 끝나고 8초 동안은 "키바야" 없이 이어 물을 수 있음 ("그럼 하이닉스는?"). 말이 없으면 대기로
