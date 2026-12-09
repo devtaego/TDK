@@ -96,7 +96,7 @@ struct KibaWebView: UIViewRepresentable {
         cfg.userContentController.add(context.coordinator, name: "auth")  // 주문 Face ID (앱 7판)
         cfg.userContentController.add(context.coordinator, name: "tts")  // 키바 목소리 앱에서 재생 (NativeTTS)  // 아이폰 자체 음성 인식 (NativeSTT)
         // 페이지가 시작될 때 마이크 권한 상태를 알려 줌 (웹의 micOk가 이 값을 봄)
-        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=11;",
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=12;",
                                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator

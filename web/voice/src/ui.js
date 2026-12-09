@@ -373,6 +373,8 @@ function listenSet(on, say) {
 // 아이폰 앱이 화면 잠금·다른 앱으로 갈 때 알려 줌(앱 8판): 웹의 visibilitychange가 안 오는 경우까지 확실히 마이크를 놓음
 window.kibaBg = bg => {
   diag('app bg ' + bg);
+  // 백그라운드로 가는 순간 호출어 모델 준비가 실패함(iOS는 백그라운드에서 GPU 못 씀, 12/9 7번). 앞으로 돌아오면 바로 다시 받음
+  if (!bg && S.mwFail && NSTT) { S.mwFail = false; setTimeout(() => { try { diag('ns wake model retry fg'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 500); }
   if (bg) {
     if (!S.bgPaused) S.bgPaused = { wake: !!S.wakeOn };
     try { if (S.listening) { S.listening = false; DICT && DICT.stop().catch(() => { }); } } catch (e) { }
@@ -1023,6 +1025,8 @@ function nativeDict() {
     if (o.type === 'log') {
       diag('ns ' + o.text);
       // 호출어 모델을 못 올림(12/9 18:31 맥 저장 공간이 꽉 찼을 때 등): 30초 뒤 다시 받아 올림, 최대 5번
+      if (/wake model fail/.test(o.text)) S.mwFail = true;
+      if (/wake model ok/.test(o.text)) { S.mwFail = false; S.mwRetry = 0; }
       if (/wake model fail/.test(o.text) && (S.mwRetry || 0) < 5) { S.mwRetry = (S.mwRetry || 0) + 1; setTimeout(() => { try { diag('ns wake model retry ' + S.mwRetry); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 30000); }
       return;
     }

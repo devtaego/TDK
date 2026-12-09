@@ -118,3 +118,4 @@
 - 앱: 'wake model fail'이면 30초 뒤 모델 다시 받기, 최대 5번.
 - /health disk_free_gb, auto_loop는 저장 공간 3GB 미만이면 자료 만들기 전에 멈춤.
 - 참고: diag의 'ns eleven fail'은 질문 받아쓰기(일레븐랩스 STT) 실패이고 목소리(TTS) 실패가 아님.
+- 12/9 19시: 'wake model fail'(실행 계획 실패) 7번 모두 앱 켜진 직후 백그라운드로 간 순간. 웹: 앞으로 돌아오면 바로 다시 받기. 앱 12판: cpuAndGPU 실패 시 cpuOnly로 다시.
