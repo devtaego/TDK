@@ -12,7 +12,7 @@ import uuid
 from .speech import tone
 from collections import defaultdict
 
-from .plain import easy_move, plain_disclosure, spoken_disclosure
+from .plain import plain_disclosure, spoken_disclosure
 from .view import build_view
 from . import storage
 from .analysis import flow
@@ -59,10 +59,10 @@ def portfolio_detail(t: str, hs: list, mode: Mode) -> str:
         down = bool(re.search(r"내린|떨어진|내렸|빠진", t))
         h = sorted(hs, key=lambda x: x.change_rate)[0 if down else -1]
         if (h.change_rate >= 0) == down and h.change_rate != 0:
-            return f"오늘 {'내린' if down else '오른'} 종목은 없어요. " + (f"{josa(h.name, '이가')} {easy_move(h.change_rate) if mode == 'easy' else move(h.change_rate)}.")
+            return f"오늘 {'내린' if down else '오른'} 종목은 없어요. " + (f"{josa(h.name, '이가')} {move(h.change_rate)}.")
         word = "가장 많이 떨어진" if down else "가장 많이 오른"
         if mode == "easy":
-            return f"오늘 {word} 건 {ieyo(h.name)}. {easy_move(h.change_rate)}."
+            return f"오늘 {word} 건 {ieyo(h.name)}. {move(h.change_rate)}."
         return f"오늘 {word} 종목은 {josa_ro(h.name)}, {move(h.change_rate)}."
     if re.search(r"손해|손실|잃|나쁜|못된|떨어진|최악", t) and not re.search(r"종목별|각각|하나씩|분석", t):
         w = by_pr[0]
@@ -359,7 +359,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not idx:
             return "코스피·코스닥 지수를 가져오지 못했어요.", ["get_kr_market"]
         if mode == "easy":
-            return " ".join(f"{josa(i.name, '은는')} {easy_move(i.change_rate)}." for i in idx), ["get_kr_market"]
+            return " ".join(f"{josa(i.name, '은는')} {move(i.change_rate)}." for i in idx), ["get_kr_market"]
         return "오늘 시장은 " + ", ".join(f"{i.name} {i.value:,.2f}, {move(i.change_rate, False)}" for i in idx) + "이에요.", ["get_kr_market"]
     if not code and re.search(r"관심\s?종목", message):
         wl = storage.get_settings("demo").watchlist
@@ -367,7 +367,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         if not qs:
             return "관심 종목 시세를 아직 가져오지 못했어요.", ["get_quote"]
         if mode == "easy":
-            return "관심 종목이에요. " + " ".join(f"{josa(q.name, '은는')} {easy_move(q.change_rate)}." for q in qs[:4]), ["get_quote"]
+            return "관심 종목이에요. " + " ".join(f"{josa(q.name, '은는')} {move(q.change_rate)}." for q in qs[:4]), ["get_quote"]
         return "관심 종목이에요. " + " ".join(f"{josa(q.name, '은는')} {krw(q.price)}, {move(q.change_rate)}." for q in qs[:4]), ["get_quote"]
     if re.search(r"(실적|배당|주총|주주총회|어닝).{0,8}(언제|일정|며칠|날짜)", message):
         return "회사별 실적·배당 날짜는 아직 키바가 불러오지 않아요. 영웅문 종목 화면에서 확인해 주세요. 경제 발표 일정은 '이번 주 일정 알려줘'라고 물어보시면 돼요.", ["get_schedule"]
@@ -376,7 +376,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     if code and re.search(r"시가총액|시총|per|pbr|52주|거래량|배당률", message.lower()) and not _TERM_Q.search(message):
         q = await market.quote(code)
         name = q.name if q else market.name_of(code)
-        tail = (f" 지금 가격은 {krw(q.price)}, {easy_move(q.change_rate) if mode == 'easy' else move(q.change_rate)}." if q else "")
+        tail = (f" 지금 가격은 {krw(q.price)}, {move(q.change_rate)}." if q else "")
         return f"{name}의 그 값은 아직 키바가 불러오지 않아요.{tail}", ["get_quote"]
     if "브리핑" in t and not code and not any(k in t for k in ["언제", "몇시", "설정", "바꿔", "그만", "멈춰", "끝"]):
         b = await build_briefing("demo", mark=False)
@@ -392,7 +392,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         elif re.search(r"왜\s?(올라|오른|상승|뛰)", message) and q.change_rate < 0:
             fix = "사실 오늘은 떨어졌어요. "
         why = " 미국 종목의 움직임 이유는 아직 분석하지 않아요." if "왜" in t else ""
-        mv = easy_move(q.change_rate) if mode == "easy" else move(q.change_rate)
+        mv = move(q.change_rate)
         return f"{fix}{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}, 오늘 {mv}.{why}", ["get_quote"]
     cross = "jpy" if re.search(r"엔화|엔\s?환율|일본\s?돈|원엔", t) else "eur" if re.search(r"유로", t) else None
     if cross and not code:
@@ -474,7 +474,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         r = await move_reason(code, mode)
         if not r["text"]:
             return "시세를 가져오지 못했어요.", ["get_move_reason"]
-        return f"{josa(r['name'], '은는')} 오늘 {easy_move(r['change_rate']) if mode == 'easy' else move(r['change_rate'])}. {r['text']}", ["get_move_reason"]
+        return f"{josa(r['name'], '은는')} 오늘 {move(r['change_rate'])}. {r['text']}", ["get_move_reason"]
     if code and "공시" in t:
         q = await market.quote(code)
         d = await market.disclosures([code])
@@ -548,7 +548,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         hs = {h.code: h for h in await market.holdings(stale_ok=30)}
         h = hs.get(code)
         if mode == "easy":  # 쉽게(일상적인 말): 퍼센트·용어 없이, 숫자는 둘까지
-            msg = f"{q.name} 한 주는 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {easy_move(q.change_rate)}."
+            msg = f"{q.name} 한 주는 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {move(q.change_rate)}."
             if h:
                 msg += f" 갖고 계신 걸 다 합치면 처음 샀을 때보다 {gain(_pnl(h))}."
         elif mode == "investor":  # (화면에서는 안 씀) 숫자 위주
