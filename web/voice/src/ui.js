@@ -1762,6 +1762,26 @@ function pvItems(kind) {
 function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); answer(t); }
 // 브리핑 탭 항목: 꼬리표는 앞 줄과 다를 때만, 숫자는 오름 빨강·내림 파랑, 줄 전체를 누르면 그 항목만 듣기
 const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || '소식'), pt = prev ? esc(prev.tag || KTAG[prev.kind] || '소식') : ''; const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); if (!ti.trim()) return tg !== pt ? `<div class="kpvg">${tg}</div>` : ''; return `${tg !== pt ? `<div class="kpvg">${tg}</div>` : ''}<button class="kpvr kpvb" data-pv="${kind}:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}</span>${ki('play', 16)}</button>`; };
+/* 브리핑 탭 머리 카드: 오늘 계좌 등락(크게) + 가장 좋은·약한 종목 + 듣기. 홈 계좌 카드와 같은 값, 지금 시각 기준 */
+function briefHero(slot, n) {
+  const hh = new Date(), tm = String(hh.getHours()).padStart(2, '0') + ':' + String(hh.getMinutes()).padStart(2, '0');
+  const sn = snap(), P = A.portfolio(sn), hs = A.HOLD.filter(h => h.qty), hide = pfWait() || S.hideAmt || !hs.length;
+  const mv = hs.map(s => ({ s, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c)).sort((a, b) => b.c - a.c), up = mv[0], dn = mv[mv.length - 1];
+  const sg = v => (v >= 0 ? '+' : '−'), ud = v => (v >= 0 ? 'up' : 'dn');
+  const best = (lb, x) => x ? `<div class="kbhm"><span>${lb}</span><b>${esc(x.s.name)}</b><em class="${ud(x.c)}">${sg(x.c)}${Math.abs(x.c).toFixed(2)}%</em></div>` : '';
+  return `<div class="card kbhero">
+  <div class="kbh1"><b>${esc(SL[slot].label)}</b><span>${tm} 기준</span></div>
+  ${hide ? '' : `<div class="kbh2"><span class="l">오늘 내 계좌</span><div class="v"><b class="${ud(P.dp)}">${sg(P.dp)}${Math.abs(P.dp).toFixed(2)}%</b><span class="${ud(P.d)}">${sg(P.d)}${esc(A.won(Math.abs(Math.round(P.d))))}</span></div></div>
+  ${up && dn && up !== dn ? `<div class="kbh3">${best('가장 좋음', up)}${best('가장 약함', dn)}</div>` : ''}`}
+  <div class="kbh4">${bplayBtn(slot, 'kbplay', 18)}${n ? `<span>소식 ${n}개 · 약 ${Math.max(1, Math.round(n * 12 / 60))}분</span>` : ''}</div></div>`;
+}
+const KICON = { overseas: 'globe', market: 'chart', impact: 'pie', summary: 'pie', anomaly: 'chart', disclosure: 'grid', news: 'dots', macro: 'chart', schedule: 'bell', weekly: 'bell', watch: 'star' };
+/* 브리핑 탭 소식: 같은 꼬리표끼리 카드 하나로 묶고, 카드 머리에 아이콘·꼬리표, 줄을 누르면 그 줄만 듣기 */
+function briefGroups(items) {
+  const gs = []; items.forEach((it, i) => { const tg = it.tag || KTAG[it.kind] || '소식', g = gs[gs.length - 1]; if (g && g.tg === tg) g.rows.push([it, i]); else gs.push({ tg, kind: it.kind, rows: [[it, i]] }); });
+  return gs.map(g => { const rows = g.rows.map(([it, i]) => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); return ti.trim() ? `<button class="kbr" data-pv="brief:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}</span><span class="pl">${ki('play', 14)}</span></button>` : ''; }).join('');
+    return rows ? `<section class="card kbg"><div class="kbgh"><span class="ic">${ki(KICON[g.kind] || 'dots', 15)}</span><b>${esc(g.tg)}</b></div>${rows}</section>` : ''; }).join('');
+}
 /* 브리핑 탭 맨 위 요약 두세 문장: 홈 계좌 카드와 같은 값 */
 function briefSum() {
   if (pfWait() || S.hideAmt) return '';
@@ -1802,11 +1822,9 @@ function scrAir() {
     const raw = pvItems('brief'), ORD = ['impact', 'market', 'summary', 'anomaly', 'disclosure', 'overseas'];  // 피그마 브리핑 탭: 자산 영향·공시·해외 먼저
     const it = PV._brief = raw == null ? null : raw.slice().sort((a, b) => (ORD.indexOf(a.kind) + 1 || 9) - (ORD.indexOf(b.kind) + 1 || 9));
     const wk = [0, 6].includes(new Date().getDay()) && API.on, BS = wk ? [['sat', '토요일'], ['sun', '일요일']] : [['morning', '아침'], ['lunch', '점심'], ['evening', '퇴근길'], ['night', '취침 전']];
-    main = `<div class="kbslot" role="tablist" aria-label="시간대별 브리핑">${BS.map(([k, n]) => `<button role="tab" data-bslot="${k}" class="${pvSlot() === k ? 'on' : ''}" aria-selected="${pvSlot() === k}">${n}${!S.bslot && pvSlot() === k ? '<i>지금</i>' : ''}</button>`).join('')}</div>
-    <div class="ksec">${esc(SL[pvSlot()].label)}</div>
-    ${briefSum()}
-    ${bplayBtn(pvSlot(), 'kbtn kfull', 20)}
-    <div class="card kpv">${it == null ? '<p class="kempty">브리핑 내용을 불러오는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => kpv2(x, i, 'brief', i ? it[i - 1] : null)).join('') : '<p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p>'}</div>
+    main = `<div class="kbslot kbseg" role="tablist" aria-label="시간대별 브리핑">${BS.map(([k, n]) => `<button role="tab" data-bslot="${k}" class="${pvSlot() === k ? 'on' : ''}" aria-selected="${pvSlot() === k}">${n}${!S.bslot && pvSlot() === k ? '<i>지금</i>' : ''}</button>`).join('')}</div>
+    ${briefHero(pvSlot(), it ? Math.min(it.length, 6) : 0)}
+    ${it == null ? '<div class="card kbg"><p class="kempty">브리핑 내용을 불러오는 중이에요…</p></div>' : it.length ? briefGroups(it.slice(0, 6)) : '<div class="card kbg"><p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p></div>'}
     <button class="knext2" data-go="air" data-ktab="alarm">${ki('cal', 16)} 다음 브리핑 ${esc(nextBrief())}<span>시간 바꾸기 ${ki('cr', 14)}</span></button>`;
   } else if (tab === 'alarm' && S.alEdit) {
     // 피그마 5-2 브리핑 시간 설정: 오전/오후·시·분, 반복 요일, 전화처럼 알려주기, 10분 뒤 다시 알림, 저장
