@@ -770,11 +770,16 @@ function modelWake(c) {
   // 발표자 목소리로 다시 학습한 모델이면 KibaWake.json에 solo 기준을 두고, 0.7초 안에 두 창이 solo 이상이면 받아쓰기 확인 없이 바로 깸 (12/9 단기 개선)
   const solo = WAKE_THR.solo && c >= WAKE_THR.solo && now - (S.mwSolo || 0) < 700;
   if (!talking && WAKE_THR.solo && c >= WAKE_THR.solo && !solo) { S.mwSolo = now; }
+  // 잡음(박수·문소리·키보드)으로 깨지 않게: solo로 깨려면 앞뒤 1.5초 안에 아이폰 받아쓰기가 글자를 하나라도 적어야 함 (말소리라는 증거). 아직 없으면 1.5초 기다렸다가 글자가 나오면 깸
+  if (!talking && solo && now - (S.heardAt || 0) > 1500) { S.mwSolo = 0; S.soloPend = { at: now, c }; diag('ns wake solo wait c=' + c.toFixed(2)); return; }
   if (!talking && solo) { S.mwSolo = 0; diag('ns wake solo c=' + c.toFixed(2)); }
   else if (!talking) {
     if (now - (S.txPend || 0) < 2000) { S.txPend = 0; diag('ns wake fuse model c=' + c.toFixed(2)); }
     else { S.mwPend = now; diag('ns wake model pend c=' + c.toFixed(2)); return; }
   }
+  mwFire(c, talking);
+}
+function mwFire(c, talking) {
   diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
   if (whTalking()) { S.wakeAt = Date.now(); kibaBarge('', false); if (!S.contOn) standbyOn(); else contEnsure(); return; }
   S.mwKeep = true;
@@ -982,6 +987,12 @@ function nativeDict() {
   window.kibaStt = o => {
     if (!o) return;
     if (o.type === 'log') { diag('ns ' + o.text); return; }
+    // 말소리 증거: 받아쓰기가 글자를 적은 시각. solo 대기 중이었으면 지금 깸 (잡음만으론 글자가 안 나옴)
+    if ((o.type === 'partial' || o.type === 'final') && /[가-힣A-Za-z]/.test(o.text || '')) {
+      S.heardAt = Date.now();
+      const sp = S.soloPend; S.soloPend = null;
+      if (sp && Date.now() - sp.at < 1500 && !S.listening && !S.awake && S.screen !== 'order' && Date.now() - (S.wakeAt || 0) > 1500 && voiceOk()) { diag('ns wake solo heard c=' + sp.c.toFixed(2)); mwFire(sp.c, false); }
+    }
     // 키바 전용 언어 모델 (앱 9판): ready면 기기 안 받아쓰기에 종목 이름을 배운 모델이 붙음
     if (o.type === 'lm') { window.KIBA_LM = o.state === 'ready'; S.lm = o; diag('lm ' + o.state + (o.ms ? ' ' + o.ms + 'ms' : '') + (o.error ? ' ' + o.error : '')); if (S.lmAsk) { S.lmAsk = false; kToast(o.state === 'ready' ? '전용 언어 모델을 켰어요' : o.state === 'off' ? '전용 언어 모델을 껐어요' : o.state === 'unsupported' ? 'iOS 17부터 쓸 수 있어요' : '전용 언어 모델을 만들지 못했어요'); } if (document.querySelector('.kadmg')) render(); return; }
     if (o.type === 'error') {

@@ -89,3 +89,9 @@
 - 12/09 16시 반: 사람 녹음 없이 목소리 수 늘리기 — make_data.py --design N: 일레븐랩스 목소리 디자인(/v1/text-to-voice/design)으로 나이·성별·억양 설명을 바꿔 가며 새 목소리 3개씩 즉석 생성, '키바야' 12번 읽힌 소리를 쉬는 곳에서 잘라 정답으로, 다른 말 묶음은 다른 새 목소리로 '아니다'로. 7묶음 중 1묶음은 시험용(처음 듣는 목소리 시험을 늘림). 결과는 data/wake/cache/design에 남음.
 - 12/09 16시 반: 자동 개선 루프 tools/wake/kws/auto_loop.py (맥 백그라운드). 바퀴마다 목소리 디자인 묶음을 20씩 늘려 자료 생성 → 학습 → 첫 바퀴에 얼린 고정 시험셋(data/wake/auto/fixed)으로 채점 → '다른 말 오인 ≤3%, 키바 목소리 오인 0%'에서 처음 듣는 키바야를 2%p 이상 더 잡고 85% 이상이면 백업 후 교체(KibaWake.json idle·talk·solo도 새로). --until(기본 12/10 23:00) 뒤엔 새 바퀴를 안 돌림, data/wake/auto/STOP 파일로 멈춤. 기록 data/wake/auto/loop.log.
 - 12/09 16시 40분: 실시간 화면 /app/wake-lab/?token=… (2초마다 /v1/wake/loop). auto_loop가 하위 작업 출력을 한 줄씩 읽어 data/wake/auto/progress.json에 단계·에폭 곡선·바퀴별 점수를 남김. 일레븐랩스 사용량은 서버가 /v1/user/subscription으로 1분마다.
+
+## 12/9 잡음 게이트 (solo)
+- solo 경로(받아쓰기 확인 없이 깨는 길)만 글자 없이 깰 수 있었음 → 박수·문소리·키보드처럼 말이 아닌 소리로 켜질 수 있는 유일한 길.
+- 이제 solo로 깨려면 앞뒤 1.5초 안에 아이폰 받아쓰기가 글자(한글·영문)를 하나라도 적어야 함. 모델이 먼저 넘으면 1.5초 기다렸다가 글자가 오면 깸, 안 오면 버림.
+- 기록: `ns wake solo wait` (대기), `ns wake solo heard` (글자 와서 깸), `ns wake solo` (이미 글자 있음).
+- fuse 경로는 원래 '키바야' 비슷한 글자가 있어야 하므로 그대로.
