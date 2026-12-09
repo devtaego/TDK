@@ -134,3 +134,61 @@ def test_several_moves_become_one_alert():
     b = briefing.bundle_anomalies(items, "2026-12-09")
     assert b.title == "보유 종목 2개 큰 움직임" and "같은 방향이라 시장 전체 흐름일 수 있어요" in b.speech
     assert b.score == 65 and b.data["merged_keys"] == ["anomaly:000660:d", "anomaly:005930:d"]
+
+
+def _team_connected(monkeypatch, mc):
+    """팀 판정을 읽을 수 있는 상태 (Supabase 연결, 표 권한 있음), 오늘 팀 판정은 없음."""
+    from app.clients import supabase
+    from app.config import settings
+    _patch(monkeypatch, mc)
+    for k in ("supabase_url", "supabase_key", "supabase_demo_user_id"):
+        monkeypatch.setattr(settings, k, "x")
+    monkeypatch.setattr(supabase, "_anomaly_denied", False)
+
+    async def signals(codes, days=5):
+        return []
+    monkeypatch.setattr(market, "anomaly_signals", signals)
+    monkeypatch.setattr(market, "team_judges", MarketService.team_judges.__get__(market))
+
+
+def test_no_self_judgment_for_team_universe(monkeypatch):
+    """코스피 보통주는 팀 판정이 정본. 그날 판정이 없으면 이상 없음으로 보고 자체 판정을 하지 않는다 (12-09).
+    같은 조건에서 팀 판정 대상이 아니면 자체 판정이 나오는 것도 함께 본다 (빈 결과가 우연이 아니게)."""
+    from app.clients import supabase
+    from app.config import settings
+    install(monkeypatch)  # 000660 +6.8%, 지수 종가 없음 → 지수를 빼지 않은 자체 판정으로 이상 변동
+    for k in ("supabase_url", "supabase_key", "supabase_demo_user_id"):
+        monkeypatch.setattr(settings, k, "x")
+    monkeypatch.setattr(supabase, "_anomaly_denied", False)
+
+    async def signals(codes, days=5):
+        return []
+
+    async def kospi(code):
+        return "001"
+    monkeypatch.setattr(market, "anomaly_signals", signals)
+    monkeypatch.setattr(market, "market_code", kospi)
+    monkeypatch.setattr(market, "team_judges", MarketService.team_judges.__get__(market))
+
+    def anomalies(user):
+        b = asyncio.run(briefing.build_briefing(user, "close", mark=False))
+        return [i for i in b.items if i.kind == "anomaly" and i.data["code"] == "000660"]
+    assert not anomalies("team-only")
+    monkeypatch.setattr(supabase, "_anomaly_denied", True)  # 팀 판정을 못 읽으면 자체 판정으로 대신
+    assert anomalies("team-fallback")[0].data["source"] == "local"
+
+
+def test_self_judgment_outside_team_universe(monkeypatch):
+    """코스닥 종목은 팀 판정 대상이 아니라 지금처럼 자체 판정한다."""
+    _team_connected(monkeypatch, "101")
+    assert asyncio.run(market.team_judges("000660")) is False
+    assert asyncio.run(market.team_judges("005935")) is False  # 우선주 (끝자리 5)
+
+
+def test_self_judgment_when_team_signals_unreadable(monkeypatch):
+    """팀 판정을 읽을 수 없으면(권한 없음) 자체 판정으로 대신한다."""
+    from app.clients import supabase
+    _team_connected(monkeypatch, "001")
+    assert asyncio.run(market.team_judges("000660")) is True
+    monkeypatch.setattr(supabase, "_anomaly_denied", True)
+    assert asyncio.run(market.team_judges("000660")) is False

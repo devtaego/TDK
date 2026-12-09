@@ -96,6 +96,11 @@ _NUM_COLS = ("z_score", "raw_return", "stock_return", "excess_return", "index_re
 _anomaly_denied = False  # 표 권한이 없으면 한 번만 남기고 다시 묻지 않는다
 
 
+def anomalies_readable() -> bool:
+    """air.anomaly_signals 를 읽을 수 있나 (한 번 401·403 을 받으면 재시작 전까지 False)."""
+    return not _anomaly_denied
+
+
 async def anomalies(codes: list[str], since: date) -> list[dict]:
     """air.anomaly_signals: 흐름 5(signal_scope='close', 종가·시장모형 β)·흐름 6('intraday', 5분봉 v4b) 판정.
     판정은 데이터팀 것이 정본이고, 서버 자체 판정(analysis/anomaly.py)은 팀 판정이 없을 때만 쓴다.

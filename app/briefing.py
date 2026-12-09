@@ -93,7 +93,9 @@ async def load_context(user: UserSettings, delivered: set[str], slot: str, with_
     """이상 변동 (briefing 브랜치 규칙, 2026-12-08 결정):
     - 데이터팀 판정(air.anomaly_signals 흐름 5 종가·흐름 6 장중)이 정본. 브리핑(slot 있음)에는 장중 판정을 넣지 않고
       알림(slot '')에만 쓴다
-    - 팀 판정이 없는 국내 종목만 자체 판정, 그것도 장이 끝난 뒤 종가로만 (장중 자체 판정은 종목당 월 2.3회, 시장 급변일에 몰림)
+    - 팀 판정 대상(코스피 보통주)은 팀 판정만 쓴다. 그날 판정이 없으면 이상 없음 (2026-12-09 결정, market.team_judges)
+    - 팀 판정 대상이 아닌 국내 종목(코스닥·우선주 등)만 자체 판정, 그것도 장이 끝난 뒤 종가로만
+      (장중 자체 판정은 종목당 월 2.3회, 시장 급변일에 몰림)
     - 미국 종목은 팀 판정이 없어 예전처럼 자체 판정"""
     impacts, total, day_delta = portfolio_impacts(await market.holdings())
     quotes = await asyncio.gather(*(market.quote(c) for c in user.watchlist))
@@ -111,6 +113,8 @@ async def load_context(user: UserSettings, delivered: set[str], slot: str, with_
                 found[h.code] = t
                 continue
             if session_open and not is_us(h.code):
+                continue
+            if await market.team_judges(h.code):  # 팀 판정 대상인데 판정이 없으면 이상 없음
                 continue
             a = await market.local_anomaly(h.code, h.change_rate, hist)
             if a.is_anomaly:

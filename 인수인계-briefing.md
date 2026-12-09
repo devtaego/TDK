@@ -5,7 +5,7 @@ briefing 에만 있던 기능을 backend 코드 모양 그대로 그 위에 다�
 
 - 지금 briefing 브랜치의 `app/`·`tests/`·`requirements.txt`·`.env.example` = backend `03ce48e` + 아래 커밋들
 - 덮어써서 바뀌거나 없어진 briefing 판 파일 50개는 `briefing-legacy/` 에 원래 경로로 있다. 실행·테스트 대상이 아니다(`pytest.ini` testpaths = tests). 합친 뒤 지운다
-- 테스트 313개 통과 (`pytest -q`)
+- 테스트 316개 통과 (`pytest -q`)
 
 backend 로 가져갈 때는 `app/`·`tests/`·`requirements.txt`·`.env.example`·`pytest.ini` 를 그대로 가져가면 된다.
 아래 커밋을 하나씩 보면 무엇이 바뀌었는지 알 수 있다.
@@ -51,6 +51,9 @@ backend 로 가져갈 때는 `app/`·`tests/`·`requirements.txt`·`.env.example
 ### 이상 변동
 
 - 데이터팀 판정이 있으면 그것으로 말한다 (키 = 판정 거래일). 브리핑에는 장중 판정을 넣지 않고 알림에만.
+- 팀 판정 대상(코스피 보통주)은 자체 판정을 하지 않는다. 그날 팀 판정이 없으면 이상 없음 (12-09, `market.team_judges`).
+  서버에는 β(종목별 250일 회귀)를 받을 곳이 없어 흐름 5 와 같은 판정을 못 한다. 팀 판정을 못 읽으면(Supabase 미연결·권한 없음) 자체 판정으로 대신한다.
+  코스닥·우선주·미국 종목은 지금처럼 자체 판정. ETF·스팩·리츠는 코스피 보통주 코드라도 팀 유니버스 밖인데 아직 가려내지 못한다.
 - 자체 판정은 화면 제목(' · 자체 판정')과 `data.source='local'` 에만 밝히고 음성으로는 말하지 않는다.
 - 왜 움직였나: 움직임 **전에** 나온 공시 > 뉴스 > 시장 지수 흐름 > 평소 범위 > 확인된 이유 없음. 단정하지 않는다('~로 보여요').
 
