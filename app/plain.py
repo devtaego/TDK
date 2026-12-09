@@ -83,17 +83,20 @@ def easy_move(rate: float) -> str:
 
 
 def plain_news(title: str, name: str = "") -> str:
-    """뉴스 제목은 길고 어려우니 짧은 한 조각만. 종목 이름뿐인 조각은 건너뛰고, 어절 단위로 6어절까지."""
+    """뉴스 제목은 길고 어려우니 뜻이 통하는 가장 긴 조각 하나만 (첫 조각은 '삼성전자 10곳'처럼 토막일 때가 많음). 영문 약어 조각은 건너뛰고 8어절까지."""
     key = name.replace(" ", "")
+    parts = []
     for part in headline(title).split(","):
         p = part.strip()
-        rest = p.replace(" ", "")
-        if key and rest.startswith(key):
-            p = p[len(name):].strip() if p.startswith(name) else p
-        if len(p.split()) < 2 or re.search(r"[A-Za-z]{2,}", p):  # 쉽게: 영문 약어(HBM3E 등)가 든 조각은 건너뜀
+        if key and p.replace(" ", "").startswith(key):
+            p = p[len(name):].strip(" ,.:·-") if p.startswith(name) else p
+        if len(p.split()) < 3 or re.search(r"[A-Za-z]{2,}", p):
             continue
-        return " ".join(p.split()[:6])
-    return ""
+        parts.append(p)
+    if not parts:
+        return ""
+    return " ".join(max(parts, key=lambda x: len(x.split())).split()[:8])
+
 
 def easy_cause(kind: str, item_title: str | None, default: str, name: str = "") -> str:
     """'왜 움직였나'를 쉽게: 공시 이름 대신 무슨 발표인지, 용어 없이."""

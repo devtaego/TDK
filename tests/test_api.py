@@ -251,3 +251,19 @@ def test_chat_mode_once_override():
     a = client.post("/v1/chat", json={"message": "내 수익률 어때", "mode": "easy", "device": "mode_t1"})
     assert a.status_code == 200, a.text
     assert client.post("/v1/chat", json={"message": "안녕", "mode": "bogus"}).status_code == 422
+
+
+def test_briefing_watch_card(monkeypatch):
+    import asyncio
+    from app import briefing, storage
+    from app.schemas import Quote
+    from app.services.market import market
+    s = storage.get_settings("wtest"); s.watchlist = ["035720", "012450"]; storage.save_settings("wtest", s)
+    qs = {"035720": Quote(code="035720", name="카카오", price=40000, change_rate=1.2), "012450": Quote(code="012450", name="한화에어로스페이스", price=900000, change_rate=-3.5)}
+
+    async def q(code):
+        return qs.get(code)
+    monkeypatch.setattr(market, "quote", q)
+    r = asyncio.run(briefing.build_briefing("wtest", "close", mark=False))
+    w = [i for i in r.items if i.kind == "watch"]
+    assert w and "카카오" in w[0].speech and "한화에어로스페이스" in w[0].speech

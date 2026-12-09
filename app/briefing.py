@@ -21,8 +21,8 @@ KST = ZoneInfo("Asia/Seoul")
 # 시간대별로 어떤 정보를 넣을지 (기획서 5. 이용 상황 표 기준)
 SLOT_KINDS: dict[str, set[str]] = {
     "morning": {"overseas", "macro", "summary", "anomaly", "disclosure", "news", "schedule"},
-    "lunch": {"market", "summary", "impact", "anomaly", "disclosure", "news"},
-    "close": {"market", "summary", "impact", "anomaly", "disclosure", "news"},
+    "lunch": {"market", "summary", "impact", "anomaly", "disclosure", "news", "watch"},
+    "close": {"market", "summary", "impact", "anomaly", "disclosure", "news", "watch"},
     "night": {"overseas", "watch", "disclosure", "news"},
     "weekend": {"weekly", "disclosure", "schedule"},
 }
@@ -384,12 +384,24 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
                                   data={"items": [{**r, "period_end": str(r["period_end"])} for r in macro_rows]}))
 
     # 관심 종목
-    if "watch" in kinds:
-        for q in watch_quotes:
-            if q:
-                items.append(BriefingItem(key=f"watch:{q.code}:{today}", kind="watch", title=f"관심 {q.name}", score=8,
-                                          speech=f"관심 종목 {josa(q.name, '은는')} 오늘 {move(q.change_rate)}.",
-                                          data=q.model_dump()))
+    if "watch" in kinds:  # 관심 종목: 한 카드에 종목별 오늘 등락, 크게 움직였고 오늘 공시가 있으면 그 공시 이름 (보유 중인 종목은 뺌)
+        held = {h.code for h in holdings}
+        wq = [q for q in watch_quotes if q and q.code not in held]
+        if wq:
+            big = [q for q in wq if abs(q.change_rate) >= 3]
+            if mode == "easy":
+                parts = [f"{josa(q.name, '은는')} {easy_move(q.change_rate)}" for q in wq[:5]]
+            else:
+                parts = [f"{q.name} {move(q.change_rate, False)}" for q in wq[:5]]
+            sp = "관심 종목은 " + ", ".join(parts) + "."
+            if not big:
+                sp += " 크게 움직인 종목은 없어요."
+            for q in big[:2]:
+                d = next((d for d in discs if d.code == q.code), None)
+                if d:
+                    sp += f" {josa(q.name, '은는')} 오늘 {plain_disclosure(d.title) if mode == 'easy' else headline(d.title)} 공시가 있었어요."
+            items.append(BriefingItem(key=f"watch:{today}:{slot}", kind="watch", title="관심 종목", score=30 if big else 8,
+                                      speech=sp, data={"quotes": [q.model_dump() for q in wq]}))
 
     # 주간 변동 (주말)
     if "weekly" in kinds and holdings:
