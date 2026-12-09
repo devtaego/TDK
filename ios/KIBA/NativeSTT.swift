@@ -201,6 +201,7 @@ final class NativeSTT {
         if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+        if #available(iOS 13.0, *) { try? s.setAllowHapticsAndSystemSoundsDuringRecording(true) }  // 무음 스위치 판정이 듣는 중에도 맞게 (앱 10판)
         try? s.setActive(true)
         let input = engine.inputNode
         if input.isVoiceProcessingEnabled != aec {

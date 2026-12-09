@@ -15,6 +15,8 @@ struct KIBAApp: App {
     init() {
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+        // 무음 스위치 확인(SilentSwitch)은 무음 시스템 사운드가 바로 끝나는지로 봄. 마이크가 듣는 중엔 iOS가 시스템 사운드를 안 틀어서 스위치와 상관없이 '무음'으로 나오던 것 (앱 10판)
+        if #available(iOS 13.0, *) { try? s.setAllowHapticsAndSystemSoundsDuringRecording(true) }
         try? s.setActive(true)
         // 마이크 권한은 키바 화면의 '마이크 허용하기' 버튼에서 묻는다 (거부하면 키바 화면에 못 들어감)
         UIApplication.shared.isIdleTimerDisabled = true  // 시연 중 화면 꺼짐 방지
@@ -94,7 +96,7 @@ struct KibaWebView: UIViewRepresentable {
         cfg.userContentController.add(context.coordinator, name: "auth")  // 주문 Face ID (앱 7판)
         cfg.userContentController.add(context.coordinator, name: "tts")  // 키바 목소리 앱에서 재생 (NativeTTS)  // 아이폰 자체 음성 인식 (NativeSTT)
         // 페이지가 시작될 때 마이크 권한 상태를 알려 줌 (웹의 micOk가 이 값을 봄)
-        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=9;",
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=10;",
                                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator

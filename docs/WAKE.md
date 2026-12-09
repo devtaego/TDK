@@ -98,3 +98,7 @@
 - 학습 자료: make_data에 사람 목소리 없는 생활 잡음(키보드·문 닫힘·음악·접시·TV 효과음, thing_noise) 추가, background 상한을 키바야 수의 0.5배 → 1배.
 - auto_loop 채점: 고정 잡음 시험셋(data/wake/auto/fixed/test_noise, 300개, 씨앗 20261209) 추가. 기준값은 잡음 오인 0.5% 이하도 만족해야 하고, solo는 잡음 오인 0이어야 함. 기록에 fa_noise·noise_max. 새 코드로 처음 시작할 때 지금 앱 모델을 새 기준으로 다시 채점('재채점' 행). 실험실 표에 '잡음 오인' 칸.
 - 실제 소음: ESC-50(공개, 생활 소리 40종 2,000개, 사람 말 없음, CC BY-NC)을 data/wake/esc50/ESC-50-master/audio에 두면 make_data가 1~4겹을 background로 학습(소리 큰 1초 창 2개씩), auto_loop는 5겹 400개를 고정 실제 소음 시험셋(fixed/test_noise_real)으로 씀. 잡음 오인 0.5%는 합성+실제를 합쳐 계산, fa_real 따로 기록. background 상한 1.5배. 커밋 안 함.
+
+## 12/9 무음 모드 따르기 오작동 (앱 10판)
+- 증상: silent true/false가 10초마다 뒤집힘. 원인: SilentSwitch는 무음 시스템 사운드가 0.1초 안에 끝나면 무음으로 보는데, playAndRecord에서 마이크가 듣는 중이면 iOS가 시스템 사운드를 안 틀고 바로 끝냄 → 대기 마이크가 켜지면 늘 '무음'.
+- 앱 10판: 세션 설정 두 곳에 setAllowHapticsAndSystemSoundsDuringRecording(true). 웹: '무음 아님'은 바로 반영, '무음'은 두 번 연속일 때만. 9판 이하 앱은 마이크가 켜져 있을 때 온 '무음'을 버림(diag 'silent skip mic').

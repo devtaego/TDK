@@ -525,7 +525,17 @@ const fillAttr = () => { const P = S.play; if (!P || !S.speaking) return ''; ret
 // 아이폰 무음 모드(앱 7판이 무음 스위치를 알려 줌): 무음이면 키바도 소리 없이 글자로만 (설정 › '무음 모드 따르기', 기본 켬)
 // 시리에서 넘어온 질문 (앱 9판 "시리야, 키바에게 물어보기"): 질문이 있으면 바로 묻고, 없으면 듣기 시작
 window.kibaSiri = q => { try { q = String(q || '').trim(); diag('siri ' + (q ? 'ask' : 'open')); S.noti = null; if (!S.talk) openTalk(null); S.screen = 'talk'; if (q) submit(q); else { S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); } render(); } catch (e) { diag('siri err ' + e); } };
-window.kibaSilent = v => { const was = S.silent; S.silent = !!v; if (was !== S.silent) { diag('silent ' + S.silent); renderPhone(); } };
+// 판정 방식 때문에 '무음 아님'(소리가 끝까지 남)은 믿을 수 있고 '무음'(바로 끝남)은 마이크가 듣는 중이면 틀릴 수 있음.
+// 옛 앱(9판 이하)은 마이크가 켜져 있을 때 온 '무음'을 버리고, 새 앱도 '무음'은 두 번 연속일 때만 바꿈 (10초 간격으로 왔다 갔다 하던 것)
+window.kibaSilent = v => {
+  v = !!v; const was = S.silent;
+  if (!v) { S.silentHits = 0; S.silent = false; }
+  else {
+    if (!(window.KIBA_APPV >= 10) && (S.wakeOn || S.contOn || S.listening || S.awake)) { if (!S.silent) diag('silent skip mic'); return; }
+    S.silentHits = (S.silentHits || 0) + 1; if (S.silentHits >= 2 || was == null) S.silent = true;
+  }
+  if (was !== S.silent) { diag('silent ' + S.silent); renderPhone(); }
+};
 const silentNow = () => !!S.silent && S.set.followSilent !== false;
 const workNow = () => S.set.workQuiet && (API.on ? inWork(nowHM()) : inWork(S.clock.time));
 function say(text, done) {
