@@ -2874,8 +2874,8 @@ function answer(t, after) {
 }
 // 답을 찾는 데 시간이 걸리면 먼저 "잠시만요"라고 말해 두고, 답이 오면 그 말이 끝난 뒤 이어서 말함
 const HOLD_LINES = ['잠시만요, 확인해 볼게요.', '네, 찾아볼게요.', '잠깐만요, 살펴볼게요.'];
-// 대화 화면에서 일정 시간(30초) 아무 일도 없으면 대화를 닫고 '키바야' 대기 화면으로. 듣는 중·말하는 중·답 기다리는 중·화면을 만지는 중엔 세지 않음
-const IDLE_MS = 30000;
+// 대화 화면에서 일정 시간(15초: 답을 다 듣고 다음 말을 꺼내는 데 보통 5~10초, 화면 글을 읽는 동안은 터치·스크롤로 연장) 아무 일도 없으면 대화를 닫고 '키바야' 대기 화면으로. 듣는 중·말하는 중·답 기다리는 중·화면을 만지는 중엔 세지 않음
+const IDLE_MS = 15000;
 S.actAt = Date.now();
 ['pointerdown', 'keydown', 'scroll'].forEach(ev => document.addEventListener(ev, () => { S.actAt = Date.now(); }, { capture: true, passive: true }));
 setInterval(() => {
