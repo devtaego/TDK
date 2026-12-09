@@ -1001,6 +1001,9 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kmodep2 button.on{background:var(--k-ink,#1d1a21);border-color:var(--k-ink,#1d1a21);color:#fff}
 .kbseg button.soon:not(.on){color:#a9adb5!important}
 .kbsoon{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:26px 18px 18px!important}.kbsoon b{font-size:18px;font-weight:700}.kbsoon p{margin:0;font-size:15px;line-height:1.55;color:var(--k-mut)}.kbsoon .kbtns2{width:100%;margin-top:8px}
+.kbr .t small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px;font-size:13.5px;font-weight:400;line-height:1.5;color:var(--k-mut)}
+.ezbk .obk{min-height:44px}
+.kfsp{height:40px;flex:none}
 </style>
 </head>
 <body>
@@ -1666,7 +1669,7 @@ const opts = () => ({ mode: S.mode, info: S.set.info, hold: S.set.info.hold, wat
 // 관심 종목: 이 기기에 저장(kiba-wl) + 서버 설정 watchlist에도 보냄 (브리핑·대화가 같은 종목을 보게)
 const WL_US = { '엔비디아': 'NVDA', '테슬라': 'TSLA' };
 function wlName(c) { const w = WL.find(x => x[0] === c); return (S.set.wlNames || {})[c] || (w ? w[1] : c); }
-function wlSrv(c) { return /^\d{6}$/.test(c) ? c : WL_US[c] || (/^[A-Z][A-Z.]{0,5}$/.test(c) ? c : null); }
+function wlSrv(c) { return /^\d[0-9A-Z]{5}$/.test(c) ? c : WL_US[c] || (/^[A-Z][A-Z.]{0,5}$/.test(c) ? c : null); }
 function keepWlq() { const i = $('wlq'); if (i && document.activeElement !== i) { i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { } } }
 function wlSave() {
   try { localStorage.setItem('kiba-wl', JSON.stringify({ list: S.set.watchList, names: S.set.wlNames || {} })); } catch (e) { }
@@ -2355,7 +2358,7 @@ function modelWake(c) {
   const now = Date.now();
   // 키바가 말하는 중엔 스피커 소리에 묻혀 점수가 한 창만 넘는 일이 많아 한 번이면 바로 끊음 (말하는 중 기준이 더 높음)
   // 대기 중엔 두 창 모두 기준을 넘고, 그중 하나는 0.86 이상이어야 깸 (실기: 직접 부른 건 두 창 모두 0.85 이상·최대 0.87~0.97, 혼자 켜진 건 최대 0.76~0.84)
-  if (!talking && S.mwHit && now - S.mwHit < 700 && Math.max(c, S.mwHitC || 0) < 0.86) { S.mwHit = now; S.mwHitC = c; diag('ns wake model weak c=' + c.toFixed(2)); return; }
+  if (!talking && S.mwHit && now - S.mwHit < 700 && Math.max(c, S.mwHitC || 0) < (WAKE_THR.peak || 0.86)) { S.mwHit = now; S.mwHitC = c; diag('ns wake model weak c=' + c.toFixed(2)); return; }
   if (!talking && !(S.mwHit && now - S.mwHit < 700)) { S.mwHit = now; S.mwHitC = c; diag('ns wake model hit1 c=' + c.toFixed(2) + (talking ? ' talk' : '')); return; }
   S.mwHit = 0;
   diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
@@ -3415,7 +3418,7 @@ const KICON = { overseas: 'globe', market: 'chart', impact: 'pie', summary: 'pie
 /* 브리핑 탭 소식: 같은 꼬리표끼리 카드 하나로 묶고, 카드 머리에 아이콘·꼬리표, 줄을 누르면 그 줄만 듣기 */
 function briefGroups(items) {
   const gs = []; items.forEach((it, i) => { const tg = it.tag || KTAG[it.kind] || '소식', g = gs[gs.length - 1]; if (g && g.tg === tg) g.rows.push([it, i]); else gs.push({ tg, kind: it.kind, rows: [[it, i]] }); });
-  return gs.map(g => { const rows = g.rows.map(([it, i]) => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); return ti.trim() ? `<button class="kbr" data-pv="brief:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}</span><span class="pl">${ki('play', 14)}</span></button>` : ''; }).join('');
+  return gs.map(g => { const rows = g.rows.map(([it, i]) => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); const sp = String(it.speech || ''), more = sp.startsWith(String(it.title || '')) ? sp.slice(String(it.title || '').length).trim() : (sp && !sp.includes(ti) ? sp : ''); return ti.trim() ? `<button class="kbr" data-pv="brief:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}${more ? `<small>${esc(more)}</small>` : ''}</span><span class="pl">${ki('play', 14)}</span></button>` : ''; }).join('');
     return rows ? `<section class="card kbg"><div class="kbgh"><span class="ic">${ki(KICON[g.kind] || 'dots', 15)}</span><b>${esc(g.tg)}</b></div>${rows}</section>` : ''; }).join('');
 }
 /* 브리핑 탭 맨 위 요약 두세 문장: 홈 계좌 카드와 같은 값 */
@@ -3808,7 +3811,7 @@ function scrTalk() {
   ${asked ? '' : stockCard()}
   ${true ? '' : `<div class="qk">${quick().slice(0, 3).map(q => `<button data-say="${esc(q)}"${S.favSet && S.favSet.has(q) ? ' class="fav" title="자주 묻는 질문"' : ''}>${S.favSet && S.favSet.has(q) ? '<i aria-hidden="true">★</i> ' : ''}${esc(q)}</button>`).join('')}</div>`}
   <details hidden><summary class="k" style="cursor:pointer">대화 기록 ${T.log.length}개</summary><div class="log" style="margin-top:8px">${T.log.map((m, i) => m.u != null ? `<div class="u">${esc(m.u)}${m.fx ? `<span style="display:block;font-size:12px;opacity:.75">알아들은 말: ${esc(m.fx)}</span>` : ''}</div>` : `<button class="a" data-relog="${i}" style="border:0;text-align:left;font:inherit" title="다시 듣기">${esc(m.a)} <span style="font-size:12px">▶ 다시 듣기</span></button>`).join('')}</div></details>
-  <div class="kfoot">
+  <div class="kfsp" aria-hidden="true"></div><div class="kfoot">
   ${hear && S.contOn === 'sr' && !S.contLive && (S.contFails || 0) >= 2 ? `<button class="kbtn" style="width:100%;height:56px;font-size:18px">${ki('mic', 20)} 탭해서 계속 말하기</button>` : ''}
   ${S.note ? `<div class="kinfo" role="status" style="color:var(--k-hi)">${ki('info', 15)}${esc(S.note)}</div>` : ''}
   <div class="ktime">대화 <span id="ktime">${ktime()}</span> · ${st}</div>

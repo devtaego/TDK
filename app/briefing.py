@@ -408,7 +408,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
 
     # 일정: 국내(팀 AIR DB, 내 종목 업종의 과거 반응 포함) 먼저, 7일 안의 것만
     if "schedule" in kinds:
-        from .analysis.event_impact import event_speech, pick
+        from .analysis.event_impact import event_info, event_speech, pick
         week = [e for e in kr_sched if (e["date"] - date.today()).days <= 7]
         for i, ev in enumerate(week[:2]):
             has = pick(ev, codes) is not None
@@ -420,7 +420,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             items.append(BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title,
                                       # 연준 금리 결정은 국내 증시에도 크게 영향을 주는 일정이라 항목 수 제한에 밀리지 않게
                                       score=(28 if "연준" in ev.title else 5) - i,
-                                      speech=f"{_when(ev.date)} {ev.title} 일정이 있어요.",
+                                      speech=(f"{_when(ev.date)} {ev.title} 일정이 있어요. " + event_info(ev.title, mode)).strip(),
                                       data=ev.model_dump()))
 
     items.sort(key=lambda x: x.score, reverse=True)

@@ -48,7 +48,7 @@ from .chat import handle_chat
 from .config import settings
 from .speech import tone
 from .schemas import AlertsResponse, BriefingResponse, ChatRequest, ChatResponse, Slot, UserSettings
-from .services.market import market, is_us as market_is_us
+from .services.market import market, is_us as market_is_us, is_kr as _is_kr
 from .services.realtime import realtime
 from .analysis import alert_budget
 from . import tts
@@ -503,7 +503,7 @@ def _order_guard():
 
 @app.get("/v1/orderbook/{code}", dependencies=[Depends(auth)])
 async def orderbook(code: str):
-    if not (market.kiwoom and code.isdigit() and len(code) == 6):
+    if not (market.kiwoom and _is_kr(code)):
         raise HTTPException(status_code=404, detail="호가를 가져올 수 없어요")
     try:
         return await market.kiwoom.orderbook(code)
@@ -514,7 +514,7 @@ async def orderbook(code: str):
 @app.get("/v1/chart/{code}", dependencies=[Depends(auth)])
 async def chart(code: str):
     """답변 화면 [차트 보기]: 최근 20거래일 종가 (오래된 것 → 최근). 10분 캐시라 눌러도 키움을 매번 부르지 않는다."""
-    if not (code.isdigit() and len(code) == 6):
+    if not _is_kr(code):
         raise HTTPException(status_code=404, detail="차트를 가져올 수 없어요")
     return {"code": code, "closes": await market.history(code, 20)}
 

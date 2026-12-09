@@ -61,6 +61,36 @@ def reaction_phrase(imp: dict, mode: str, who: str = "") -> str:
     return f"과거 이 발표 다음 날, {sec}은 {feel}. {imp['samples']}번의 기록이에요."
 
 
+# 자주 나오는 경제 발표: 무엇인지와 주식에 왜 중요한지 한 문장 (예측·추천 없이 설명만)
+EVENT_INFO = [
+    (("국민소득", "GDP", "경제성장률"), "나라 경제가 얼마나 컸는지 보여 주는 숫자예요. 예상보다 높거나 낮으면 경기 민감 업종이 크게 반응하곤 해요.",
+     "나라 경제가 얼마나 컸는지 알려 주는 성적표예요."),
+    (("소비자물가", "CPI"), "물건값이 얼마나 올랐는지 보여 줘요. 물가가 높게 나오면 금리를 내리기 어려워져 주식시장에 부담이 될 때가 많아요.",
+     "물건값이 얼마나 올랐는지 알려 주는 숫자예요."),
+    (("생산자물가", "PPI"), "기업이 파는 물건값의 변화예요. 소비자물가보다 먼저 움직이는 경우가 많아 함께 봐요.",
+     "회사들이 파는 물건값이 얼마나 올랐는지예요."),
+    (("고용", "실업"), "일자리가 얼마나 늘었는지 보여 줘요. 경기와 금리 방향을 가늠하는 데 쓰여요.",
+     "일자리가 얼마나 늘었는지 알려 주는 숫자예요."),
+    (("국제수지", "경상수지"), "우리나라가 외국과 거래해서 번 돈과 쓴 돈의 차이예요. 환율과 수출 업종에 영향을 줄 수 있어요.",
+     "외국과 거래해서 번 돈과 쓴 돈의 차이예요."),
+    (("수출", "수입", "무역"), "수출이 얼마나 늘었는지 보여 줘요. 반도체·자동차처럼 수출 비중이 큰 업종이 특히 민감해요.",
+     "물건을 외국에 얼마나 팔았는지 알려 주는 숫자예요."),
+    (("산업활동", "산업생산"), "공장 생산, 소비, 투자가 한 달 동안 어땠는지 보여 줘요.",
+     "공장과 가게가 한 달 동안 얼마나 바빴는지예요."),
+    (("기준금리", "금통위", "금융통화"), "한국은행이 돈 빌리는 값의 기준을 정하는 날이에요. 금리가 바뀌면 시장 전체가 움직여요.",
+     "한국은행이 금리를 정하는 날이에요."),
+    (("연준", "FOMC", "연방"), "미국 중앙은행이 금리를 정하는 회의예요. 우리 증시와 환율에도 크게 영향을 줘요.",
+     "미국이 금리를 정하는 회의예요."),
+]
+
+
+def event_info(title: str, mode: str = "normal") -> str:
+    for keys, normal, easy in EVENT_INFO:
+        if any(k.lower() in (title or "").lower() for k in keys):
+            return easy if mode == "easy" else normal
+    return ""
+
+
 def event_speech(ev: dict, names: dict[str, str], mode: str = "normal", today: date | None = None,
                  codes: list[str] | None = None, note: bool = True) -> str:
     """'12월 31일에 소비자물가 발표가 있어요. 하이닉스·삼성전자가 속한 전기전자 업종은 ...'"""
@@ -68,6 +98,9 @@ def event_speech(ev: dict, names: dict[str, str], mode: str = "normal", today: d
     when = spoken_date(ev["date"], today)
     when += "" if when in ("오늘", "내일", "모레") else "에"
     head = f"{when} {t}{'이' if _has_batchim(t) else '가'} 있어요."
+    info = event_info(t, mode)
+    if info:
+        head += " " + info
     imp = pick(ev, codes)
     if not imp:
         have = [i for i in ev.get("impacts", []) if not codes or i["code"] in codes]

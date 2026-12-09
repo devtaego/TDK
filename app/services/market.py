@@ -86,9 +86,16 @@ def news_ok(title: str, code: str, name: str) -> bool:
 
 
 
+KR_CODE = re.compile(r"^\d[0-9A-Z]{5}$")  # 국내 종목코드: 6자리, 새 코드는 영문이 섞임 (0010S0)
+
+
+def is_kr(code: str) -> bool:
+    return bool(KR_CODE.match(code or ""))
+
+
 def is_us(code: str) -> bool:
-    """국내 종목코드는 숫자 6자리, 미국 티커는 영문이다."""
-    return bool(code) and not code.isdigit()
+    """국내 종목코드는 숫자로 시작하는 6자리(새 코드는 영문 섞임), 미국 티커는 영문이다."""
+    return bool(code) and not is_kr(code)
 
 _listed: dict[str, str] | None = None
 _eng: dict[str, str] | None = None  # 상장사 영문명 → 코드 (영어로 받아쓴 종목명용, 처음 쓸 때 한 번 받음)
@@ -250,6 +257,7 @@ def _etf_spoken(text: str) -> str:
         t = t.replace(ko, en)
     if re.search(r"(?i)kodex|tiger|kbstar|hanaro|rise|ace|arirang", t) is None:
         t = re.sub(r"^쏠\s|(?<=\s)쏠\s", "SOL ", t)
+        t = re.sub(r"^플러스\s|(?<=\s)플러스\s(?=[가-힣A-Z0-9])", "PLUS ", t)
     return t
 
 
@@ -470,8 +478,8 @@ class MarketService:
     def _resolve(self, text: str) -> str | None:
         text = _etf_spoken(text)
         t = text.replace(" ", "").lower()
-        if t.isdigit() and len(t) == 6:
-            return t
+        if is_kr(t.upper()):
+            return t.upper()
         us = self.resolve_us(text)
         if us:
             return us
@@ -502,7 +510,7 @@ class MarketService:
             if code not in best or rank < best[code][0]:
                 best[code] = (rank, self.name_of(code) if self.name_of(code) != code else name)
         out = sorted(best.items(), key=lambda x: x[1][0])[:n]
-        return [{"code": c, "name": nm, "us": not c.isdigit()} for c, (_, nm) in out]
+        return [{"code": c, "name": nm, "us": is_us(c)} for c, (_, nm) in out]
 
     def resolve_us(self, text: str) -> str | None:
         """음성 문장에서 미국 종목 티커를 찾는다. 없으면 None."""
