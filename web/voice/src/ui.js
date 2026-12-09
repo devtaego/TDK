@@ -265,12 +265,17 @@ function acctBrief() {
   const hs = A.HOLD.filter(h => h.qty);
   const mv = hs.map(s => ({ s, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c) && Math.abs(x.c) >= 0.05).sort((x, y) => Math.abs(y.c) - Math.abs(x.c)).slice(0, 3);
   const dir = (c, n) => ez ? (c >= 0 ? '올랐어요' : '떨어졌어요') : (c >= 0 ? '상승' : '하락') + (n ? '했어요' : '');
-  const say = [];
-  say.push(Math.abs(d) < 1000 ? '오늘 내 계좌는 어제와 거의 같아요.' : `오늘 내 계좌는 어제보다 ${A.kmoney(d)} ${d >= 0 ? '늘었어요' : '줄었어요'}. ${A.pct(P.dp, 2)} ${dir(P.dp, true)}.`);
-  say.push(`지금 평가금액은 ${A.kmoney(P.val)}이고, 산 값과 비교한 전체 수익률은 ${P.ret >= 0 ? '플러스' : '마이너스'} ${A.pct(P.ret, 2)}예요.`);
-  if (mv.length) say.push('오늘 많이 움직인 종목은 ' + mv.map((x, i) => `${x.s.name} ${A.pct(x.c)} ${ez ? (x.c >= 0 ? '오름' : '내림') : (x.c >= 0 ? '상승' : '하락')}`).join(', ') + '이에요.');
+  // 매번 같은 네 문장 틀로 들리지 않게 (12/9 피드백): 들을 때마다 여는 말·순서·덧붙이는 정보를 돌림
+  const k = S.acctN = ((S.acctN || 0) + 1) % 3, say = [], top = mv[0];
+  const ret = `${P.ret >= 0 ? '플러스' : '마이너스'} ${A.pct(P.ret, 2)}`;
+  const flat = Math.abs(d) < 1000;
+  const open = flat ? ['오늘 계좌는 어제와 거의 같아요.', '오늘은 계좌에 큰 변화가 없어요.', '오늘 계좌는 거의 그대로예요.'][k]
+    : [`오늘 계좌는 어제보다 ${A.kmoney(d)} ${d >= 0 ? '늘었어요' : '줄었어요'}.`, `오늘은 ${A.kmoney(d)} ${d >= 0 ? '벌었어요' : '잃었어요'}. ${A.pct(P.dp, 2)} ${dir(P.dp, true)}.`, `오늘 하루 ${A.pct(P.dp, 2)} ${dir(P.dp, true)}. 금액으로는 ${A.kmoney(d)}이에요.`][k];
+  say.push(open);
+  if (top && !flat) say.push(k === 1 ? `가장 크게 움직인 건 ${top.s.name}, ${A.pct(top.c)} ${dir(top.c, true)}.` : '많이 움직인 종목은 ' + mv.map(x => `${x.s.name} ${A.pct(x.c)} ${ez ? (x.c >= 0 ? '오름' : '내림') : (x.c >= 0 ? '상승' : '하락')}`).join(', ') + '이에요.');
+  say.push([`평가금액은 ${A.kmoney(P.val)}, 산 값과 비교한 전체 수익률은 ${ret}예요.`, `지금 평가금액은 ${A.kmoney(P.val)}이에요.`, `전체 수익률은 ${ret}, 평가금액은 ${A.kmoney(P.val)}이에요.`][k]);
   const best = hs.slice().sort((a, b) => (A.priceAt(b, sn) / b.avg) - (A.priceAt(a, sn) / a.avg));
-  if (best.length >= 2) { const b = best[0], w = best[best.length - 1], br = (A.priceAt(b, sn) / b.avg - 1) * 100, wr = (A.priceAt(w, sn) / w.avg - 1) * 100; say.push(`산 값 대비로는 ${iga(b.name)} ${br >= 0 ? '플러스' : '마이너스'} ${A.pct(br)}로 가장 좋고, ${iga(w.name)} ${wr >= 0 ? '플러스' : '마이너스'} ${A.pct(wr)}로 가장 낮아요.`); }
+  if (best.length >= 2 && k !== 2) { const b = best[0], w = best[best.length - 1], br = (A.priceAt(b, sn) / b.avg - 1) * 100, wr = (A.priceAt(w, sn) / w.avg - 1) * 100; say.push(k === 0 ? `산 값 대비로는 ${iga(b.name)} ${br >= 0 ? '플러스' : '마이너스'} ${A.pct(br)}로 가장 좋고, ${iga(w.name)} ${wr >= 0 ? '플러스' : '마이너스'} ${A.pct(wr)}로 가장 낮아요.` : (br >= 0 ? `산 값보다 가장 많이 오른 건 ${b.name}이에요.` : `산 값 대비 가장 덜 내린 건 ${b.name}이에요.`)); }
   const view = { kind: 'pf', total: P.val, pr: P.ret, pnl: P.pl, day: d, dp: P.dp, rows: hs.map(h => ({ name: h.name, pr: (A.priceAt(h, sn) / h.avg - 1) * 100 })).sort((a, b) => b.pr - a.pr) };
   return { text: say.join(' '), view };
 }

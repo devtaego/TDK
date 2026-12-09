@@ -115,23 +115,44 @@ def before_open(now: datetime | None = None) -> bool:
     return now.weekday() >= 5 or now.hour < 9
 
 
-def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str, now: datetime | None = None) -> str:
-    when, day = ("지난 거래일 마감 기준", "지난 거래일") if before_open(now) else ("지금", "오늘")
+def summary_speech(mode: Mode, total: float, day_delta: float, profit_rate: float, slot: str, now: datetime | None = None,
+                   top: tuple[str, float] | None = None) -> str:
+    """내 자산 요약. 매번 같은 틀로 들리지 않게(12/9 피드백): 오늘 움직임의 성격(거의 그대로/한 종목이 끌었음)을 먼저,
+    평가금액·수익률 문장은 날짜·시간대에 따라 말투를 돌린다. top = (가장 크게 움직인 보유 종목 이름, 손익)."""
+    pre = before_open(now)
+    when, day = ("지난 거래일 마감 기준", "지난 거래일") if pre else ("지금", "오늘")
     if mode == "easy":
         return f"{when} 갖고 계신 주식을 다 합치면 {krw_approx(total)}이에요. {day} 하루 동안 {gain(day_delta)}."
     if mode == "investor":
-        return (f"총 평가 {krw_approx(total)}, {'전일' if before_open(now) else '당일'} "
+        return (f"총 평가 {krw_approx(total)}, {'전일' if pre else '당일'} "
                 f"{'수익' if day_delta >= 0 else '손실'} {krw_approx(day_delta)}, 누적 수익률 {_signed(profit_rate)}.")
     rate = pct(profit_rate) if profit_rate >= 0 else f"마이너스 {pct(profit_rate)}"
-    return f"{when} 총 평가금액은 {krw_approx(total)}이고, {day} {gain(day_delta)}. 전체 수익률은 {rate}예요."
+    flat = abs(day_delta) < max(1.0, abs(total) * 0.001)
+    opener = "지난 거래일에" if pre else {"close": "오늘 하루", "lunch": "오늘 지금까지"}.get(slot, "오늘")
+    first = f"{opener} 계좌는 거의 그대로예요." if flat else f"{opener} 계좌는 {gain(day_delta)}."
+    driver = ""
+    if top and not flat and top[1] * day_delta > 0 and abs(top[1]) >= abs(day_delta) * 0.4:
+        driver = f" {josa(top[0])} {'가장 많이 보탰어요' if day_delta > 0 else '가장 크게 끌어내렸어요'}."
+    k = ((now or datetime.now(ZoneInfo("Asia/Seoul"))).day + len(slot)) % 3
+    tail = [f" 평가금액은 {krw_approx(total)}, 전체 수익률은 {rate}예요.",
+            f" 지금 평가금액은 {krw_approx(total)}이고, 전체로는 {pct(profit_rate)} {'수익' if profit_rate >= 0 else '손실'} 중이에요.",
+            f" 전체 수익률 {rate}, 평가금액은 {krw_approx(total)}이에요."][k]
+    return first + driver + tail
 
 
-def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: float) -> str:
+def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: float, rank: int = 0) -> str:
+    """보유 종목 영향. rank 0은 비중까지 자세히, 뒤로 갈수록 짧게 (세 종목이 같은 틀로 반복되지 않게)."""
     w = round(weight * 100)
-    if mode == "easy":
-        return f"{josa(name)} {easy_move(rate)}. 그래서 내 돈이 {gain(delta)}."
     if mode == "investor":
         return f"{name} {_signed(rate)}, 비중 {w}%, 손익 기여 {signed_krw(delta)}."
+    if mode == "easy":
+        if rank:
+            return f"{josa(name, '은는')} {easy_move(rate)}."
+        return f"{josa(name)} {easy_move(rate)}. 그래서 내 돈이 {gain(delta)}."
+    if rank == 1 and abs(delta) >= 1 and abs(rate) >= 0.05:
+        return f"{josa(name, '은는')} {pct(rate)} {'올라' if rate > 0 else '내려'} {krw_approx(abs(delta))}을 {'보탰어요' if delta > 0 else '깎았어요'}."
+    if rank >= 2:
+        return f"{josa(name, '은는')} {move(rate)}."
     return f"{josa(name)} {move(rate)}. 비중이 {w}%라 자산이 {gain(delta)}."
 
 
@@ -273,7 +294,8 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     if "summary" in kinds and holdings:
         items.append(BriefingItem(
             key=f"summary:{today}:{slot}", kind="summary", title="내 자산 요약", score=100,
-            speech=summary_speech(mode, total, day_delta, profit_rate, slot),
+            speech=summary_speech(mode, total, day_delta, profit_rate, slot,
+                                  top=max(((i.holding.name, i.delta) for i in impacts), key=lambda x: abs(x[1]), default=None)),
             data={"total": total, "day_delta": day_delta, "profit_rate": round(profit_rate, 2)},
         ))
 
@@ -308,12 +330,12 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
 
     # 자산 영향도 상위 3종목
     if "impact" in kinds:
-        for imp in [i for i in impacts if i.holding.code not in anomaly_codes][:3]:
+        for rank, imp in enumerate([i for i in impacts if i.holding.code not in anomaly_codes][:3]):
             h = imp.holding
             items.append(BriefingItem(
                 key=f"impact:{h.code}:{today}:{slot}", kind="impact", title=f"{h.name} {move(h.change_rate, False)}",
                 score=30 + imp.share_of_move * 20,
-                speech=impact_speech(mode, h.name, h.change_rate, imp.delta, imp.weight),
+                speech=impact_speech(mode, h.name, h.change_rate, imp.delta, imp.weight, rank),
                 data={"code": h.code, "change_rate": h.change_rate, "delta": imp.delta, "weight": imp.weight},
             ))
 
