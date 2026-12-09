@@ -101,6 +101,14 @@ _listed: dict[str, str] | None = None
 _eng: dict[str, str] | None = None  # 상장사 영문명 → 코드 (영어로 받아쓴 종목명용, 처음 쓸 때 한 번 받음)
 _listed_lock = threading.Lock()
 _held_names: dict[str, str] = {}  # 보유 종목 이름 → 코드 (잔고를 받을 때마다 채움, 종목 목록이 없어도 바로 찾게)
+def _us_open_now() -> bool:
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo
+    ny = _dt.now(ZoneInfo("America/New_York"))
+    m = ny.hour * 60 + ny.minute
+    return ny.weekday() < 5 and 570 <= m < 960
+
+
 US_CLOSE_CACHE = "us_close.json"  # 미국 지수 마지막 정규장 값 (장이 닫힌 동안 같은 값으로 말하게)
 LISTED_CACHE = "listed_names.json"  # 종목 목록 디스크 캐시 (하루 유효). KRX 목록은 처음 받는 데 15초쯤 걸림
 
@@ -519,7 +527,8 @@ class MarketService:
 
     async def us_quote(self, ticker: str) -> IndexQuote | None:
         real = (lambda: self.kiwoom.us_quote(ticker)) if self.kiwoom else None
-        return await self._cached(f"usq:{ticker}", 60, real, None, stale=1800)  # 키움 해외 조회가 줄 서서 8초 대기 초과가 잦음(12/9): 30분 안 값은 바로 주고 뒤에서 갱신
+        # 미국 장이 닫혀 있으면 값이 거의 안 바뀌니 30분마다만 새로 조회 (usa20100 '대기 초과' 몰림 줄이기, 12/9 20:25)
+        return await self._cached(f"usq:{ticker}", 60 if _us_open_now() else 1800, real, None, stale=1800)  # 키움 해외 조회가 줄 서서 8초 대기 초과가 잦음(12/9): 30분 안 값은 바로 주고 뒤에서 갱신
 
     async def _all_holdings(self) -> list[Holding]:
         """국내 + 미국 보유 종목. 미국 조회가 실패해도 국내 잔고는 보여준다."""
@@ -672,9 +681,8 @@ class MarketService:
     # ----- 해외 지수: 지수 추종 ETF 시세로 대신함 (지수 값이 아니라 ETF 가격·등락률이다) -----
     async def overseas(self) -> list[IndexQuote]:
         real = self._us_indices if (self.kiwoom or settings.fred_enabled) else None
-        res = await self._cached("overseas", 300, real, [], stale=1800)
         if not self.kiwoom:
-            return res
+            return await self._cached("overseas", 300, real, [], stale=1800)
         # 미국 장이 닫혀 있으면 마지막 정규장 값으로 고정 (12/9 20:34 '대체로 올랐어요' → 20:36 '떨어졌어요': 장 전 거래·일부 ETF 실패로 흔들림)
         from datetime import datetime as _dt
         from zoneinfo import ZoneInfo
@@ -691,7 +699,8 @@ class MarketService:
         except Exception:
             snap = {}
         if not open_ and snap.get("key") == key and snap.get("items"):
-            return [IndexQuote(**x) for x in snap["items"]]
+            return [IndexQuote(**x) for x in snap["items"]]  # 고정값이 있으면 키움에 묻지도 않음
+        res = await self._cached("overseas", 300, real, [], stale=1800)
         if res and len(res) >= len(US_INDEX_ETFS):  # 셋 다 받았을 때만 기록 (일부 실패한 묶음으로 고정하지 않게)
             try:
                 with open(US_CLOSE_CACHE, "w", encoding="utf-8") as f:
