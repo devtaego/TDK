@@ -4,6 +4,7 @@
 // - 소리는 저장하지 않는다. 웹은 window.kibaStt({type, text|state|error})로 받는다
 import AVFoundation
 import Speech
+import UIKit
 import WebKit
 
 final class NativeSTT {
@@ -77,6 +78,10 @@ final class NativeSTT {
     }
 
     func start(words: [String], keep: Bool = false) {
+        // 앱이 화면 뒤에 있을 땐 마이크를 켜지 않음 (잠금 화면에서 웹이 대기를 다시 켜려 해도 무시)
+        guard UIApplication.shared.applicationState == .active else {
+            send(["type": "state", "state": "idle", "reason": "viewer_stopped"]); return
+        }
         self.words = words
         if on {  // 이미 듣는 중이면(끼어들기 직후 등) 새 문장으로 다시 시작, 엔진이 멈춰 있으면 다시 켬
             // keep: 조용할 때 "키바야 삼성 얼마야"처럼 이어 말하는 중이면 지금 문장을 끊지 않음 (질문 앞부분이 잘리지 않게)

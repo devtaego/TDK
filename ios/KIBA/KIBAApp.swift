@@ -93,7 +93,7 @@ struct KibaWebView: UIViewRepresentable {
         cfg.userContentController.add(context.coordinator, name: "auth")  // 주문 Face ID (앱 7판)
         cfg.userContentController.add(context.coordinator, name: "tts")  // 키바 목소리 앱에서 재생 (NativeTTS)  // 아이폰 자체 음성 인식 (NativeSTT)
         // 페이지가 시작될 때 마이크 권한 상태를 알려 줌 (웹의 micOk가 이 값을 봄)
-        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=7;",
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=8;",
                                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator
@@ -111,6 +111,16 @@ struct KibaWebView: UIViewRepresentable {
         // 설정에서 마이크를 바꾸고 돌아오면 바로 반영
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak coord = context.coordinator] _ in
             coord?.pushMic()
+            coord?.web?.evaluateJavaScript("window.kibaBg && window.kibaBg(false)", completionHandler: nil)
+        }
+        // 화면 잠금·앱 내리기·전화 등으로 비활성이 되면 마이크와 받아쓰기를 바로 끈다 (앱 8판).
+        // 전에는 '키바야' 대기가 잠금 화면에서도 계속 돌아 주변 대화까지 받아썼음. 다시 열면 웹이 대기를 다시 켬
+        for name in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak coord = context.coordinator] _ in
+                guard let coord else { return }
+                coord.web?.evaluateJavaScript("window.kibaBg && window.kibaBg(true)", completionHandler: nil)
+                coord.stt.stop()
+            }
         }
         wv.load(URLRequest(url: Config.url))
         return wv

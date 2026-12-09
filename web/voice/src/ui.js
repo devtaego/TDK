@@ -361,6 +361,34 @@ document.addEventListener('visibilitychange', () => {
     S.note = '화면을 벗어나서 듣기를 멈췄어요.'; if (p.wake) wakeOn(); else { render(); setTimeout(standbyOn, 300); }
   }
 });
+// 키바야 듣기 켜기/끄기 (상단 표시를 눌러서). 끄면 마이크를 완전히 놓고 말하기 버튼으로만 들음. 선택은 기기에 저장
+try { const v = localStorage.getItem('kiba-listen'); if (v === '0') S.set.voiceBarge = false; } catch (e) { }
+function listenSet(on, say) {
+  S.set.voiceBarge = !!on; S.idleOff = false;
+  try { localStorage.setItem('kiba-listen', on ? '1' : '0'); } catch (e) { }
+  if (!on) { contStop(); if (S.wakeOn) wakeOff(''); try { if (DICT && DICT.native) DICT.stop().catch(() => { }); } catch (e) { } }
+  if (say) kToast(on ? '“키바야” 듣기를 켰어요' : '“키바야” 듣기를 껐어요. 말하기 버튼으로 물어보세요');
+  render(); if (on) setTimeout(standbyOn, 200);
+}
+// 아이폰 앱이 화면 잠금·다른 앱으로 갈 때 알려 줌(앱 8판): 웹의 visibilitychange가 안 오는 경우까지 확실히 마이크를 놓음
+window.kibaBg = bg => {
+  diag('app bg ' + bg);
+  if (bg) {
+    if (!S.bgPaused) S.bgPaused = { wake: !!S.wakeOn };
+    try { if (S.listening) { S.listening = false; DICT && DICT.stop().catch(() => { }); } } catch (e) { }
+    contStop(); if (S.wakeOn) wakeOff(''); hush();
+    if (S.talk && S.talk.playing) { S.talk.playing = false; S.talk.resumeAt = S.talk.i; }
+  } else if (S.bgPaused) { const p = S.bgPaused; S.bgPaused = null; if (p.wake) wakeOn(); else { render(); setTimeout(standbyOn, 300); } }
+};
+// 10분 동안 말·손길이 없으면 '키바야' 대기를 쉼 (주변 소리를 계속 받아쓰지 않게). 화면을 누르면 다시 켜짐
+const IDLE_OFF_MS = 10 * 60 * 1000;
+setInterval(() => {
+  if (!(S.contOn || S.wakeOn) || S.talk || S.listening || S.speaking) return;
+  if (Date.now() - (S.actAt || 0) < IDLE_OFF_MS) return;
+  diag('idle 10m -> listen pause'); contStop(); if (S.wakeOn) wakeOff(''); S.idleOff = true;
+  S.note = '10분 동안 말씀이 없어서 듣기를 쉬어요. 화면을 누르면 다시 들어요.'; render();
+}, 30000);
+document.addEventListener('pointerdown', () => { if (S.idleOff) { S.idleOff = false; S.note = ''; } }, { capture: true, passive: true });
 // 홈 화면 앱(아이폰)은 사파리와 저장소가 달라 토큰이 없을 수 있음 → 401이면 접속 코드를 한 번 물어 저장
 function askToken() {
   if (askToken.busy) return false; askToken.busy = true;
@@ -1531,7 +1559,9 @@ function micBadge() {
   const bad = !micOk() || S.micNoInput, on = !bad && (S.wakeOn || S.listening || S.contOn);
   // 상태 파동: 회색 = '키바야' 기다림, 파랑 = 듣는 중, 보라 = 생각하는 중, 초록 = 답하는 중 (글자 대신 색과 움직임, 이름은 화면 읽기용)
   if (!bad && on) { const T = S.talk, st = S.listening || S.awake ? 'hear' : T && (/^생각하는 중|^준비하는 중/.test(T.cap || '') || T.prep) && !S.speaking ? 'think' : whTalking() ? 'talk' : 'idle', lab = { idle: '“키바야”라고 부르면 들어요', hear: '듣는 중', think: '생각하는 중', talk: '답하는 중' }[st];
-    return (silentNow() ? `<span class="ksil" role="status" aria-label="무음 모드">${ki('mute', 14)}무음</span>` : '') + `<span role="status" class="kvo s-${st}" aria-label="${lab}" title="${lab}"><i></i><i></i><i></i><i></i><i></i></span>`; }
+    return (silentNow() ? `<span class="ksil" role="status" aria-label="무음 모드">${ki('mute', 14)}무음</span>` : '') + `<button type="button" data-act="listentog" class="kvo s-${st}" aria-pressed="true" aria-label="${lab} · 누르면 키바야 듣기를 꺼요" title="${lab} · 누르면 꺼요"><i></i><i></i><i></i><i></i><i></i></button>`; }
+  // 키바야 듣기를 끈 상태: 마이크에 빗금. 누르면 다시 켬 (꺼져 있는 동안은 말하기 버튼으로만 들음)
+  if (!bad && !S.set.voiceBarge) return `<button type="button" data-act="listentog" class="kvo koff" aria-pressed="false" aria-label="키바야 듣기 꺼짐 · 누르면 켜요" title="키바야 듣기 꺼짐 · 누르면 켜요">${ki('mute', 15)}<b>꺼짐</b></button>`;
   if (!bad) return '';  // 피그마 상단바: 뒤로·KIBA·알림 종만. 마이크는 확인이 필요할 때만 보여 줌
   const st = bad ? 'no' : on ? 'on' : 'off', lab = bad ? '마이크 확인 필요' : on ? '마이크 듣는 중' : '마이크 대기 꺼짐';
   return `<button class="kib kmicb ${st}" data-act="micbadge" aria-label="${lab}" title="${lab}">${ki('mic', 19)}<i></i></button>`;
@@ -2881,6 +2911,7 @@ document.addEventListener('click', e => {
   else if (a === 'admhealth') { fetch('/health').then(r => r.json()).then(h => { const sr = h.sources || {}; kToast(admSrc(sr) + (h.wake_thr ? ' · 호출어 기준 ' + JSON.stringify(h.wake_thr).replace(/[{}"]/g, '') : '')); }).catch(() => kToast('서버에 연결하지 못했어요')); }
   else if (a === 'admreload') { location.reload(); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
+  else if (a === 'listentog') { listenSet(!S.set.voiceBarge, true); }
   else if (a === 'micbadge') { if (micOk() && S.micNoInput) { S.micNoInput = false; S.note = '마이크를 다시 켜 볼게요. 다른 앱이 마이크를 쓰고 있으면 닫아 주세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3000); if (S.wakeOn) wakeOff(''); setTimeout(wakeOn, 300); } else if (!micOk()) { S.micGuide = NATIVE ? (micDen() ? 'deny' : 'ask') : (MICPERM === 'denied' ? 'deny' : 'ask'); render(); } else if (!S.wakeOn) wakeOn(); else { S.note = '마이크가 켜져 있어요. “키바야”라고 불러 보세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }
   else if (a === 'accept') accept();
