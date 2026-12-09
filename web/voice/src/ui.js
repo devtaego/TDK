@@ -293,19 +293,23 @@ function homeAcct() {
   </div>`;
 }
 function homeToday() {
-  const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt, al = ezAlerts()[0], op = S.hx;
-  const d = Math.round(P.d), amt = wt ? '불러오는 중…' : hide ? '••••' : (d >= 0 ? '+' : '−') + A.won(Math.abs(d)), pct = wt || hide ? '' : sign(P.dp, v => v.toFixed(2) + '%');
-  // 줄을 누르면 그 자리에서 펼쳐 보여 줌 (다른 화면으로 넘어가지 않음). 펼친 칸 안에 '키바에게 듣기'·'더 보기'
-  const row = (k, icon, b, sm) => `<button class="kli${op === k ? ' open' : ''}" data-hx="${k}" aria-expanded="${op === k}"><span class="kchip s">${ki(icon, 20)}</span><span class="tx"><b>${b}</b><small>${sm}</small></span>${ki('cd', 18)}</button>`;
-  const panel = (k, body) => op === k ? `<div class="khx">${body}</div>` : '';
-  const mv = op === 'acct' && !wt && !hide ? A.HOLD.map(s => ({ s, d: A.chgAt(s, sn) })).filter(x => isFinite(x.d)).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3) : [];
-  const g = API.glance || {};
-  return `<div class="card khome"><div class="ksec" style="margin:0 0 6px">오늘 한눈에</div>
-    ${g.line ? row('mkt', 'trendup', '오늘 시장', esc(g.line)) + panel('mkt', `<p>${esc(g.speech || g.line)}</p><div class="khxb"><button class="kbtn w" data-say="오늘 시장 어때?">${ki('play', 16)} 키바에게 듣기</button></div>`) : ''}
-    ${row('brief', 'cal', '다음 ' + esc(nextBrief()), esc(BRIEF_WHAT[nextBrief.key] || '브리핑 미리 보기'))}
-    ${panel('brief', `<p>${esc(nextBrief())}에 ${esc(eul(BRIEF_WHAT[nextBrief.key] || '오늘 소식'))} 전화처럼 알려 드려요.</p><div class="khxb">${bplayBtn(pvSlot(), 'kbtn w', 16)}<button class="kbtn w" data-go="air" data-ktab="alarm">${ki('alarm', 16)} 시간 바꾸기</button></div>`)}
-    ${row('alert', 'bell', al ? esc(al.title) : '지금은 큰 변화가 없어요', al ? '최근 알림' : '큰 움직임이 생기면 먼저 알려 드려요')}
-    ${panel('alert', al ? `<p>${esc(al.speech || al.sub || al.title)}</p><div class="khxb"><button class="kbtn w" data-pvs="${esc(al.speech || al.title)}">${ki('play', 16)} 듣기</button><button class="kbtn w" data-go="air" data-ktab="alert">${ki('bell', 16)} 알림 모두 보기</button></div>` : `<p>평소보다 크게 움직이거나 중요한 공시가 나오면 여기와 종 아이콘에 먼저 보여 드려요.</p>`)}
+  // '오늘 한눈에': 접지 않고 바로 보이게 (12/9 오너 요청). 지수 칸 → 오른·내린 종목 비율 + 강한 업종 → 내 종목 중 크게 움직인 것 → 실제 알림이 있을 때만 알림 → 다음 브리핑 한 줄
+  const sn = snap(), al = ezAlerts()[0], g = API.glance || {}, gd = g.data || {};
+  const pc = v => sign(v, x => x.toFixed(2) + '%');
+  let tiles = (API.idx || []).map(x => ({ n: x.name, v: x.value, r: x.change_rate }));
+  if (!tiles.length) tiles = [gd.kospi, gd.kosdaq].filter(Boolean).map(x => ({ n: x.name, v: x.value, r: x.rate }));
+  if (!tiles.length && !API.on) tiles = Object.values(A.IDX || {}).slice(0, 3).map(x => ({ n: x.n, v: null, r: x.ov }));
+  const tile = t => `<div class="kht"><small>${esc(t.n)}</small>${t.v ? `<b>${t.v.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>` : ''}<em class="${cls(t.r)}">${t.r > 0 ? '▲' : t.r < 0 ? '▼' : ''} ${esc(pc(t.r))}</em></div>`;
+  const up = (gd.kospi ? gd.kospi.up : 0) + (gd.kosdaq ? gd.kosdaq.up : 0), dn = (gd.kospi ? gd.kospi.down : 0) + (gd.kosdaq ? gd.kosdaq.down : 0), upP = up + dn ? Math.round(up / (up + dn) * 100) : 0;
+  const th = (gd.themes || []).slice(0, 2);
+  const mine = pfWait() ? [] : A.HOLD.filter(h => h.qty).map(s => ({ s, d: A.chgAt(s, sn), h: 1 })).concat(API.on ? (API.watch || []).map(q => ({ s: q, d: q.change_rate, h: 0 })) : []).filter(x => isFinite(x.d) && Math.abs(x.d) >= 1).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 2);
+  return `<div class="card khome khome2"><div class="khh"><span class="ksec" style="margin:0">오늘 한눈에</span>${g.speech ? `<button class="kbtn w khsay" data-say="오늘 시장 어때?" aria-label="오늘 시장 키바에게 듣기">${ki('play', 14)} 듣기</button>` : ''}</div>
+    ${tiles.length ? `<div class="khts">${tiles.slice(0, 3).map(tile).join('')}</div>` : ''}
+    ${up + dn ? `<div class="khb"><div class="khbl"><span class="up">오른 종목 ${up.toLocaleString('ko-KR')}</span><span class="dn">내린 종목 ${dn.toLocaleString('ko-KR')}</span></div><div class="khbar" role="img" aria-label="오른 종목 ${upP}%, 내린 종목 ${100 - upP}%"><i style="width:${upP}%"></i></div></div>` : ''}
+    ${th.length ? `<div class="khth"><small>오늘 강한 업종</small>${th.map(t => `<span>${esc(t.name)} <b class="up">${esc(pc(t.rate))}</b></span>`).join('')}</div>` : ''}
+    ${mine.length ? `<div class="khm"><small>내 종목 중 크게 움직인</small>${mine.map(x => `<span><b>${esc(x.s.name)}</b>${x.h ? '' : '<em class="kwtag">관심</em>'}<i class="${cls(x.d)}">${esc(pc(x.d))}</i></span>`).join('')}</div>` : ''}
+    ${al ? `<button class="khal" data-go="air" data-ktab="alert"><i></i><span>${esc(al.title)}</span>${ki('cr', 16)}</button>` : ''}
+    <button class="khnext" data-go="air" data-ktab="brief">${ki('cal', 16)}<span>다음 브리핑 <b>${esc(nextBrief())}</b></span>${ki('cr', 16)}</button>
   </div>`;
 }
 // 받침에 맞는 조사 (LG에너지솔루션이 / SK하이닉스가). 한글로 안 끝나면 '가'
@@ -2255,6 +2259,7 @@ function scrTalk() {
     : `<button class="kact" data-act="mic"><span class="kchip s">${ki('mic', 20)}</span><span class="txt"><b>말하기</b><small>탭하고 물어보세요</small></span>${ki('cr')}</button>`;
   return sb() + `<div class="body ktalk${hear && !think ? ' hearing' : ''}">
   <div class="ktop"><button class="kib k42" data-act="kfold" aria-label="접기">${ki('cd', 22)}</button><span class="kstat" aria-live="polite">${stat}</span><button class="kib k42" data-act="kend" aria-label="대화 끝내기">${ki('x', 20)}</button></div>
+  ${!T.segs.length && S.speaking && S.play ? `<div class="kprog" aria-hidden="true"><i class="kfill"${fillAttr()}></i></div>` : ''}
   ${T.segs.length ? `<div class="kprog" aria-label="브리핑 ${T.segs.length}개 중 ${Math.min(T.i + 1, T.segs.length)}번째">${T.segs.map((g, i) => `<i class="${i === T.i && T.playing ? 'on' : i < T.i || (T.resumeAt != null && i < T.resumeAt) ? 'done' : ''}" title="${esc(g.k)}"></i>`).join('')}</div>` : ''}
   ${asked ? `<div class="kq"><img src="kiba-say.png" alt="키바" width="98" height="89" class="${S.speaking ? 'bob' : ''}"><div><small>내 질문</small>${esc(T.me)}</div></div>` : `<div class="kmas${T.segs.length ? ' s' : ''}"><img src="${brief || S.speaking ? 'kiba-say.png' : 'kiba-wave2.png'}" alt="키바" width="176" height="176" class="${S.speaking ? 'bob' : ''}"></div>`}
   <div class="card kcap">
