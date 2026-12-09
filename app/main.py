@@ -559,7 +559,7 @@ async def order_pin(req: PinReq):
     if not secrets.compare_digest(_pin_hash(req.pin, salt), h):
         _PIN["fails"] += 1
         if _PIN["fails"] >= PIN_MAX_FAIL:
-            _PIN["fails"], _PIN["lock_until"] = 0, now + PIN_LOCK
+            _PIN["fails"], _PIN["lock_until"], _PIN["tokens"] = 0, now + PIN_LOCK, {}  # 잠기면 이미 받은 토큰도 무효
             raise HTTPException(status_code=423, detail="비밀번호를 5번 틀려서 10분 동안 주문할 수 없어요")
         raise HTTPException(status_code=403, detail=f"비밀번호가 맞지 않아요 ({PIN_MAX_FAIL - _PIN['fails']}번 남았어요)")
     if req.new_pin:
@@ -575,6 +575,8 @@ async def order_pin(req: PinReq):
 
 
 def _order_token_ok(tok: str) -> bool:
+    if time.time() < _PIN["lock_until"]:  # 잠금 중엔 어떤 주문·취소도 받지 않음
+        return False
     e = _PIN["tokens"].get(tok or "")
     return bool(e and e > time.time())
 

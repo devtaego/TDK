@@ -287,6 +287,7 @@ def test_order_pin_flow(monkeypatch):
         assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 403
     assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 423
     assert client.post("/v1/order/pin", json={"pin": "1234"}).status_code == 423  # 잠금 중엔 맞아도 거절
+    assert not main._order_token_ok(next(iter(main._PIN["tokens"]), "x"))  # 잠기면 토큰도 무효
     main._PIN.update(fails=0, lock_until=0.0)
     tok = client.post("/v1/order/pin", json={"pin": "1234"}).json()["token"]
     assert main._order_token_ok(tok) and not main._order_token_ok("nope")

@@ -4030,6 +4030,7 @@ const otick = p => p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50
 const ojosa = w => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 ? ((c - 0xac00) % 28 ? '을' : '를') : /([aeiouy]|er)$/i.test(w) ? '를' : '을'; };
 const owon = n => Math.round(n).toLocaleString('ko-KR');
 function openOrder(code, side, fill, confirm) {
+  if (OMOCK() && oLockLeft()) { S.note = oLockMsg(); renderPhone(); if (S.talk && S.screen === 'talk') { try { answer(oLockMsg() + '.'); } catch (e) { } } setTimeout(() => { S.note = ''; renderPhone(); }, 5000); return; }
   const s = A.find(code); if (!s) return;
   hush(); if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); rec && rec.stop(); } catch (x) { } }
   const px = A.priceAt(s, snap());
@@ -4096,10 +4097,19 @@ function pinOpen(mode, next) {
   S.pinS = { mode, pin: '', msg: '', keys: shuffle10(), next, face: false };
   if (mode === 'auth' && AUTHB()) { S.pinS.face = true; try { AUTHB().postMessage({ cmd: 'check' }); } catch (e) { S.pinS.face = false; } }
   renderPhone();
-  if (mode === 'auth') apiFetch('/v1/order/pin', {}).then(r => r.ok ? r.json() : null).then(j => { if (j && j.locked_s && S.pinS) { S.pinS.msg = `비밀번호를 여러 번 틀려서 ${Math.ceil(j.locked_s / 60)}분 동안 주문할 수 없어요`; renderPhone(); } if (j) S.pinDefault = !!j.default; }).catch(() => { });
+  if (mode === 'auth') apiFetch('/v1/order/pin', {}).then(r => r.ok ? r.json() : null).then(j => { if (j && j.locked_s && S.pinS) { pinLock(`비밀번호를 여러 번 틀려서 ${Math.ceil(j.locked_s / 60)}분 동안 주문할 수 없어요`, j.locked_s); return; } if (j) S.pinDefault = !!j.default; }).catch(() => { });
 }
 function pinClose() { S.pinS = null; renderPhone(); }
-async function oAuth(next) { if (!S.order) return; if (oTokOk()) { next(); return; } pinOpen('auth', next); }
+// 5번 틀려 잠기면: 주문 화면을 닫고 10분 동안 어떤 종목도 주문 화면·확인 창을 열지 않음 (서버도 같은 10분 동안 모든 주문을 거절)
+function pinLock(msg, sec) {
+  S.orderLock = Date.now() + (sec || 600) * 1000; OTOK.t = ''; S.pinS = null;
+  try { localStorage.setItem('kiba-olock', String(S.orderLock)); } catch (e) { }
+  if (S.screen === 'order') { S.order = null; S.screen = S.talk ? 'talk' : 'air'; }
+  S.note = msg; renderPhone(); setTimeout(() => { if (S.note === msg) { S.note = ''; renderPhone(); } }, 6000);
+}
+const oLockLeft = () => { if (!S.orderLock) try { S.orderLock = +localStorage.getItem('kiba-olock') || 0; } catch (e) { } return Math.max(0, (S.orderLock || 0) - Date.now()); };
+const oLockMsg = () => `비밀번호를 여러 번 틀려서 ${Math.ceil(oLockLeft() / 60000)}분 동안 주문할 수 없어요`;
+async function oAuth(next) { if (!S.order) return; if (oLockLeft()) { pinLock(oLockMsg(), oLockLeft() / 1000); return; } if (oTokOk()) { next(); return; } pinOpen('auth', next); }
 async function pinSubmit(pin, fromFace) {
   const P = S.pinS; if (!P) return;
   if (P.mode === 'old') { P.old = pin; P.pin = ''; P.mode = 'new1'; P.keys = shuffle10(); renderPhone(); return; }
@@ -4119,6 +4129,7 @@ async function pinSubmit(pin, fromFace) {
       const nx = P.next; S.pinS = null; nx && nx(); return;
     }
     if (fromFace && AUTHB()) try { AUTHB().postMessage({ cmd: 'clear' }); } catch (e) { }  // 키체인 번호가 옛 번호면 지우고 숫자판으로
+    if (r.status === 423) { pinLock((j && j.detail) || '비밀번호를 여러 번 틀려서 10분 동안 주문할 수 없어요', 600); return; }
     P.pin = ''; P.keys = shuffle10(); P.msg = (j && j.detail) || '비밀번호를 확인하지 못했어요';
     if (P.mode === 'new2') { P.mode = 'old'; P.msg = '지금 비밀번호가 맞지 않아요. 처음부터 다시 해 주세요.'; }
   } catch (e) { if (S.pinS === P) { P.pin = ''; P.msg = '서버에 연결하지 못했어요'; } }
