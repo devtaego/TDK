@@ -1,0 +1,2 @@
+# 패치 파일은 줄바꿈을 바꾸지 않는다 (CRLF 로 바뀌면 git apply 가 실패한다)
+*.patch -text
