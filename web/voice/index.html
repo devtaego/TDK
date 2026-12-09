@@ -1047,6 +1047,8 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .opmsg{min-height:20px;margin:4px 0 8px;font-size:13.5px;color:#ff7a70}.opkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.opkeys button{height:54px;border:0;border-radius:12px;background:rgba(255,255,255,.08);font:600 22px/1 inherit;color:#fff;touch-action:manipulation}.opkeys button:active{background:rgba(255,255,255,.18)}.opkeys .opx{font-size:15px;color:#b8bcc6}
 .opkeep{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;font-size:14px;color:#b8bcc6;min-height:32px}.opkeep input{width:18px;height:18px}
 .opkeys.dim{opacity:.4;pointer-events:none}.kpinwrap .osheet{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}.kpinwrap .ocard{width:100%;background:#1c1c1f;color:#fff;border-radius:20px 20px 0 0;padding:22px 18px calc(18px + env(safe-area-inset-bottom))}
+.ksil{display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 9px;margin-right:6px;border-radius:13px;background:#f1f2f5;color:#4b5060;font-size:12px;font-weight:700}.ksil svg{width:14px;height:14px}
+.kwq2{margin-top:8px}
 </style>
 </head>
 <body>
@@ -1697,7 +1699,7 @@ const S = {
   set: {
     alarms: { morning: { on: true, t: '06:30' }, lunch: { on: true, t: '12:20' }, evening: { on: true, t: '18:40' }, night: { on: true, t: '23:00' }, sat: { on: true, t: '11:00' }, sun: { on: true, t: '20:00' } },
     days: ['월', '화', '수', '목', '금'], info: { overseas: true, hold: true, watch: true, news: true, sched: true },
-    watchList: ['035720', '012450', '엔비디아', '테슬라'], voice: 'b:', rate: 1.0, alertOn: true, handsfree: true, voiceBarge: true, workQuiet: true, quietType: true, workFrom: '09:00', workTo: '18:00'
+    watchList: ['035720', '012450', '엔비디아', '테슬라'], voice: 'b:', rate: 1.0, alertOn: true, handsfree: true, voiceBarge: true, workQuiet: true, followSilent: true, quietType: true, workFrom: '09:00', workTo: '18:00'
   },
   delivered: {}, history: [], ring: null, noti: null, talk: null, rows: null,
   listening: false, interim: '', note: '', speaking: false, autoMiss: 0, auto: false
@@ -1734,7 +1736,8 @@ function ac() { if (!AC) AC = new (window.AudioContext || window.webkitAudioCont
 function tone(f, t0, d, v) { const c = AC, o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v || .1, t0 + .02); g.gain.setValueAtTime(v || .1, t0 + d - .05); g.gain.linearRampToValueAtTime(0, t0 + d); o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + d); }
 function startRing() { stopRing(); if (!S.sound) return; try { ac(); const once = () => { const t = AC.currentTime; [0, .45].forEach(o => { tone(880, t + o, .32); tone(1320, t + o, .32, .05); }); }; once(); ringT = setInterval(once, 2000); } catch (e) { } }
 function stopRing() { clearInterval(ringT); ringT = null; }
-function buzz() { try { if (NATIVE && window.webkit.messageHandlers.haptic) window.webkit.messageHandlers.haptic.postMessage('heavy'); } catch (e) { } if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(150, t, .16, .25); tone(150, t + .26, .16, .25); } catch (e) { } }
+// 알림 진동: 앱은 진짜 진동(앱 7판, 옛 앱은 묵직한 톡), 웹은 navigator.vibrate. quiet(근무 중·무음 모드)면 '삐삐' 소리 없이 진동만
+function buzz(quiet) { try { if (NATIVE && window.webkit.messageHandlers.haptic) window.webkit.messageHandlers.haptic.postMessage(window.KIBA_APPV >= 7 ? 'vibrate' : 'heavy'); else if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) { } if (quiet || !S.sound || silentNow()) return; try { ac(); const t = AC.currentTime; tone(150, t, .16, .25); tone(150, t + .26, .16, .25); } catch (e) { } }
 
 // ---------- 파형: 소리가 있을 때만 움직임
 let pulseT = null, spkT = null;
@@ -2005,7 +2008,7 @@ function liveAlert(a) {
   let seen = false; try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (e) { }
   S.liveLog = [a].concat((S.liveLog || []).filter(x => x.code !== a.code)).slice(0, 5);
   if (seen) { if (S.screen !== 'talk' && S.screen !== 'call') renderPhone(); return; }
-  S.live = a; buzz(); try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch (e) { }
+  S.live = a; buzz(workNow()); diag('alert' + (workNow() ? ' work-quiet' : ''));  // 근무 중엔 진동만 (실제 시계 기준)
   if (S.screen !== 'talk' && S.screen !== 'call') renderPhone();
   clearTimeout(liveAlert.t); liveAlert.t = setTimeout(() => { if (S.live === a) { S.live = null; renderPhone(); } }, 8000);  // 8초 뒤 닫힘 (알림 목록·종 아이콘에 남음)
 }
@@ -2174,7 +2177,12 @@ function sayC(text, done, tries) {
 function playStart(text) { S.play = { t0: Date.now(), dur: Math.max(1.2, clean(String(text || '')).length * 0.15 / (S.set.rate || 1)) }; }
 function playFix(sec) { if (!S.play || !isFinite(sec) || sec <= 0) return; S.play = { t0: Date.now(), dur: sec }; document.querySelectorAll('#scr .kfill').forEach(b => { b.style.setProperty('--pd', sec.toFixed(2) + 's'); b.style.setProperty('--pe', '0s'); b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; }); }
 const fillAttr = () => { const P = S.play; if (!P || !S.speaking) return ''; return ` style="--pd:${P.dur.toFixed(2)}s;--pe:-${Math.min(P.dur, (Date.now() - P.t0) / 1000).toFixed(2)}s"`; };
+// 아이폰 무음 모드(앱 7판이 무음 스위치를 알려 줌): 무음이면 키바도 소리 없이 글자로만 (설정 › '무음 모드 따르기', 기본 켬)
+window.kibaSilent = v => { const was = S.silent; S.silent = !!v; if (was !== S.silent) { diag('silent ' + S.silent); renderPhone(); } };
+const silentNow = () => !!S.silent && S.set.followSilent !== false;
+const workNow = () => S.set.workQuiet && (API.on ? inWork(nowHM()) : inWork(S.clock.time));
 function say(text, done) {
+  if (silentNow()) { const T = S.talk, br = T && T.playing && T.segs && T.segs.length; diag('tts silent'); if (!S.silentToast) { S.silentToast = 1; kToast('무음 모드라 소리 없이 글자로 보여 드려요'); } setTimeout(() => done && done(), br ? Math.min(9000, 800 + clean(String(text || '')).length * 110) : 0); return; }  // 브리핑은 읽을 시간만큼 기다렸다 다음 항목
   if (S.typedQuiet && S.set.quietType !== false) { setTimeout(() => done && done(), 0); return; }  // 글자로 물었을 때: 화면으로만 답함 (카드의 '듣기'로 읽기)
   playStart(text); diag('tts start ' + hangul(String(text || '')).length + 'ch' + (S.talk && S.talk.playing ? ' brief i=' + S.talk.i : ''));
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
@@ -2800,7 +2808,7 @@ function wakeFuzzy(t) {
   return -1;
 }
 const wakeRest = t => { const m = t.match(WAKE); if (m) return t.slice(m.index + m[0].length).replace(/^[\s,.!?~]+/, ''); const e = wakeFuzzy(t); return e >= 0 ? t.slice(e).replace(/^[\s,.!?~]+/, '') : null; };
-function chime() { if (!S.sound) return; try { ac(); const t = AC.currentTime; tone(988, t, .12, .08); tone(1319, t + .11, .16, .08); } catch (e) { } }
+function chime() { if (!S.sound || silentNow()) return; try { ac(); const t = AC.currentTime; tone(988, t, .12, .08); tone(1319, t + .11, .16, .08); } catch (e) { } }
 function sleepWake(quiet) { clearTimeout(awT); clearTimeout(wT); S.awake = false; wbuf = ''; S.interim = ''; if (!quiet && S.talk && !S.speaking) { S.talk.cap = '필요하면 언제든 “키바야”라고 불러 주세요.'; } render(); }
 function wakeHit(rest) {
   bargeIn(); chime(); S.awake = true; wbuf = dropWake(rest || ''); S.noti = null; utterStart();
@@ -3125,7 +3133,7 @@ function trigger(k) {
     S.ring = k; S.screen = 'call'; startRing();
   } else if (sl.type === 'alert') {
     if (!S.set.alertOn) { S.screen = 'home'; S.note = '중요 변화 알림이 꺼져 있어서 아무 알림도 오지 않았어요.'; render(); return; }
-    if (S.set.workQuiet && inWork(S.clock.time)) { S.screen = 'home'; S.noti = k; buzz(); }
+    if (workNow()) { S.screen = 'home'; S.noti = k; buzz(true); }
     else { S.ring = k; S.screen = 'call'; startRing(); }
   } else {
     openTalk(null); S.talk.title = '출근길 대화';
@@ -3159,6 +3167,7 @@ const IC = {
 };
 // 피그마 '키움AIR 밝은 화면' 아이콘 (Lucide 선 아이콘)
 const KI = {
+  vib: '<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4 9v6M20 9v6M1.5 10.5v3M22.5 10.5v3"/>', mute: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
   cl: '<path d="m15 18-6-6 6-6"/>', cd: '<path d="m6 9 6 6 6-6"/>', cu: '<path d="m18 15-6-6-6 6"/>', more: '<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', eyeoff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>', cr: '<path d="m9 18 6-6-6-6"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>',
@@ -3195,7 +3204,7 @@ function micBadge() {
   const bad = !micOk() || S.micNoInput, on = !bad && (S.wakeOn || S.listening || S.contOn);
   // 상태 파동: 회색 = '키바야' 기다림, 파랑 = 듣는 중, 보라 = 생각하는 중, 초록 = 답하는 중 (글자 대신 색과 움직임, 이름은 화면 읽기용)
   if (!bad && on) { const T = S.talk, st = S.listening || S.awake ? 'hear' : T && (/^생각하는 중|^준비하는 중/.test(T.cap || '') || T.prep) && !S.speaking ? 'think' : whTalking() ? 'talk' : 'idle', lab = { idle: '“키바야”라고 부르면 들어요', hear: '듣는 중', think: '생각하는 중', talk: '답하는 중' }[st];
-    return `<span role="status" class="kvo s-${st}" aria-label="${lab}" title="${lab}"><i></i><i></i><i></i><i></i><i></i></span>`; }
+    return (silentNow() ? `<span class="ksil" role="status" aria-label="무음 모드">${ki('mute', 14)}무음</span>` : '') + `<span role="status" class="kvo s-${st}" aria-label="${lab}" title="${lab}"><i></i><i></i><i></i><i></i><i></i></span>`; }
   if (!bad) return '';  // 피그마 상단바: 뒤로·KIBA·알림 종만. 마이크는 확인이 필요할 때만 보여 줌
   const st = bad ? 'no' : on ? 'on' : 'off', lab = bad ? '마이크 확인 필요' : on ? '마이크 듣는 중' : '마이크 대기 꺼짐';
   return `<button class="kib kmicb ${st}" data-act="micbadge" aria-label="${lab}" title="${lab}">${ki('mic', 19)}<i></i></button>`;
@@ -3570,7 +3579,7 @@ function scrAir() {
     const it = S.set.alertOn ? live.concat(srv) : [];
     const AIC = { anomaly: 'trend', disclosure: 'doc', news: 'news' };
     main = `<div class="card knext kalt"><span class="kchip">${ki('bell', 21)}</span><span style="flex:1"><b>중요 변화 알림</b><span>이상 변동·주요 공시 시 알려드려요</span></span>${tg(S.set.alertOn, 'opt', 'alertOn')}</div>
-    <div class="row kwq"><span><b>근무 중엔 진동만</b><small>${esc(S.set.workFrom)} ~ ${esc(S.set.workTo)}</small></span>${tg(S.set.workQuiet, 'opt', 'workQuiet')}</div>
+    <div class="card knext kalt kwq2"><span class="kchip">${ki('vib', 21)}</span><span style="flex:1"><b>근무 중엔 진동만</b><span>${esc(S.set.workFrom)} ~ ${esc(S.set.workTo)}${workNow() ? ' · 지금 근무 시간' : ''}</span></span>${tg(S.set.workQuiet, 'opt', 'workQuiet')}</div>
     <div class="ksec kdemo">지금 확인된 변화<button data-act="demoalert">시연용 알림 보기</button></div>
     ${!S.set.alertOn ? `<div class="card kemptyc"><b>중요 변화 알림이 꺼져 있어요</b><p>위 스위치를 켜면 큰 변화를 알려 드려요.</p></div>` : API.on && !PV.alert && !live.length ? '<p class="kempty">확인하는 중이에요…</p>' : it.length ? it.slice(0, 6).map((x, i) => `<div class="card kalc"><span class="kchip${x.kind === 'anomaly' ? (x.up ? ' up' : ' dn') : ''}">${ki(x.kind === 'anomaly' && x.up ? 'trendup' : AIC[x.kind] || 'bell', 21)}</span><div class="tx"><b>${x.code && S.set.watchList.map(wlSrv).includes(x.code) && !A.HOLD.some(h => h.code === x.code) ? '<em class="kwtag">관심</em>' : ''}${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><button class="kplay3" data-pv="alert:${i}" aria-label="${esc(x.title)} 음성으로 듣기">${ki('play', 18)}</button></div>`).join('') : '<p class="kempty">지금은 큰 변화가 없어요.</p>'}`;
     PV._alert = it;
@@ -3690,7 +3699,7 @@ function scrSetup() {
   <div class="ksec">답 듣기</div>
   <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '전문 용어 없이 일상적인 말로 설명해요. 퍼센트 대신 내 돈으로 얼마인지 알려 드려요.', normal: '퍼센트, 평균 단가, 공시 이름까지 넣어서 자연스럽게 말해 줘요.' }[S.mode] || ''}</div></div>
   <div class="card">${row('목소리', '', voiceSel)}<div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
-  <div class="card">${row('글자로 물으면 소리 없이 답하기', '화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요', tg(S.set.quietType !== false, 'opt', 'quietType'))}</div>
+  <div class="card">${row('글자로 물으면 소리 없이 답하기', '화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요', tg(S.set.quietType !== false, 'opt', 'quietType'))}${NATIVE ? row('아이폰 무음 모드 따르기', (S.silent ? '지금 무음 모드예요 · ' : '') + '무음 모드면 키바도 소리 없이 글자로만 보여 줘요', tg(S.set.followSilent !== false, 'opt', 'followSilent')) : ''}</div>
   <div class="ksec">브리핑·알림</div>
   <div class="card klist">${link('alarm', '브리핑 시간', '다음 브리핑 · ' + esc(nextBrief()), 'data-go="air" data-ktab="alarm"')}</div>
   <div class="card"><div class="klbl" style="margin-bottom:4px">브리핑에 넣을 내용</div>${INFO.map(([k, n]) => row(n, '', tg(S.set.info[k], 'info', k))).join('')}</div>

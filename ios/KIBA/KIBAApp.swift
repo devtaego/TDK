@@ -7,6 +7,7 @@ import AVFoundation
 import Speech
 import LocalAuthentication
 import Security
+import AudioToolbox
 
 @main
 struct KIBAApp: App {
@@ -135,6 +136,12 @@ struct KibaWebView: UIViewRepresentable {
 
         func pushMic() {
             web?.evaluateJavaScript("window.KIBA_SR='\(NativeSTT.state)';window.kibaMic && window.kibaMic('\(Mic.state)')", completionHandler: nil)
+            pushSilent()
+        }
+        private var silentTimer: Timer?
+        func pushSilent() {  // 무음 스위치 상태를 웹에 (앱 7판). 10초마다 다시 확인
+            SilentSwitch.check { [weak self] muted in self?.web?.evaluateJavaScript("window.kibaSilent && window.kibaSilent(\(muted))", completionHandler: nil) }
+            if silentTimer == nil { silentTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.pushSilent() } }
         }
 
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
@@ -194,6 +201,7 @@ struct KibaWebView: UIViewRepresentable {
                 }
                 return
             }
+            if (m.body as? String) == "vibrate" { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate); return }  // 알림: 진짜 진동 (앱 7판)
             let style: UIImpactFeedbackGenerator.FeedbackStyle = (m.body as? String) == "heavy" ? .heavy : .medium
             UIImpactFeedbackGenerator(style: style).impactOccurred()
         }
@@ -244,4 +252,33 @@ enum OrderPin {
         return String(data: d, encoding: .utf8)
     }
     static func clear() { SecItemDelete(q as CFDictionary) }
+}
+
+
+// 아이폰 무음 스위치 확인: 공개 API가 없어서, 0.3초짜리 무음 '시스템 사운드'를 재생해 바로 끝나면(0.1초 안) 무음 모드로 본다.
+// 시스템 사운드는 녹음 세션과 상관없이 무음 스위치를 따르므로 키바의 마이크 세션을 건드리지 않음. 앱이 켜질 때·돌아올 때·10초마다 확인
+enum SilentSwitch {
+    static var sid: SystemSoundID = 0
+    static func check(_ done: @escaping (Bool) -> Void) {
+        if sid == 0 {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("kiba-silence.wav")
+            if !FileManager.default.fileExists(atPath: url.path) { try? wav(0.3).write(to: url) }
+            AudioServicesCreateSystemSoundID(url as CFURL, &sid)
+        }
+        let t0 = Date()
+        AudioServicesPlaySystemSoundWithCompletion(sid) {
+            let muted = Date().timeIntervalSince(t0) < 0.1
+            DispatchQueue.main.async { done(muted) }
+        }
+    }
+    static func wav(_ sec: Double) -> Data {
+        let rate = 16000, n = Int(Double(rate) * sec), bytes = n * 2
+        var d = Data()
+        func u32(_ v: Int) { var x = UInt32(v).littleEndian; d.append(Data(bytes: &x, count: 4)) }
+        func u16(_ v: Int) { var x = UInt16(v).littleEndian; d.append(Data(bytes: &x, count: 2)) }
+        d.append("RIFF".data(using: .ascii)!); u32(36 + bytes); d.append("WAVEfmt ".data(using: .ascii)!)
+        u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
+        d.append("data".data(using: .ascii)!); u32(bytes); d.append(Data(count: bytes))
+        return d
+    }
 }
