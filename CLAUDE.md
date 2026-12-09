@@ -22,8 +22,8 @@ pytest -q
 - app/briefing.py: 브리핑·알림 생성. 항목 종류마다 함수 하나 (MAKERS). 알림은 같은 종목 공시를 이상 변동에 합치고, 여러 종목은 하나로, 하루 최대 alerts_daily_max 개
 - app/market_calendar.py · app/clock.py: 국내 휴장일·거래일 판단 (app/data/krx_holidays.json), 등락이 가리키는 거래일 말('어제'·'지난 금요일')
 - app/rules.py · app/chat.py: 음성 대화 (규칙이 모르면 Claude 가 종류만 분류, 답변은 서버가 생성)
-- app/speech.py: 읽을 문장 (숫자 표현, 조사, 설명 방식별 문장, public() 공개 문장 표시)
-- app/tts.py: 음성 합성 (모의투자는 모두 ElevenLabs, 실서버는 공개 문장만 ElevenLabs 이고 나머지는 서버 안의 Supertonic)
+- app/speech.py: 읽을 문장 (숫자 표현, 조사, 설명 방식별 문장)
+- app/tts.py: 음성 합성 (ElevenLabs, 서버 안의 Supertonic)
 - app/storage.py: 사용자 설정, 전달 기록, 하루 알림 상한 (Supabase 또는 SQLite)
 
 ## 규칙
@@ -31,7 +31,6 @@ pytest -q
 - 음성 주문·자동매매는 구현하지 않는다 (기획 제외 범위). 투자 추천·주가 예측 문장 금지.
 - 예외: 주문 화면에서 손으로 누르고 확인 창까지 거친 주문만 키움 모의투자 계좌로 보낸다 (/v1/order). ORDER_ENABLED=true + 모의투자 서버 + API_TOKEN일 때만 열리고, 실전 서버면 클라이언트에서도 거절. 음성은 주문 화면을 열고 종목·매수/매도·수량·가격을 채우거나 확인 창을 여는 데까지만 쓴다 (engine.js orderCmd). 키바 대화(음성·LLM 도구)는 /v1/order를 부르지 않고, 확인 창의 '확인'은 사람이 직접 누른다.
 - 실제 고객 잔고·개인정보는 외부 AI로 보내지 않는다. 외부 AI 호출은 app/clients/claude.py와 elevenlabs.py에서만 하고, 이 파일들에서 잔고·설정 모듈을 import하지 않는다.
-- 모의투자(KIWOOM_USE_MOCK_SERVER=true)에서는 모든 문장을 ElevenLabs로 읽는다. 실서버에서는 speech.public()으로 표시한 문장만 나간다. 잔고·보유·관심 종목으로 만든 문장(업종 반응·이상 변동 원인 등)에는 public()을 쓰지 않는다.
 - API 키는 .env에만. 코드·커밋에 넣지 않는다.
 - 키움 응답 필드명은 공식 문서(openapi.kiwoom.com)로 확인 후 수정.
 - 변경 후 pytest -q 통과 확인.

@@ -98,8 +98,7 @@ def event_speech(ev: dict, names: dict[str, str], mode: str = "normal", today: d
 
 
 def reaction_text(impacts: list[dict], names: dict[str, str], mode: str = "normal") -> str:
-    """backend 일정 문장(speech.schedule_speech) 뒤에 붙일 업종 반응 문장. 말할 것이 없으면 빈 값.
-    보유 종목 이름이 들어가므로 공개 문장(speech.public)이 아니다."""
+    """backend 일정 문장(speech.schedule_speech) 뒤에 붙일 업종 반응 문장. 말할 것이 없으면 빈 값."""
     ev = {"impacts": impacts}
     imp = pick(ev)
     if not imp:

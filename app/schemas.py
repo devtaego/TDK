@@ -70,7 +70,7 @@ class ScheduleEvent(BaseModel):
     codes: list[str] = []
     # 국내 거시 일정의 달력 중요도 별 1~3 (팀 DB calendar_stars). 모르면 None (미국 일정·공시 일정)
     stars: int | None = None
-    # 국내 거시 일정 × 내 종목 업종의 과거 반응 (supabase.sector_reactions). 보유 종목이 드러나므로 공개 문장에 쓰지 않는다
+    # 국내 거시 일정 × 내 종목 업종의 과거 반응 (supabase.sector_reactions)
     impacts: list[dict] = []
 
 

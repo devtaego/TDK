@@ -335,7 +335,7 @@ async def schedule_items(c: Context) -> list[BriefingItem]:
 
     ranked = sorted(evs, key=lambda ev: -score(ev))[:2]  # 점수가 같으면 날짜 순 (안정 정렬)
 
-    def say(ev: ScheduleEvent) -> str:  # 거시 일정이면 내 종목 업종의 과거 반응을 덧붙인다 (공개 문장이 아니다)
+    def say(ev: ScheduleEvent) -> str:  # 거시 일정이면 내 종목 업종의 과거 반응을 덧붙인다
         extra = event_impact.reaction_text(ev.impacts, c.names, c.user.mode) if ev.impacts else ""
         return speech.schedule_speech(ev) + (" " + extra if extra else "")
     return [BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title, score=score(ev) - n,

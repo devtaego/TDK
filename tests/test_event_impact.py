@@ -2,7 +2,7 @@
 import asyncio
 from datetime import date
 
-from app import briefing, speech
+from app import briefing
 from app.analysis import event_impact
 from app.schemas import ScheduleEvent
 from app.services.market import market
@@ -20,10 +20,9 @@ def test_only_ready_profiles_are_spoken_with_numbers():
     assert "배" not in s and "부족" in s
 
 
-def test_reaction_text_names_my_stocks_and_is_not_public():
+def test_reaction_text_names_my_stocks():
     t = event_impact.reaction_text(CPI, {"000660": "SK하이닉스", "005930": "삼성전자"})
     assert "SK하이닉스·삼성전자가 속한 전기·전자 업종" in t and "1.4배" in t and "이번에도 그렇다는 뜻은 아니에요" in t
-    assert not speech.is_public(t)  # 보유 종목이 드러나므로 외부 음성 합성으로 보내지 않는다
     assert event_impact.reaction_text([], {}) == ""
 
 
