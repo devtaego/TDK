@@ -492,7 +492,7 @@ function sayC(text, done, tries) {
 }
 // (쓰지 않음) 아이폰 홈 화면 앱은 손 없이 받아쓰기를 다시 켜지 못해서, 말하는 동안 끄면 그 뒤로 못 들음 → 받아쓰기는 계속 켜 두고, 소리 줄어듦은 소리 재기용 마이크를 안 여는 것으로 줄임
 // 소리로 듣는 동안 버튼에 진행도만큼 색이 차오름 (S.play: 시작 시각·길이)
-function playStart(text) { S.play = { t0: Date.now(), dur: Math.max(1.2, clean(String(text || '')).length * 0.15 / (S.set.rate || 1)) }; }
+function playStart(text) { S.play = { t0: Date.now(), dur: Math.max(1.2, clean(String(text || '')).length * 0.15 / (S.set.rate || 1)) }; if (S.screen === 'talk' && !document.querySelector('#scr .kprog .kfill')) setTimeout(() => { if (S.speaking && S.screen === 'talk') renderPhone(); }, 0); }  // 읽기 시작하면 진행 바가 바로 보이게 (계좌 브리핑·소리로 듣기)
 function playFix(sec) { if (!S.play || !isFinite(sec) || sec <= 0) return; S.play = { t0: Date.now(), dur: sec }; document.querySelectorAll('#scr .kfill').forEach(b => { b.style.setProperty('--pd', sec.toFixed(2) + 's'); b.style.setProperty('--pe', '0s'); b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; }); }
 const fillAttr = () => { const P = S.play; if (!P || !S.speaking) return ''; return ` style="--pd:${P.dur.toFixed(2)}s;--pe:-${Math.min(P.dur, (Date.now() - P.t0) / 1000).toFixed(2)}s"`; };
 // 아이폰 무음 모드(앱 7판이 무음 스위치를 알려 줌): 무음이면 키바도 소리 없이 글자로만 (설정 › '무음 모드 따르기', 기본 켬)
