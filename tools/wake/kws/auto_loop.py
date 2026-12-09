@@ -1,0 +1,141 @@
+"""'키바야' 호출어 모델 자동 개선 루프 (맥에서 백그라운드로).
+
+한 바퀴: 일레븐랩스 목소리 디자인으로 새 목소리를 더 만들고(make_data --design) → 학습 → Core ML로 내보내기
+→ 고정 시험셋(첫 바퀴에 얼려 둔 '처음 듣는 목소리')으로 채점 → 지금 모델보다 확실히 나을 때만 교체(백업 먼저).
+바퀴마다 목소리 묶음을 늘려 가며, 정한 시각(--until)이 되거나 STOP 파일이 생기면 멈춘다.
+
+    ~/kws-venv/bin/python tools/wake/kws/auto_loop.py --until "2026-12-10 23:00"
+    touch data/wake/auto/STOP   # 멈추기
+
+점수: 고정 시험셋에서 '다른 말 오인 3% 이하, 키바 목소리 오인 0%'를 지키는 기준값 중 처음 듣는 키바야를 가장 많이 잡는 값의 잡은 비율.
+녹음(data/wake/rec)은 읽기만 하고 지우지 않는다. data/wake는 커밋하지 않는다(사람 목소리).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[3]
+WAKE = ROOT / "data" / "wake"
+AUTO = WAKE / "auto"
+FIXED = AUTO / "fixed"
+BACKUP = Path.home() / "Documents" / "KIBA-wake"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+def log(msg: str) -> None:
+    line = f"[{dt.datetime.now():%m-%d %H:%M:%S}] {msg}"
+    print(line, flush=True)
+    AUTO.mkdir(parents=True, exist_ok=True)
+    with open(AUTO / "loop.log", "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
+def run(cmd: list[str]) -> bool:
+    log("$ " + " ".join(cmd[1:] if len(cmd) > 1 else cmd))
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    tail = (r.stdout + r.stderr).strip().splitlines()[-6:]
+    for t in tail:
+        log("  " + t[:200])
+    return r.returncode == 0
+
+
+def score(model: Path) -> dict | None:
+    """고정 시험셋 채점. pos=처음 듣는 키바야, neg=다른 말, kiba=키바 자기 목소리."""
+    try:
+        import coremltools as ct
+        from train_kws import load_dir
+        m = ct.models.MLModel(str(model), compute_units=ct.ComputeUnit.CPU_ONLY)
+        sc = lambda d: np.array([float(np.ravel(m.predict({"audio": x})["kibaya"])[0])
+                                 for x in load_dir(FIXED / d).astype(np.float32) / 32768])
+        p, n, k = sc("test/kibaya"), sc("test/other"), sc("test_kiba/other")
+    except Exception as e:
+        log(f"채점 실패 {e}")
+        return None
+    best = None
+    for t in np.round(np.arange(0.30, 0.99, 0.01), 2):
+        r, fo, fk = float((p >= t).mean()), float((n >= t).mean()), float((k >= t).mean())
+        if fo <= 0.03 and fk == 0 and (best is None or r > best["recall"]):
+            best = {"thr": float(t), "recall": r, "fa_other": fo}
+    if best is None:
+        return {"recall": 0.0, "n": [len(p), len(n), len(k)]}
+    # solo(받아쓰기 확인 없이 깨는 기준): 다른 말·키바 목소리 오인이 모두 0인 가장 낮은 값, 기준값+0.08 이상
+    solo = next((float(t) for t in np.round(np.arange(best["thr"], 0.99, 0.01), 2) if (n >= t).mean() == 0 and (k >= t).mean() == 0), 0.97)
+    best.update({"solo": round(min(0.97, max(solo, best["thr"] + 0.08)), 2), "n": [len(p), len(n), len(k)],
+                 "kiba_max": round(float(k.max()) if len(k) else 0, 3)})
+    return best
+
+
+def promote(model: Path, sc: dict) -> None:
+    ts = f"{dt.datetime.now():%Y%m%d-%H%M}"
+    BACKUP.mkdir(parents=True, exist_ok=True)
+    for name in ("KibaWake.mlmodel", "KibaWake.json"):
+        src = WAKE / name
+        if src.exists():
+            shutil.copy2(src, BACKUP / f"{Path(name).stem}-before-auto-{ts}{Path(name).suffix}")
+    shutil.copy2(model, WAKE / "KibaWake.mlmodel")
+    shutil.copy2(model, BACKUP / f"KibaWake-auto-{ts}.mlmodel")
+    thr = sc["thr"]
+    j = {"idle": round(thr, 2), "talk": round(min(0.95, thr + 0.1), 2), "solo": sc["solo"]}
+    (WAKE / "KibaWake.json").write_text(json.dumps(j), encoding="utf-8")
+    log(f"교체함 → KibaWake.json {j} (백업 {BACKUP})")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--until", default="2026-12-10 23:00", help="이 시각 이후엔 새 바퀴를 시작하지 않음 (발표 중 모델이 바뀌지 않게)")
+    ap.add_argument("--start", type=int, default=40, help="첫 바퀴 목소리 디자인 묶음 수")
+    ap.add_argument("--step", type=int, default=20, help="바퀴마다 늘릴 묶음 수")
+    ap.add_argument("--max-design", type=int, default=200)
+    ap.add_argument("--epochs", type=int, default=20)
+    ap.add_argument("--margin", type=float, default=0.02, help="이만큼 더 잡아야 교체")
+    ap.add_argument("--py", default=str(ROOT / ".venv" / "bin" / "python"), help="make_data.py를 돌릴 파이썬")
+    a = ap.parse_args()
+    until = dt.datetime.strptime(a.until, "%Y-%m-%d %H:%M")
+    AUTO.mkdir(parents=True, exist_ok=True)
+    state_f = AUTO / "state.json"
+    st = json.loads(state_f.read_text()) if state_f.exists() else {"round": 0, "design": a.start, "best": None}
+    kpy = sys.executable
+
+    while True:
+        if (AUTO / "STOP").exists():
+            log("STOP 파일 → 멈춤"); break
+        if dt.datetime.now() >= until:
+            log(f"{a.until} 지남 → 멈춤"); break
+        r, nd = st["round"], min(st["design"], a.max_design)
+        log(f"=== {r}바퀴: 목소리 디자인 {nd}묶음 ===")
+        if not run([a.py, "tools/wake/make_data.py", "--eleven-voices", "45", "--design", str(nd), "--seed", "7"]):
+            log("자료 만들기 실패 → 멈춤"); break
+        if not FIXED.exists():  # 첫 바퀴의 시험셋을 얼려 두고 이후 모든 바퀴를 같은 시험으로 비교 (시험 목소리는 학습에 안 들어감)
+            for d in ("test", "test_kiba"):
+                shutil.copytree(WAKE / d, FIXED / d)
+            log(f"고정 시험셋 만듦 → {FIXED}")
+            cur = WAKE / "KibaWake.mlmodel"
+            st["best"] = score(cur) if cur.exists() else None
+            log(f"지금 모델 점수 {st['best']}")
+        out = AUTO / f"r{r}.mlmodel"
+        if not run([kpy, "tools/wake/kws/train_kws.py", "--data", "data/wake", "--out", str(out), "--epochs", str(a.epochs), "--seed", str(r)]):
+            log("학습 실패 → 다음 바퀴")
+        elif run([kpy, "tools/wake/kws/export_kws.py", str(out.with_suffix(".pt")), str(out), "data/wake"]):
+            sc = score(out)
+            log(f"{r}바퀴 점수 {sc} / 지금 최고 {st['best']}")
+            best_r = (st["best"] or {}).get("recall", 0.0)
+            if sc and sc.get("recall", 0) >= best_r + a.margin and sc.get("recall", 0) >= 0.85:
+                promote(out, sc)
+                st["best"] = sc
+        st["round"] = r + 1
+        st["design"] = nd + a.step if nd < a.max_design else nd
+        state_f.write_text(json.dumps(st, ensure_ascii=False, indent=1))
+        if nd >= a.max_design and r > 0 and st["design"] == nd:
+            log("목소리 묶음 상한 도달: 학습 시드만 바꿔 계속")
+
+
+if __name__ == "__main__":
+    main()
