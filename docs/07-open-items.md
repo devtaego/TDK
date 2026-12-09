@@ -18,7 +18,7 @@
 | A5 | **포트폴리오·계좌 미연동** (0건) | 흐름 4·5 전체 | 계좌 연동 경로 결정 |
 | A6 | ~~KIND `결산실적공시예고` 를 일정으로 변환~~ **수집기 완료** | — | `shared/disclosure/collect_disclosure_schedule.py`. 실측 30건 전부 성공(커버리지 100%). LLM 불필요. 남은 것은 `events` 적재 — `source_documents`·`event_evidence` 와 함께 넣어야 한다 |
 | A7 | **예정 시각 트리거 없음** | 흐름 3 | 스케줄러 + 발표 직전 폴링 |
-| ~~A8~~ | 거래일 캘린더 | - | **만들었다** (`shared/universe/trading_calendar.py`). 과거·당일만 쓴다. `holidays.json` 은 2026-12-08 채웠다 (흐름 7 브리핑이 씀, 2026 확정·2027 추정) |
+| ~~A8~~ | 거래일 캘린더 | - | **만들었다** (`shared/universe/trading_calendar.py`). 과거·당일만 쓴다. `holidays.json` 은 2026-12-08 채웠다 (2026 확정·2027 추정) |
 
 ## B. 분석 코드가 미완인 것
 

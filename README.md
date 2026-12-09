@@ -43,7 +43,6 @@ flowchart TD
 | 4 | 알림 결정 (중요도 × 보유비중) → 발송             | [`flows/04-alert-dispatch`](flows/04-alert-dispatch)     | **미구현.** 명세만                       |
 | 5 | 장마감 후 기준선 → 다음 거래일 판정 → 알림       | [`flows/05-anomaly-daily`](flows/05-anomaly-daily)       | **코스피 보통주 791종목** (2026-12-08, 파일럿 10 → 확대, N 120·k_on 3.5·k_off 2.0). 알림 → Supabase `anomaly_signals`. 발송 미연결 |
 | 6 | 장중 이상치 (기준선 + 시간대별 분산)               | [`flows/06-anomaly-intraday`](flows/06-anomaly-intraday) | **운영 코드 완성** (2026-12-07): 새벽 기준 계산 → Supabase, 장중 키움 5분봉 판정 → `anomaly_signals`. 마이그레이션 18·21 적용 완료, 작업 등록 전 |
-| 7 | 정기 브리핑 4회 (아침·점심·장마감·취침 전) — Supabase 사실 → LLM → 검증 | [`flows/07-briefing`](flows/07-briefing) | 코드·테스트 완료. **시세 테이블(마이그레이션 20) 미적용, 시세 수집기 없음** — 그 전엔 사건·일정만 실제 DB 로 돈다 |
 
 흐름별 입력·출력·실행 시각·빠진 부분은 [docs/01-architecture.md](docs/01-architecture.md)에 있다.
 
@@ -88,7 +87,7 @@ docs/             설계·결정·미완료 문서
 ### 전제
 - **Python 3.10 이상.** 저장소 전체가 3.10에서 파싱된다.
 - 의존성은 폴더마다 `requirements.txt`가 있다. 필요한 폴더 것만 설치한다.
-- **테스트 290개가 전부 통과한다** (8개 폴더, 2026-12-07 18시 확인. 아래 명령으로 확인).
+- **테스트 291개가 전부 통과한다** (9개 폴더, 2026-12-09 확인, 흐름 7 삭제 뒤. 아래 명령으로 확인).
 
 ### 환경변수
 
@@ -170,7 +169,6 @@ DuckDB 파일 위치는 코드에 박아 두지 않았다. `AIR_DUCKDB_ROOT` 를
 | `shared/market-data` | 네트워크 + 키움 키 | 돈다 |
 | `flows/04-alert-dispatch` | - | **코드 없음.** 명세만 |
 | `flows/06-anomaly-intraday` | `AIR_DATA_ROOT` (+ Supabase `AIR_ANOMALY_DATABASE_URL`, 키움 키) | **돈다.** 새벽 기준·과거 하루 재생·테스트는 데이터만으로. 장중 판정은 키움 키 + Supabase |
-| `flows/07-briefing` 정기 브리핑 | `--demo` 는 없이, 실제는 `AIR_BRIEFING_DATABASE_URL` (+ 선택 `ANTHROPIC_API_KEY`) | **돈다** (키 없으면 템플릿 브리핑). 시세는 마이그레이션 20 적용 + 수집기 후 |
 
 ### 자격 증명
 
@@ -192,8 +190,8 @@ $env:AIR_DUCKDB_ROOT   = "D:\air\analysis-data\duckdb"
 $env:AIR_REACTION_ROOT = "D:\air\analysis-data\parquet\reaction\data"
 $env:AIR_PRICE_ROOT    = $env:AIR_DATA_ROOT
 
-# 2) 전체 테스트 290개 (네트워크·키 없이 돈다. 전부 OK 여야 한다)
-foreach ($d in 'flows\02-calendar-sync','flows\05-anomaly-daily','flows\06-anomaly-intraday','flows\07-briefing','shared\ecos','shared\disclosure',
+# 2) 전체 테스트 291개 (네트워크·키 없이 돈다. 전부 OK 여야 한다)
+foreach ($d in 'flows\02-calendar-sync','flows\05-anomaly-daily','flows\06-anomaly-intraday','shared\ecos','shared\disclosure',
                'shared\universe','shared\market-data','analysis\event-reaction','ops') {
   Push-Location $d; python -m unittest discover -p 'test_*.py' -q; Pop-Location
 }

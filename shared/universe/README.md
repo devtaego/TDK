@@ -6,7 +6,7 @@
 |---|---|---|
 | `trading_calendar.py` | 거래일 캘린더 | `test_trading_calendar.py` 12개 |
 | `build_instrument_history.py` | 종목 마스터 갱신 이력 | `test_instrument_history.py` 12개 |
-| `holidays.json` | 휴장 평일 목록 (2018-04 ~ 2026-12 확정, 2027 추정은 `provisional`). 2026-12-08 채움: 흐름 7 브리핑이 전 거래일 장마감을 잡는 데 쓴다. 앱(TDK) 휴장일 달력과 같은 내용. 매년 12월 거래소 공고 후 갱신 | 흐름 7 |
+| `holidays.json` | 휴장 평일 목록 (2018-04 ~ 2026-12 확정, 2027 추정은 `provisional`). 2026-12-08 채움. 앱(TDK) 휴장일 달력과 같은 내용. 매년 12월 거래소 공고 후 갱신 | 흐름 7 |
 
 ```powershell
 python test_trading_calendar.py

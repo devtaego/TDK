@@ -1,4 +1,0 @@
-psycopg[binary]==3.3.2   # Supabase 읽기·적재. --demo 와 테스트에는 필요 없다
-anthropic                # 브리핑 문장 생성. 없거나 키가 없으면 템플릿으로 내려간다
-requests                 # 임베딩(Voyage). VOYAGE_API_KEY 가 있을 때만
-tzdata                   # Windows 에는 시간대 DB 가 없다 (zoneinfo 가 Asia/Seoul·America/New_York 을 찾게)

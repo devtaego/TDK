@@ -1,5 +1,5 @@
 {
- "_note": "휴장 평일 목록. holidays 는 holidays_from ~ covered_through 를 빠짐없이 덮는다 (observed_through 까지는 지수 일봉 실측, 그 뒤는 법정 공휴일·거래소 규정). provisional 은 거래소가 다음 해 휴장일을 공고하기 전 추정이다 — TradingCalendar 는 holidays·covered_through 만 읽는다. 흐름 7 은 provisional 까지 쓰고 '추정' 으로 표시한다.",
+ "_note": "휴장 평일 목록. holidays 는 holidays_from ~ covered_through 를 빠짐없이 덮는다 (observed_through 까지는 지수 일봉 실측, 그 뒤는 법정 공휴일·거래소 규정). provisional 은 거래소가 다음 해 휴장일을 공고하기 전 추정이다 — TradingCalendar 는 holidays·covered_through 만 읽는다.",
  "_source": "지수 일봉(키움 ka20006) 관측 + 관공서 공휴일(holidays 패키지, 월력요항) + 근로자의날·연말 휴장 규칙. 생성: 앱 저장소(TDK) briefing-holiday 브랜치 pipeline/krx_holidays/build_krx_holidays.py, app/data/krx_holidays.json 과 같은 내용 (2026-12-08 복사). 임시공휴일 지정·매년 12월 거래소 공고 때 다시 만든다.",
  "generated_at": "2026-12-08T10:38:23+09:00",
  "holidays_from": "2018-04-02",
