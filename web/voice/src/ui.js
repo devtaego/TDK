@@ -798,6 +798,8 @@ function modelWake(c) {
     const held = S.mwHeld && now - S.mwHeld < 1500;  // 이미 멈춘 상태(키바 목소리 없음)에서 넘은 점수면 바로 끊음
     if (!held && now - (S.talkPend || 0) > 1500) { S.talkPend = now; S.mwHeldAt = 0; mwHold(); diag('ns wake talk pend c=' + c.toFixed(2)); return; }
     S.talkPend = 0;
+    // 두 번 넘었어도 받아쓰기에 키바 문장이 아닌 새 글자가 1.8초 안에 있어야 끊음 (헬리콥터·사이렌처럼 계속되는 소음은 멈춘 뒤에도 점수가 높게 나옴, 12/9 실제 소음 26% 오인)
+    if (now - (S.newSpeechAt || 0) > 1800) { S.talkWait = { at: now, c }; diag('ns wake talk wait c=' + c.toFixed(2)); return; }
   }
   mwFire(c, talking);
 }
@@ -1019,6 +1021,15 @@ function nativeDict() {
     // 말소리 증거: 받아쓰기가 글자를 적은 시각. solo 대기 중이었으면 지금 깸 (잡음만으론 글자가 안 나옴)
     if ((o.type === 'partial' || o.type === 'final') && /[가-힣A-Za-z]/.test(o.text || '')) {
       S.heardAt = Date.now();
+      // 키바가 말하는 중: 받아쓰기 끝 글자가 키바가 읽는 문장에 없으면 '사람이 새로 말함'으로 봄. 기다리던 끊기가 있으면 지금 끊음 (소음만으론 새 글자가 안 나옴)
+      if (whTalking()) {
+        const tail = hangul(o.text).slice(-2), pool = hangul(String(S.echoTxt || '').slice(-400));
+        if (tail.length === 2 && !pool.includes(tail)) {
+          S.newSpeechAt = Date.now();
+          const tw = S.talkWait; S.talkWait = null;
+          if (tw && Date.now() - tw.at < 1800) { diag('ns wake talk heard c=' + tw.c.toFixed(2)); mwFire(tw.c, true); }
+        }
+      }
       const sp = S.soloPend; S.soloPend = null;
       if (sp && Date.now() - sp.at < 1500 && !S.listening && !S.awake && S.screen !== 'order' && Date.now() - (S.wakeAt || 0) > 1500 && voiceOk()) { diag('ns wake solo heard c=' + sp.c.toFixed(2)); mwFire(sp.c, false); }
     }
