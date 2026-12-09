@@ -1971,7 +1971,7 @@ function bplayBtn(slot, c, sz) {
   return `<button class="${c}" data-replay="${slot}">${ki('play', sz)} ${S.bHeard && S.bHeard[slot] ? '다시 듣기' : '지금 듣기'}</button>`;
 }
 function homeAcct() {
-  const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = !!S.hideAmt;
+  const sn = snap(), P = A.portfolio(sn), wt = pfWait(), hide = false;  // 영웅문 홈의 '금액 숨기기'는 영웅문 화면에만 (키바 안은 그대로 보임, 12/9 오너)
   if (wt) return `<div class="card kacct"><div class="klbl">내 계좌</div><div class="kat">불러오는 중…</div></div>`;
   const d = Math.round(P.d), mv = hide ? [] : A.HOLD.filter(h => h.qty).map(s => ({ s, d: A.chgAt(s, sn) })).filter(x => isFinite(x.d)).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3);
   const pc = v => sign(v, x => x.toFixed(2) + '%');
@@ -3488,7 +3488,7 @@ const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || 
 /* 브리핑 탭 머리 카드: 오늘 계좌 등락(크게) + 가장 좋은·약한 종목 + 듣기. 홈 계좌 카드와 같은 값, 지금 시각 기준 */
 function briefHero(slot, n) {
   const hh = new Date(), tm = String(hh.getHours()).padStart(2, '0') + ':' + String(hh.getMinutes()).padStart(2, '0');
-  const sn = snap(), P = A.portfolio(sn), hs = A.HOLD.filter(h => h.qty), hide = pfWait() || S.hideAmt || !hs.length;
+  const sn = snap(), P = A.portfolio(sn), hs = A.HOLD.filter(h => h.qty), hide = pfWait() || !hs.length;
   const mv = hs.map(s => ({ s, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c)).sort((a, b) => b.c - a.c), up = mv[0], dn = mv[mv.length - 1];
   const sg = v => (v >= 0 ? '+' : '−'), ud = v => (v >= 0 ? 'up' : 'dn');
   const best = (lb, x) => x ? `<div class="kbhm"><span>${lb}</span><b>${esc(x.s.name)}</b><em class="${ud(x.c)}">${sg(x.c)}${Math.abs(x.c).toFixed(2)}%</em></div>` : '';
@@ -3507,7 +3507,7 @@ function briefGroups(items) {
 }
 /* 브리핑 탭 맨 위 요약 두세 문장: 홈 계좌 카드와 같은 값 */
 function briefSum() {
-  if (pfWait() || S.hideAmt) return '';
+  if (pfWait()) return '';
   const sn = snap(), P = A.portfolio(sn), hs = A.HOLD.filter(h => h.qty);
   if (!hs.length) return '';
   const mv = hs.map(s => ({ s, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c)).sort((a, b) => b.c - a.c);
