@@ -2044,10 +2044,22 @@ function kchart(C, now) {
   const v = (C.closes || []).filter(x => x > 0);
   if (now > 0 && v.length) v.push(now);
   if (v.length < 2) return `<div class="kchart kwait">${esc(C.err || '차트 자료가 없어요')}</div>`;
-  const W = 300, H = 90, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
-  const pts = v.map((x, i) => `${(i * W / (v.length - 1)).toFixed(1)},${(H - 6 - (x - lo) / r * (H - 12)).toFixed(1)}`).join(' ');
-  const up = v[v.length - 1] >= v[0], ch = (v[v.length - 1] / v[0] - 1) * 100;
-  return `<div class="kchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="최근 ${v.length}거래일 종가 그래프, 기간 등락 ${ch.toFixed(1)}%"><polyline points="${pts}" fill="none" stroke="${up ? '#e5342d' : '#2f6fe4'}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg><div class="kchl"><span>${v.length}거래일 전</span><span>최저 ${owon(lo)} · 최고 ${owon(hi)}</span><span>지금</span></div></div>`;
+  // 영웅문 미니 차트처럼: 선 + 옅은 면, 시작 가격 점선, 최고·최저 표시, 지금 가격 점. 글자는 SVG 밖(HTML)에 둬서 늘어나지 않게
+  const W = 300, H = 96, P = 8, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1, n = v.length;
+  const X = i => i * W / (n - 1), Y = x => H - P - (x - lo) / r * (H - 2 * P);
+  const pts = v.map((x, i) => `${X(i).toFixed(1)},${Y(x).toFixed(1)}`).join(' ');
+  const up = v[n - 1] >= v[0], ch = (v[n - 1] / v[0] - 1) * 100, col = up ? '#e5342d' : '#2f6fe4', gid = 'kg' + (up ? 'u' : 'd');
+  const ih = v.indexOf(hi), il = v.indexOf(lo), pct = (i, x) => `left:${(X(i) / W * 100).toFixed(1)}%;top:${(Y(x) / H * 100).toFixed(1)}%`;
+  const tag = (i, x, t, cls) => `<span class="kcm ${cls}${i > n * 0.7 ? ' r' : i < n * 0.3 ? ' l' : ''}" style="${pct(i, x)}">${t} ${owon(x)}</span>`;
+  return `<div class="kchart">
+  <div class="kchh"><span>최근 ${n - 1}거래일</span><b class="${up ? 'up' : 'dn'}">${ch >= 0 ? '+' : '−'}${Math.abs(ch).toFixed(2)}%</b></div>
+  <div class="kchw"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="최근 ${n}거래일 종가 그래프, 기간 등락 ${ch.toFixed(1)}%, 최고 ${owon(hi)}원, 최저 ${owon(lo)}원">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".16"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="0" x2="${W}" y1="${Y(v[0]).toFixed(1)}" y2="${Y(v[0]).toFixed(1)}" stroke="#b9bec7" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+    <polygon points="0,${H} ${pts} ${W},${H}" fill="url(#${gid})"/>
+    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>${ih < n - 2 ? tag(ih, hi, '최고', 'hi') : ''}${il < n - 2 ? tag(il, lo, '최저', 'lo') : ''}<i class="kcdot" style="${pct(n - 1, v[n - 1])};background:${col}"></i></div>
+  <div class="kchl"><span>${n - 1}거래일 전</span><span>지금 <b>${owon(v[n - 1])}</b></span></div></div>`;
 }
 function chartToggle(code) {
   if (S.chart && S.chart.code === code) { S.chart = null; renderPhone(); return; }
