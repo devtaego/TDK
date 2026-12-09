@@ -1035,8 +1035,10 @@ function nativeDict() {
       S.heardAt = Date.now();
       // 키바가 말하는 중: 받아쓰기 끝 글자가 키바가 읽는 문장에 없으면 '사람이 새로 말함'으로 봄. 기다리던 끊기가 있으면 지금 끊음 (소음만으론 새 글자가 안 나옴)
       if (whTalking()) {
-        const tail = hangul(o.text).slice(-2), pool = hangul(String(S.echoTxt || '').slice(-400));
-        if (tail.length === 2 && !pool.includes(tail)) {
+        // 키바 문장을 받아쓰기가 조금 다르게 적어도 '새 글자'로 보이던 것(12/9 19:08 c=0.79로 끊김) → 끝부분이 '키바(야)'처럼 들린 경우만
+        const hh = hangul(o.text), tail = hh.slice(-2), pool = hangul(String(S.echoTxt || '').slice(-400));
+        const kibaLike = /[키기끼퀴][바봐빠]/.test(hh.slice(-5)) || (hh.length >= 3 && jdist(jamo(hh.slice(-3)), WJ3) <= 1.6) || (hh.length >= 2 && jdist(jamo(hh.slice(-2)), WJ2) <= 0.8);
+        if (tail.length === 2 && !pool.includes(tail) && kibaLike) {
           S.newSpeechAt = Date.now();
           const tw = S.talkWait; S.talkWait = null;
           if (tw && Date.now() - tw.at < 1800) { diag('ns wake talk heard c=' + tw.c.toFixed(2)); mwFire(tw.c, true); }
