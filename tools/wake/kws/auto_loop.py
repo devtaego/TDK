@@ -91,6 +91,24 @@ def run(cmd: list[str], stage: str) -> bool:
     return pr.returncode == 0
 
 
+def noise_set() -> Path:
+    """고정 잡음 시험셋 (12/9): 사람 목소리 없는 생활 잡음 300개. 학습 자료와 다른 씨앗으로 한 번 만들고 계속 같은 걸로 채점."""
+    d = FIXED / "test_noise"
+    if not d.exists() or not any(d.glob("*.wav")):
+        import random
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import make_data as md
+        random.seed(20261209)
+        for i in range(300):
+            k = i % 7
+            y = md.thing_noise(md.SR, k) if k < 5 else md.claps(md.SR) if k == 5 else md.noise(md.SR, random.choice([0.002, 0.01, 0.05]), i % 2 == 0)
+            if i % 3 == 0:
+                y = md.room(y)[:md.SR]
+            md.write_wav(d / f"{i:05d}.wav", md.norm(y, random.uniform(0.1, 0.8)))
+        log(f"고정 잡음 시험셋 만듦 → {d}")
+    return d
+
+
 def score(model: Path) -> dict | None:
     """고정 시험셋 채점. pos=처음 듣는 키바야, neg=다른 말, kiba=키바 자기 목소리."""
     try:
@@ -100,20 +118,22 @@ def score(model: Path) -> dict | None:
         sc = lambda d: np.array([float(np.ravel(m.predict({"audio": x})["kibaya"])[0])
                                  for x in load_dir(FIXED / d).astype(np.float32) / 32768])
         p, n, k = sc("test/kibaya"), sc("test/other"), sc("test_kiba/other")
+        z = sc(noise_set().relative_to(FIXED))
     except Exception as e:
         log(f"채점 실패 {e}")
         return None
     best = None
     for t in np.round(np.arange(0.30, 0.99, 0.01), 2):
-        r, fo, fk = float((p >= t).mean()), float((n >= t).mean()), float((k >= t).mean())
-        if fo <= 0.03 and fk == 0 and (best is None or r > best["recall"]):
-            best = {"thr": float(t), "recall": r, "fa_other": fo}
+        r, fo, fk, fz = float((p >= t).mean()), float((n >= t).mean()), float((k >= t).mean()), float((z >= t).mean()) if len(z) else 0.0
+        # 잡음 오인 0.5% 이하 (12/9: 잡음으로 켜지지 않게), 다른 말 오인 3% 이하, 키바 목소리 오인 0
+        if fo <= 0.03 and fk == 0 and fz <= 0.005 and (best is None or r > best["recall"]):
+            best = {"thr": float(t), "recall": r, "fa_other": fo, "fa_noise": fz}
     if best is None:
         return {"recall": 0.0, "n": [len(p), len(n), len(k)]}
     # solo(받아쓰기 확인 없이 깨는 기준): 다른 말·키바 목소리 오인이 모두 0인 가장 낮은 값, 기준값+0.08 이상
-    solo = next((float(t) for t in np.round(np.arange(best["thr"], 0.99, 0.01), 2) if (n >= t).mean() == 0 and (k >= t).mean() == 0), 0.97)
+    solo = next((float(t) for t in np.round(np.arange(best["thr"], 0.99, 0.01), 2) if (n >= t).mean() == 0 and (k >= t).mean() == 0 and (len(z) == 0 or (z >= t).mean() == 0)), 0.97)
     best.update({"solo": round(min(0.97, max(solo, best["thr"] + 0.08)), 2), "n": [len(p), len(n), len(k)],
-                 "kiba_max": round(float(k.max()) if len(k) else 0, 3)})
+                 "kiba_max": round(float(k.max()) if len(k) else 0, 3), "noise_max": round(float(z.max()) if len(z) else 0, 3), "n_noise": len(z)})
     return best
 
 
@@ -148,6 +168,15 @@ def main() -> None:
     st = json.loads(state_f.read_text()) if state_f.exists() else {"round": 0, "design": a.start, "best": None}
     kpy = sys.executable
     prog(started=dt.datetime.now().isoformat(timespec="seconds"), until=a.until, history=st.get("history", []), best=st["best"], running=True)
+    # 채점 기준이 바뀌면(12/9 잡음 시험 추가) 지금 앱 모델을 새 기준으로 다시 채점해서 공정하게 비교
+    if FIXED.exists() and st.get("best") and "fa_noise" not in st["best"] and (WAKE / "KibaWake.mlmodel").exists():
+        sc0 = score(WAKE / "KibaWake.mlmodel")
+        if sc0:
+            st["best"] = sc0
+            st.setdefault("history", []).append({"round": "재채점", "design": 0, "promoted": True, "at": f"{dt.datetime.now():%H:%M}", **sc0})
+            state_f.write_text(json.dumps(st, ensure_ascii=False, indent=1))
+            log(f"잡음 시험 넣고 지금 모델 다시 채점 {sc0}")
+        prog(best=st["best"], history=st.get("history", []))
 
     while True:
         if (AUTO / "STOP").exists():

@@ -71,7 +71,7 @@ tr.up td{color:var(--ok)}
     <div class="card c4">
       <div class="lbl"><span>지금 앱이 쓰는 모델</span></div>
       <div class="big" id="bestR">-</div>
-      <div class="sub" style="margin-bottom:12px">처음 듣는 목소리에서 '키바야'를 잡는 비율<br>(다른 말 오인 3% 이하, 키바 목소리 오인 0% 조건)</div>
+      <div class="sub" style="margin-bottom:12px">처음 듣는 목소리에서 '키바야'를 잡는 비율<br>(다른 말 오인 3% 이하, 생활 잡음 오인 0.5% 이하, 키바 목소리 오인 0% 조건)</div>
       <div class="kv" id="kv"></div>
     </div>
     <div class="card c6">
@@ -133,8 +133,8 @@ function rounds(hs, best) {
   g += `<polyline fill="none" stroke="#8a93a6" stroke-width="2" points="${rs.map((x, i) => X(i) + ',' + Y(x.recall)).join(' ')}"/>`;
   g += rs.map((x, i) => `<circle cx="${X(i)}" cy="${Y(x.recall)}" r="${x.promoted ? 6 : 4}" fill="${x.promoted ? '#2fd27a' : '#5d6578'}"><title>${esc(x.round)}바퀴 ${pct(x.recall)}</title></circle><text x="${X(i)}" y="${h - 8}" fill="#8a93a6" font-size="10" text-anchor="middle">${esc(x.round)}</text>`).join('');
   $('rounds').innerHTML = g;
-  $('hist').innerHTML = '<tr><th>바퀴</th><th>새 목소리</th><th>키바야</th><th>다른 말 오인</th><th>기준값</th><th>시각</th></tr>' +
-    rs.slice().reverse().slice(0, 8).map(x => `<tr class="${x.promoted ? 'up' : ''}"><td>${esc(x.round)}${x.promoted ? ' · 교체' : ''}</td><td>${x.design ? x.design * 3 + '명' : '-'}</td><td>${pct(x.recall)}</td><td>${pct(x.fa_other)}</td><td>${x.thr != null ? x.thr.toFixed(2) : '-'}</td><td>${esc(x.at || '')}</td></tr>`).join('');
+  $('hist').innerHTML = '<tr><th>바퀴</th><th>새 목소리</th><th>키바야</th><th>다른 말 오인</th><th>잡음 오인</th><th>기준값</th><th>시각</th></tr>' +
+    rs.slice().reverse().slice(0, 8).map(x => `<tr class="${x.promoted ? 'up' : ''}"><td>${esc(x.round)}${x.promoted ? ' · 교체' : ''}</td><td>${x.design ? x.design * 3 + '명' : '-'}</td><td>${pct(x.recall)}</td><td>${pct(x.fa_other)}</td><td>${x.fa_noise != null ? pct(x.fa_noise) : '-'}</td><td>${x.thr != null ? x.thr.toFixed(2) : '-'}</td><td>${esc(x.at || '')}</td></tr>`).join('');
 }
 async function tick() {
   try {

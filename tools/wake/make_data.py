@@ -150,6 +150,47 @@ def claps(n: int) -> list[float]:
     return out
 
 
+def thing_noise(n: int, kind: int) -> list[float]:
+    """사람 목소리 없는 생활 잡음 (12/9 잡음 오인 줄이기): 0 키보드, 1 문 닫힘, 2 음악, 3 접시·컵, 4 TV 효과음(휘익·뿅)."""
+    out = [0.0] * n
+    if kind == 0:  # 키보드: 짧고 높은 딸깍 여러 번
+        t = random.randint(0, 800)
+        while t < n:
+            amp = random.uniform(0.03, 0.2)
+            for i in range(t, min(n, t + 160)):
+                out[i] += random.uniform(-1, 1) * amp * math.exp(-(i - t) / 25)
+            t += random.randint(900, 4000)
+    elif kind == 1:  # 문 닫힘: 낮은 쿵 + 덜컹
+        at, f, amp = random.randint(0, n // 2), random.uniform(50, 120), random.uniform(0.2, 0.6)
+        for i in range(at, n):
+            d = (i - at) / SR
+            out[i] += amp * math.exp(-d * 9) * (math.sin(2 * math.pi * f * d) + 0.5 * random.uniform(-1, 1) * math.exp(-d * 40))
+    elif kind == 2:  # 음악: 화음 2~3개를 바꿔 가며, 배음 포함
+        seg = SR // random.choice([2, 4])
+        for s0 in range(0, n, seg):
+            root = random.choice([110, 131, 147, 165, 196, 220, 262]) * random.choice([1, 2])
+            fs = [root, root * random.choice([1.25, 1.19]), root * 1.5]
+            for i in range(s0, min(n, s0 + seg)):
+                d = (i - s0) / SR
+                env = min(1, d * 30) * math.exp(-d * 2)
+                out[i] += sum(0.08 * math.sin(2 * math.pi * f * h * i / SR) / h for f in fs for h in (1, 2, 3)) * env
+    elif kind == 3:  # 접시·컵: 높은 금속성 울림
+        for _ in range(random.randint(1, 4)):
+            at, amp = random.randint(0, n - 1), random.uniform(0.05, 0.3)
+            fs = [random.uniform(1500, 5000) for _ in range(3)]
+            for i in range(at, min(n, at + 6000)):
+                d = (i - at) / SR
+                out[i] += amp * math.exp(-d * 25) * sum(math.sin(2 * math.pi * f * d) for f in fs) / 3
+    else:  # TV 효과음: 위아래로 미끄러지는 음
+        f0, f1, amp = random.uniform(200, 1500), random.uniform(200, 3000), random.uniform(0.05, 0.25)
+        ph = 0.0
+        for i in range(n):
+            f = f0 + (f1 - f0) * i / n
+            ph += 2 * math.pi * f / SR
+            out[i] = amp * math.sin(ph) * (0.5 + 0.5 * math.sin(2 * math.pi * 4 * i / SR))
+    return out
+
+
 def room(x: list[float]) -> list[float]:
     """간단한 울림(강당): 늦게 오는 메아리 몇 개."""
     out = x[:] + [0.0] * 4000
@@ -502,11 +543,18 @@ def main() -> None:
         if i % 4 == 0:
             y = room(y)[:SR]
         save("other" if i % 3 else "background", y)
+    for i in range(max(200, n["kibaya"] // 3)):  # 생활 잡음 (키보드·문·음악·접시·TV 효과음) — 잡음으로 켜지지 않게
+        y = thing_noise(SR, i % 5)
+        if i % 2:
+            y = [v + e for v, e in zip(y, noise(SR, random.uniform(0.001, 0.01), i % 4 == 1))]
+        if i % 3 == 0:
+            y = room(y)[:SR]
+        save("background", y)
     for _, x in src.get("bg_rec", []):
         for i in range(0, max(1, len(x) - SR), SR // 2):
             save("background", x[i:i + SR])
     # 균형: other·background가 kibaya보다 너무 많으면 무작위로 덜어 냄 (내 녹음 파일은 원본이 data/wake/rec에 그대로 있음)
-    for lb, cap in (("other", int(n["kibaya"] * a.ratio)), ("background", int(n["kibaya"] * 0.5))):
+    for lb, cap in (("other", int(n["kibaya"] * a.ratio)), ("background", int(n["kibaya"] * 1.0))):
         fs = sorted((out / lb).glob("*.wav"))
         if cap > 0 and len(fs) > cap:
             for f in random.sample(fs, len(fs) - cap):
