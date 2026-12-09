@@ -109,6 +109,22 @@ def noise_set() -> Path:
     return d
 
 
+def real_noise_set() -> Path | None:
+    """고정 실제 소음 시험셋: ESC-50 5겹(학습에 안 씀) 400개에서 가장 큰 1초씩."""
+    d = FIXED / "test_noise_real"
+    if not d.exists() or not any(d.glob("*.wav")):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import make_data as md
+        cl = md.esc_clips({5})
+        if not cl:
+            return None
+        for i, (_, x) in enumerate(cl):
+            for w in md.loud_windows(x, 1):
+                md.write_wav(d / f"{i:04d}.wav", md.norm(w, 0.6))
+        log(f"고정 실제 소음 시험셋 만듦 → {d}")
+    return d
+
+
 def score(model: Path) -> dict | None:
     """고정 시험셋 채점. pos=처음 듣는 키바야, neg=다른 말, kiba=키바 자기 목소리."""
     try:
@@ -119,6 +135,9 @@ def score(model: Path) -> dict | None:
                                  for x in load_dir(FIXED / d).astype(np.float32) / 32768])
         p, n, k = sc("test/kibaya"), sc("test/other"), sc("test_kiba/other")
         z = sc(noise_set().relative_to(FIXED))
+        rd = real_noise_set()
+        zr = sc(rd.relative_to(FIXED)) if rd else np.zeros(0)
+        z = np.concatenate([z, zr])  # 잡음 오인 = 합성 + 실제 소음 합쳐서
     except Exception as e:
         log(f"채점 실패 {e}")
         return None
@@ -133,7 +152,8 @@ def score(model: Path) -> dict | None:
     # solo(받아쓰기 확인 없이 깨는 기준): 다른 말·키바 목소리 오인이 모두 0인 가장 낮은 값, 기준값+0.08 이상
     solo = next((float(t) for t in np.round(np.arange(best["thr"], 0.99, 0.01), 2) if (n >= t).mean() == 0 and (k >= t).mean() == 0 and (len(z) == 0 or (z >= t).mean() == 0)), 0.97)
     best.update({"solo": round(min(0.97, max(solo, best["thr"] + 0.08)), 2), "n": [len(p), len(n), len(k)],
-                 "kiba_max": round(float(k.max()) if len(k) else 0, 3), "noise_max": round(float(z.max()) if len(z) else 0, 3), "n_noise": len(z)})
+                 "kiba_max": round(float(k.max()) if len(k) else 0, 3), "noise_max": round(float(z.max()) if len(z) else 0, 3), "n_noise": len(z),
+                 "fa_real": round(float((zr >= best["thr"]).mean()), 4) if len(zr) else None})
     return best
 
 
@@ -169,7 +189,7 @@ def main() -> None:
     kpy = sys.executable
     prog(started=dt.datetime.now().isoformat(timespec="seconds"), until=a.until, history=st.get("history", []), best=st["best"], running=True)
     # 채점 기준이 바뀌면(12/9 잡음 시험 추가) 지금 앱 모델을 새 기준으로 다시 채점해서 공정하게 비교
-    if FIXED.exists() and st.get("best") and "fa_noise" not in st["best"] and (WAKE / "KibaWake.mlmodel").exists():
+    if FIXED.exists() and st.get("best") and ("fa_noise" not in st["best"] or ("fa_real" not in st["best"] and real_noise_set())) and (WAKE / "KibaWake.mlmodel").exists():
         sc0 = score(WAKE / "KibaWake.mlmodel")
         if sc0:
             st["best"] = sc0

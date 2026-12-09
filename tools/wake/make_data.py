@@ -150,6 +150,43 @@ def claps(n: int) -> list[float]:
     return out
 
 
+ESC_DIR = WAKE / "esc50" / "ESC-50-master" / "audio"  # 공개 생활 소음 ESC-50 (CC BY-NC, 사람 말 없음). 커밋 안 함
+
+
+def esc_clips(folds: set[int]) -> list[tuple[str, list[float]]]:
+    """ESC-50 실제 생활 소음을 16kHz로 (캐시 cache/esc16). 파일 이름 {fold}-{id}-{take}-{class}.wav. 1~4겹은 학습, 5겹은 고정 시험."""
+    if not ESC_DIR.exists():
+        return []
+    import numpy as np
+    c16 = WAKE / "cache" / "esc16"; c16.mkdir(parents=True, exist_ok=True)
+    out = []
+    for f in sorted(ESC_DIR.glob("*.wav")):
+        try:
+            fold = int(f.name.split("-")[0])
+        except ValueError:
+            continue
+        if fold not in folds:
+            continue
+        g = c16 / f.name
+        if not g.exists():
+            with wave.open(str(f)) as w:
+                sr, ch, raw = w.getframerate(), w.getnchannels(), w.readframes(w.getnframes())
+            a = np.frombuffer(raw, dtype="<i2").astype(np.float32)[::ch] / 32768
+            if sr != SR:
+                a = np.interp(np.arange(0, len(a), sr / SR), np.arange(len(a)), a).astype(np.float32)
+            write_wav(g, a.tolist())
+        out.append((f.name.rsplit("-", 1)[-1][:-4], read_wav(g)))
+    return out
+
+
+def loud_windows(x: list[float], k: int) -> list[list[float]]:
+    """5초 소리에서 소리가 큰 1초 창 k개 (조용한 구간은 쓸모 없음)."""
+    ws = [x[i:i + SR] for i in range(0, max(1, len(x) - SR + 1), SR // 2)]
+    ws = [w for w in ws if len(w) == SR]
+    ws.sort(key=lambda w: -sum(v * v for v in w))
+    return [w for w in ws[:k] if max(abs(v) for v in w) > 0.01]
+
+
 def thing_noise(n: int, kind: int) -> list[float]:
     """사람 목소리 없는 생활 잡음 (12/9 잡음 오인 줄이기): 0 키보드, 1 문 닫힘, 2 음악, 3 접시·컵, 4 TV 효과음(휘익·뿅)."""
     out = [0.0] * n
@@ -550,11 +587,18 @@ def main() -> None:
         if i % 3 == 0:
             y = room(y)[:SR]
         save("background", y)
+    esc = esc_clips({1, 2, 3, 4})  # 실제 생활 소음 (문·유리·TV·음악·발소리 등 40종) — 합성 잡음보다 실제에 가까움
+    for j, (_, x) in enumerate(esc):
+        for w in loud_windows(x, 2):
+            if j % 3 == 0:
+                w = room(w)[:SR]
+            save("background", norm(w, random.uniform(0.1, 0.9)))
+    print("ESC-50 실제 소음:", len(esc), "개 (학습 1~4겹)")
     for _, x in src.get("bg_rec", []):
         for i in range(0, max(1, len(x) - SR), SR // 2):
             save("background", x[i:i + SR])
     # 균형: other·background가 kibaya보다 너무 많으면 무작위로 덜어 냄 (내 녹음 파일은 원본이 data/wake/rec에 그대로 있음)
-    for lb, cap in (("other", int(n["kibaya"] * a.ratio)), ("background", int(n["kibaya"] * 1.0))):
+    for lb, cap in (("other", int(n["kibaya"] * a.ratio)), ("background", int(n["kibaya"] * 1.5))):
         fs = sorted((out / lb).glob("*.wav"))
         if cap > 0 and len(fs) > cap:
             for f in random.sample(fs, len(fs) - cap):
