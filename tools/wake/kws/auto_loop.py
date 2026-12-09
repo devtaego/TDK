@@ -151,7 +151,8 @@ def score(model: Path) -> dict | None:
         return {"recall": 0.0, "n": [len(p), len(n), len(k)]}
     # solo(받아쓰기 확인 없이 깨는 기준): 다른 말·키바 목소리 오인이 모두 0인 가장 낮은 값, 기준값+0.08 이상
     solo = next((float(t) for t in np.round(np.arange(best["thr"], 0.99, 0.01), 2) if (n >= t).mean() == 0 and (k >= t).mean() == 0 and (len(z) == 0 or (z >= t).mean() == 0)), 0.97)
-    best.update({"solo": round(min(0.97, max(solo, best["thr"] + 0.08)), 2), "n": [len(p), len(n), len(k)],
+    best.update({"solo": round(min(0.92, max(solo, best["thr"] + 0.08)), 2),  # 상한 0.92: 0.96이면 실사용 깨움이 거의 막힘(12/9 20시, 두 창+받아쓰기 글자 조건이 소음을 막음)
+                  "n": [len(p), len(n), len(k)],
                  "kiba_max": round(float(k.max()) if len(k) else 0, 3), "noise_max": round(float(z.max()) if len(z) else 0, 3), "n_noise": len(z),
                  "fa_real": round(float((zr >= best["thr"]).mean()), 4) if len(zr) else None})
     return best
