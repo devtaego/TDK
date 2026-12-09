@@ -21,9 +21,10 @@ KST = ZoneInfo("Asia/Seoul")
 # 시간대별로 어떤 정보를 넣을지 (기획서 5. 이용 상황 표 기준)
 SLOT_KINDS: dict[str, set[str]] = {
     "morning": {"overseas", "macro", "summary", "anomaly", "disclosure", "news", "schedule"},
+    # 시간대마다 성격을 다르게 (12/9: 점심·퇴근길이 같은 화면이던 것). 점심=오전 장 중 움직임, 퇴근길=하루 마감 정리+다가올 일정, 취침 전=미국 장·내일 준비
     "lunch": {"market", "summary", "impact", "anomaly", "disclosure", "news", "watch"},
-    "close": {"market", "summary", "impact", "anomaly", "disclosure", "news", "watch"},
-    "night": {"overseas", "watch", "disclosure", "news"},
+    "close": {"market", "summary", "impact", "anomaly", "disclosure", "news", "watch", "schedule"},
+    "night": {"overseas", "watch", "disclosure", "news", "schedule"},
     "weekend": {"weekly", "disclosure", "schedule"},
 }
 GREETING = {

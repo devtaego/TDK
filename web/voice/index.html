@@ -1006,7 +1006,7 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kbh1{display:flex;align-items:baseline;justify-content:space-between}.kbh1 b{font-size:17px;font-weight:700}.kbh1 span{font-size:13px;color:var(--k-mut);font-variant-numeric:tabular-nums}
 .kbh2 .l{font-size:13px;color:var(--k-mut)}.kbh2 .v{display:flex;align-items:baseline;gap:10px;margin-top:2px;font-variant-numeric:tabular-nums}.kbh2 .v b{font-size:30px;font-weight:800;letter-spacing:-.5px}.kbh2 .v span{font-size:16px;font-weight:600}
 .kbhero .up,.kbg .up{color:#e5342d}.kbhero .dn,.kbg .dn{color:#2f6fe4}
-.kbh3{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kbhm{background:var(--k-bg2,#f5f6f8);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}.kbhm span{font-size:12px;color:var(--k-mut)}.kbhm b{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kbhm em{font-style:normal;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.kbhl{font-size:16px;font-weight:700;line-height:1.4;margin-top:2px;overflow-wrap:anywhere}.kbh3{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kbhm{background:var(--k-bg2,#f5f6f8);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}.kbhm span{font-size:12px;color:var(--k-mut)}.kbhm b{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kbhm em{font-style:normal;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .kbh4{display:flex;align-items:center;gap:12px}.kbh4>span{font-size:13px;color:var(--k-mut)}
 .kbplay{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--k-a1);color:#fff;font:inherit;font-size:15px;font-weight:700}
 .kbg{padding:14px 16px 6px!important}.kbgh{display:flex;align-items:center;gap:8px;margin-bottom:4px}.kbgh .ic{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:var(--k-soft);color:var(--k-a1)}.kbgh b{font-size:14px;font-weight:700;color:var(--k-mut)}
@@ -3629,13 +3629,26 @@ function realSlot() {
 }
 function pvSlot() { if (S.bslot) return S.bslot; if (API.on) return realSlot(); return ['morning', 'lunch', 'evening', 'night', 'sat', 'sun'].includes(S.slot) ? S.slot : S.slot === 'work' ? 'lunch' : 'morning'; }
 const pvKey = kind => kind === 'brief' ? 'brief:' + pvSlot() : kind;  // 브리핑은 시간대마다 따로 담아 둠
+// 시간대별 브리핑 기록: 그 시간대에 받은 내용과 그때 계좌 값을 하루 동안 이 기기에 남김
+const bSnapK = k => 'kiba-bsnap:' + new Date().toDateString() + ':' + k;
+function bSnap(k) { try { return JSON.parse(localStorage.getItem(bSnapK(k)) || 'null'); } catch (e) { return null; } }
+function bSnapSave(k, items) {
+  try {
+    const sn = snap(), P = A.portfolio(sn), hs = A.HOLD.filter(h => h.qty), d = new Date();
+    const mv = hs.map(s => ({ n: s.name, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c)).sort((a, b) => b.c - a.c);
+    localStorage.setItem(bSnapK(k), JSON.stringify({ items, at: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), dp: P.dp, d: P.d, up: mv[0] || null, dn: mv[mv.length - 1] || null }));
+    for (let i = 0; i < localStorage.length; i++) { const kk = localStorage.key(i); if (kk && kk.startsWith('kiba-bsnap:') && !kk.startsWith('kiba-bsnap:' + d.toDateString())) localStorage.removeItem(kk); }
+  } catch (e) { }
+}
 function pvLoad(kind) {
   if (!API.on) return;
   const K = pvKey(kind), c = PV[K]; if (c && (c.busy || Date.now() - c.at < 300000)) return;
+  // 지난 시간대는 그 시간에 받아 둔 브리핑을 그대로 보여 줌 (지금 시세로 다시 만들면 아침·점심·퇴근길이 다 같은 화면이 됨, 12/9)
+  if (kind === 'brief' && pvSlot() !== realSlot()) { const sv = bSnap(pvSlot()); if (sv) { PV[K] = { at: Date.now(), items: sv.items, snap: sv }; return; } }
   PV[K] = { busy: true, at: Date.now(), items: c ? c.items : null };
   const url = kind === 'brief' ? '/v1/briefing?user_id=' + API.user + '&slot=' + API_SLOT[pvSlot()] + '&mark=false' : '/v1/alerts?user_id=' + API.user + '&mark=false';
   apiFetch(url, {}).then(r => r.ok ? r.json() : null)
-    .then(j => { PV[K] = { at: Date.now(), items: j ? ((kind === 'brief' ? j.items : j.alerts) || []) : (c && c.items) || [], err: !j }; })
+    .then(j => { PV[K] = { at: Date.now(), items: j ? ((kind === 'brief' ? j.items : j.alerts) || []) : (c && c.items) || [], err: !j }; if (j && kind === 'brief' && K === 'brief:' + realSlot()) bSnapSave(realSlot(), PV[K].items); })
     .catch(() => { PV[K] = { at: Date.now(), items: (c && c.items) || [], err: true }; })
     .finally(() => { if (S.screen === 'air') renderPhone(); });
 }
@@ -3651,15 +3664,28 @@ function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 't
 const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || '소식'), pt = prev ? esc(prev.tag || KTAG[prev.kind] || '소식') : ''; const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); if (!ti.trim()) return tg !== pt ? `<div class="kpvg">${tg}</div>` : ''; return `${tg !== pt ? `<div class="kpvg">${tg}</div>` : ''}<button class="kpvr kpvb" data-pv="${kind}:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}</span>${ki('play', 16)}</button>`; };
 /* 브리핑 탭 머리 카드: 오늘 계좌 등락(크게) + 가장 좋은·약한 종목 + 듣기. 홈 계좌 카드와 같은 값, 지금 시각 기준 */
 function briefHero(slot, n) {
+  // 시간대마다 머리 카드를 다르게 (12/9: 아침·점심·퇴근길이 같은 '오늘 내 계좌' 화면). 지난 시간대는 그때 기록한 값
   const hh = new Date(), tm = String(hh.getHours()).padStart(2, '0') + ':' + String(hh.getMinutes()).padStart(2, '0');
+  const c = PV['brief:' + slot], sv = c && c.snap, its = (c && c.items) || [];
   const sn = snap(), P = A.portfolio(sn), hs = A.HOLD.filter(h => h.qty), hide = pfWait() || !hs.length;
-  const mv = hs.map(s => ({ s, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c)).sort((a, b) => b.c - a.c), up = mv[0], dn = mv[mv.length - 1];
+  const mv0 = hs.map(s => ({ n: s.name, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c)).sort((a, b) => b.c - a.c);
+  const V = sv ? { dp: sv.dp, d: sv.d, up: sv.up, dn: sv.dn, at: sv.at } : { dp: P.dp, d: P.d, up: mv0[0], dn: mv0[mv0.length - 1], at: tm };
   const sg = v => (v >= 0 ? '+' : '−'), ud = v => (v >= 0 ? 'up' : 'dn');
-  const best = (lb, x) => x ? `<div class="kbhm"><span>${lb}</span><b>${esc(x.s.name)}</b><em class="${ud(x.c)}">${sg(x.c)}${Math.abs(x.c).toFixed(2)}%</em></div>` : '';
+  const best = (lb, x) => x ? `<div class="kbhm"><span>${lb}</span><b>${esc(x.n)}</b><em class="${ud(x.c)}">${sg(x.c)}${Math.abs(x.c).toFixed(2)}%</em></div>` : '';
+  const first = k => its.find(x => x.kind === k);
+  const line = (lb, it) => it ? `<div class="kbh2"><span class="l">${lb}</span><div class="kbhl">${esc(String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, ''))}</div></div>` : '';
+  const acct = lb => hide ? '' : `<div class="kbh2"><span class="l">${lb}</span><div class="v"><b class="${ud(V.dp)}">${sg(V.dp)}${Math.abs(V.dp).toFixed(2)}%</b><span class="${ud(V.d)}">${sg(V.d)}${esc(A.won(Math.abs(Math.round(V.d))))}</span></div></div>`;
+  const pair = (a, b) => V.up && V.dn && V.up.n !== V.dn.n ? `<div class="kbh3">${best(a, V.up)}${best(b, V.dn)}</div>` : '';
+  let body;
+  if (slot === 'morning') body = (line('밤사이 해외', first('overseas')) || acct('지난 거래일 내 계좌')) + line('오늘 챙길 일정', first('schedule'));
+  else if (slot === 'lunch') body = acct('오전 장 내 계좌') + pair('오전 가장 좋음', '오전 가장 약함');
+  else if (slot === 'evening') body = acct('오늘 마감 내 계좌') + (line('오늘 시장', first('market')) || pair('오늘 가장 좋음', '오늘 가장 약함')) + line('다가올 일정', first('schedule'));
+  else if (slot === 'night') body = (line('미국 장', first('overseas')) || acct('오늘 내 계좌')) + line('관심 종목', first('watch'));
+  else body = acct('이번 주 내 계좌');
+  const when = sv ? `${esc(V.at)}에 받은 내용` : slot === realSlot() ? `${tm} 기준` : '지금 시세로 다시 만든 내용';
   return `<div class="card kbhero">
-  <div class="kbh1"><b>${esc(SL[slot].label)}</b><span>${tm} 기준</span></div>
-  ${hide ? '' : `<div class="kbh2"><span class="l">오늘 내 계좌</span><div class="v"><b class="${ud(P.dp)}">${sg(P.dp)}${Math.abs(P.dp).toFixed(2)}%</b><span class="${ud(P.d)}">${sg(P.d)}${esc(A.won(Math.abs(Math.round(P.d))))}</span></div></div>
-  ${up && dn && up !== dn ? `<div class="kbh3">${best('가장 좋음', up)}${best('가장 약함', dn)}</div>` : ''}`}
+  <div class="kbh1"><b>${esc(SL[slot].label)}</b><span>${when}</span></div>
+  ${body}
   <div class="kbh4">${bplayBtn(slot, 'kbplay', 18)}${n ? `<span>소식 ${n}개 · 약 ${Math.max(1, Math.round(n * 12 / 60))}분</span>` : ''}</div></div>`;
 }
 const KICON = { overseas: 'globe', market: 'chart', impact: 'pie', summary: 'pie', anomaly: 'chart', disclosure: 'grid', news: 'dots', macro: 'chart', schedule: 'bell', weekly: 'bell', watch: 'star' };
@@ -3715,7 +3741,10 @@ function scrAir() {
       <div class="card kbsoon"><img src="kiba-face.png" alt="" width="56" height="56"><b>${esc(SL[k].label)}은 ${esc(S.set.alarms[k] ? S.set.alarms[k].t : '')}에 준비돼요</b><p>그 시간까지의 시장과 내 종목 소식을 모아서 정리해 드려요. 지금은 ${esc(SL[curS].label)}을 들을 수 있어요.</p>
       <div class="kbtns2"><button class="kbtn" data-bslot="${curS}">${esc(SL[curS].label)} 보기</button><button class="kbtn w" data-go="air" data-ktab="alarm">알림 시간 바꾸기</button></div></div>`;
     } else {
-    const raw = pvItems('brief'), ORD = ['impact', 'market', 'summary', 'anomaly', 'disclosure', 'overseas'];  // 피그마 브리핑 탭: 자산 영향·공시·해외 먼저
+    // 시간대마다 앞에 오는 소식을 다르게: 아침=밤사이 해외·일정, 점심=오전 장 움직임, 퇴근길=마감 시장·공시·다가올 일정, 취침 전=미국 장·관심 종목
+    const BORD = { morning: ['overseas', 'macro', 'schedule', 'anomaly', 'disclosure', 'news'], lunch: ['anomaly', 'impact', 'market', 'news', 'watch'],
+      evening: ['market', 'impact', 'anomaly', 'disclosure', 'schedule', 'news'], night: ['overseas', 'watch', 'schedule', 'disclosure', 'news'] };
+    const raw = pvItems('brief'), ORD = BORD[pvSlot()] || ['impact', 'market', 'summary', 'anomaly', 'disclosure', 'overseas'];
     const it = PV._brief = raw == null ? null : raw.slice().sort((a, b) => (ORD.indexOf(a.kind) + 1 || 9) - (ORD.indexOf(b.kind) + 1 || 9));
     const wk = [0, 6].includes(new Date().getDay()) && API.on, BS = wk ? [['sat', '토요일'], ['sun', '일요일']] : [['morning', '아침'], ['lunch', '점심'], ['evening', '퇴근길'], ['night', '취침 전']];
     main = `<div class="kbslot kbseg" role="tablist" aria-label="시간대별 브리핑">${BS.map(([k, n]) => `<button role="tab" data-bslot="${k}" class="${pvSlot() === k ? 'on' : ''}${later(k) ? ' soon' : ''}" aria-selected="${pvSlot() === k}">${n}${k === curS ? '<i>지금</i>' : ''}</button>`).join('')}</div>
