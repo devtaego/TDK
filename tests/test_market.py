@@ -34,10 +34,11 @@ def test_failed_lookup_is_cached_briefly():
 
 
 def test_same_disclosure_title_is_read_once(monkeypatch):
-    async def filings(_key, _codes):
+    async def filings(_key, _codes, _corp=None):
         return [NewsItem(code="005930", source="disclosure", title="소유상황보고서") for _ in range(3)]
 
     monkeypatch.setattr(settings, "dart_api_key", "k")
+    monkeypatch.setattr(dart, "corp_codes", lambda _key: {})
     monkeypatch.setattr(dart, "recent_disclosures", filings)
     assert len(asyncio.run(MarketService().disclosures(["005930"]))) == 1
 

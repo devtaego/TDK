@@ -104,3 +104,22 @@ def test_disclosures_read_every_page(monkeypatch):
     real = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     assert [i.title for i in asyncio.run(dart.recent_disclosures("k", ["005930"]))] == list("1234567")
+
+
+def test_disclosures_by_company_when_corp_code_known(monkeypatch):
+    """고유번호를 아는 종목은 회사별로, 모르는 종목만 전체 목록에서 거른다 (briefing 판에서 가져옴)."""
+    calls = []
+
+    def handler(req):
+        corp = req.url.params.get("corp_code")
+        calls.append(corp)
+        rows = ([{"stock_code": "005930", "report_nm": "삼성 공시", "rcept_no": "2"}] if corp == "00126380"
+                else [{"stock_code": "000660", "report_nm": "하이닉스 공시", "rcept_no": "1"},
+                      {"stock_code": "005930", "report_nm": "전체 목록에서 또", "rcept_no": "2"}])
+        return httpx.Response(200, json={"status": "000", "total_page": 1, "list": rows})
+
+    _mock_http(monkeypatch, handler)
+    items = asyncio.run(dart.recent_disclosures("k", ["005930", "000660"], {"005930": "00126380"}))
+    assert sorted(calls, key=lambda c: c or "") == [None, "00126380"]
+    # 전체 목록에서는 회사별로 받지 않은 종목만 남긴다 (같은 공시가 두 번 들어가지 않게)
+    assert [(i.code, i.title) for i in items] == [("005930", "삼성 공시"), ("000660", "하이닉스 공시")]

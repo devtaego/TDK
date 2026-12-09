@@ -86,6 +86,11 @@ class UserSettings(BaseModel):
     speech_rate: float = 1.0
     alerts_enabled: bool = True
     alerts_daily_max: int = Field(default=2, ge=0, le=5)  # 하루 알림(푸시) 최대 개수. 넘친 건 다음 브리핑으로. 0이면 제한 없음
+    # 화면(air-voice-integration 설정 화면)이 저장하고 다시 읽는 값. 서버는 보관만 한다 (briefing 판에서 가져옴)
+    handsfree: bool = True  # 답한 뒤 자동으로 다시 듣기
+    wake_word: bool = False  # "키바야" 호출어 대기
+    work_quiet: bool = True  # 근무 시간엔 소리 대신 진동·알림만
+    work_hours: list[str] = Field(default_factory=lambda: ["09:00", "18:00"])
 
 
 # ---------- API 응답 ----------
