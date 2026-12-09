@@ -43,5 +43,5 @@ pytest -q
 - 미국 종목은 이름으로 30개만 인식 (market.py의 US_STOCKS)
 - 종목명→코드 매핑을 키움 종목 마스터 전체로 교체
 - 알림 푸시(APNs) 및 사용자별 인증
-- 서버 일정(상시 런너)에 넣을 것: calendar_sync --publish(마이그레이션 25 운영 적용됨 12-08), ecos_market --daily --publish(평일 09:40·17:40), disclosure_schedule --list-start <어제>(하루 1번 이상). 사용자 PC 는 실행기로 쓰지 않는다
+- 수집 작업을 상시 런너로 옮기기: 지금은 사용자 PC Windows 작업(일정·환율국고채·공시 예정일·이상치 3개). 작업·시각·실행 파일·넘길 파일은 인수인계-데이터흐름.md
 - 1년보다 오래된 환율·국고채 질문: Supabase 에는 최근 1년만 있으므로 ECOS 를 그때 불러 답한다 (앱 서버 .env 에 ECOS_API_KEY 필요). 통계표·항목은 pipeline/ecos_market/README.md
