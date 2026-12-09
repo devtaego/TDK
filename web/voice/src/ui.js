@@ -2318,7 +2318,7 @@ function scrTalk() {
   <div class="kfsp" aria-hidden="true"></div><div class="kfoot">
   ${hear && S.contOn === 'sr' && !S.contLive && (S.contFails || 0) >= 2 ? `<button class="kbtn" style="width:100%;height:56px;font-size:18px">${ki('mic', 20)} 탭해서 계속 말하기</button>` : ''}
   ${S.note ? `<div class="kinfo" role="status" style="color:var(--k-hi)">${ki('info', 15)}${esc(S.note)}</div>` : ''}
-  <div class="ktime">대화 <span id="ktime">${ktime()}</span> · ${st}</div>
+  ${S.speaking || hear ? '' : `<div class="ktime">${st}</div>`}
   <div class="kbar">${act}<button class="kstop" data-act="kstop"><i></i>정지</button></div>
   </div>
   </div>`;
