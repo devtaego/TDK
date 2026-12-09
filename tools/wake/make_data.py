@@ -287,6 +287,9 @@ def eleven_key() -> str:
     return ""
 
 
+CACHE_ONLY = False  # --eleven-cache-only: 이미 받아 둔 일레븐랩스 소리만 씀
+
+
 def eleven_voices(key: str, n: int) -> list[str]:
     import httpx
     r = httpx.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": key}, timeout=20)
@@ -299,6 +302,8 @@ def eleven(text: str, voice: str, stab: float, key: str, cache: Path) -> Path | 
     p = cache / "eleven" / (hashlib.md5(f"{voice}|{stab}|{text}".encode()).hexdigest() + ".wav")
     if p.exists():
         return p
+    if CACHE_ONLY:  # 캐시에 없으면 부르지 않음 (일레븐랩스 사용량 0, 12/9)
+        return None
     import httpx
     try:
         r = httpx.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", params={"output_format": "pcm_16000"},
@@ -336,6 +341,8 @@ def neg_script() -> str:
 def design(desc: str, text: str, seed: int, key: str, cache: Path) -> list[list[float]]:
     """설명으로 만든 새 목소리 3개가 text를 읽은 소리 (16kHz). 결과는 cache/design에 남겨 다시 돌려도 돈이 안 듦."""
     d = cache / "design" / hashlib.md5(f"{desc}|{seed}|{text}".encode()).hexdigest()
+    if not d.exists() and CACHE_ONLY:
+        return []
     if not d.exists():
         import base64
         import httpx
@@ -418,9 +425,12 @@ def main() -> None:
     ap.add_argument("--holdout", type=int, default=4, help="학습에 안 쓰고 시험에만 쓸 일레븐랩스 목소리 수 (처음 듣는 목소리 시험)")
     ap.add_argument("--aug", type=int, default=4, help="소리 하나당 늘릴 벌 수")
     ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--design", type=int, default=0, help="일레븐랩스 목소리 디자인으로 새로 만들 목소리 묶음 수 (한 묶음 = 새 목소리 3개, 키바야용·다른 말용 따로). 15%는 시험용")
+    ap.add_argument("--eleven-cache-only", action="store_true", help="일레븐랩스는 캐시에 있는 소리만 쓰고 새로 부르지 않음 (사용량 0)")
+    ap.add_argument("--design", type=int, default=0, help="일레븐랩스 목소리 디자인으로 새로 만들 목소리 묶음 수 (한 묶음 = 새 목소리 3개, 키바야용·다른 말용 따로). 15%%는 시험용")
     ap.add_argument("--ratio", type=float, default=1.3, help="other 개수 상한 = kibaya 개수 × ratio (한쪽으로 쏠리면 '키바야'를 덜 잡음)")
     a = ap.parse_args()
+    global CACHE_ONLY
+    CACHE_ONLY = a.eleven_cache_only
     random.seed(a.seed)
     cache, out, test = WAKE / "cache", WAKE / "set", WAKE / "test"
     src: dict[str, list[tuple[str, list[float]]]] = {"kibaya": [], "other": []}
