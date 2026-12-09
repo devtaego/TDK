@@ -2038,11 +2038,12 @@ function sayNative(text, done) {
   NTTS.cb[id] = f;
   try { window.webkit.messageHandlers.tts.postMessage({ cmd: 'say', id, text: clean(text), rate: S.set.rate || 1 }); } catch (e) { f(false); }
 }
-function sayServer(text, done) {
+function sayServer(text, done, again) {
   hush(); const my = tok; S.speaking = true; S.saidAt = Date.now(); speakPulse(true);
   const fin = () => { if (my !== tok) return; S.speaking = false; S.spokeAt = Date.now(); done && done(); };
-  const fall = () => { if (my !== tok) return; S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
-  const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 2500 : 10000);  // 늦으면 기기 음성으로
+  // 목소리 통일: 서버 목소리가 늦어도 기기(여자) 목소리로 바로 넘기지 않고 한 번 더 기다림. 두 번 다 실패할 때만 기기 음성
+  const fall = () => { if (my !== tok) return; if (!again && API.tts) { diag('tts retry'); sayServer(text, done, true); return; } diag('tts device fallback'); S.speaking = false; say._noSrv = true; say(text, done); say._noSrv = false; };
+  const ac = typeof AbortController === 'function' ? new AbortController() : null, tmo = ac && setTimeout(() => ac.abort(), /^eleven/.test(API.src.tts || '') ? 7000 : 10000);
   fetch('/v1/tts', { method: 'POST', headers: apiH(), body: JSON.stringify(Object.assign({ text: clean(text), rate: S.set.rate }, /^e:./.test(S.set.voice) ? { speaker: S.set.voice.slice(2) } : {})), signal: ac ? ac.signal : undefined }).then(r => {
     clearTimeout(tmo);
     if (r.status === 503) API.tts = false;
