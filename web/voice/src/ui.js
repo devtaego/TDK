@@ -709,7 +709,7 @@ function modelWake(c) {
   }
   // 한 창만 튀는 소리(박수·다른 말 조각)로 깨지 않게: 0.7초 안에 기준을 넘는 창이 두 번 나와야 깸 ("키바야"는 0.25초 간격 창 여러 개에 걸쳐 잡힘)
   const now = Date.now();
-  if (!(S.mwHit && now - S.mwHit < 700)) { S.mwHit = now; diag('ns wake model hit1 c=' + c.toFixed(2) + (talking ? ' talk' : '')); return; }
+  if (!talking && !(S.mwHit && now - S.mwHit < 700)) {  // 키바가 말하는 중엔 스피커 소리에 묻혀 점수가 한 창만 넘는 일이 많아 한 번이면 바로 끊음 (말하는 중 기준이 더 높음) S.mwHit = now; diag('ns wake model hit1 c=' + c.toFixed(2) + (talking ? ' talk' : '')); return; }
   S.mwHit = 0;
   diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
   if (whTalking()) { S.wakeAt = Date.now(); kibaBarge('', false); if (!S.contOn) standbyOn(); else contEnsure(); return; }
