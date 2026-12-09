@@ -518,7 +518,7 @@ class MarketService:
 
     async def us_quote(self, ticker: str) -> IndexQuote | None:
         real = (lambda: self.kiwoom.us_quote(ticker)) if self.kiwoom else None
-        return await self._cached(f"usq:{ticker}", 60, real, None)
+        return await self._cached(f"usq:{ticker}", 60, real, None, stale=1800)  # 키움 해외 조회가 줄 서서 8초 대기 초과가 잦음(12/9): 30분 안 값은 바로 주고 뒤에서 갱신
 
     async def _all_holdings(self) -> list[Holding]:
         """국내 + 미국 보유 종목. 미국 조회가 실패해도 국내 잔고는 보여준다."""
