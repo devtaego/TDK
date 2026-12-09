@@ -3652,7 +3652,7 @@ function scrSetup() {
   </div>
   ${NATIVE ? `<div class="card klist">${link('mic', '“키바야” 목소리 녹음', '내 목소리로 녹음하면 더 잘 알아들어요', 'data-act="ssub" data-sub="wake"')}</div>` : ''}
   <div class="ksec">답 듣기</div>
-  <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '전문 용어 없이 일상적인 말로 설명해요. 퍼센트 대신 내 돈으로 얼마인지 알려 드려요.', normal: '퍼센트, 평균 단가, 공시 이름까지 넣어서 자연스럽게 말해 줘요.' }[S.mode] || ''} 한 번만 바꾸려면 답 아래 ‘더 쉽게·더 자세히’를 누르세요.</div></div>
+  <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '전문 용어 없이 일상적인 말로 설명해요. 퍼센트 대신 내 돈으로 얼마인지 알려 드려요.', normal: '퍼센트, 평균 단가, 공시 이름까지 넣어서 자연스럽게 말해 줘요.' }[S.mode] || ''}</div></div>
   <div class="card">${row('목소리', '', voiceSel)}<div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   <div class="card">${row('글자로 물으면 소리 없이 답하기', '화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요', tg(S.set.quietType !== false, 'opt', 'quietType'))}</div>
   <div class="ksec">브리핑·알림</div>
@@ -3910,7 +3910,7 @@ function scrTalk() {
     <div class="klbl khrow"><span>키바${brief && T.segs[T.i] ? ' · ' + esc(T.segs[T.i].k) : T.at && !hear ? ' · ' + esc(T.at) + ' 기준' : ''}</span><span class="khbtns"><button class="kkbd2" data-act="kbd" aria-label="글로 쓰기" aria-pressed="${document.documentElement.classList.contains('kbd')}">${ki('kb', 16)}<span class="t"> 글로 쓰기</span></button></span></div>
     ${brief && T.segs[T.i] ? briefChips(T.segs[T.i].t) : ''}
     ${(() => { const blk = !hear && !think && !brief && T.me && T.cap === T.lastSay ? ansBlock(T.cap, T.view, null) : ''; return blk || `<div class="cap" aria-live="polite">${emNum(T.cap)}</div>`; })()}
-    ${(() => { const x = S.speaking && !brief && T.lastSay && T.cap === T.lastSay ? `<button class="kkbd2 ksayit kfill on" data-act="ansstop"${fillAttr()}>${ki('pause', 16)} 정지</button>` : T.lastSay && !hear && !brief && !think && !S.speaking ? `<button class="kkbd2 ksayit" data-act="sayit">${ki('play', 16)} ${S.typedQuiet && S.set.quietType !== false ? '소리로 듣기' : '다시 듣기'}</button>` + (API.on && T.log.some(m => m.u) ? `<button class="kkbd2 kremode" data-act="remode">${S.mode === 'easy' ? '더 자세히' : '더 쉽게'}</button>` : '') : ''; return x ? `<div class="ksayrow">${x}</div>` : ''; })()}
+    ${(() => { const x = S.speaking && !brief && T.lastSay && T.cap === T.lastSay ? `<button class="kkbd2 ksayit kfill on" data-act="ansstop"${fillAttr()}>${ki('pause', 16)} 정지</button>` : T.lastSay && !hear && !brief && !think && !S.speaking ? `<button class="kkbd2 ksayit" data-act="sayit">${ki('play', 16)} ${S.typedQuiet && S.set.quietType !== false ? '소리로 듣기' : '다시 듣기'}</button>` : ''; return x ? `<div class="ksayrow">${x}</div>` : ''; })()}
     ${asked ? stockCard() : ''}
     ${hear && !think ? `<hr><div class="klbl r">나 · 실시간 자막</div><div class="hear" aria-live="polite"><div class="me live">${S.interim ? liveCap(S.interim) : '<span class="ph">말씀하세요</span>'}<i class="caret"></i></div></div>` : ''}
     ${noisy() && (S.listening || S.awake || S.wakeOn) ? '<div class="k" style="color:#c27a00;font-size:13px">주변이 시끄러워요 · 휴대폰을 입 가까이 대고 말해 주세요</div>' : ''}
