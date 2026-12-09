@@ -2237,6 +2237,7 @@ const workNow = () => S.set.workQuiet && (API.on ? inWork(nowHM()) : inWork(S.cl
 function say(text, done) {
   if (silentNow()) { const T = S.talk, br = T && T.playing && T.segs && T.segs.length; diag('tts silent'); if (!br || !T.i) tick(); if (!S.silentToast) { S.silentToast = 1; kToast('무음 모드라 소리 없이 글자로 보여 드려요'); } setTimeout(() => done && done(), br ? Math.min(9000, 800 + clean(String(text || '')).length * 110) : 0); return; }  // 브리핑은 읽을 시간만큼 기다렸다 다음 항목
   if (S.typedQuiet && S.set.quietType !== false) { setTimeout(() => done && done(), 0); return; }  // 글자로 물었을 때: 화면으로만 답함 (카드의 '듣기'로 읽기)
+  if (S.listening || S.awake) diag('tts while listening');  // 듣는 중 키바가 말을 시작한 경우 (끊기가 막히던 상태) 추적용
   playStart(text); diag('tts start ' + hangul(String(text || '')).length + 'ch' + (S.talk && S.talk.playing ? ' brief i=' + S.talk.i : ''));
   S.echoTxt = ((S.echoTxt || '') + ' ' + String(text || '') + ' ' + clean(String(text || ''))).slice(-800);
   const rid = !say._noRec && recId(text); if (rid) { REC.lastText = text; return sayRec(rid, done); }
@@ -2463,8 +2464,10 @@ function modelWake(c) {
   if (talking && !selfSaid && c >= 0.55 && c < thr) mwHold();
   // 듣는 중에 다시 "키바야"(연속 호출): 듣기를 처음부터 다시 (받은 조각 버리고 8초 타이머 새로)
   if (S.listening && !talking && c >= thr && S.contOn && Date.now() - (S.wakeAt || 0) > 1500) { S.wakeAt = Date.now(); buf = ''; S.interim = ''; clearTimeout(bufT); clearTimeout(S.contT); S.contT = setTimeout(() => { if (S.listening && !buf.trim() && !S.interim) { S.listening = false; if (S.talk) S.talk.cap = '필요하면 다시 “키바야”라고 불러 주세요.'; render(); } }, 8000); diag('ns wake relisten c=' + c.toFixed(2)); renderPhone(); return; }
-  if (c < thr || selfSaid || S.listening || S.awake || S.screen === 'order' || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) {
-    if (c >= 0.7 && Date.now() - mwLog > 1000) { mwLog = Date.now(); const why = c < thr ? 'low' : selfSaid ? 'self' : S.listening ? 'listening' : S.awake ? 'awake' : S.screen === 'order' ? 'order' : Date.now() - (S.wakeAt || 0) < 1500 ? 'cool' : 'voiceoff'; diag('ns wake model skip c=' + c.toFixed(2) + (talking ? ' talk' : '') + ' why=' + why); }
+  // 듣는 중(listening·awake)인데 키바가 다시 말하고 있으면(알림·다음 답이 겹침) 그 '키바야'는 끊기로 받음. 12/9 기록: 'skip talk why=listening' c 0.88~0.95가 31번 버려져 여러 번 불러야 끊기던 주범
+  const busy = (S.listening || S.awake) && !whTalking();
+  if (c < thr || selfSaid || busy || S.screen === 'order' || Date.now() - (S.wakeAt || 0) < 1500 || !voiceOk()) {
+    if (c >= 0.7 && Date.now() - mwLog > 1000) { mwLog = Date.now(); const why = c < thr ? 'low' : selfSaid ? 'self' : busy ? (S.listening ? 'listening' : 'awake') : S.screen === 'order' ? 'order' : Date.now() - (S.wakeAt || 0) < 1500 ? 'cool' : 'voiceoff'; diag('ns wake model skip c=' + c.toFixed(2) + (talking ? ' talk' : '') + ' why=' + why); }
     return;
   }
   // 한 창만 튀는 소리(박수·다른 말 조각)로 깨지 않게: 0.7초 안에 기준을 넘는 창이 두 번 나와야 깸 ("키바야"는 0.25초 간격 창 여러 개에 걸쳐 잡힘)

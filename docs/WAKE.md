@@ -107,3 +107,4 @@
 - mwHold는 TTSA.au(웹 <audio>)만 멈췄는데, 앱은 키바 목소리를 NativeTTS가 틀어서 TTSA.au가 늘 비어 있었음 → 'ns wake hold' 0건. 17:04 이후 말 끊기 16번 중 6번이 첫 호출 0.70~0.81로 못 깨고 2~3번째에 깸.
 - 앱 11판: tts 메시지에 pause/resume 추가(AVAudioPlayer·AVSpeechSynthesizer). 웹은 앱 11판 이상이면 애매한 점수(0.55~talk 기준)에서 앱에 pause → 0.9초 뒤 안 깼으면 resume. 간격 2.5초. 기록 'ns wake hold native'.
 - 스피커가 크면 키바 목소리에 묻힘: 설정 '말하는 중에도 잘 듣기'(에코 제거)는 기본 꺼짐 그대로(호출어 모델 입력이 달라져 실기 확인 전엔 기본값 안 바꿈).
+- 12/9 18:2x: 끊고 듣는 중(listening)인데 키바가 다시 말을 시작하면(알림·다음 답) 그 뒤 '키바야'(c 0.88~0.95)가 전부 'skip why=listening'으로 버려짐(오늘 31건). 이제 듣는 중이라도 키바가 말하고 있으면 끊기로 받음. 듣는 중 말 시작은 diag 'tts while listening'으로 추적.
