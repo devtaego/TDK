@@ -75,11 +75,27 @@ def test_modes_change_wording():
 
 def test_alerts():
     a = client.get("/v1/alerts").json()["alerts"]
-    assert any(x["kind"] == "anomaly" for x in a)
-    assert any(x["kind"] == "disclosure" for x in a)
+    assert a[0]["kind"] == "anomaly"
+    # 같은 종목(SK하이닉스)의 중요 공시는 이상 변동 알림 하나로 합친다 (하루 알림 칸 아끼기)
+    assert "공급계약" in a[0]["speech"] and a[0]["data"]["merged_keys"]
+    assert not any(x["kind"] == "disclosure" and x["data"]["code"] == "000660" for x in a)
     assert client.get("/v1/alerts").json()["alerts"] == []  # 한 번 알린 건 다시 안 알림
     client.post("/v1/users/demo/reset-delivered")
     assert client.get("/v1/alerts").json()["alerts"]
+
+
+def test_alerts_daily_cap():
+    from app import storage
+    client.post("/v1/users/demo/reset-delivered")
+    client.put("/v1/users/demo/settings", json={"mode": "normal", "alerts_daily_max": 1})
+    try:
+        a = client.get("/v1/alerts").json()["alerts"]
+        assert len(a) == 1 and a[0]["kind"] == "anomaly"  # 가장 중요한 것 하나만
+        assert storage.claim_push("demo", "other:000660:x", 1) is False  # 다른 알림도 같은 상한
+        assert storage.claim_push("demo", a[0]["key"], 1) is True  # 이미 보낸 건 다시 보여줄 수 있음
+    finally:
+        client.put("/v1/users/demo/settings", json={"mode": "normal"})
+        client.post("/v1/users/demo/reset-delivered")
 
 
 @pytest.mark.parametrize("msg,expect", [

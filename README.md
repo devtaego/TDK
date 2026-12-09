@@ -35,9 +35,10 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 | GET | `/v1/briefing?slot=morning` | ① 예약 브리핑. slot을 비우면 현재 시각으로 자동 선택 |
 | POST | `/v1/chat` | ② 음성 대화 한 턴 (500자까지). `session_id`로 이어서 질문 |
 | POST | `/v1/tts` | 문장을 음성(WAV)으로. 고객 정보가 있는 문장은 서버 안에서만 만듦 |
-| GET | `/v1/alerts` | ③ 중요 변화 알림 (한 번 알린 건 다시 안 보냄) |
+| GET | `/v1/alerts` | ③ 중요 변화 알림 (한 번 알린 건 다시 안 보냄, 기본 하루 2개까지) |
 | GET/PUT | `/v1/users/{id}/settings` | 개인 설정 (알람 시간·관심 종목·설명 방식·목소리·말투·음정·속도·알림 여부). 저장할 때는 전체를 보냄 |
 | GET | `/v1/portfolio` | 영웅문 AIR 화면용 보유 종목 |
+| GET | `/v1/schedule` | 이번 주 일정 카드. 내 종목 공시 일정은 `imp`(별)가 null이고 `react.text`를 보여줌 |
 | GET | `/v1/impacts/{code}` | 종목별 사건 영향 별점 (Supabase 읽기 전용) |
 | POST | `/v1/users/{id}/reset-delivered` | 시연용: 전달 기록 초기화 |
 
@@ -62,8 +63,8 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 | 파일 | 분석 | 방법 |
 |---|---|---|
 | `impact.py` | 개인 자산 영향도 | 종목별 오늘 평가금액 변화(원) = 보유 비중 × 등락률. 큰 순으로 정렬 |
-| `anomaly.py` | 이상 변동 감지 | 최근 20일 일간 수익률의 표준편차 대비 오늘 등락률이 **2.5배 이상 & 3% 이상**이면 이상 |
-| `importance.py` | 뉴스·공시 중요도 | 제목 키워드 점수(공급계약·실적 공시 등 0.7) × (0.5 + 보유 비중). 유상증자·합병 같은 중대 공시는 2 + 보유 비중으로 항상 먼저 |
+| `anomaly.py` | 이상 변동 감지 | 데이터팀 판정(`air.anomaly_signals`)이 먼저. 팀 대상 종목(`air.anomaly_universe`)은 그날 팀 결과가 올라왔으면 판정이 없을 때 이상 없음. 나머지는 장중에도 서버가 계산. 팀 β(`air.intraday_baselines`)가 있으면 β×지수 등락을 뺀 움직임이 60일 변동폭의 **3.5배 이상 & 등락률 3% 이상**, β가 없으면 지수 등락을 뺀 움직임이 최근 20일 표준편차의 **2.5배 이상 & 등락률 3% 이상**이면 이상. 미국 종목은 지수를 빼지 않음 |
+| `importance.py` | 뉴스·공시 중요도 | 공시는 유형별로 측정한 과거 주가 반응, 뉴스는 제목 키워드로 기본 점수를 정하고 × (0.5 + 보유 비중). 합병·거래정지처럼 기본 점수가 1.0인 공시는 2 + 보유 비중으로 항상 먼저. 일정은 별 하나에 10점 |
 | `storage.py` | 정보 중복 | 4일 안에 전달한 뉴스·공시는 빼고, 알림으로 알린 이상 변동은 "앞서 알려드린 대로"로 짧게 |
 
 브리핑 항목은 이 점수로 정렬해 **최대 7개**만 읽습니다 (음성은 길면 끝까지 안 들으니까요).
@@ -88,7 +89,7 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
 
 - 비운 항목은 사용자 설정을 씁니다. 속도는 설정의 `speech_rate`를 씁니다.
 - `ELEVENLABS_API_KEY`가 있고 모의투자(`KIWOOM_USE_MOCK_SERVER=true`)면 **모든 문장**을 ElevenLabs로 읽습니다. 보낸 문장은 ElevenLabs에 저장됩니다.
-- 실서버(`false`)에서는 **공개 문장만** ElevenLabs로 읽습니다: 미국 증시, 국내 지표, 경제 일정, 정해진 안내말. 서버가 만든 문장과 글자까지 같아야 하고, 자산·종목 문장과 그 밖의 문장은 모두 서버 안에서 읽습니다.
+- 실서버(`false`)에서는 **공개 문장만** ElevenLabs로 읽습니다: 미국 증시, 국내 지표, 경제 일정(내 종목의 공시 일정은 제외), 정해진 안내말. 서버가 만든 문장과 글자까지 같아야 하고, 자산·종목 문장과 그 밖의 문장은 모두 서버 안에서 읽습니다.
 - 실서버에서 브리핑 `script`는 자산 이야기가 섞여 있어 통째로 서버 안에서 읽습니다. ElevenLabs 목소리를 쓰려면 `items`의 `speech`를 하나씩 보내세요.
 - ElevenLabs가 실패하면 서버 안의 목소리로 읽습니다. ElevenLabs에는 음정 조절이 없습니다.
 - 말투는 속도와 음정을 묶은 프리셋입니다. 실제 감정 연기는 아닙니다.
@@ -116,7 +117,7 @@ curl -X POST localhost:8000/v1/chat -H "Content-Type: application/json" \
   사용 API: 토큰 `au10001`, 잔고 `kt00018`, 시세·PER 등 `ka10001`, 일봉 `ka10081`, 코스피·코스닥 `ka20001`, 미국 시세 `usa20100`, 미국 일봉 `usa06012`, 미국 잔고 `ust21070`.
   응답 필드명(`acnt_evlt_remn_indv_tot`, `stk_dt_pole_chart_qry` 등)은 **공식 문서로 꼭 재확인**하세요.
   토큰은 캐싱해서 재사용합니다 (매번 발급하면 호출 제한에 걸려요).
-- **해외 지수·미국 경제 일정**은 FRED(`FRED_API_KEY`), 한국 발표 일정·거시 지표는 Supabase에서 읽습니다. 환율은 아직 연결되지 않았어요.
+- **해외 지수·미국 경제 일정**은 FRED(`FRED_API_KEY`), 한국 발표 일정·거시 지표는 Supabase에서 읽습니다. 환율은 원·달러만 있어요 (Supabase).
 - 종목명은 서버를 켤 때 DART·KRX 목록을 받아 인식합니다 (약 20초). 미국 종목은 `market.py`의 `US_STOCKS`에 있는 30개를 인식해요 (이름과 티커만 적으면 추가됩니다).
 
 ## 7. 보안
@@ -167,6 +168,7 @@ app/
   chat.py            음성 대화 (종류 고르기 → 조회 → 답변)
   services/market.py 데이터 소스 통합 + 캐시 (키 없으면 빈 값)
   clients/           외부 API별 파일 (키움·DART·KRX·네이버·FRED·Supabase·Claude·ElevenLabs)
-  analysis/          impact.py · anomaly.py · importance.py
+  clock.py, market_calendar.py  시각과 거래일 (휴장일: data/krx_holidays.json)
+  analysis/          impact · anomaly · team_anomaly(데이터팀 판정) · importance · disclosure_reaction · precedent(공시의 과거 반응) · cause(움직인 이유) · event_impact(업종 반응)
 tests/               pytest (fixtures.py: 테스트 전용 고정 데이터, 앱 코드에는 목업 없음)
 ```

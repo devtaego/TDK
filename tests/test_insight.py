@@ -1,0 +1,197 @@
+"""briefing 브랜치에서 가져온 테스트 (2026-12-09). 우승작 기준 보강: '왜 움직였나' 설명과 과거 비슷한 공시 뒤 주가 반응."""
+import asyncio
+from datetime import date, datetime
+
+from app import briefing, clock  # noqa: E402
+from app.analysis import cause, precedent  # noqa: E402
+from app.schemas import IndexQuote, NewsItem  # noqa: E402
+from tests.fixtures import install  # noqa: E402
+
+from tests.fixtures import dr_table  # noqa: E402
+from app.analysis import disclosure_reaction as dr, importance  # noqa: E402
+
+
+def test_event_type_matches_data_team_rules():
+    assert precedent.category("단일판매ㆍ공급계약체결") == "공급계약체결"
+    assert precedent.category("주요사항보고서(유상증자결정)") == "유상증자"
+    assert precedent.category("주요사항보고서(유무상증자결정)") is None   # 데이터팀도 뺀다
+    assert precedent.category("[기재정정]주요사항보고서(유상증자결정)") is None  # 정정 제외
+    assert precedent.category("연결재무제표기준영업(잠정)실적(공정공시)") == "잠정실적"
+    assert precedent.category("주요사항보고서(자기주식취득신탁계약체결결정)") == "자사주신탁체결"
+    assert precedent.category("기업설명회(IR)개최") is None
+
+
+def test_cell_uses_sector_only_for_earnings_and_size_only_for_buybacks():
+    t = dr_table()
+    assert t.cell("잠정실적", "000660").relative == 1.82          # 섹터(013) 값
+    c = t.cell("잠정실적", "999999")                               # 섹터 모름 → 유형 평균
+    assert (c.relative, c.level, c.basis) == (1.64, "strong", "no_sector")
+    assert t.cell("자사주취득", "000660").level == "none"          # 대형: 평소와 구분 안 됨 (구간 하단 0.59)
+    c = t.cell("자사주취득", "999999")                             # 규모 모름 → 가장 약한 칸의 판단, 배수는 말하지 않음
+    assert (c.level, c.relative, c.basis) == ("none", None, "no_size")
+    assert dr.Table().cell("잠정실적", "000660") is None
+
+
+def test_level_rule_sits_in_the_empty_gap():
+    assert dr.level_of(1.46, 1.25) == "strong"    # 잠정실적 중 가장 약한 섹터(제약)
+    assert dr.level_of(1.192, 1.07) == "weak"     # 자사주처분: 확실히 크지만 1.3배 미만
+    assert dr.level_of(1.177, 1.12) == "weak"     # 공급계약
+    assert dr.level_of(1.633, 0.843) == "none"    # 자사주취득 중형: 배수는 커도 구간이 1을 넘지 못함
+
+
+def test_importance_follows_measured_reaction():
+    t = dr_table()
+    item = lambda title, code="000660": dr.enrich(NewsItem(code=code, title=title, source="disclosure"), t)  # noqa: E731
+    assert importance.base_score(item("연결재무제표기준영업(잠정)실적(공정공시)")) == 0.782  # 1.82배 → 0.7+0.082
+    assert importance.base_score(item("주요사항보고서(유상증자결정)")) == 0.846
+    assert importance.base_score(item("단일판매ㆍ공급계약체결")) == 0.5                       # weak: 알림 기준(0.7) 아래
+    assert importance.base_score(item("결산실적공시예고")) == 0.3                             # none
+    assert importance.base_score(item("주요사항보고서(자기주식취득결정)", "999999")) == 0.3  # 규모 모름 → 보수적으로
+    assert importance.base_score(item("최대주주변경")) == 1.0                                  # 측정 대상 아님, 회사 상태 변화
+    assert importance.base_score(item("주권매매거래정지")) == 1.0
+    assert importance.base_score(item("타법인주식및출자증권취득결정")) == 0.5                 # 근거 없음 → 기준 아래
+    assert importance.base_score(item("[기재정정]단일판매ㆍ공급계약체결")) == 0.3
+    # 측정 표를 못 읽었을 때만 키워드 표
+    bare = dr.enrich(NewsItem(code="000660", title="단일판매ㆍ공급계약체결", source="disclosure"), dr.Table())
+    assert bare.reaction_basis == "table_missing" and importance.base_score(bare) == 0.7
+
+
+def test_precedent_speech_uses_market_adjusted_cases_and_never_predicts():
+    rows = [{"effective_date": date(2026, 10, 28), "ar1": 0.031, "overlapped": False},
+            {"effective_date": date(2026, 7, 24), "ar1": -0.012, "overlapped": True}]
+    p = precedent.build("잠정실적", rows, 19, dr_table().cell("잠정실적", "000660"))
+    s = precedent.speech(p, "normal")
+    assert "19번" in s and "26년 10월 +3.1%" in s and "26년 7월 -1.2% (다른 공시와 겹침)" in s
+    assert "시장 움직임을 빼고" in s and "평소보다 1.8배" in s and "참고용 과거 기록" in s
+    assert "앞으로도 그렇다는 뜻은 아니에요" in precedent.speech(p, "easy")
+    assert "AR" in precedent.speech(p, "investor")
+    for m in ("easy", "normal", "investor"):
+        assert "오를 거" not in precedent.speech(p, m) and "사세요" not in precedent.speech(p, m)
+    weak = precedent.build("공급계약체결", [], 0, dr_table().cell("공급계약체결", "000660"))
+    assert precedent.speech(weak).startswith("이런 공시가 나오면 보통 평소보다 조금 더 움직였지만, 차이는 크지 않았어요")
+    none = precedent.build("실적예고", [], 0, dr_table().cell("실적예고", "000660"))
+    assert precedent.speech(none).startswith("이런 공시는 보통 주가를 평소보다 크게 움직이지 않았어요")
+    assert precedent.build("공급계약체결", [], 0, None) is None
+
+
+# 2026-12-08(화) 14:00 KST 기준. 직전 거래일은 12-07(월)
+TUE_2PM = datetime(2026, 12, 8, 14, 0, tzinfo=clock.KST)
+
+
+def _n(title, src="news", posted=""):
+    item = NewsItem(code="000660", title=title, source=src, published=posted[:8], posted_at=posted)
+    return dr.enrich(item, dr_table())
+
+
+def _idx(rate, name="코스피"):
+    return IndexQuote(name=name, value=2500.0, change_rate=rate)
+
+
+def _why(rate, z, discs, news=(), index=None, now=TUE_2PM, day=None, removed=False):
+    return cause.explain(rate, z, list(discs), list(news), index, move_day=day, now=now, market_removed=removed)
+
+
+EARN = "연결재무제표기준영업(잠정)실적(공정공시)"
+
+
+def test_cause_priority():
+    disc = _n(EARN, "disclosure", "202612081012")
+    assert _why(6.0, 3.0, [disc], [_n("강세")]).kind == "disclosure"
+    assert _why(6.0, 3.0, [_n("기업설명회(IR)개최", "disclosure", "202612081012")], [_n("HBM 수주")]).kind == "news"
+    assert _why(2.0, 1.2, [], [], _idx(1.5)).kind == "market"
+    assert _why(0.5, 0.4, [], [], _idx(-1.0)).kind == "normal"
+    assert _why(5.0, 3.0, [], [], _idx(0.3)).kind == "unknown"
+
+
+def test_cause_market_uses_the_stocks_own_index():
+    c = _why(-3.0, 2.5, [], [], _idx(-2.1, "코스닥"))
+    assert c.kind == "market" and c.text.startswith("코스닥도 -2.1% 움직여서")
+    assert _why(6.0, 3.0, [], [], _idx(1.2)).kind == "unknown"    # 지수 몫이 절반 미만
+    assert _why(1.5, 2.0, [], [], _idx(0.8)).kind == "unknown"    # 지수가 1% 미만이면 시장 흐름이라 부르지 않는다
+    assert _why(-2.5, 2.0, [], [], _idx(1.5)).kind == "unknown"   # 반대 방향
+    assert _why(2.0, 2.0, [], [], None).kind == "unknown"         # 지수를 모르면 단정하지 않는다
+    assert _why(2.0, 2.0, [], [], _idx(1.5), removed=True).kind == "unknown"  # 팀 판정은 이미 시장 영향을 뺐다
+
+
+def test_cause_text_is_hedged():
+    c = _why(6.0, 3.0, [_n(EARN, "disclosure", "202612081012")])
+    assert c.text.endswith("보여요") and c.text.startswith("오늘 오전 10시 12분 나온")
+
+
+def test_weak_disclosure_is_mentioned_but_not_called_the_cause():
+    contract = _n("단일판매ㆍ공급계약체결", "disclosure", "202612081012")  # weak (1.18배)
+    c = _why(6.0, 3.0, [contract])
+    assert c.kind == "disclosure_weak" and "보여요" not in c.text and "크게 움직이지 않아서" in c.text
+    assert _why(6.0, 3.0, [contract], [_n("HBM 수주")]).kind == "news"        # 다른 근거가 있으면 그쪽
+    assert _why(0.5, 0.4, [contract]).kind == "normal"                         # 평소 범위면 말하지 않는다
+
+
+def test_cause_uses_only_disclosures_before_the_move():
+    late = _n(EARN, "disclosure", "202612081621")  # 오늘 장 마감 뒤
+    assert _why(6.0, 3.0, [late], now=datetime(2026, 12, 8, 18, 0, tzinfo=clock.KST)).kind == "unknown"
+    future = _n(EARN, "disclosure", "202612081350")  # 지금(13:00)보다 뒤 — 있을 수 없지만 막는다
+    assert _why(6.0, 3.0, [future], now=datetime(2026, 12, 8, 13, 0, tzinfo=clock.KST)).kind == "unknown"
+    old = _n(EARN, "disclosure", "202612071420")  # 어제 장중 — 어제 움직임에 이미 반영
+    assert _why(6.0, 3.0, [old]).kind == "unknown"
+
+
+def test_cause_after_close_disclosure_explains_next_day():
+    prev = _n(EARN, "disclosure", "202612071821")  # 어제 장 마감 뒤
+    c = _why(6.0, 3.0, [prev])
+    assert c.kind == "disclosure" and c.text.startswith("어제 장 마감 뒤(18시 21분) 나온")
+
+
+def test_cause_morning_talks_about_previous_session():
+    # 09:00 전에는 키움 등락률이 직전 거래일(12-07) 것이다. 오늘 07:30 공시는 그 움직임의 원인이 아니다
+    early = datetime(2026, 12, 8, 8, 0, tzinfo=clock.KST)
+    today_am = _n(EARN, "disclosure", "202612080730")
+    assert _why(6.0, 3.0, [today_am], now=early).kind == "unknown"
+    fri_eve = _n(EARN, "disclosure", "202612041900")  # 금요일 장 마감 뒤 → 월요일 움직임
+    c = _why(6.0, 3.0, [fri_eve], now=early)
+    assert c.kind == "disclosure" and c.text.startswith("지난 금요일 장 마감 뒤(19시) 나온")
+
+
+def test_cause_without_posted_time_is_not_causal():
+    untimed = _n(EARN, "disclosure")
+    untimed = untimed.model_copy(update={"published": "20261208"})
+    c = _why(6.0, 3.0, [untimed])
+    assert c.kind == "disclosure_untimed" and "보여요" not in c.text and "알 수 없어요" in c.text
+
+
+
+
+def test_briefing_merges_cause_disclosure_into_anomaly(monkeypatch):
+    """움직임 전에 나온 공시를 이상 변동의 원인으로 말하면, 그 공시는 따로 또 읽지 않고 과거 반응만 붙인다."""
+    from app.services.market import market
+    from tests import fixtures
+    install(monkeypatch)
+    now = clock.now_kst()
+    posted = now.replace(hour=10, minute=12).strftime("%Y%m%d%H%M")
+    earn = NewsItem(code="000660", title=EARN, source="disclosure", published=posted[:8], posted_at=posted)
+
+    async def disclosures(codes):
+        return [dr.enrich(earn, fixtures.dr_table())] if "000660" in codes else []
+
+    async def timed(codes):
+        return await disclosures(codes)
+    monkeypatch.setattr(market, "disclosures", disclosures)
+    monkeypatch.setattr(market, "timed_disclosures", timed)
+    monkeypatch.setattr(market, "precedent", fixtures.precedent)
+    if not clock.is_trading_day(now.date()):
+        return  # 휴장일에는 그날 움직임이 없다
+    b = asyncio.run(briefing.build_briefing("insight-test", "close", mark=False))
+    a = next(i for i in b.items if i.kind == "anomaly")
+    assert a.data["cause"] == "disclosure" and "공시 영향으로 보여요" in a.speech
+    assert a.data["precedent"] and "참고용 과거 기록" in a.speech
+    assert not [i for i in b.items if i.kind == "disclosure" and i.data["code"] == "000660"]
+
+
+def test_local_anomaly_is_labelled_as_own_rule(monkeypatch):
+    install(monkeypatch)
+    b = asyncio.run(briefing.build_briefing("label-test", "close", mark=False))
+    a = next(i for i in b.items if i.kind == "anomaly")
+    assert a.data["source"] == "local" and a.title.endswith("· 자체 판정")
+    assert "자체" not in a.speech  # 자체 판정은 화면에만, 음성으로는 말하지 않는다 (12-08)
+    alerts = asyncio.run(briefing.build_alerts("label-test", mark=False))
+    for x in (x for x in alerts if x.kind == "anomaly" and x.data.get("source") == "local"):
+        assert "자체 판정" in x.title and "자체" not in x.speech

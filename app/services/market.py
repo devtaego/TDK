@@ -10,7 +10,10 @@ from email.utils import parsedate_to_datetime
 
 import httpx
 
-from ..clients import dart, fred, krx, news, supabase
+from .. import clock
+from ..analysis import anomaly
+from ..analysis import disclosure_reaction as dr, precedent
+from ..clients import dart, dart_web, fred, krx, news, supabase
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
@@ -77,8 +80,9 @@ def _listed_names() -> dict[str, str]:
                 log.warning("DART 상장사 목록 로드 실패: %s", _reason(e))
         if settings.krx_enabled:
             try:
-                for name, code in krx.latest_listed_names(settings.krx_api_key).items():
-                    _listed.setdefault(name, code)  # DART에 있으면 DART 값을 유지
+                if listed := krx.latest_listed_names(settings.krx_api_key):
+                    codes = set(listed.values())  # DART에는 상장폐지된 회사('도움', '기린')도 있어 뺀다
+                    _listed = listed | {n: c for n, c in _listed.items() if c in codes}
             except Exception as e:
                 log.warning("KRX 종목 목록 로드 실패: %s", _reason(e))
     return _listed
@@ -237,6 +241,73 @@ class MarketService:
             real = lambda: closes(code, before=before)  # noqa: E731
         return await self._cached(f"hist:{code}:{before}", 600, real, [])
 
+    async def dated_closes(self, code: str) -> list[tuple[str, float]]:
+        """(거래일 YYYYMMDD, 종가), 오래된 것부터. 국내 종목만 (지수를 뺀 이상 변동 판정용). 6시간 재사용."""
+        real = (lambda: self.kiwoom.daily_series(code)) if self.kiwoom and not is_us(code) else None
+        return await self._cached(f"series:{code}", 6 * 3600, real, [])
+
+    # ----- 이상 변동: 데이터팀 판정이 정본, 없으면 자체 판정 (briefing 브랜치에서 가져옴) -----
+    async def anomaly_signals(self, codes: list[str], days: int = 5) -> list[dict]:
+        """데이터팀 이상치 판정(air.anomaly_signals) 최근 days 일. 1분 재사용 (장중 판정이 5분마다 들어온다)."""
+        codes = sorted(c for c in codes if not is_us(c))
+        since = date.today() - timedelta(days=days)
+        real = (lambda: supabase.anomalies(codes, since)) if settings.supabase_enabled and codes else None
+        return await self._cached(f"anom:{','.join(codes)}:{since}", 60, real, [])
+
+    async def team_judged(self, code: str) -> bool:
+        """데이터팀이 이 종목의 지금 등락을 이미 판정했나. 그러면 판정 행이 없는 것은 '이상 없음'이다.
+        대상 목록에 있어도 그날 팀 결과가 올라오지 않았으면 False (서버가 직접 계산한다)."""
+        if is_us(code) or not settings.supabase_enabled:
+            return False
+        if code not in await self._cached("team_universe", 24 * 3600, supabase.anomaly_universe, set()):
+            return False
+        now = clock.now_kst()
+        day, scope = clock.move_day(now), "intraday" if clock.kr_session_at(now) == "regular" else "close"
+        return await self._cached(f"team_ran:{day}:{scope}", 60, lambda: supabase.anomaly_ran(day, scope), False)
+
+    async def kosdaq_codes(self) -> set[str]:
+        """코스닥 종목코드 (키움 ka10099 mrkt_tp=10). 하루 재사용. 실패하면 빈 집합."""
+        real = (lambda: self.kiwoom.market_codes("10")) if self.kiwoom else None
+        return await self._cached("kosdaq_codes", 24 * 3600, real, set())
+
+    async def market_code(self, code: str) -> str | None:
+        """'001' 코스피 / '101' 코스닥. 코스닥 목록을 못 받으면 None (코스피라고 넘겨짚지 않는다)."""
+        if is_us(code):
+            return None
+        kosdaq = await self.kosdaq_codes()
+        return ("101" if code in kosdaq else "001") if kosdaq else None
+
+    async def index_for(self, code: str) -> IndexQuote | None:
+        """그 종목이 속한 시장 지수 (코스피/코스닥). 모르면 None — 추측하지 않는다."""
+        mc = await self.market_code(code)
+        if mc is None:
+            return None
+        name = "코스닥" if mc == "101" else "코스피"
+        return next((i for i in await self.domestic() if i.name == name), None)
+
+    async def index_daily(self, market_code: str) -> dict[str, float]:
+        """지수 일봉 {거래일: 종가} (키움 ka20006). 6시간 재사용."""
+        async def real():
+            return dict(await self.kiwoom.index_daily(market_code)) or None
+        return await self._cached(f"idxd:{market_code}", 6 * 3600, real if self.kiwoom else None, {})
+
+    async def local_anomaly(self, code: str, rate: float, hist: list[float] | None = None) -> anomaly.Anomaly:
+        """키바 자체 이상 변동 판정. 데이터팀 β 가 있으면 β 로(detect_beta), 없으면 지수 등락을 그대로 빼고(detect_adjusted),
+        지수·날짜 붙은 종가를 못 받으면(미국 종목 포함) 지수를 빼지 않고(detect) 본다."""
+        if not is_us(code) and (mc := await self.market_code(code)):
+            day = clock.move_day(clock.now_kst())
+            real = (lambda: supabase.anomaly_baseline(code, day)) if settings.supabase_enabled else None
+            base, quote = await asyncio.gather(self._cached(f"baseline:{code}:{day}", 3600, real, None), self.index_for(code))
+            if base and quote:
+                return anomaly.detect_beta(base, rate, quote.change_rate)
+            ser, idx = await asyncio.gather(self.dated_closes(code), self.index_daily(mc))
+            before = day.strftime("%Y%m%d")
+            if ser and idx and quote:
+                a = anomaly.detect_adjusted([x for x in ser if x[0] < before], idx, rate, quote.change_rate)
+                if a:
+                    return a
+        return anomaly.detect(hist if hist is not None else await self.history(code), rate)
+
     async def _all_holdings(self) -> list[Holding]:
         """국내 + 미국 보유 종목. 미국 조회가 실패해도 국내 잔고는 보여준다."""
         out = await self.kiwoom.balance()
@@ -272,12 +343,69 @@ class MarketService:
         if not codes:
             return []
         key = "disc:" + ",".join(sorted(codes))
-        real = (lambda: dart.recent_disclosures(settings.dart_api_key, codes)) if settings.dart_enabled else None
-        items = await self._cached(key, 300, real, [])
+
+        async def real():  # 고유번호를 아는 종목은 회사별로 받는다 (전체 목록은 20쪽이 넘는다)
+            return await dart.recent_disclosures(settings.dart_api_key, codes, await self.corp_codes())
+        items = await self._cached(key, 300, real if settings.dart_enabled else None, [])
         newest: dict[tuple[str, str], NewsItem] = {}  # 임원마다 따로 낸 같은 제목의 공시는 최신 것 하나만
         for i in items:
             newest.setdefault((i.code, i.title), i)
-        return list(newest.values())
+        return await self.with_reaction(list(newest.values()))
+
+    async def with_reaction(self, items: list[NewsItem]) -> list[NewsItem]:
+        """공시마다 측정 유형·반응 크기·전형값을 붙인다 (disclosure_reaction.enrich). 중요도가 이 값을 쓴다."""
+        if not items:
+            return items
+        table = await self.disclosure_table([i.code for i in items])
+        return [dr.enrich(i, table) for i in items]
+
+    async def posted_times(self, day: date, corp_code: str) -> dict:
+        """DART 웹 목록의 {접수번호: 게시 시각} (한 회사, 하루). 오늘은 10분, 지난 날은 하루 재사용."""
+        if not settings.dart_web_time or not corp_code:
+            return {}
+        ttl = 600 if day >= date.today() else 24 * 3600
+        return await self._cached(f"dartweb:{corp_code}:{day}", ttl, lambda: dart_web.posted_times(day, corp_code), {})
+
+    async def corp_codes(self) -> dict[str, str]:
+        """종목코드 → DART 고유번호. 하루 재사용."""
+        real = (lambda: asyncio.to_thread(dart.corp_codes, settings.dart_api_key)) if settings.dart_enabled else None
+        return await self._cached("corp_codes", 24 * 3600, real, {})
+
+    async def timed_disclosures(self, codes: list[str]) -> list[NewsItem]:
+        """disclosures() + 게시 시각(posted_at, DART 웹). '왜 움직였나' 는 움직임보다 먼저 나온 공시만 근거로 쓴다.
+        전날 저녁 접수분은 다음 날 07:30 에 게시되므로 접수일과 그다음 날 목록을 함께 본다."""
+        items = await self.disclosures(codes)
+        if not items or not settings.dart_web_time:
+            return items
+        corp = await self.corp_codes()
+        pairs = set()
+        for i in items:
+            if len(i.published) == 8 and corp.get(i.code):
+                d = date(int(i.published[:4]), int(i.published[4:6]), int(i.published[6:8]))
+                pairs |= {(corp[i.code], d), (corp[i.code], d + timedelta(days=1))}
+        times: dict = {}
+        for c, d in sorted(p for p in pairs if p[1] <= date.today()):  # 한 번에 하나씩 (DART 웹은 몰아서 부르면 막힌다)
+            for k, v in (await self.posted_times(d, c)).items():
+                times.setdefault(k, v)
+        out = []
+        for i in items:
+            t = times.get(dart_web.rcept_no(i.url) or "")
+            out.append(i.model_copy(update={"posted_at": t.strftime("%Y%m%d%H%M")}) if t else i)
+        return out
+
+    async def precedent(self, code: str, title: str, today: str | None = None):
+        """오늘 공시(title)와 같은 유형의 과거 측정 사건(최근 3건)과 칸 전형값. 측정 안 된 유형·연결 없음이면 None.
+        today 'YYYYMMDD': 반영일이 이 날보다 앞선 사건만 (오늘 공시 자신은 빠진다)."""
+        cat = precedent.category(title)
+        if not cat or is_us(code) or not settings.supabase_enabled:
+            return None
+        before = date(int(today[:4]), int(today[4:6]), int(today[6:8])) if today and len(today) >= 8 else date.today()
+
+        async def real():
+            (rows, total), table = await asyncio.gather(supabase.disclosure_history(code, cat, before),
+                                                        self.disclosure_table([code]))
+            return precedent.build(cat, rows, total, table.cell(cat, code))
+        return await self._cached(f"prec:{code}:{cat}:{before}", 6 * 3600, real, None)
 
     async def news_for(self, codes_names: list[tuple[str, str]]) -> list[NewsItem]:
         results = await asyncio.gather(*(self.news(c, n) for c, n in codes_names))
@@ -307,11 +435,19 @@ class MarketService:
     async def macro(self) -> list[tuple[str, float]]:
         return await self._cached("macro", 6 * 3600, supabase.latest_macro if settings.supabase_enabled else None, [])
 
-    async def schedule(self, days: int = 7) -> list[ScheduleEvent]:
-        return await self._cached(f"schedule:{days}", 3600, lambda: self._upcoming_events(days), [])
+    async def market_rates(self) -> list[tuple[str, float, str]]:
+        """원·달러 환율·국고채 3년·10년 (ECOS 거래일 종가, Supabase). 하루 두 번 갱신되므로 30분 재사용."""
+        return await self._cached("market_rates", 1800,
+                                  supabase.latest_market_rates if settings.supabase_enabled else None, [])
 
-    async def _upcoming_events(self, days: int = 7) -> list[ScheduleEvent]:
-        """앞으로 days일 안의 일정: 연준 금리 결정 + 미국 지표 발표(FRED) + 한국 발표(Supabase)."""
+    async def schedule(self, days: int = 7, codes: list[str] | None = None) -> list[ScheduleEvent]:
+        """codes: 보유 종목. 그 종목의 공시 일정(유상증자·주총·IR)도 넣는다. 없으면 거시·미국 일정만."""
+        key = f"schedule:{days}:" + ",".join(sorted(codes or []))
+        return await self._cached(key, 3600, lambda: self._upcoming_events(days, codes), [])
+
+    async def _upcoming_events(self, days: int = 7, codes: list[str] | None = None) -> list[ScheduleEvent]:
+        """앞으로 days일 안의 일정: 연준 금리 결정 + 미국 지표 발표(FRED) + 한국 발표(Supabase).
+        codes(보유 종목)를 주면 그 종목의 공시 일정(유상증자·주총·IR)도 넣는다."""
         today = date.today()
         end = today + timedelta(days=days)
         found = [(d, "미국 연준 기준금리 결정") for d in fred.FOMC_DECISIONS]
@@ -319,14 +455,51 @@ class MarketService:
         if settings.fred_enabled:
             sources.append(fred.release_dates(settings.fred_api_key))
         if settings.supabase_enabled:
-            sources.append(supabase.scheduled_events(today, end))
+            sources.append(supabase.scheduled_rows(today, end, codes))
+        stars = await self.calendar_stars()
+        rows_kr: list[dict] = []
+        # (날짜, 제목) → 공시 일정의 유형·내 종목, 거시 일정의 달력 별. 연준 결정은 팀 DB 달력에 없어 별 3개로 둔다
+        extra: dict[tuple, dict] = {f: {"stars": 3} for f in found}
         for r in await asyncio.gather(*sources, return_exceptions=True):
             if isinstance(r, BaseException):  # 한쪽이 실패해도 나머지 일정은 보여준다
                 log.warning("발표 일정 조회 실패: %s", _reason(r))
-            else:
-                found += r
+                continue
+            for x in r:
+                if isinstance(x, dict):
+                    rows_kr.append(x)
+                    found.append((x["date"], x["title"]))
+                    if x["codes"]:
+                        extra[(x["date"], x["title"])] = {"type_code": x["type_code"], "codes": x["codes"]}
+                    elif stars.get(x.get("family")):
+                        extra[(x["date"], x["title"])] = {"stars": stars[x["family"]]}
+                else:
+                    found.append(x)
+        macro = [x for x in rows_kr if not x["codes"] and x.get("version_id") and today <= x["date"] <= end]
+        if codes and macro:
+            try:
+                reacts = await supabase.sector_reactions([x["version_id"] for x in macro], codes)
+            except Exception as e:  # 업종 반응을 못 읽어도 일정은 말한다
+                log.warning("업종 반응 조회 실패: %s", _reason(e))
+                reacts = {}
+            for x in macro:
+                if reacts.get(x["version_id"]):
+                    extra.setdefault((x["date"], x["title"]), {})["impacts"] = reacts[x["version_id"]]
         found = sorted((f for f in found if today <= f[0] <= end), key=lambda f: f[0])  # 같은 날이면 연준이 먼저
-        return [ScheduleEvent(date=spoken_date(d), title=t) for d, t in found]
+        return [ScheduleEvent(date=spoken_date(d), title=t, **extra.get((d, t), {})) for d, t in found]
 
+    async def calendar_stars(self) -> dict[str, int]:
+        """발표 family → 달력 별 1~3. 거의 바뀌지 않아 6시간 재사용. 못 읽으면 빈 값 (일정은 그대로 말한다)."""
+        return await self._cached("calendar_stars", 6 * 3600,
+                                  supabase.calendar_stars if settings.supabase_enabled else None, {})
+
+    async def disclosure_table(self, codes: list[str]):
+        """공시 반응 칸 표 + 종목 최근 섹터·규모 (6시간 재사용). 연결이 없으면 빈 표."""
+        if not settings.supabase_enabled:
+            return dr.Table()
+        cells = await self._cached("dr:cells", 6 * 3600, supabase.disclosure_cells, [])
+        codes = sorted({c for c in codes if c.isdigit()})
+        profs = await self._cached("dr:prof:" + ",".join(codes), 6 * 3600,
+                                   lambda: supabase.disclosure_profiles(codes), []) if (cells and codes) else []
+        return dr.build_table(cells, profs)
 
 market = MarketService()

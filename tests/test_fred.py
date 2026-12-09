@@ -38,6 +38,7 @@ def test_upcoming_merges_fred_and_fomc_in_window(monkeypatch):
     d3 = today + timedelta(days=3)
     d5 = today + timedelta(days=5)
     assert [e.title for e in events] == ["미국 고용보고서 발표", "미국 연준 기준금리 결정", "미국 소비자물가 발표"]
+    assert [e.stars for e in events] == [None, 3, None]  # 연준 결정은 브리핑에서 빠지지 않게 별 3개
     assert events[0].date == f"{d2.month}월 {d2.day}일"
     assert events[1].date == f"{d3.month}월 {d3.day}일"
     assert events[2].date == f"{d5.month}월 {d5.day}일"
@@ -74,3 +75,28 @@ def test_skips_missing_values():
 def test_too_few_observations_raises():
     with pytest.raises(ValueError):
         parse_latest("x", [{"date": "2026-12-04", "value": "100"}])
+
+
+def test_holdings_are_passed_for_disclosure_schedule(monkeypatch):
+    """보유 종목을 넘기면 그 종목 공시 일정까지, 안 넘기면 거시 일정만 (supabase.scheduled_events 의 codes)."""
+    from app.clients import supabase
+    today = date.today()
+    macro = [(today + timedelta(days=2), "금통위")]
+    mine = [(today + timedelta(days=1), "키움증권 유상증자 납입일")]
+
+    async def scheduled_rows(start, end, codes=None):
+        rows = [{"date": d, "title": t, "type_code": "", "codes": []} for d, t in macro]
+        if codes:
+            rows += [{"date": d, "title": t, "type_code": "CAPITAL.EQUITY_ISSUE", "codes": ["039490"]} for d, t in mine]
+        return rows
+
+    monkeypatch.setattr(settings, "fred_api_key", "")
+    monkeypatch.setattr(settings, "supabase_url", "https://x.test")
+    monkeypatch.setattr(settings, "supabase_key", "k")
+    monkeypatch.setattr(settings, "supabase_demo_user_id", "demo")
+    monkeypatch.setattr(supabase, "scheduled_rows", scheduled_rows)
+    monkeypatch.setattr(fred, "FOMC_DECISIONS", [])
+    evs = asyncio.run(market._upcoming_events(7, ["039490"]))
+    assert [(e.title, e.codes) for e in evs] == [("키움증권 유상증자 납입일", ["039490"]), ("금통위", [])]
+    assert evs[0].type_code == "CAPITAL.EQUITY_ISSUE"
+    assert [e.title for e in asyncio.run(market._upcoming_events(7))] == ["금통위"]

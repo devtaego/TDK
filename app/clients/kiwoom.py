@@ -134,6 +134,29 @@ class KiwoomClient:
             out["cap"] = _num(d["mac"]) * 100_000_000
         return out
 
+    async def market_codes(self, mrkt_tp: str) -> set[str]:
+        """시장별 상장 종목코드 ka10099. mrkt_tp: 0=코스피, 10=코스닥 (데이터팀 universe 스냅샷과 같은 호출).
+        응답의 종목 목록 키 이름이 문서마다 달라 첫 번째 리스트 값을 쓴다."""
+        d = await self._post("/api/dostk/stkinfo", "ka10099", {"mrkt_tp": mrkt_tp})
+        rows = next((v for v in d.values() if isinstance(v, list)), [])
+        return {str(r.get("code", "")).strip() for r in rows if isinstance(r, dict) and r.get("code")}
+
+    async def index_daily(self, inds_cd: str) -> list[tuple[str, float]]:
+        """업종(지수) 일봉 ka20006 첫 쪽: (거래일 YYYYMMDD, 종가), 오래된 것부터. 코스피 001, 코스닥 101.
+        종가는 100배 정수로 오지만(데이터팀 09_kiwoom_index_daily) 등락률만 쓰므로 그대로 둔다."""
+        d = await self._post("/api/dostk/chart", "ka20006", {"inds_cd": inds_cd, "base_dt": date.today().strftime("%Y%m%d")})
+        rows = next((v for v in d.values() if isinstance(v, list)), [])
+        return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if isinstance(r, dict) and r.get("dt"))
+
+    async def daily_series(self, code: str) -> list[tuple[str, float]]:
+        """한 번 조회로 받을 수 있는 만큼의 (거래일 YYYYMMDD, 종가), 오래된 것 → 최근 (ka10081)."""
+        d = await self._post(
+            "/api/dostk/chart", "ka10081",
+            {"stk_cd": code, "base_dt": date.today().strftime("%Y%m%d"), "upd_stkpc_tp": "1"},
+        )
+        rows = d.get("stk_dt_pole_chart_qry", []) or []
+        return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if r.get("dt"))
+
     async def indices(self) -> list[IndexQuote]:
         """코스피와 코스닥 지수. 모의 서버에서 응답 확인."""
         out = []

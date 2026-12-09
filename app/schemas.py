@@ -45,6 +45,12 @@ class NewsItem(BaseModel):
     source: Literal["news", "disclosure"]
     url: str = ""
     published: str = ""
+    posted_at: str = ""  # 공시 게시 시각 'YYYYMMDDHHMM' (DART 웹 목록). 모르면 빈 값 — 지어내지 않는다
+    # 공시 반응 측정 (analysis/disclosure_reaction.py). 측정 안 된 공시·뉴스는 비어 있다
+    reaction_type: str = ""  # 잠정실적·공급계약체결·… (데이터팀 event_type)
+    reaction_level: str = ""  # strong / weak / none
+    typical: float | None = None  # 칸 전형값: 평소 대비 몇 배 움직였나 (1일)
+    reaction_basis: str = ""  # cell / no_sector / no_size / unmeasured / table_missing
 
 
 # 지수 값과 등락률
@@ -59,6 +65,13 @@ class IndexQuote(BaseModel):
 class ScheduleEvent(BaseModel):
     date: str
     title: str
+    # 종목 공시 일정(유상증자·주총·IR)일 때만: 공시 유형과 이 일정에 걸린 내 보유 종목 (2026-12-09)
+    type_code: str = ""
+    codes: list[str] = []
+    # 국내 거시 일정의 달력 중요도 별 1~3 (팀 DB calendar_stars). 모르면 None (미국 일정·공시 일정)
+    stars: int | None = None
+    # 국내 거시 일정 × 내 종목 업종의 과거 반응 (supabase.sector_reactions)
+    impacts: list[dict] = []
 
 
 # ---------- 사용자 설정 ----------
@@ -72,6 +85,7 @@ class UserSettings(BaseModel):
     pitch: Pitch = "normal"
     speech_rate: float = 1.0
     alerts_enabled: bool = True
+    alerts_daily_max: int = Field(default=2, ge=0, le=5)  # 하루 알림(푸시) 최대 개수. 넘친 건 다음 브리핑으로. 0이면 제한 없음
 
 
 # ---------- API 응답 ----------

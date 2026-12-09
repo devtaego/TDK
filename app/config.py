@@ -41,6 +41,9 @@ class Settings(BaseSettings):
 
     db_path: str = "air.db"
 
+    # 공시 게시 시각을 DART 웹 목록에서 받을지 (OpenDART 는 날짜만 준다). 데이터팀 정본과 같은 원천
+    dart_web_time: bool = True
+
     # Supabase (supabase.com) - SQL로 만든 테이블을 올릴 프로젝트. 키는 .env에만 넣는다
     supabase_url: str = ""
     supabase_key: str = ""

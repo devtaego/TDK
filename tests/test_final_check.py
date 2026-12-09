@@ -58,7 +58,7 @@ def test_weekly_compares_with_last_week_close_in_the_same_currency(monkeypatch):
     item = asyncio.run(briefing.weekly_items(c))[0]
     assert set(asked) == {date(2026, 11, 30)}  # 이번 주 월요일 전날까지
     assert "삼성전자로, 10.0% 올랐어요" in item.speech and "테슬라로, 10.0% 내렸어요" in item.speech
-    assert "1개 종목은 확인하지 못했어요" in item.speech
+    assert "SK하이닉스는 이번 주 시세를 받지 못해 빼고 계산했어요" in item.speech  # 빠진 종목은 이름으로
     assert item.data["weekly_delta"] == pytest.approx(10 - 14_000)
 
 

@@ -8,6 +8,7 @@ from app.analysis import importance
 from app.briefing import build_briefing
 from app.schemas import ChatRequest, Holding, NewsItem
 from app.services.market import _reason, market
+from app.speech import is_public
 
 from . import fixtures
 
@@ -42,7 +43,9 @@ QUESTIONS = [
     ("그만 떨어졌으면 좋겠다", None), ("고마워 근데 네이버 얼마야", "price"), ("브리핑 그만", "end"),
     ("브리핑 해줘", "briefing"), ("기준금리 얼마야", "macro"), ("금리 어떻게 됐어", "macro"), ("금리 발표 언제야", "schedule"),
     ("나스닥 뉴스", "index"), ("삼성전자 갖고 있어?", "portfolio"), ("삼성전자 얼마에 샀지", "portfolio"), ("내가 산 거 얼마야", "portfolio"),
-    ("성장률 높은 종목", None), ("예금 금리 얼마야", None), ("뉴욕 증시 왜 떨어졌어", "index"),
+    ("성장률 높은 종목", None), ("예금 금리 얼마야", None),
+    ("엔화 환율 얼마야", None), ("원엔 환율 얼마야", None), ("유로 환율 알려줘", None), ("일본 금리 얼마야", None), ("미국 금리 얼마야", None),
+    ("미국 달러 환율 얼마야", "macro"), ("원달러 환율 얼마야", "macro"), ("뉴욕 증시 왜 떨어졌어", "index"),
     ("코스피 어때", "kr_index"), ("코스닥 지수 알려줘", "kr_index"), ("오늘 우리나라 증시 어때", "kr_index"), ("증시 어때", "kr_index"),
     ("일본 증시 어때", None), ("코스피 오를까", "advice"),
     ("안녕", "greet"), ("안녕하세요!", "greet"), ("안녕히 계세요", "end"), ("안녕 삼성전자 얼마야", "price"), ("안녕 코스피 어때", "kr_index"),
@@ -140,6 +143,21 @@ def test_briefing_and_macro_by_voice(monkeypatch):
     monkeypatch.setattr(market, "macro", macro)
     assert "브리핑입니다" in ask("브리핑 해줘").reply
     assert "기준금리 2.5%" in ask("기준금리 얼마야").reply
+
+
+def test_fx_and_ktb_by_voice(monkeypatch):
+    """'환율 얼마야'·'국고채 금리' 도 지표 질문으로 답한다 (2026-12-09)."""
+    async def macro():
+        return [("기준금리", 2.5)]
+
+    async def market_rates():
+        return [("원·달러 환율", 1432.5, "KRW"), ("국고채 3년", 2.91, "%")]
+
+    monkeypatch.setattr(market, "macro", macro)
+    monkeypatch.setattr(market, "market_rates", market_rates)
+    r = ask("환율 얼마야").reply
+    assert "원·달러 환율 1,432.5원" in r and "국고채 3년 2.91%" in r and is_public(r)
+    assert "국고채 3년" in ask("국고채 금리 어때").reply
 
 
 def test_failure_log_has_no_api_key():

@@ -13,10 +13,11 @@ pytest -q
 ```
 
 ## 구조
-- app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/tts, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio, /v1/impacts/{code})
+- app/main.py: API 라우트 (/v1/briefing, /v1/chat, /v1/tts, /v1/alerts, /v1/users/{id}/settings, /v1/portfolio, /v1/schedule, /v1/impacts/{code})
 - app/services/market.py: 데이터 소스 통합. 키 없거나 실패하면 호출하지 않고 빈 값으로 처리 (목업 데이터 없음)
 - app/clients/: 외부 서비스마다 파일 하나. kiwoom.py, dart.py, krx.py, news.py(네이버), fred.py(미국 지수·일정), supabase.py(시장 정보 읽기), claude.py(질문 분류), elevenlabs.py(음성)
-- app/analysis/: impact(자산 영향도), anomaly(이상 변동), importance(공시·뉴스 중요도)
+- app/analysis/: impact(자산 영향도), team_anomaly(데이터팀 이상 변동 판정, 먼저 봄), anomaly(자체 판정. 그날 팀 결과가 올라온 팀 대상 종목은 하지 않음: market.team_judged), importance(중요도), disclosure_reaction·precedent(공시의 과거 반응), cause(움직인 이유), event_impact(업종 반응)
+- app/clock.py, market_calendar.py: 시각과 거래일 (휴장일은 app/data/krx_holidays.json)
 - app/briefing.py: 브리핑·알림 생성. 항목 종류마다 함수 하나 (MAKERS)
 - app/rules.py: 규칙으로 질문 종류 판단 (모르면 None)
 - app/chat.py: 음성 대화 (규칙이 모르면 Claude가 종류만 분류, 답변은 서버가 생성)
