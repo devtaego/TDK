@@ -547,7 +547,7 @@ button.knext>svg:last-child{color:var(--k-mut);flex:none}
 .kalc{display:flex;gap:12px;align-items:flex-start;padding:14px!important}
 .kalc .tx{flex:1;min-width:0}.kalc b{display:block;font-size:17px;font-weight:800;line-height:1.3}.kalc small{display:block;margin-top:3px;font-size:14px;color:var(--k-mut)}
 .kplay2{display:inline-flex;align-items:center;gap:6px;height:44px;margin-top:10px;padding:0 16px;border:0;border-radius:12px;background:var(--k-soft);color:var(--k-hi);font-size:15px;font-weight:700}
-.kstat{display:flex!important;width:100%!important;max-width:none!important;align-self:stretch;box-sizing:border-box;align-items:center;gap:12px;padding:12px 13px!important}.kstat b{display:block;font-size:16px;white-space:normal}.kstat small{display:block;color:var(--k-sub,#6b7280);font-size:13px;margin-top:2px}
+.kstatus{display:flex!important;width:100%!important;max-width:none!important;align-self:stretch;box-sizing:border-box;align-items:center;gap:12px;padding:12px 13px!important}.kstatus b{display:block;font-size:16px;white-space:normal}.kstatus small{display:block;color:var(--k-sub,#6b7280);font-size:13px;margin-top:2px}
 .klist{padding:2px 12px!important}
 .kli{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;border:0;border-bottom:1px solid var(--k-line);background:none;text-align:left;font:inherit;color:inherit;padding:6px 0}.kli:last-child{border-bottom:0}
 .kli .tx{flex:1;min-width:0}.kli b{display:block;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kli small{display:block;font-size:13px;color:var(--k-mut)}
@@ -743,6 +743,14 @@ details.kfull{height:auto;font-size:14px;color:var(--k-mut)}details.kfull summar
 .eztalk.hearing .ezst{color:var(--k-a1)}
 .eztalk.hearing .ezcard{border:2px solid var(--k-a1)!important;background:#fff6fb!important}
 @media (prefers-reduced-motion:reduce){.ktalk.hearing::after{animation:none}}
+.kvo{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:44px;height:30px;margin-right:6px;border-radius:15px;background:#f1f2f5;--c:#9aa0ab;transition:background .25s}
+.kvo i{width:3px;height:6px;border-radius:2px;background:var(--c);transition:background .25s}
+.kvo.s-idle i:nth-child(3){height:9px}
+.kvo.s-hear{background:#e8f0ff;--c:#2f6fe4}.kvo.s-think{background:#f1ebff;--c:#7a4bd6}.kvo.s-talk{background:#e6f6ec;--c:#14a44d}
+.kvo.s-hear i,.kvo.s-talk i{animation:kvw .9s ease-in-out infinite}.kvo i:nth-child(2){animation-delay:.15s}.kvo i:nth-child(3){animation-delay:.3s}.kvo i:nth-child(4){animation-delay:.45s}.kvo i:nth-child(5){animation-delay:.6s}
+.kvo.s-think i{animation:kvp 1.2s ease-in-out infinite}
+@keyframes kvw{0%,100%{height:5px}50%{height:16px}}@keyframes kvp{0%,100%{opacity:.35}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.kvo i{animation:none!important;height:9px}}
 .kwk{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;margin-right:6px;border-radius:15px;border:1px solid #d7efe0;background:#f1fbf5;color:#14713a;font:600 13px/1 inherit;white-space:nowrap}
 .kwk i{width:8px;height:8px;border-radius:50%;background:#14a44d;animation:kmp 1.6s ease-in-out infinite}
 .kwk.hot{background:var(--k-a1);border-color:var(--k-a1);color:#fff}.kwk.hot i{background:#fff}
@@ -1018,6 +1026,8 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kcnow{position:absolute;right:0;transform:translateY(-50%);font-size:11px;font-weight:700;color:#fff!important;padding:2px 4px;border-radius:4px;font-variant-numeric:tabular-nums;z-index:1}.kcnow.up{background:#e5342d}.kcnow.dn{background:#2f6fe4}
 .kcavg{position:absolute;left:4px;transform:translateY(-120%);font-size:10.5px;color:#6b7079;background:rgba(255,255,255,.85);padding:0 3px;border-radius:3px}
 .kcvol{display:block;grid-column:1;width:100%;height:32px}.kcvl{grid-column:2;align-self:end;justify-self:end;font-size:10.5px;color:#9aa0a8}.kcbox{grid-template-columns:minmax(0,1fr) 54px!important}
+.ktop .kstat{background:#fff!important;border:1px solid #eceaf0!important;color:#1a1a1a!important;box-shadow:0 1px 3px rgba(20,20,40,.08);height:40px;gap:8px;padding:0 15px 0 5px;font-size:16px;font-weight:600}
+.ktop .kstat .kvo{margin:0;width:40px;height:30px}.ktop .kstat em{color:var(--k-mut)}
 </style>
 </head>
 <body>
@@ -3159,7 +3169,9 @@ const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e
 function micErr(e) { if (e && e.error === 'audio-capture') { S.micNoInput = true; S.note = '마이크 소리가 안 들어와요. 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'; renderPhone(); setTimeout(() => { S.note = ''; renderPhone(); }, 4000); } }
 function micBadge() {
   const bad = !micOk() || S.micNoInput, on = !bad && (S.wakeOn || S.listening || S.contOn);
-  if (!bad && on) return `<span role="status" class="kwk${S.listening ? ' hot' : ''}" aria-label="${S.listening ? '듣는 중' : '“키바야”라고 부르면 들어요'}"><i></i>${S.listening ? '듣는 중' : '대기 중'}</span>`;  // 부르면 듣는 상태인지 상단에 작게 표시
+  // 상태 파동: 회색 = '키바야' 기다림, 파랑 = 듣는 중, 보라 = 생각하는 중, 초록 = 답하는 중 (글자 대신 색과 움직임, 이름은 화면 읽기용)
+  if (!bad && on) { const T = S.talk, st = S.listening || S.awake ? 'hear' : T && (/^생각하는 중|^준비하는 중/.test(T.cap || '') || T.prep) && !S.speaking ? 'think' : whTalking() ? 'talk' : 'idle', lab = { idle: '“키바야”라고 부르면 들어요', hear: '듣는 중', think: '생각하는 중', talk: '답하는 중' }[st];
+    return `<span role="status" class="kvo s-${st}" aria-label="${lab}" title="${lab}"><i></i><i></i><i></i><i></i><i></i></span>`; }
   if (!bad) return '';  // 피그마 상단바: 뒤로·KIBA·알림 종만. 마이크는 확인이 필요할 때만 보여 줌
   const st = bad ? 'no' : on ? 'on' : 'off', lab = bad ? '마이크 확인 필요' : on ? '마이크 듣는 중' : '마이크 대기 꺼짐';
   return `<button class="kib kmicb ${st}" data-act="micbadge" aria-label="${lab}" title="${lab}">${ki('mic', 19)}<i></i></button>`;
@@ -3643,7 +3655,7 @@ function scrSetup() {
   const hearOn = NATIVE ? S.set.voiceBarge : !!S.wakeOn;
   return sb() + `<div class="body set kpad">
   ${kbHead('setup', 'air')}
-  <div class="card kstat"><span class="kchip s">${ki('link')}</span><span style="flex:1"><b>${real ? '영웅문 연결됨' : '영웅문 미연결 · 가상 데이터'}${OMOCK() && real ? ' · 모의투자 주문' : ''}</b>${micBad ? '' : `<small>${mic ? '마이크 허용됨' : ''}</small>`}</span></div>
+  <div class="card kstatus"><span class="kchip s">${ki('link')}</span><span style="flex:1"><b>${real ? '영웅문 연결됨' : '영웅문 미연결 · 가상 데이터'}${OMOCK() && real ? ' · 모의투자 주문' : ''}</b>${micBad ? '' : `<small>${mic ? '마이크 허용됨' : ''}</small>`}</span></div>
   ${micBad ? `<div class="card">${mic}</div>` : ''}
   <div class="ksec">“키바야” 부르기</div>
   <div class="card">
@@ -3895,7 +3907,9 @@ function scrTalk() {
   const T = S.talk, hear = S.listening || S.awake, brief = T.playing && T.segs.length;
   const think = (/^생각하는 중/.test(T.cap || '') || HOLD_LINES.includes(T.cap)) && !S.speaking;
   if (T.prep && T.cap !== '브리핑을 준비하고 있어요…') T.prep = false;
-  const stat = think || T.prep ? `${ki('dots', 23)}${T.prep ? '준비하는 중' : '생각하는 중'}` : hear ? `<span class="wave">${'<i></i>'.repeat(7)}</span>듣는 중` : brief ? `${ki('audio', 21)}${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? `${ki('dots', 23)}말하는 중${micDot()}` : S.wakeOn ? `${ki('audio', 21)}“키바야” 대기` : `${ki('audio', 21)}기다리는 중`;
+  // 상태는 색 파동 하나로: 회색 대기 · 파랑 듣는 중 · 보라 생각하는 중 · 초록 답하는 중 (상단 표시와 같은 모양)
+  const vst = hear ? 'hear' : think || T.prep ? 'think' : S.speaking ? 'talk' : 'idle', vo = `<span class="kvo s-${vst}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
+  const stat = vo + (think || T.prep ? (T.prep ? '준비하는 중' : '생각하는 중') : hear ? '듣는 중' : brief ? `${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? '답하는 중' : S.wakeOn || S.contOn ? '“키바야” 기다리는 중' : '기다리는 중');
   const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“키바야”라고 부르면 들어요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중 · 멈추려면 정지' : T.pendingResume ? '대답을 기다려요' : S.contOn ? '“키바야”라고 부르면 바로 들어요' : '아래 버튼을 눌러 말하세요';
   const asked = T.me && !hear && !brief;
   const act = hear ? `<button class="kact on" data-act="mic"><span class="kchip s">${ki('mic', 20)}</span><span class="txt"><b>말하기 끝</b><small>탭하면 바로 답해요</small></span>${ki('cr')}</button>`

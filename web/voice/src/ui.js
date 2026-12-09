@@ -1506,7 +1506,9 @@ const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e
 function micErr(e) { if (e && e.error === 'audio-capture') { S.micNoInput = true; S.note = '마이크 소리가 안 들어와요. 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'; renderPhone(); setTimeout(() => { S.note = ''; renderPhone(); }, 4000); } }
 function micBadge() {
   const bad = !micOk() || S.micNoInput, on = !bad && (S.wakeOn || S.listening || S.contOn);
-  if (!bad && on) return `<span role="status" class="kwk${S.listening ? ' hot' : ''}" aria-label="${S.listening ? '듣는 중' : '“키바야”라고 부르면 들어요'}"><i></i>${S.listening ? '듣는 중' : '대기 중'}</span>`;  // 부르면 듣는 상태인지 상단에 작게 표시
+  // 상태 파동: 회색 = '키바야' 기다림, 파랑 = 듣는 중, 보라 = 생각하는 중, 초록 = 답하는 중 (글자 대신 색과 움직임, 이름은 화면 읽기용)
+  if (!bad && on) { const T = S.talk, st = S.listening || S.awake ? 'hear' : T && (/^생각하는 중|^준비하는 중/.test(T.cap || '') || T.prep) && !S.speaking ? 'think' : whTalking() ? 'talk' : 'idle', lab = { idle: '“키바야”라고 부르면 들어요', hear: '듣는 중', think: '생각하는 중', talk: '답하는 중' }[st];
+    return `<span role="status" class="kvo s-${st}" aria-label="${lab}" title="${lab}"><i></i><i></i><i></i><i></i><i></i></span>`; }
   if (!bad) return '';  // 피그마 상단바: 뒤로·KIBA·알림 종만. 마이크는 확인이 필요할 때만 보여 줌
   const st = bad ? 'no' : on ? 'on' : 'off', lab = bad ? '마이크 확인 필요' : on ? '마이크 듣는 중' : '마이크 대기 꺼짐';
   return `<button class="kib kmicb ${st}" data-act="micbadge" aria-label="${lab}" title="${lab}">${ki('mic', 19)}<i></i></button>`;
@@ -1990,7 +1992,7 @@ function scrSetup() {
   const hearOn = NATIVE ? S.set.voiceBarge : !!S.wakeOn;
   return sb() + `<div class="body set kpad">
   ${kbHead('setup', 'air')}
-  <div class="card kstat"><span class="kchip s">${ki('link')}</span><span style="flex:1"><b>${real ? '영웅문 연결됨' : '영웅문 미연결 · 가상 데이터'}${OMOCK() && real ? ' · 모의투자 주문' : ''}</b>${micBad ? '' : `<small>${mic ? '마이크 허용됨' : ''}</small>`}</span></div>
+  <div class="card kstatus"><span class="kchip s">${ki('link')}</span><span style="flex:1"><b>${real ? '영웅문 연결됨' : '영웅문 미연결 · 가상 데이터'}${OMOCK() && real ? ' · 모의투자 주문' : ''}</b>${micBad ? '' : `<small>${mic ? '마이크 허용됨' : ''}</small>`}</span></div>
   ${micBad ? `<div class="card">${mic}</div>` : ''}
   <div class="ksec">“키바야” 부르기</div>
   <div class="card">
@@ -2242,7 +2244,9 @@ function scrTalk() {
   const T = S.talk, hear = S.listening || S.awake, brief = T.playing && T.segs.length;
   const think = (/^생각하는 중/.test(T.cap || '') || HOLD_LINES.includes(T.cap)) && !S.speaking;
   if (T.prep && T.cap !== '브리핑을 준비하고 있어요…') T.prep = false;
-  const stat = think || T.prep ? `${ki('dots', 23)}${T.prep ? '준비하는 중' : '생각하는 중'}` : hear ? `<span class="wave">${'<i></i>'.repeat(7)}</span>듣는 중` : brief ? `${ki('audio', 21)}${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? `${ki('dots', 23)}말하는 중${micDot()}` : S.wakeOn ? `${ki('audio', 21)}“키바야” 대기` : `${ki('audio', 21)}기다리는 중`;
+  // 상태는 색 파동 하나로: 회색 대기 · 파랑 듣는 중 · 보라 생각하는 중 · 초록 답하는 중 (상단 표시와 같은 모양)
+  const vst = hear ? 'hear' : think || T.prep ? 'think' : S.speaking ? 'talk' : 'idle', vo = `<span class="kvo s-${vst}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
+  const stat = vo + (think || T.prep ? (T.prep ? '준비하는 중' : '생각하는 중') : hear ? '듣는 중' : brief ? `${esc(T.title)} <em>${T.i + 1}/${T.segs.length}</em>` : S.speaking ? '답하는 중' : S.wakeOn || S.contOn ? '“키바야” 기다리는 중' : '기다리는 중');
   const st = S.awake ? '말씀하세요' : S.wakeOn && !S.speaking ? '“키바야”라고 부르면 들어요' : S.listening ? '듣고 있어요' : S.speaking ? '키바가 말하는 중 · 멈추려면 정지' : T.pendingResume ? '대답을 기다려요' : S.contOn ? '“키바야”라고 부르면 바로 들어요' : '아래 버튼을 눌러 말하세요';
   const asked = T.me && !hear && !brief;
   const act = hear ? `<button class="kact on" data-act="mic"><span class="kchip s">${ki('mic', 20)}</span><span class="txt"><b>말하기 끝</b><small>탭하면 바로 답해요</small></span>${ki('cr')}</button>`
