@@ -1819,13 +1819,23 @@ function scrAir() {
       + (past.length ? (S.delAsk === 'all' ? `<div class="card kdelc"><b>지난 대화를 모두 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">모두 삭제</button></div></div>` : `<button class="kdelall" data-act="delall">지난 대화 모두 삭제</button>`) : '')
       : `<div class="card kemptyc"><img src="kiba-talk.png" alt="" width="72" height="72"><b>아직 대화가 없어요</b><p>“삼성전자 왜 떨어졌어?”처럼 말로 물어보세요.</p><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button></div>`}`;
   } else if (tab === 'brief') {
+    // 아직 오지 않은 시간대(아침에 점심·퇴근길·취침 전)는 미리 보여 주지 않음: 그 시간까지의 소식을 모아 만드는 브리핑이라서
+    const ORDS = ['morning', 'lunch', 'evening', 'night'], curS = (() => { const b = S.bslot; S.bslot = null; const c = pvSlot(); S.bslot = b; return c; })();
+    const later = k => ORDS.includes(k) && ORDS.includes(curS) && ORDS.indexOf(k) > ORDS.indexOf(curS);
+    if (later(pvSlot())) {
+      const k = pvSlot(), wk2 = [0, 6].includes(new Date().getDay()) && API.on, BS2 = wk2 ? [['sat', '토요일'], ['sun', '일요일']] : [['morning', '아침'], ['lunch', '점심'], ['evening', '퇴근길'], ['night', '취침 전']];
+      main = `<div class="kbslot kbseg" role="tablist" aria-label="시간대별 브리핑">${BS2.map(([kk, n]) => `<button role="tab" data-bslot="${kk}" class="${k === kk ? 'on' : ''}${later(kk) ? ' soon' : ''}" aria-selected="${k === kk}">${n}${kk === curS ? '<i>지금</i>' : ''}</button>`).join('')}</div>
+      <div class="card kbsoon"><img src="kiba-face.png" alt="" width="56" height="56"><b>${esc(SL[k].label)}은 ${esc(S.set.alarms[k] ? S.set.alarms[k].t : '')}에 준비돼요</b><p>그 시간까지의 시장과 내 종목 소식을 모아서 정리해 드려요. 지금은 ${esc(SL[curS].label)}을 들을 수 있어요.</p>
+      <div class="kbtns2"><button class="kbtn" data-bslot="${curS}">${esc(SL[curS].label)} 보기</button><button class="kbtn w" data-go="air" data-ktab="alarm">알림 시간 바꾸기</button></div></div>`;
+    } else {
     const raw = pvItems('brief'), ORD = ['impact', 'market', 'summary', 'anomaly', 'disclosure', 'overseas'];  // 피그마 브리핑 탭: 자산 영향·공시·해외 먼저
     const it = PV._brief = raw == null ? null : raw.slice().sort((a, b) => (ORD.indexOf(a.kind) + 1 || 9) - (ORD.indexOf(b.kind) + 1 || 9));
     const wk = [0, 6].includes(new Date().getDay()) && API.on, BS = wk ? [['sat', '토요일'], ['sun', '일요일']] : [['morning', '아침'], ['lunch', '점심'], ['evening', '퇴근길'], ['night', '취침 전']];
-    main = `<div class="kbslot kbseg" role="tablist" aria-label="시간대별 브리핑">${BS.map(([k, n]) => `<button role="tab" data-bslot="${k}" class="${pvSlot() === k ? 'on' : ''}" aria-selected="${pvSlot() === k}">${n}${!S.bslot && pvSlot() === k ? '<i>지금</i>' : ''}</button>`).join('')}</div>
+    main = `<div class="kbslot kbseg" role="tablist" aria-label="시간대별 브리핑">${BS.map(([k, n]) => `<button role="tab" data-bslot="${k}" class="${pvSlot() === k ? 'on' : ''}${later(k) ? ' soon' : ''}" aria-selected="${pvSlot() === k}">${n}${k === curS ? '<i>지금</i>' : ''}</button>`).join('')}</div>
     ${briefHero(pvSlot(), it ? Math.min(it.length, 6) : 0)}
     ${it == null ? '<div class="card kbg"><p class="kempty">브리핑 내용을 불러오는 중이에요…</p></div>' : it.length ? briefGroups(it.slice(0, 6)) : '<div class="card kbg"><p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p></div>'}
     <button class="knext2" data-go="air" data-ktab="alarm">${ki('cal', 16)} 다음 브리핑 ${esc(nextBrief())}<span>시간 바꾸기 ${ki('cr', 14)}</span></button>`;
+    }
   } else if (tab === 'alarm' && S.alEdit) {
     // 피그마 5-2 브리핑 시간 설정: 오전/오후·시·분, 반복 요일, 전화처럼 알려주기, 10분 뒤 다시 알림, 저장
     const k = S.alEdit.k, dr = S.alEdit, h24 = +dr.t.slice(0, 2), mm = +dr.t.slice(3, 5), pm = h24 >= 12, h12 = h24 % 12 || 12;
