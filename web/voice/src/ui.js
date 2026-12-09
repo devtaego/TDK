@@ -1469,11 +1469,11 @@ async function submit(text, conf) {
   if (pq && S.talk === pq.T && Date.now() - pq.at < 2500 && pq.T.cap === '생각하는 중…') {  // 앞 질문 답을 기다리는 중에 이어 말한 부분: 앞 질문과 합쳐서 다시 물음 (앞 답은 버림)
     const L = pq.T.log; if (L.length && L[L.length - 1].u === pq.text) L.pop(); text = pq.text + ' ' + text; diag('q merge');
   }
-  const qid = S.qid = (S.qid || 0) + 1;
   if (S.ring) accept();
   if (!S.talk) openTalk(null);
   S.screen = 'talk'; S.noti = null;
-  bargeIn();
+  bargeIn();  // bargeIn이 S.qid를 올리므로(늦게 온 옛 답 버리기) 이번 질문 번호는 그 뒤에 잡음 — 12/9 18:29~20:00 앞에 잡아서 자기 답을 버리던 버그
+  const qid = S.qid = (S.qid || 0) + 1;
   const T = S.talk, asked = T.askedMore || /(궁금한|질문|더 물어|다른 거|도와드릴).{0,12}\?\s*$/.test(T.lastSay || T.cap || '');
   T.me = text; T.log.push({ u: text }); S.interim = ''; T.askedMore = false; S.autoMiss = 0;
   // 대화를 끝내는 말: "종료·그만·끝·됐어…"는 언제나, "없어·아니·괜찮아" 같은 짧은 거절은 "더 궁금한 거 있으세요?" 뒤일 때만
