@@ -509,6 +509,66 @@ def _order_guard():
         raise HTTPException(status_code=403, detail="모의계좌 주문이 꺼져 있어요 (모의투자 서버 + ORDER_ENABLED + API_TOKEN 필요)")
 
 
+# ----- 주문 비밀번호 (영웅문의 계좌 비밀번호 단계를 키바 주문용 4자리로 재현) -----
+# 키움 REST 주문은 서버 키로 인증돼 실제 계좌 비밀번호를 받지 않는다. 그래서 실제 비밀번호는 받지도 저장하지도 않고,
+# 키바 주문용 숫자 4자리를 처음 한 번 정해 서버에 소금 친 해시로만 둔다. 맞히면 5분짜리 주문 토큰을 주고, /v1/order는 그 토큰이 있어야 받는다.
+# 5번 틀리면 10분 잠금. 음성·대화 경로는 이 토큰을 만들 수 없다 (숫자 키패드는 손으로만).
+_PIN = {"fails": 0, "lock_until": 0.0, "tokens": {}}
+PIN_TTL, PIN_MAX_FAIL, PIN_LOCK = 300, 5, 600
+
+
+class PinReq(BaseModel):
+    pin: str = Field(pattern=r"^\d{4}$")
+    new: bool = False
+
+
+def _pin_hash(pin: str, salt: str) -> str:
+    import hashlib
+    return hashlib.pbkdf2_hmac("sha256", pin.encode(), salt.encode(), 100_000).hex()
+
+
+@app.get("/v1/order/pin", dependencies=[Depends(auth)])
+async def order_pin_state():
+    now = time.time()
+    return {"set": bool(storage.kv_get("order_pin")), "locked_s": max(0, int(_PIN["lock_until"] - now)),
+            "left": PIN_MAX_FAIL - _PIN["fails"]}
+
+
+@app.post("/v1/order/pin", dependencies=[Depends(auth)])
+async def order_pin(req: PinReq):
+    """new=true: 처음 한 번 주문 비밀번호 정하기 (이미 있으면 거절). new=false: 확인하고 5분짜리 주문 토큰 받기."""
+    now = time.time()
+    if now < _PIN["lock_until"]:
+        raise HTTPException(status_code=423, detail=f"비밀번호를 여러 번 틀려서 {int(_PIN['lock_until'] - now) // 60 + 1}분 동안 주문할 수 없어요")
+    stored = storage.kv_get("order_pin")
+    if req.new:
+        if stored:
+            raise HTTPException(status_code=409, detail="주문 비밀번호가 이미 있어요")
+        salt = secrets.token_hex(8)
+        storage.kv_set("order_pin", salt + ":" + _pin_hash(req.pin, salt))
+    else:
+        if not stored:
+            raise HTTPException(status_code=428, detail="주문 비밀번호를 먼저 정해 주세요")
+        salt, h = stored.split(":", 1)
+        if not secrets.compare_digest(_pin_hash(req.pin, salt), h):
+            _PIN["fails"] += 1
+            if _PIN["fails"] >= PIN_MAX_FAIL:
+                _PIN["fails"], _PIN["lock_until"] = 0, now + PIN_LOCK
+                raise HTTPException(status_code=423, detail="비밀번호를 5번 틀려서 10분 동안 주문할 수 없어요")
+            raise HTTPException(status_code=403, detail=f"비밀번호가 맞지 않아요 ({PIN_MAX_FAIL - _PIN['fails']}번 남았어요)")
+    _PIN["fails"] = 0
+    _PIN["tokens"] = {t: e for t, e in _PIN["tokens"].items() if e > now}
+    tok = secrets.token_urlsafe(18)
+    _PIN["tokens"][tok] = now + PIN_TTL
+    return {"token": tok, "ttl": PIN_TTL}
+# (틀림·토큰 없음은 403: 401은 웹이 접속 코드를 다시 묻는 데 씀)
+
+
+def _order_token_ok(tok: str) -> bool:
+    e = _PIN["tokens"].get(tok or "")
+    return bool(e and e > time.time())
+
+
 @app.get("/v1/orderbook/{code}", dependencies=[Depends(auth)])
 async def orderbook(code: str):
     if not (market.kiwoom and _is_kr(code)):
@@ -531,9 +591,11 @@ async def chart(code: str, p: str = "d"):
 
 
 @app.post("/v1/order", dependencies=[Depends(auth)])
-async def order(req: OrderReq):
-    """모의계좌 현금 주문. 주문 화면의 확인 창에서만 부른다 (음성 대화는 이 경로를 쓰지 않는다)."""
+async def order(req: OrderReq, x_order_token: str = Header(default="")):
+    """모의계좌 현금 주문. 주문 화면의 확인 창에서 비밀번호를 거친 뒤에만 부른다 (음성 대화는 이 경로를 쓰지 않는다)."""
     _order_guard()
+    if not _order_token_ok(x_order_token):
+        raise HTTPException(status_code=403, detail="주문 비밀번호를 다시 입력해 주세요")
     try:
         r = await market.kiwoom.place_order(req.side, req.code, req.qty, req.price)
     except Exception as e:
@@ -543,8 +605,10 @@ async def order(req: OrderReq):
 
 
 @app.post("/v1/order/cancel", dependencies=[Depends(auth)])
-async def order_cancel(req: CancelReq):
+async def order_cancel(req: CancelReq, x_order_token: str = Header(default="")):
     _order_guard()
+    if not _order_token_ok(x_order_token):
+        raise HTTPException(status_code=403, detail="주문 비밀번호를 다시 입력해 주세요")
     try:
         r = await market.kiwoom.cancel_order(req.code, req.ord_no)
     except Exception as e:

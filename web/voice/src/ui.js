@@ -366,8 +366,9 @@ function askToken() {
   API.token = t; try { localStorage.setItem('air-token', t); } catch (e) { } return true;
 }
 async function apiFetch(url, opt) {
-  let r = await fetch(url, Object.assign({}, opt, { headers: apiH() }));
-  if (r.status === 401 && askToken()) r = await fetch(url, Object.assign({}, opt, { headers: apiH() }));
+  const hd = () => Object.assign(apiH(), (opt && opt.headers) || {});
+  let r = await fetch(url, Object.assign({}, opt, { headers: hd() }));
+  if (r.status === 401 && askToken()) r = await fetch(url, Object.assign({}, opt, { headers: hd() }));
   return r;
 }
 // 기기별 id: 모든 폰이 같은 데모 계정을 써도 대화 횟수 제한은 기기마다 따로
@@ -2384,10 +2385,55 @@ function orderListen() {
   setTimeout(() => { if (S.screen === 'order' && S.order && S.order.sheet !== 'sending' && S.order.sheet !== 'done' && !S.listening && !S.speaking && micOk() && S.sound) { S.auto = true; listen(); } }, IOS || NATIVE ? 300 : 150);
 }
 const OMOCK = () => API.on && API.src.order === 'mock';  // 모의계좌 주문이 켜져 있으면 확인 창에서 실제로 모의 주문을 넣음
+// 영웅문처럼 주문 전에 비밀번호: 키바 주문용 숫자 4자리(서버에 해시로만, 실제 계좌 비밀번호는 받지 않음). 숫자 자리는 매번 섞음, 손으로만 입력.
+// 맞으면 서버가 5분짜리 주문 토큰을 줌('5분 동안 다시 묻지 않기'를 끄면 주문 한 번만 쓰고 버림). 5번 틀리면 서버가 10분 잠금
+const OTOK = { t: '', exp: 0, keep: true };
+const oTokOk = () => OTOK.t && Date.now() < OTOK.exp;
+const oHdr = () => ({ 'X-Order-Token': OTOK.t });
+const shuffle10 = () => { const a = [...'0123456789']; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+async function oAuth(next) {
+  const o = S.order; if (!o) return;
+  if (oTokOk()) { next(); return; }
+  o.pin = ''; o.pinMsg = ''; o.pinKeys = shuffle10(); o.pinNext = next; o.pinMode = 'auth'; o.sheet = 'pin'; renderPhone();
+  try { const r = await apiFetch('/v1/order/pin', {}); const j = r.ok ? await r.json() : null; if (S.order !== o) return; if (j && !j.set) { o.pinMode = 'new1'; } if (j && j.locked_s) o.pinMsg = `비밀번호를 여러 번 틀려서 ${Math.ceil(j.locked_s / 60)}분 동안 주문할 수 없어요`; renderPhone(); } catch (e) { }
+}
+async function oPinKey(k) {
+  const o = S.order; if (!o || o.sheet !== 'pin' || o.pinBusy) return;
+  if (k === 'del') { o.pin = o.pin.slice(0, -1); renderPhone(); return; }
+  if (o.pin.length >= 4) return;
+  o.pin += k; o.pinMsg = o.pinMsg && /분 동안/.test(o.pinMsg) ? o.pinMsg : ''; renderPhone();
+  if (o.pin.length < 4) return;
+  const pin = o.pin;
+  if (o.pinMode === 'new1') { o.pinFirst = pin; o.pin = ''; o.pinMode = 'new2'; o.pinKeys = shuffle10(); renderPhone(); return; }
+  if (o.pinMode === 'new2' && pin !== o.pinFirst) { o.pin = ''; o.pinMode = 'new1'; o.pinMsg = '두 번 입력한 비밀번호가 달라요. 처음부터 다시 정해 주세요.'; o.pinKeys = shuffle10(); renderPhone(); return; }
+  o.pinBusy = true; renderPhone();
+  try {
+    const r = await apiFetch('/v1/order/pin', { method: 'POST', body: JSON.stringify({ pin, new: o.pinMode === 'new2' }) });
+    const j = await r.json().catch(() => ({}));
+    if (S.order !== o) return;
+    if (r.ok && j.token) { OTOK.t = j.token; OTOK.exp = Date.now() + (j.ttl || 300) * 1000 - 5000; o.pin = ''; o.pinFirst = ''; const nx = o.pinNext; o.pinNext = null; o.pinBusy = false; nx && nx(); return; }
+    o.pin = ''; o.pinKeys = shuffle10(); o.pinMsg = (j && j.detail) || '비밀번호를 확인하지 못했어요';
+    if (r.status === 409) o.pinMode = 'auth';
+  } catch (e) { if (S.order === o) { o.pin = ''; o.pinMsg = '서버에 연결하지 못했어요'; } }
+  o.pinBusy = false; renderPhone();
+}
+function oPinSheet(o) {
+  const t = { auth: '주문 비밀번호', new1: '주문 비밀번호 정하기', new2: '한 번 더 입력해 주세요' }[o.pinMode] || '주문 비밀번호';
+  const sub = o.pinMode === 'auth' ? '키바 주문 비밀번호 숫자 4자리를 눌러 주세요' : o.pinMode === 'new1' ? '처음 한 번만 정해요. 실제 계좌 비밀번호는 쓰지 마세요' : '방금 정한 4자리를 다시 눌러 주세요';
+  const K = o.pinKeys || shuffle10();
+  return `<div class="osheet"><div class="ocard opin" role="dialog" aria-label="${t}"><h3>${t}</h3><p class="k">${sub}</p>
+    <div class="opdots" aria-label="${o.pin.length}자리 입력됨">${[0, 1, 2, 3].map(i => `<i class="${i < o.pin.length ? 'on' : ''}"></i>`).join('')}</div>
+    <p class="opmsg" role="alert">${esc(o.pinMsg || '')}</p>
+    <div class="opkeys">${K.slice(0, 9).map(k => `<button data-opin="${k}">${k}</button>`).join('')}<button data-act="osheetx" class="opx">취소</button><button data-opin="${K[9]}">${K[9]}</button><button data-opin="del" class="opx" aria-label="지우기">${ki('cl', 20)}</button></div>
+    <label class="opkeep"><input type="checkbox" data-act="okeep" ${OTOK.keep ? 'checked' : ''}> 5분 동안 다시 묻지 않기</label>
+  </div></div>`;
+}
 async function oSend() {
   const o = S.order; o.sheet = 'sending'; renderPhone();
   try {
-    const r = await apiFetch('/v1/order', { method: 'POST', body: JSON.stringify({ code: o.code, side: o.side, qty: o.qty, price: o.type === 'market' ? null : o.price }) });
+    const r = await apiFetch('/v1/order', { method: 'POST', headers: oHdr(), body: JSON.stringify({ code: o.code, side: o.side, qty: o.qty, price: o.type === 'market' ? null : o.price }) });
+    if (!OTOK.keep) OTOK.t = '';
+    if (r.status === 403 && /비밀번호/.test(await r.clone().text())) { OTOK.t = ''; if (S.order === o) oAuth(oSend); return; }
     const j = await r.json().catch(() => ({}));
     if (S.order !== o) return;
     if (r.ok) { o.ordNo = j.ord_no; o.msg = j.msg || '주문이 접수됐어요'; o.sheet = 'done'; setTimeout(() => { API.pfAt = 0; livePoll(); }, 1500); }
@@ -2398,7 +2444,8 @@ async function oSend() {
 async function oCancel() {
   const o = S.order; if (!o || !o.ordNo) return; o.sheet = 'sending'; renderPhone();
   try {
-    const r = await apiFetch('/v1/order/cancel', { method: 'POST', body: JSON.stringify({ code: o.code, ord_no: o.ordNo }) });
+    const r = await apiFetch('/v1/order/cancel', { method: 'POST', headers: oHdr(), body: JSON.stringify({ code: o.code, ord_no: o.ordNo }) });
+    if (r.status === 403 && /비밀번호/.test(await r.clone().text())) { OTOK.t = ''; if (S.order === o) oAuth(oCancel); return; }
     const j = await r.json().catch(() => ({}));
     if (S.order !== o) return;
     o.msg = r.ok ? '미체결 수량을 취소했어요' + (j.ord_no ? ' (취소 주문번호 ' + j.ord_no + ')' : '') : ((j && j.detail) || '취소 실패 ' + r.status);
@@ -2456,6 +2503,7 @@ function scrOrder() {
   ${o.sheet === 'confirm' ? `<div class="osheet"><div class="ocard"><h3>${buy ? '매수(사기)' : '매도(팔기)'} 주문 확인</h3>
     <dl><dt>종목</dt><dd>${esc(s.name)}</dd><dt>주문</dt><dd>현금${buy ? '매수(사기)' : '매도(팔기)'} · ${o.type === 'market' ? '시장가' : '지정가'}</dd><dt>수량</dt><dd>${owon(o.qty)}주</dd><dt>가격</dt><dd>${o.type === 'market' ? '시장가' : owon(o.price) + '원'}</dd><dt>금액</dt><dd><b>${owon(amt)}원</b></dd></dl>${hotTxt}
     ${OMOCK() ? '<p class="k" style="margin:8px 0 0">모의투자 계좌로 주문이 나가요.</p>' : ''}<div class="obtns"><button data-act="osheetx">취소</button><button class="obtn ${o.side}" data-act="osend">확인</button></div></div></div>` : ''}
+  ${o.sheet === 'pin' ? oPinSheet(o) : ''}
   ${o.sheet === 'sending' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>키움 모의계좌로 보내는 중…</h3></div></div>` : ''}
   ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}
   ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>${o.cancelled ? '주문을 취소했어요' : '모의계좌에 주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.<br>키바 대화에서 여기까지 <b style="color:var(--p-ink)">${o.taps}번</b> 눌렀어요.</p>
@@ -2671,6 +2719,7 @@ document.addEventListener('click', e => {
   if (d.wladd) { const L = S.set.watchList; if (L.length < 10 && !L.includes(d.wladd)) { L.push(d.wladd); S.set.wlNames = Object.assign({}, S.set.wlNames, { [d.wladd]: d.wlname || d.wladd }); S.rows = null; wlSave(); } render(); return; }
   if (d.dayc) { const L = S.set.days, i = L.indexOf(d.dayc); i >= 0 ? L.splice(i, 1) : L.push(d.dayc); render(); return; }
   if (d.act === 'nowtab') { S.nowTab = d.k; renderPhone(); return; }
+  if (d.opin) { oPinKey(d.opin); return; }
   if (d.order) { openOrder(d.order); return; }
   if (S.order && S.screen === 'order') {
     const o = S.order, s = A.find(o.code);
@@ -2706,7 +2755,8 @@ document.addEventListener('click', e => {
   else if (a === 'oback') { hush(); const b = S.order && S.order.back; S.order = null; if (S.listening) { S.listening = false; try { DICT && DICT.stop().catch(() => { }); } catch (x) { } } S.screen = b === 'talk' && S.talk ? 'talk' : b && b !== 'order' ? b : 'air'; render(); setTimeout(standbyOn, 300); }  // 키바로 돌아오면 다시 "키바야" 대기
   else if (a === 'oconfirm') { if (S.order.qty > 0) { S.order.sheet = 'confirm'; renderPhone(); } }
   else if (a === 'osheetx') { S.order.sheet = null; renderPhone(); }
-  else if (a === 'osend') { if (OMOCK()) oSend(); else { S.order.sheet = 'done'; renderPhone(); } }
+  else if (a === 'osend') { if (OMOCK()) oAuth(oSend); else { S.order.sheet = 'done'; renderPhone(); } }
+  else if (a === 'okeep') { OTOK.keep = !!b.checked; if (!OTOK.keep) OTOK.t = ''; }
   else if (a === 'ocancel') oCancel();
   else if (a === 'vpenroll') { if (!VP.enroll) vpEnroll(); }
   else if (a === 'vptest') { if (!(VP.test && VP.test.rec)) vpTest(); }

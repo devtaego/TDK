@@ -34,6 +34,7 @@ def _conn() -> sqlite3.Connection:
         " user_id TEXT NOT NULL, day TEXT NOT NULL, item_key TEXT NOT NULL, sent_at TEXT NOT NULL,"
         " PRIMARY KEY (user_id, day, item_key))"
     )
+    conn.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
     try:  # 예전 DB에는 점수 칸이 없다
         conn.execute("ALTER TABLE push_log ADD COLUMN score REAL NOT NULL DEFAULT 0")
     except sqlite3.OperationalError:
@@ -120,3 +121,14 @@ def claim_push(user_id: str, key: str, cap: int, score: float = 0.0, now=None) -
         conn.execute("INSERT INTO push_log (user_id, day, item_key, sent_at, score) VALUES (?, ?, ?, ?, ?)",
                      (user_id, day, key, now.isoformat(), score))
         return True
+
+
+def kv_get(k: str) -> str | None:
+    with _db() as c:
+        r = c.execute("SELECT v FROM kv WHERE k = ?", (k,)).fetchone()
+    return r[0] if r else None
+
+
+def kv_set(k: str, v: str) -> None:
+    with _db() as c:
+        c.execute("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", (k, v))

@@ -267,3 +267,28 @@ def test_briefing_watch_card(monkeypatch):
     r = asyncio.run(briefing.build_briefing("wtest", "close", mark=False))
     w = [i for i in r.items if i.kind == "watch"]
     assert w and "카카오" in w[0].speech and "한화에어로스페이스" in w[0].speech
+
+
+def test_order_pin_flow(monkeypatch):
+    from app import main, storage
+    from app.config import settings
+    monkeypatch.setattr(storage, "kv_get", lambda k, _d={}: _d.get(k))
+    store = {}
+    monkeypatch.setattr(storage, "kv_get", lambda k: store.get(k))
+    monkeypatch.setattr(storage, "kv_set", lambda k, v: store.__setitem__(k, v))
+    main._PIN.update(fails=0, lock_until=0.0, tokens={})
+    assert client.get("/v1/order/pin").json()["set"] is False
+    assert client.post("/v1/order/pin", json={"pin": "1234"}).status_code == 428
+    assert client.post("/v1/order/pin", json={"pin": "12a4", "new": True}).status_code == 422
+    assert client.post("/v1/order/pin", json={"pin": "1234", "new": True}).status_code == 200
+    assert "1234" not in str(store)  # 해시만 저장
+    assert client.post("/v1/order/pin", json={"pin": "9999", "new": True}).status_code == 409
+    for i in range(4):
+        assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 403
+    assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 423
+    assert client.post("/v1/order/pin", json={"pin": "1234"}).status_code == 423  # 잠금 중엔 맞아도 거절
+    main._PIN.update(fails=0, lock_until=0.0)
+    tok = client.post("/v1/order/pin", json={"pin": "1234"}).json()["token"]
+    assert main._order_token_ok(tok) and not main._order_token_ok("nope")
+    monkeypatch.setattr(type(settings), "order_ready", property(lambda self: True))
+    assert client.post("/v1/order", json={"code": "005930", "side": "buy", "qty": 1}).status_code == 403
