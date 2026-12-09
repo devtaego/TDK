@@ -288,8 +288,20 @@ def test_order_pin_flow(monkeypatch):
     assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 423
     assert client.post("/v1/order/pin", json={"pin": "1234"}).status_code == 423  # 잠금 중엔 맞아도 거절
     assert not main._order_token_ok(next(iter(main._PIN["tokens"]), "x"))  # 잠기면 토큰도 무효
-    main._PIN.update(fails=0, lock_until=0.0)
+    assert client.post("/v1/admin/order-unlock").json()["ok"]
     tok = client.post("/v1/order/pin", json={"pin": "1234"}).json()["token"]
     assert main._order_token_ok(tok) and not main._order_token_ok("nope")
     monkeypatch.setattr(type(settings), "order_ready", property(lambda self: True))
     assert client.post("/v1/order", json={"code": "005930", "side": "buy", "qty": 1}).status_code == 403
+
+
+def test_admin_pin_reset(monkeypatch):
+    from app import main, storage
+    store = {}
+    monkeypatch.setattr(storage, "kv_get", lambda k: store.get(k))
+    monkeypatch.setattr(storage, "kv_set", lambda k, v: store.__setitem__(k, v))
+    main._PIN.update(fails=0, lock_until=0.0, tokens={})
+    client.post("/v1/order/pin", json={"pin": "0000", "new_pin": "4321"})
+    assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 403
+    assert client.post("/v1/admin/order-pin-reset").json()["ok"]
+    assert client.post("/v1/order/pin", json={"pin": "0000"}).status_code == 200

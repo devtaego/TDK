@@ -575,6 +575,23 @@ async def order_pin(req: PinReq):
 # (틀림·토큰 없음은 403: 401은 웹이 접속 코드를 다시 묻는 데 씀)
 
 
+@app.post("/v1/admin/order-unlock", dependencies=[Depends(auth)])
+async def admin_order_unlock():
+    """시연 관리자: 주문 비밀번호 10분 잠금을 바로 풂 (틀린 횟수도 0으로)."""
+    _PIN.update(fails=0, lock_until=0.0)
+    return {"ok": True}
+
+
+@app.post("/v1/admin/order-pin-reset", dependencies=[Depends(auth)])
+async def admin_order_pin_reset():
+    """시연 관리자: 주문 비밀번호를 기본 0000으로 되돌리고 잠금·토큰을 비움."""
+    salt = secrets.token_hex(8)
+    storage.kv_set("order_pin", salt + ":" + _pin_hash(DEFAULT_PIN, salt))
+    storage.kv_set("order_pin_default", "1")
+    _PIN.update(fails=0, lock_until=0.0, tokens={})
+    return {"ok": True}
+
+
 def _order_token_ok(tok: str) -> bool:
     if time.time() < _PIN["lock_until"]:  # 잠금 중엔 어떤 주문·취소도 받지 않음
         return False

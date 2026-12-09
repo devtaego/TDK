@@ -1958,6 +1958,7 @@ function scrSetupEz() {
   ${row('spk', '읽어 주는 속도', rn, 'data-act="ezrate"')}
   ${row('bell', '알림 설정', S.set.alertOn ? '중요한 변화만 알림' : '꺼짐', 'data-opt="alertOn"')}
   ${row('watch', '워치 사용 안내', 'Apple Watch에서 말하기', 'data-act="ssub" data-sub="device"')}
+  ${adminCard()}
   ${S.note ? `<div class="kinfo" role="status">${ki('info', 15)}${esc(S.note)}</div>` : ''}
   </div><div class="ezdock"><button class="ezbar" data-act="talknow">${ki('mic', 24)} 말하기</button></div>`;
 }
@@ -1981,6 +1982,33 @@ function scrTalkEz() {
   <span class="ezmic big">${ki(ic, 44)}</span><h1 class="ezst" aria-live="polite">${h}</h1>
   <div class="card ezcard" aria-live="polite">${card}</div>
   <div class="ezfoot">${b1}${b2}</div></div>`;
+}
+// 설정 맨 아래 '관리자 (시연용)': 시연 중 막히는 상황을 바로 푸는 버튼들. 접혀 있고, 서버 쪽은 접속 코드(API_TOKEN)가 있어야 동작
+function adminCard() {
+  const b = (act, t, d, extra) => `<button class="kadm${act === 'admunlock' && oLockLeft() ? ' on' : ''}" data-act="${act}"${extra || ''}><b>${t}</b><small>${d}</small></button>`;
+  const lk = oLockLeft();
+  return `<details class="kmore kadmin"${S.admOpen ? ' open' : ''}><summary data-act="admtoggle"><span class="kmorep">관리자 (시연용) ${ki('cd', 16)}</span><span class="kmorec">관리자 접기 ${ki('cd', 16)}</span></summary>
+  <div class="ksec">주문</div><div class="kadmg">
+    ${b('admunlock', '주문 잠금 풀기', lk ? `지금 잠김 · ${Math.ceil(lk / 60000)}분 남음` : '비밀번호 5번 틀린 10분 잠금 해제')}
+    ${b('admpin', '주문 비밀번호 0000으로', '바꾼 번호를 기본값으로 되돌려요')}
+    ${b('admtok', '주문 인증 다시 묻기', '5분 유지 중인 인증을 지금 끝내요')}
+  </div>
+  <div class="ksec">브리핑·알림</div><div class="kadmg">
+    ${[['morning', '아침'], ['lunch', '점심'], ['evening', '퇴근길'], ['night', '취침 전']].filter(([k]) => SL[k]).map(([k, n]) => b('admbrief', n + ' 브리핑 듣기', '시간과 상관없이 바로', ` data-k="${k}"`)).join('')}
+    ${b('admredeliver', '브리핑 처음부터 다시', '오늘 이미 들은 소식도 다시 넣어요')}
+    ${b('demoalert', '시연용 알림 보내기', '큰 움직임 알림을 바로 띄워요')}
+  </div>
+  <div class="ksec">음성·화면</div><div class="kadmg">
+    ${NATIVE && window.KIBA_APPV >= 4 ? b('admwake', '“키바야” 모델 다시 받기', '서버의 최신 호출어 모델로') : ''}
+    ${b('admsilent', S.silent ? '무음 모드 해제(시연)' : '무음 모드 흉내', '무음 스위치 없이 동작 확인')}
+    ${b('admhealth', '서버 상태 보기', API.on ? '연결됨 · ' + admSrc(API.src) : '서버 연결 안 됨')}
+    ${b('admreload', '화면 새로 고침', '최신 화면을 다시 불러와요')}
+  </div>
+  </details>`;
+}
+const admSrc = sr => [sr.kiwoom === 'real' ? '키움 실시세' : '시세 없음', sr.order === 'mock' ? '모의투자' : sr.order === 'real' ? '실전(주문 막힘)' : '주문 꺼짐', sr.tts && sr.tts !== 'none' ? '서버 목소리' : '기기 목소리'].join(' · ');
+async function admPost(url, ok) {
+  try { const r = await apiFetch(url, { method: 'POST' }); kToast(r.ok ? ok : '서버가 거절했어요 (' + r.status + ')'); return r.ok; } catch (e) { kToast('서버에 연결하지 못했어요'); return false; }
 }
 function tg(on, attr, val) { return `<button class="tg ${on ? 'on' : ''}" data-${attr}="${val}" role="switch" aria-checked="${on}"></button>`; }
 function scrSetup() {
@@ -2035,6 +2063,7 @@ function scrSetup() {
   <div class="card">${row('대화 기록', '이 기기에만 저장 · 최근 50개 · ' + PAST_DAYS + '일 뒤 자동 삭제', `<button class="btn g" data-act="${S.delAsk === 'all' ? 'delyes' : 'delall'}" style="height:44px;font-size:14px">${S.delAsk === 'all' ? '정말 삭제' : '전체 삭제'}</button>`)}</div>
   ${DIAG_TXT ? `<div class="card"><div class="k" style="margin-bottom:6px">최근 받아쓰기 원문 (호출어 빼기 전 · 이 기기에만)</div>${(S.rawLog || []).length ? S.rawLog.map(r => `<div style="font-size:14px;padding:3px 0">“${esc(r)}”</div>`).join('') : '<div class="k">아직 없어요</div>'}</div>` : ''}
   </details>
+  ${adminCard()}
   ${S.note ? `<div class="kinfo" role="status">${ki('info', 15)}${esc(S.note)}</div>` : ''}
   </div>${S.pinS ? `<div class="kpinwrap">${pinSheet()}</div>` : ''}`;
 }
@@ -2788,6 +2817,16 @@ document.addEventListener('click', e => {
   else if (a === 'ezrate') { const R = [0.85, 1.0, 1.15], i = R.findIndex(r => Math.abs(r - S.set.rate) < 0.08); S.set.rate = R[(i + 1) % R.length]; render(); }
   else if (a === 'snooze') { const k = S.ring; stopRing(); S.ring = null; S.screen = 'air'; S.note = '10분 뒤에 다시 알려 드릴게요.'; render(); setTimeout(() => { if (!S.talk && !S.ring) { S.ring = k; S.screen = 'call'; startRing(); render(); } }, 600000); }
   else if (a === 'demoalert') { demoAlert(); }
+  else if (a === 'admtoggle') { S.admOpen = !S.admOpen; }
+  else if (a === 'admunlock') { S.orderLock = 0; try { localStorage.removeItem('kiba-olock'); } catch (e) { } (API.on ? admPost('/v1/admin/order-unlock', '주문 잠금을 풀었어요') : Promise.resolve(kToast('주문 잠금을 풀었어요'))).then(() => render()); }
+  else if (a === 'admpin') { OTOK.t = ''; admPost('/v1/admin/order-pin-reset', '주문 비밀번호를 0000으로 되돌렸어요').then(ok => { if (ok) { S.pinDefault = true; S.orderLock = 0; try { localStorage.removeItem('kiba-olock'); } catch (e) { } } render(); }); }
+  else if (a === 'admtok') { OTOK.t = ''; OTOK.exp = 0; kToast('다음 주문부터 다시 인증해요'); }
+  else if (a === 'admbrief') { startBrief(b.dataset.k); }
+  else if (a === 'admredeliver') { admPost('/v1/users/' + API.user + '/reset-delivered', '오늘 브리핑을 처음부터 다시 만들어요').then(() => { S.rows = null; S.bHeard = {}; render(); }); }
+  else if (a === 'admwake') { try { NSTT.postMessage({ cmd: 'wake' }); kToast('호출어 모델을 다시 받는 중이에요'); } catch (e) { } }
+  else if (a === 'admsilent') { window.kibaSilent(!S.silent); kToast(S.silent ? '무음 모드로 흉내 내요' : '무음 모드를 풀었어요'); render(); }
+  else if (a === 'admhealth') { fetch('/health').then(r => r.json()).then(h => { const sr = h.sources || {}; kToast(admSrc(sr) + (h.wake_thr ? ' · 호출어 기준 ' + JSON.stringify(h.wake_thr).replace(/[{}"]/g, '') : '')); }).catch(() => kToast('서버에 연결하지 못했어요')); }
+  else if (a === 'admreload') { location.reload(); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
   else if (a === 'micbadge') { if (micOk() && S.micNoInput) { S.micNoInput = false; S.note = '마이크를 다시 켜 볼게요. 다른 앱이 마이크를 쓰고 있으면 닫아 주세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 3000); if (S.wakeOn) wakeOff(''); setTimeout(wakeOn, 300); } else if (!micOk()) { S.micGuide = NATIVE ? (micDen() ? 'deny' : 'ask') : (MICPERM === 'denied' ? 'deny' : 'ask'); render(); } else if (!S.wakeOn) wakeOn(); else { S.note = '마이크가 켜져 있어요. “키바야”라고 불러 보세요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); } }
   else if (a === 'wake') { S.wakeOn ? wakeOff('호출어 대기를 껐어요.') : wakeOn(); }
