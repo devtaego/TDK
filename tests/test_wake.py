@@ -46,7 +46,7 @@ def test_sample_saves_and_counts(wdir):
     assert r.status_code == 200 and r.json()["count"] == 1
     assert len(list((wdir / "rec" / "kibaya").glob("*.wav"))) == 1
     assert len(list((wdir / "bk" / "rec" / "kibaya").glob("*.wav"))) == 1
-    assert client.get("/v1/wake/sample").json() == {"kibaya": 1, "other": 0, "background": 0, "model": False}
+    assert client.get("/v1/wake/sample").json() == {"kibaya": 1, "other": 0, "background": 0, "owner": 0, "model": False}
 
 
 def test_sample_rejects(wdir, monkeypatch):

@@ -96,7 +96,7 @@ struct KibaWebView: UIViewRepresentable {
         cfg.userContentController.add(context.coordinator, name: "auth")  // 주문 Face ID (앱 7판)
         cfg.userContentController.add(context.coordinator, name: "tts")  // 키바 목소리 앱에서 재생 (NativeTTS)  // 아이폰 자체 음성 인식 (NativeSTT)
         // 페이지가 시작될 때 마이크 권한 상태를 알려 줌 (웹의 micOk가 이 값을 봄)
-        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=12;",
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.KIBA_MIC='\(Mic.state)';window.KIBA_SR='\(NativeSTT.state)';window.KIBA_APPV=13;",
                                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator
@@ -182,6 +182,7 @@ struct KibaWebView: UIViewRepresentable {
                 case "aec": stt.echo(o["on"] as? Bool ?? false)  // 설정 › 에코 제거 (앱 5판)
                 case "lm": stt.lm(o["on"] as? Bool ?? true, wake: o["wake"] as? Bool)  // 키바 전용 언어 모델 켜기/끄기 (앱 9판)
                 case "lmload": stt.loadLM()
+                case "clip": stt.clip(id: o["id"] as? String ?? "", sec: o["sec"] as? Double ?? 2.5)  // 내 목소리에만 반응: 깨기 전 최근 소리 (앱 13판)
                 case "pace": stt.pace(o["slow"] as? Bool ?? false)  // 편하게 듣기
                 default: stt.stop()
                 }

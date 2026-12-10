@@ -61,6 +61,8 @@ from . import budget
 async def lifespan(_app: FastAPI):
     from .services.market import warm_up
     warm = asyncio.create_task(asyncio.to_thread(warm_up))  # 종목 목록 미리 받기 (첫 질문 20초 → 바로)
+    from .spk import SPK
+    spk_task = asyncio.create_task(SPK.start())  # 내 목소리에만 반응: 화자 확인 작업자 (설치 안 됐으면 조용히 꺼짐)
 
     async def _warm_quotes():  # 잔고를 한 번 받아 두면 보유 종목 이름·시세가 바로 잡힘 (첫 시세 질문 4~6초 → 즉시)
         n = 0
@@ -98,6 +100,8 @@ async def lifespan(_app: FastAPI):
     wq = asyncio.create_task(_warm_quotes())
     wp = asyncio.create_task(_warm_prices())
     yield
+    spk_task.cancel()
+    await SPK.stop()
     warm.cancel()
     wq.cancel()
     wp.cancel()
@@ -169,6 +173,15 @@ def _wake_thr() -> dict | None:
         return None
 
 
+def _spk_brief() -> dict | None:
+    """내 목소리에만 반응: 웹이 깨기 전 확인을 할지 (작업자 준비 + 등록 완료일 때만 ready)."""
+    try:
+        from .spk import SPK, conf
+        return {"on": conf()["on"], "ready": SPK.state == "ready" and SPK.owner is not None, "worker": SPK.state}
+    except Exception:
+        return None
+
+
 def _diag_text() -> bool:
     return os.getenv("KIBA_DIAG_TEXT") == "1" or settings.kiba_diag_text
 
@@ -185,6 +198,7 @@ async def health():
         "ui": ui_version(),
         "wake_model": (WAKE_DIR / "KibaWake.mlmodel").is_file(),
         "wake_thr": _wake_thr(),
+        "spk": _spk_brief(),
         "diag_text": _diag_text(),
         "disk_free_gb": round(__import__("shutil").disk_usage(str(WAKE_DIR.parent if WAKE_DIR.parent.exists() else ".")).free / 1e9, 1),  # 12/9 맥 저장 공간이 꽉 차 호출어 모델·로그가 멈춘 일
         "factcheck": _factcheck_stats(),  # 오너가 동의한 시험 동안만: 앱 진단 로그에 들은 말 글자를 남김
@@ -410,7 +424,7 @@ async def asr_summary(run: str | None = None):
 
 
 WAKE_DIR = Path(__file__).resolve().parent.parent / "data" / "wake"
-WAKE_LABELS = ("kibaya", "other", "background")
+WAKE_LABELS = ("kibaya", "other", "background", "owner")  # owner: 내 목소리 등록용 (내 목소리에만 반응, app/spk.py)
 
 
 @app.get("/v1/wake/model", dependencies=[Depends(auth)])
@@ -472,7 +486,7 @@ async def wake_sample(request: Request, label: str = "kibaya"):
     if not settings.wake_rec:
         raise HTTPException(status_code=403, detail="호출어 녹음이 꺼져 있어요")
     if label not in WAKE_LABELS:
-        raise HTTPException(status_code=400, detail="label은 kibaya·other·background")
+        raise HTTPException(status_code=400, detail="label은 kibaya·other·background·owner")
     body = await request.body()
     if not body or len(body) > 520_000 or body[:4] != b"RIFF":
         raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
@@ -487,13 +501,39 @@ async def wake_sample(request: Request, label: str = "kibaya"):
             (bk / name).write_bytes(body)
         except OSError:
             pass
-    return {"ok": True, "label": label, "count": sum(1 for _ in d.glob("*.wav"))}
+    n = sum(1 for _ in d.glob("*.wav"))
+    if label == "owner":  # 내 목소리 등록: 다섯 개가 넘으면 바로 다시 등록 (다음 '키바야'부터 적용)
+        from .spk import SPK, MIN_OWNER
+        if n >= MIN_OWNER and SPK.state == "ready":
+            asyncio.create_task(SPK.enroll())
+    return {"ok": True, "label": label, "count": n}
 
 
 @app.get("/v1/wake/sample", dependencies=[Depends(auth)])
 async def wake_counts():
     """녹음한 개수 (설정 화면 표시용)."""
     return {lb: sum(1 for _ in (WAKE_DIR / "rec" / lb).glob("*.wav")) for lb in WAKE_LABELS} | {"model": (WAKE_DIR / "KibaWake.mlmodel").is_file()}
+
+
+@app.post("/v1/wake/verify", dependencies=[Depends(auth)])
+async def wake_verify(request: Request):
+    """내 목소리에만 반응: '키바야'로 깨기 직전의 최근 2~3초 소리(16kHz WAV)가 등록한 목소리인지.
+    {"ok": bool, "score", "thr"} · 준비 전·등록 전·늦으면 {"ok": true, "skipped": 이유} (막지 않음). 소리는 저장하지 않는다."""
+    from .spk import SPK
+    body = await request.body()
+    if not body or len(body) > 200_000 or body[:4] != b"RIFF":
+        raise HTTPException(status_code=400, detail="16kHz WAV만 받아요")
+    try:
+        return await asyncio.wait_for(SPK.verify(body), timeout=1.5)
+    except asyncio.TimeoutError:
+        return {"ok": True, "skipped": "timeout"}
+
+
+@app.get("/v1/wake/verify", dependencies=[Depends(auth)])
+async def wake_verify_status():
+    """화자 확인 상태 (설정 화면·맥 점검용): 작업자 상태, 등록 녹음 수, 기준값, 마지막 점수."""
+    from .spk import SPK
+    return SPK.status()
 
 
 def _diag_wav(body: bytes) -> None:

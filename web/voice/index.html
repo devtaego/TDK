@@ -1964,7 +1964,7 @@ function healthRetry() { if (healthRetry.t || location.protocol.indexOf('http') 
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); healthRetry(); return; }
-    API.on = true; API.src = h.sources || {}; try { localStorage.setItem('kiba-eleven', /^eleven/.test(API.src.tts || '') ? '1' : '0'); } catch (e) { } if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); if (h.diag_text) DIAG_TXT = true; API.ui = h.ui || ''; API.bud = h.budget || null; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
+    API.on = true; API.src = h.sources || {}; try { localStorage.setItem('kiba-eleven', /^eleven/.test(API.src.tts || '') ? '1' : '0'); } catch (e) { } if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); API.spk = h.spk || null; if (h.diag_text) DIAG_TXT = true; API.ui = h.ui || ''; API.bud = h.budget || null; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
     if (/^eleven/.test(API.src.tts || '')) { try { const v = localStorage.getItem('kiba-ev'); if (v) S.set.voice = v; } catch (e) { } fetch('/v1/tts/voices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.voices) { API.evs = j.voices; API.evDef = j.default; if (S.screen === 'setup') render(); } }).catch(() => { }); }
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 1500); }  // 아이폰 앱: 아이폰 자체 음성 인식
@@ -2471,6 +2471,40 @@ function vpCard() {
   return `<div class="card"><h3>내 목소리만 알아듣기</h3><div class="k" style="margin-bottom:6px">“키바야, 오늘 수익률 어때?”를 세 번 말하면 목소리 특징을 숫자로만 이 기기에 저장해요. 녹음 파일은 저장하지 않아요. 주변 사람이나 TV 소리에 반응하지 않게 하는 용도이고, 본인 인증이나 주문 확인에는 쓰지 않아요.</div>${body}</div>`;
 }
 
+// ---------- 내 목소리에만 반응 (12/10, 앱 13판 + 맥 서버 화자 확인): 대기 중 '키바야'로 깨기 직전, 앱이 최근 2.5초 소리를 넘기면
+// 서버(/v1/wake/verify, speechbrain ECAPA)가 설정 › 호출어 녹음 › '내 목소리 등록'으로 등록한 목소리인지 가름. 다른 사람이면 깨지 않음.
+// 늦거나(1.2초) 실패하거나 서버 준비 전이면 막지 않음 (시연 중 아예 안 깨는 일은 없게). 말하는 중 끊기·말하기 버튼·글자 질문은 그대로.
+const SPKC = { pend: null, n: 0 };
+try { S.set.spkOnly = localStorage.getItem('kiba-spk') !== '0'; } catch (e) { S.set.spkOnly = true; }
+function spkOn() { return !!(NSTT && window.KIBA_APPV >= 13 && API.on && API.spk && API.spk.ready && API.spk.on !== false && S.set.spkOnly !== false); }
+function spkGate(go, why) {
+  if (S.spkPass || !spkOn()) { go(); return; }
+  if (Date.now() - (SPKC.rejAt || 0) < 2000) return;  // 방금 다른 목소리로 막은 같은 말의 이어지는 조각
+  const P = SPKC.pend;
+  if (P && Date.now() - P.at < 2500) { P.go = go; return; }  // 확인하는 동안 들어온 같은 호출: 가장 최근 것으로
+  const id = 'k' + (++SPKC.n), at = Date.now(), me = { id, at, go, why };
+  SPKC.pend = me;
+  const done = (ok, info) => {
+    if (SPKC.pend !== me) return; SPKC.pend = null; clearTimeout(me.tm);
+    diag('spk ' + (ok ? 'ok' : 'reject') + ' ' + why + ' ' + info + ' ' + (Date.now() - at) + 'ms');
+    if (!ok) { S.spkRej = (S.spkRej || 0) + 1; SPKC.rejAt = Date.now(); wbuf = ''; vpReject(); return; }
+    S.spkPass = true; try { me.go(); } finally { S.spkPass = false; }
+  };
+  me.done = done;
+  me.tm = setTimeout(() => done(true, 'timeout'), 1200);
+  try { NSTT.postMessage({ cmd: 'clip', id, sec: 2.5 }); } catch (e) { done(true, 'noclip'); }
+}
+function spkClip(o) {
+  const P = SPKC.pend; if (!P || P.id !== o.id || !P.done) return;
+  let bin; try { bin = Uint8Array.from(atob(o.wav || ''), c => c.charCodeAt(0)); } catch (e) { P.done(true, 'badwav'); return; }
+  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 1100);
+  fetch('/v1/wake/verify', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'audio/wav' }), body: bin, signal: ctl.signal })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => { if (j && j.score != null) S.spkLast = { s: j.score, thr: j.thr, ok: j.ok !== false, at: Date.now() }; P.done(!j || j.ok !== false, j ? (j.skipped ? 'skip=' + j.skipped : 's=' + (+j.score).toFixed(2) + '/' + j.thr) : 'http'); })
+    .catch(() => P.done(true, 'err'));
+}
+function spkRefresh() { if (!API.on) return; fetch('/health').then(r => r.ok ? r.json() : null).then(h => { if (h) { API.spk = h.spk || null; if (S.screen === 'setup') render(); } }).catch(() => { }); fetch('/v1/wake/verify', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j) { S.spkSt = j; if (S.screen === 'setup') render(); } }).catch(() => { }); }
+
 // ---------- 말로 끼어들기: 키바가 말하는 동안에도 받아쓰기를 계속 켜 두고,
 // 들린 말이 키바가 지금 읽는 문장(스피커 울림)과 다르면 사용자가 말한 걸로 보고 멈춘 뒤 그 말을 그대로 질문으로 받음
 let brec = null;
@@ -2551,15 +2585,21 @@ function contHear(text, fin) {
     const q = speechWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
     if (mwActive() && strongWake(text) == null && !mwFuse(text)) return;  // 호출어 모델이 돌면 받아쓰기는 '키바야'가 그대로 적힌 경우만 (비슷한 말 '기분이야·피바다'로 혼자 켜지던 것)
     if (!voiceOk()) { if (fin) vpReject(); return; }
-    diag('ns wake ' + (strongWake(text) != null ? 'exact' : 'jamo') + (fin ? ' final' : ' partial') + (q ? ' +q' : ''));
-    S.wakeAt = Date.now(); contShow(text);
-    if (S.ring) { accept(); if (S.talk) kibaBarge(q, fin); return; }
-    openTalk(null); S.screen = 'talk'; S.noti = null; kibaBarge(q, fin); return;
+    const act = () => {
+      diag('ns wake ' + (strongWake(text) != null ? 'exact' : 'jamo') + (fin ? ' final' : ' partial') + (q ? ' +q' : ''));
+      S.wakeAt = Date.now(); contShow(text);
+      if (S.ring) { accept(); if (S.talk) kibaBarge(q, fin); return; }
+      if (S.talk) { kibaBarge(q, fin); return; }  // 확인하는 사이 대화가 열렸으면 그 대화로
+      openTalk(null); S.screen = 'talk'; S.noti = null; kibaBarge(q, fin);
+    };
+    if (!S.spkPass && spkOn()) { spkGate(() => { if (!S.listening && !S.awake) act(); }, 'cont'); return; }  // 내 목소리에만 반응
+    act(); return;
   }
   if (!(S.speaking || T.playing || Date.now() - (S.spokeAt || 0) < 400)) {  // 답이 끝난 뒤 조용할 때·끊고 8초 지난 뒤에도 '키바야'는 받음
     const q = speechWake(text); if (q == null || Date.now() - (S.wakeAt || 0) < 1500) return;
     if (mwActive() && strongWake(text) == null && !mwFuse(text)) return;
     contShow(text); if (!voiceOk()) { if (fin) vpReject(); return; }
+    if (!S.spkPass && spkOn()) { spkGate(() => { if (S.listening || S.awake || !S.talk) return; S.wakeAt = Date.now(); kibaBarge(q, fin); }, 'cont2'); return; }  // 내 목소리에만 반응
     S.wakeAt = Date.now(); kibaBarge(q, fin); return;
   }
   contShow(text);
@@ -2637,6 +2677,7 @@ function modelWake(c) {
   mwFire(c, talking);
 }
 function mwFire(c, talking) {
+  if (!talking && !whTalking() && !S.spkPass) { spkGate(() => mwFire(c, talking), 'model'); return; }  // 대기 중: 등록한 목소리인지 먼저
   diag('ns wake model c=' + c.toFixed(2) + (talking ? ' talk' : ''));
   if (whTalking()) { S.wakeAt = Date.now(); kibaBarge('', false); if (!S.contOn) standbyOn(); else contEnsure(); return; }
   S.mwKeep = true;
@@ -2661,13 +2702,13 @@ function mwHold() {
 const WREC_OTHER = ['키보드', '기분이야', '기다려', '키위야', '피바다', '이봐요', '키바가 뭐야', '삼성전자 얼마야', '비바', '기억나', '잘 봐야 해', '가방 어디 있어', '키움증권', '오늘 날씨 어때', '키바예요'];
 function wrecStart(label) {
   if (!NSTT || !(window.KIBA_APPV >= 4)) { S.note = '앱을 새로 설치하면 녹음할 수 있어요.'; render(); return; }
-  hush(); S.wrec = { label, n: 0, goal: label === 'kibaya' ? 30 : 15, heard: '', fail: 0 };
+  hush(); S.wrec = { label, n: 0, goal: label === 'kibaya' ? 30 : label === 'owner' ? 10 : 15, heard: '', fail: 0 };
   try { NSTT.postMessage({ cmd: 'rec', on: true }); } catch (e) { }
   if (!S.contOn && !S.wakeOn) contStart(); else if (DICT && DICT.kick) DICT.kick();
   render();
 }
-function wrecStop() { S.wrec = null; try { NSTT && NSTT.postMessage({ cmd: 'rec', on: false }); } catch (e) { } wrecCount(); render(); }
-function wrecCount() { if (!API.on) return; fetch('/v1/wake/sample', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j) { S.wrecN = j; if (S.ssub === 'wake') render(); } }).catch(() => { }); }
+function wrecStop() { S.wrec = null; try { NSTT && NSTT.postMessage({ cmd: 'rec', on: false }); } catch (e) { } wrecCount(); spkRefresh(); render(); }
+function wrecCount() { if (!API.on) return; if (!S.spkSt) spkRefresh(); fetch('/v1/wake/sample', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j) { S.wrecN = j; if (S.ssub === 'wake') render(); } }).catch(() => { }); }
 function wrecTake(o) {
   const W = S.wrec; if (!W || !o.wav) return;
   let bin; try { bin = Uint8Array.from(atob(o.wav), c => c.charCodeAt(0)); } catch (e) { return; }
@@ -2675,18 +2716,27 @@ function wrecTake(o) {
   fetch('/v1/wake/sample?label=' + W.label, { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'audio/wav' }), body: bin })
     .then(r => r.ok ? r.json() : Promise.reject(r.status)).then(() => {
       if (S.wrec !== W) return; W.n++; try { window.webkit.messageHandlers.haptic.postMessage('light'); } catch (e) { }
-      if (W.n >= W.goal) { S.note = W.label === 'kibaya' ? '“키바야” 녹음을 마쳤어요. 이어서 다른 말도 녹음해 주세요.' : '녹음을 마쳤어요. 고마워요!'; wrecStop(); return; }
+      if (W.n >= W.goal) { if (W.label === 'owner') setTimeout(spkRefresh, 4000); S.note = W.label === 'owner' ? '내 목소리를 등록했어요. 이제 대기 중 “키바야”는 이 목소리에만 반응해요.' : W.label === 'kibaya' ? '“키바야” 녹음을 마쳤어요. 이어서 다른 말도 녹음해 주세요.' : '녹음을 마쳤어요. 고마워요!'; wrecStop(); return; }
       renderPhone();
     }).catch(() => { if (S.wrec === W) { W.fail++; renderPhone(); } });
 }
+function spkCard(N) {
+  const st = S.spkSt || {}, own = N.owner || st.owner_n || 0, ready = !!(API.spk && API.spk.ready), L = S.spkLast;
+  const app13 = NSTT && window.KIBA_APPV >= 13;
+  const state = !app13 ? '앱을 새로 설치하면 켜져요' : ready ? (S.set.spkOnly !== false ? '켜짐 · 등록한 목소리에만 깨요' : '꺼짐 · 누구 목소리든 깨요') : own >= (st.min_owner || 5) ? '서버 준비 중 · 준비 전엔 누구 목소리든 깨요' : '등록 전 · 아래 버튼으로 10번 녹음해 주세요';
+  return `<div class="card"><b style="font-size:18px;font-weight:800">내 목소리에만 반응</b><div class="k" style="margin-top:6px">내 목소리로 “키바야”를 10번 녹음하면, 대기 중엔 등록한 목소리로 부를 때만 키바가 깨요. 옆 사람이 “키바야”라고 해도 반응하지 않아요. 녹음은 키바 서버(맥)에만 저장해요.</div>
+  <div class="row" style="margin-top:10px"><span>${esc(state)}<br><span class="k">등록 녹음 ${own}번${L ? ' · 마지막 확인 ' + (L.ok ? '통과' : '다른 목소리') + ' ' + Math.round(L.s * 100) + '점 (기준 ' + Math.round((L.thr || 0) * 100) + ')' : ''}${S.spkRej ? ' · 막은 호출 ' + S.spkRej + '번' : ''}</span></span>${ready && app13 ? tg(S.set.spkOnly !== false, 'opt', 'spkOnly') : ''}</div>
+  <button class="kbtn${own ? ' w' : ''}" data-act="wrec" data-lb="owner" style="width:100%;margin-top:10px">${own ? '내 목소리 더 등록하기 (10번)' : '내 목소리 등록하기 (“키바야” 10번)'}</button></div>`;
+}
 function scrWakeRec() {
   const W = S.wrec, N = S.wrecN || {}, k = N.kibaya || 0, o = N.other || 0;
-  const tip = W ? (W.label === 'background' ? 'TV나 옆 사람 대화처럼 평소 주변 소리를 틀어 두세요. 말소리가 잡힐 때마다 저장돼요. “키바야”는 말하지 마세요.' : W.label === 'kibaya' ? '“키바야”라고 한 번 말하고 1초 쉬어 주세요. 거리와 목소리 크기를 조금씩 바꾸면 더 좋아요.' : `아래 말을 한 번 읽고 1초 쉬어 주세요.`) : '';
-  const say = W ? (W.label === 'background' ? '주변 소리 듣는 중' : W.label === 'kibaya' ? '키바야' : WREC_OTHER[W.n % WREC_OTHER.length]) : '';
+  const tip = W ? (W.label === 'background' ? 'TV나 옆 사람 대화처럼 평소 주변 소리를 틀어 두세요. 말소리가 잡힐 때마다 저장돼요. “키바야”는 말하지 마세요.' : W.label === 'owner' ? '평소 키바를 부르듯 “키바야”라고 한 번 말하고 1초 쉬어 주세요. 주변에 다른 사람 말소리가 없을 때 해 주세요.' : W.label === 'kibaya' ? '“키바야”라고 한 번 말하고 1초 쉬어 주세요. 거리와 목소리 크기를 조금씩 바꾸면 더 좋아요.' : `아래 말을 한 번 읽고 1초 쉬어 주세요.`) : '';
+  const say = W ? (W.label === 'background' ? '주변 소리 듣는 중' : W.label === 'kibaya' || W.label === 'owner' ? '키바야' : WREC_OTHER[W.n % WREC_OTHER.length]) : '';
   return sb() + `<div class="body set kpad">${kbHead('setup', 'air')}
   <div class="ksec">“키바야” 목소리 녹음</div>
   <div class="card"><b style="font-size:18px;font-weight:800">내 목소리로 더 잘 알아듣게</b><div class="k" style="margin-top:6px">“키바야” 30번, 비슷한 다른 말 15번을 녹음하면 키바가 부르는 소리를 더 정확하게 알아들어요. 녹음한 소리는 키바 서버(맥)에만 저장하고, 호출어 학습에만 써요.</div>
   <div class="row" style="margin-top:10px"><span>지금까지<br><span class="k">“키바야” ${k}번 · 다른 말 ${o}번${N.background ? ' · 주변 소리 ' + N.background + '번' : ''}${N.model ? ' · 전용 모델 있음' : ''}</span></span></div></div>
+  ${W ? '' : spkCard(N)}
   ${W ? `<div class="card" aria-live="polite" style="text-align:center"><div class="k">${esc(tip)}</div><div style="font-size:34px;font-weight:800;margin:14px 0 6px">${esc(say)}</div><div style="font-size:18px;font-weight:700;font-variant-numeric:tabular-nums">${W.n} / ${W.goal}</div><div class="k" style="margin-top:6px;min-height:20px">${W.heard ? '들은 말: ' + esc(W.heard) : '듣고 있어요…'}${W.fail ? ' · 저장 실패 ' + W.fail + '번' : ''}</div></div>
   <button class="kbtn w" data-act="wrecstop" style="width:100%">녹음 멈추기</button>`
     : `<button class="kbtn" data-act="wrec" data-lb="kibaya" style="width:100%">“키바야” 녹음 시작</button><button class="kbtn w" data-act="wrec" data-lb="other" style="width:100%;margin-top:10px">다른 말 녹음 시작</button><button class="kbtn w" data-act="wrec" data-lb="background" style="width:100%;margin-top:10px">주변 소리 녹음 시작 (TV·옆 사람 말소리)</button>`}
@@ -2858,6 +2908,7 @@ function nativeDict() {
       if (/wake model fail/.test(o.text) && (S.mwRetry || 0) < 5) { S.mwRetry = (S.mwRetry || 0) + 1; setTimeout(() => { try { diag('ns wake model retry ' + S.mwRetry); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 30000); }
       return;
     }
+    if (o.type === 'clip') { spkClip(o); return; }  // 내 목소리에만 반응: 앱이 넘긴 최근 소리 (앱 13판)
     // 말소리 증거: 받아쓰기가 글자를 적은 시각. solo 대기 중이었으면 지금 깸 (잡음만으론 글자가 안 나옴)
     if ((o.type === 'partial' || o.type === 'final') && /[가-힣A-Za-z]/.test(o.text || '')) {
       S.heardAt = Date.now();
@@ -3080,6 +3131,7 @@ function wakeHear(text, fin) {
     if (!S.mwKeep && mwActive() && strongWake(cur) == null && !mwFuse(cur)) { if (fin) wbuf = cur.slice(-40); return; }  // 호출어 모델이 돌면 받아쓰기는 '키바야'가 그대로 적힌 경우만
     if (noisy() && !fin) return;
     if (!voiceOk()) { if (fin) { wbuf = ''; vpReject(); } return; }
+    if (!S.spkPass && spkOn()) { const rr = fin ? r : '', cl = cur.length; spkGate(() => { if (S.awake || S.listening) return; wakeHit(rr); if (!fin) S.wakePartialSkip = cl; }, 'text'); if (fin) wbuf = ''; return; }
     wakeHit(fin ? r : ''); if (!fin) S.wakePartialSkip = cur.length; return;
   }
   const cmd = dropWake(wakeRest(cur) != null ? wakeRest(cur) : cur);
@@ -4859,7 +4911,7 @@ document.addEventListener('click', e => {
   if (d.act === 'alesave' && S.alEdit) { const e = S.alEdit, al = S.set.alarms[e.k]; al.t = e.t; al.days = e.days.slice(); al.call = e.call; al.snooze = e.snooze; al.on = true; S.alEdit = null; S.note = SL[e.k].label + ' 알람을 ' + e.t + '로 저장했어요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; try { localStorage.setItem('kiba-info', JSON.stringify(S.set.info)); } catch (x) { } uiSave(); render(); return; }
-  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'aec') { try { localStorage.setItem('kiba-aec', S.set.aec ? '1' : '0'); } catch (x) { } } if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
+  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'aec') { try { localStorage.setItem('kiba-aec', S.set.aec ? '1' : '0'); } catch (x) { } } if (d.opt === 'spkOnly') { try { localStorage.setItem('kiba-spk', S.set.spkOnly ? '1' : '0'); } catch (x) { } } if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
   if (d.act === 'wledit') { S.wlEdit = !S.wlEdit; render(); return; }
   if (d.hx) { S.hx = S.hx === d.hx ? null : d.hx; render(); return; }
   if (d.pvs) { playOne(d.pvs); return; }

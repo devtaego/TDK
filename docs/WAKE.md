@@ -138,3 +138,13 @@
 - make_data --rec-holdout-new N: r2 교체 시각(--rec-new-after, 기본 2026-12-09 19:49) 뒤에 저장된(파일 수정 시각) data/wake/rec/kibaya 녹음 중 N개를 학습에서 빼고 auto/fixed/test_owner_new로. 한 번 고르면 그 파일 그대로 계속(녹음이 늘어도 새지 않음).
 - auto_loop: --rec-holdout-new N을 make_data로 넘김. 채점은 test_owner_new가 있으면 그것(+ test_owner_new_noisy, SNR 0·5·10 × 2)으로, 없으면 예전 test_owner. app{}에 owner_set·owner_n 기록. 시험셋이 바뀌면 지금 모델도 새 시험으로 다시 채점한 뒤 비교.
 - 새 녹음이 적으면(예: 10개 미만) 비교가 흔들리니 N은 녹음 수의 절반 이하로. 녹음 파일은 커밋·삭제하지 않음.
+
+## 12/10 18시 — 내 목소리에만 반응 (화자 확인, 앱 13판)
+- 이유: 발표장에서 심사위원·다른 사람이 "키바야"라고 해도 깨면 안 됨(사용자 요청). 호출어 모델만으로는 사람을 못 가름.
+- 흐름: 대기 중 '키바야'로 깨기 직전(모델 pair·solo, 받아쓰기 '키바야' 모두) 웹이 앱에 clip 요청 → 앱이 최근 2.5초 소리(16kHz WAV, 메모리 3초 링)를 넘김 → POST /v1/wake/verify → 서버가 speechbrain ECAPA(spkrec-ecapa-voxceleb) 목소리 특징과 등록 목소리 평균의 코사인 점수 ≥ 기준값이면 깸. 아니면 "등록한 목소리가 아니라서 반응하지 않았어요" (diag 'spk reject ... s=0.xx/thr').
+- 막지 않는 경우(fail-open): 앱 12판 이하, 서버 작업자 준비 전·설치 안 됨, 등록 녹음 5개 미만, 1.2초 안에 답 없음, 오류. 시연 중 아예 안 깨는 일은 없게.
+- 그대로 두는 것: 키바가 말하는 중 '키바야' 끊기, 듣는 중 다시 듣기, 말하기 버튼, 글자 질문.
+- 등록: 설정 › "키바야" 목소리 녹음 › '내 목소리 등록하기'(10번) → data/wake/rec/owner (학습용 rec/kibaya에는 팀원 녹음이 섞일 수 있어 따로). 5개 넘으면 바로 다시 등록. 중심에서 먼(코사인 <0.35) 녹음은 등록에서 뺌. 결과 캐시 data/wake/spk_owner.json.
+- 기준값: data/wake/spk.json {"on": true, "thr": 0.30}. tools/wake/spk_eval.py가 본인 녹음 leave-one-out으로 본인 통과 95% 기준을 찾고 합성 목소리(data/wake/test/kibaya)·팀원 폴더(rec/team*) 통과율을 보여 줌. --write로 저장(서버가 다음 확인부터 읽음).
+- 맥 설치(한 번): `python3.12 -m venv ~/spk-venv && ~/spk-venv/bin/pip install torch torchaudio speechbrain numpy` (kws-venv의 torch를 건드리지 않게 따로). 서버는 SPK_PYTHON → ~/spk-venv → ~/kws-venv 순서로 찾음. 처음 켤 때 허깅페이스에서 모델(약 80MB)을 data/wake/cache/spkrec로 받음. 상태: GET /v1/wake/verify, /health spk.
+- 설정에 '내 목소리에만 반응' 켜고 끄기(기본 켜짐, 기기에 저장). 소리는 저장하지 않음(등록 녹음만 사용자가 직접 누를 때 저장).

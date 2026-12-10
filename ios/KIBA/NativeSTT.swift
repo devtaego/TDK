@@ -33,6 +33,8 @@ final class NativeSTT {
     private var conv: AVAudioConverter?
     private var pcm = Data()
     private let lock = NSLock()
+    // 최근 3초 소리 (앱 13판): '키바야'로 깨기 직전 웹이 달라고 하면 넘겨서 서버가 등록한 목소리인지 확인 (내 목소리에만 반응). 저장하지 않음
+    private var recent = Data()
     // '키바야' 전용 모델 (서버에서 받음, 없으면 꺼진 채로) + 설정 › 호출어 녹음 중이면 모든 문장의 소리를 웹에 넘김
     let wake = KibaWake()
     private var recording = false
@@ -312,7 +314,16 @@ final class NativeSTT {
         }
         guard err == nil, out.frameLength > 0, let p = out.int16ChannelData else { return }
         let d = Data(bytes: p[0], count: Int(out.frameLength) * 2)
-        lock.lock(); if pcm.count < 480_000 { pcm.append(d) }; lock.unlock()
+        lock.lock(); if pcm.count < 480_000 { pcm.append(d) }
+        recent.append(d); if recent.count > 96_000 { recent.removeFirst(recent.count - 96_000) }
+        lock.unlock()
+    }
+
+    // 웹 cmd clip: 최근 1.5~3초 소리를 WAV(base64)로 넘김 (화자 확인용, 앱 13판)
+    func clip(id: String, sec: Double) {
+        let n = max(16_000, min(96_000, Int(sec * 32_000) / 2 * 2))
+        lock.lock(); let d = recent.suffix(n); lock.unlock()
+        send(["type": "clip", "id": id, "wav": Self.wav(Data(d)).base64EncodedString()])
     }
 
     static func wav(_ d: Data) -> Data {
