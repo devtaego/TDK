@@ -207,8 +207,28 @@ def _ko_num(m: "re.Match[str]") -> str:
     return ko_int(n)
 
 
+def _spaced(f):
+    """바꾼 숫자 뒤에 단위 글자가 바로 오면 한 칸 띄움 (백삼십삼 주, 세 개). 만·억·조·천·백·십·점·월·일은 붙여 둠."""
+    def g(m: "re.Match[str]") -> str:
+        out = f(m)
+        nxt = m.string[m.end():m.end() + 1]
+        if out and re.match(r"[가-힣]", nxt) and nxt not in "만억조천백십점월일" and out != m.group(0):
+            return out + " "
+        return out
+    return g
+
+
+def _clock(m: "re.Match[str]") -> str:
+    h, mi = int(m.group(1)), int(m.group(2))
+    ampm = "오전" if h < 12 else "오후"
+    h12 = h if h <= 12 else h - 12
+    say = f"{ampm} {ko_native(h12) if h12 else '열두'} 시"
+    return say + (f" {ko_int(mi)} 분" if mi else "")
+
+
 def ko_read(text: str) -> str:
-    """TTS로 보낼 문장의 아라비아 숫자를 한글 읽기로. 시각(18:19)처럼 콜론이 낀 숫자는 그대로."""
-    text = re.sub(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)",
-                  lambda m: f"{ko_native(int(m.group(1))) if int(m.group(1)) else '영'} 시" + (f" {ko_int(int(m.group(2)))} 분" if int(m.group(2)) else ""), text)
-    return re.sub(r"(?<![\d:.,])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d:])", _ko_num, text)
+    """TTS로 보낼 문장의 아라비아 숫자를 한글 읽기로. 18:19 → '오후 여섯 시 십구 분', 5.1% → '오 점 일 퍼센트'."""
+    text = re.sub(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)", _clock, text)
+    text = re.sub(r"%p", "퍼센트포인트", text)
+    text = re.sub(r"(?<=\d)\s?%", "퍼센트", text)
+    return re.sub(r"(?<![\d:.,])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d:])", _spaced(_ko_num), text)
