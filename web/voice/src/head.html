@@ -589,6 +589,9 @@ html.kbup .kcomp{transform:translateY(calc(-1 * var(--kb) + env(safe-area-inset-
 /* 간편모드(피그마 '간편모드' v2): 본문 17px+, 보조 16px, 버튼 19px, 말하기는 모든 화면 아래 같은 자리 */
 html.easy .scr.kb{--k-mut:#5a4f5c}
 /* 크고 간편한 화면(중장년): 답·자막·설명 글씨를 키움 */
+/* 탭 반응 (12/10): 두 번 눌러 확대 대기 없애고, 누르는 순간 눌린 표시 */
+html{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#scr button:active,#scr [data-act]:active,#scr [data-go]:active{filter:brightness(.92);transition:none}
 html.calm .kb .cap{font-size:24px;line-height:1.6}html.calm .kb .me.live{font-size:22px}html.calm .kb .row .k,html.calm .kb small{font-size:15px}html.calm .kb .kfull div{font-size:18px}
 /* 크고 간편한 화면(12/10, 시니어): 설정 카드 + 키바 화면 글씨·버튼 키움 */
 .kb .ksenior{display:flex;align-items:center;gap:14px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:20px 18px;border:2px solid var(--k-line)}

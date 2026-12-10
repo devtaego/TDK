@@ -2060,6 +2060,8 @@ const srcLink = it => { const u = it && it.data && it.data.url; if (!u || !/^htt
 // 브리핑 탭의 '넣을 내용' 칩: 설정 › 브리핑에 넣을 내용과 같은 스위치 (어느 쪽에서 바꿔도 같이 바뀜, 12/10)
 const infoChips = () => `<div class="kbinfo" role="group" aria-label="브리핑에 넣을 내용"><span>넣을 내용</span>${INFO.map(([k, n]) => `<button data-info="${k}" class="${S.set.info[k] !== false ? 'on' : ''}" aria-pressed="${S.set.info[k] !== false}" aria-label="${n}">${INFO_SHORT[k] || n}</button>`).join('')}</div>`;
 const INFO_SHORT = { overseas: '해외', hold: '보유', watch: '관심', news: '뉴스·공시', sched: '일정' };
+// 홈 '라이브 대화' 카드: 실제로 주고받은 말이 있을 때만 '대화 중'. '키바야'로 깨기만 하고 말이 없었으면 말하기·입력 버튼을 그대로 (12/10 버튼이 사라짐)
+const liveTalk = () => !!(S.talk && (S.talk.log.some(m => m.u) || S.listening || S.speaking));
 function briefGroups(items) {
   const gs = []; items.forEach((it, i) => { const tg = it.tag || KTAG[it.kind] || '소식', g = gs[gs.length - 1]; if (g && g.tg === tg) g.rows.push([it, i]); else gs.push({ tg, kind: it.kind, rows: [[it, i]] }); });
   return gs.map(g => { const rows = g.rows.map(([it, i]) => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); const sp = String(it.speech || ''), more = sp.startsWith(String(it.title || '')) ? sp.slice(String(it.title || '').length).trim() : (sp && !sp.includes(ti) ? sp : ''); return ti.trim() ? `<button class="kbr" data-pv="brief:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}${more ? `<small>${esc(more)}</small>` : ''}</span><span class="pl">${ki('play', 14)}</span></button>${srcLink(it)}` : ''; }).join('');
@@ -2149,7 +2151,7 @@ function scrAir() {
     const past = pastLoad(), cur = S.talk && S.talk.log.some(m => m.u) ? [{ t0: S.talk.t0, title: S.talk.log.find(m => m.u).u, n: S.talk.log.length, cur: true }] : [];
     const list = cur.concat(past.filter(p => !cur.length || p.t0 !== cur[0].t0));
     main = `${homeAcct()}
-  <div class="klive"><b>라이브 대화</b><p>${S.talk ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${S.talk ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<span class="kbtns2"><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button><button class="kbtn w" data-act="talktype">${ki('kb')} 입력</button></span>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
+  <div class="klive"><b>라이브 대화</b><p>${liveTalk() ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${liveTalk() ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<span class="kbtns2"><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button><button class="kbtn w" data-act="talktype">${ki('kb')} 입력</button></span>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
   ${homeToday()}
   <div class="ksec kpast">지난 대화${list.length > 4 ? '<button data-go="air" data-ktab="talk">모두 보기</button>' : ''}</div>
   ${list.length ? `<div class="card klist">${list.slice(0, 4).map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>` : `<p class="kempty">아직 대화가 없어요. “삼성전자 왜 떨어졌어?”처럼 말로 물어보세요.</p>`}`;
@@ -3005,7 +3007,7 @@ function renderPhone() {
   }
   else {
     scr.innerHTML = html; const bd = scr.querySelector('.body');
-    if (renderPhone.key && bd && bd.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) bd.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
+    if (renderPhone.key && renderPhone.key.split('|')[0] !== S.screen && bd && bd.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) bd.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
   }
   renderPhone.key = key;
   const nq = scr.querySelector('.qk'); if (nq) { if (oq && nq.textContent === qsig) nq.scrollLeft = qx; qkEdge(nq); }
