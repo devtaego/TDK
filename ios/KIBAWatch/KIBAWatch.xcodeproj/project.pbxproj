@@ -1,0 +1,228 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		BA61451F1A29C62123892FD2 /* KibaWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8CBEE8979876C36C4267E96 /* KibaWatchApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		5C48325108384A44E4189E3B /* KIBAWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KIBAWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D8CBEE8979876C36C4267E96 /* KibaWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KibaWatchApp.swift; sourceTree = "<group>"; };
+		8F8479470EF1F1D165D5973A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		02E22359B0655674D690EB73 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Config.xcconfig; path = ../Config.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6C9ABAF7DDE32713671B29A1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9383D0C76BB7EBF5F3F90297 = {
+			isa = PBXGroup;
+			children = (
+				02E22359B0655674D690EB73 /* Config.xcconfig */,
+				2A5A1A77A3182BC71C7D2014 /* KIBAWatch */,
+				A0472B532F8F3B35C5150A79 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2A5A1A77A3182BC71C7D2014 /* KIBAWatch */ = {
+			isa = PBXGroup;
+			children = (
+				D8CBEE8979876C36C4267E96 /* KibaWatchApp.swift */,
+				8F8479470EF1F1D165D5973A /* Info.plist */,
+			);
+			path = KIBAWatch;
+			sourceTree = "<group>";
+		};
+		A0472B532F8F3B35C5150A79 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5C48325108384A44E4189E3B /* KIBAWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0EB9CCBAF908128E885D7EAA /* KIBAWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 446FFD617D88C8FE1E3807D8 /* Build configuration list for PBXNativeTarget "KIBAWatch" */;
+			buildPhases = (
+				40BBFC12509FAEAE30355C47 /* Sources */,
+				6C9ABAF7DDE32713671B29A1 /* Frameworks */,
+				86AE6901782940284162C024 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KIBAWatch;
+			productName = KIBAWatch;
+			productReference = 5C48325108384A44E4189E3B /* KIBAWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A6389EE1CF75F7FD8AF8B7DD /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					0EB9CCBAF908128E885D7EAA = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 4E93A16F31C53CF74D93B2EF /* Build configuration list for PBXProject "KIBAWatch" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				ko,
+				Base,
+			);
+			mainGroup = 9383D0C76BB7EBF5F3F90297;
+			productRefGroup = A0472B532F8F3B35C5150A79 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0EB9CCBAF908128E885D7EAA /* KIBAWatch */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		86AE6901782940284162C024 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		40BBFC12509FAEAE30355C47 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BA61451F1A29C62123892FD2 /* KibaWatchApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		98EBF803E1A3AABBDAF644DE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+				SDKROOT = watchos;
+				SWIFT_VERSION = 5.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+			};
+			name = Debug;
+		};
+		A911D8BFBCB68C67B3382E44 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+				SDKROOT = watchos;
+				SWIFT_VERSION = 5.0;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		3F0B763A55770AF5E9D3FCD4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 02E22359B0655674D690EB73 /* Config.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KIBAWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.kibademo.$(USER:rfc1034identifier).watch";
+				PRODUCT_NAME = KIBAWatch;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		CE53E37F41658F3133BC2D71 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 02E22359B0655674D690EB73 /* Config.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KIBAWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.kibademo.$(USER:rfc1034identifier).watch";
+				PRODUCT_NAME = KIBAWatch;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4E93A16F31C53CF74D93B2EF /* Build configuration list for PBXProject "KIBAWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				98EBF803E1A3AABBDAF644DE /* Debug */,
+				A911D8BFBCB68C67B3382E44 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		446FFD617D88C8FE1E3807D8 /* Build configuration list for PBXNativeTarget "KIBAWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3F0B763A55770AF5E9D3FCD4 /* Debug */,
+				CE53E37F41658F3133BC2D71 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A6389EE1CF75F7FD8AF8B7DD /* Project object */;
+}
