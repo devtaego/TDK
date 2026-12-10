@@ -897,7 +897,7 @@ function kibaBarge(rest, fin) {
 // 12/10 사용자 결정: '키바야'로 키바 말 끊기 없앰 (주문 안내 중 혼자 깨서 대화 창으로 넘어간 일). 말하는 동안·직후 1초는 호출어를 듣지 않음. 정지·건너뛰기 버튼은 그대로
 const NO_BARGE = true;
 // 주문 화면(과 떠난 뒤 4초)에선 어떤 길로도 '키바야'로 깨지 않음: 주문 중 대화 창으로 넘어가면 안 됨
-function ordLock() { return S.screen === 'order' || Date.now() - (S.ordSeen || 0) < 4000; }
+function ordLock() { return S.screen === 'order' || Date.now() - (S.ordSeen || 0) < 1500; }  // 떠난 뒤 4초→1.5초 (12/10 19:40: 대화 화면으로 넘어온 직후 '키바야'가 막힘)
 function wakeBlocked(src, strong) {
   if (ordLock()) { if (Date.now() - (S.ordSkipLog || 0) > 1500) { S.ordSkipLog = Date.now(); diag('wake skip order ' + src + ' scr=' + S.screen + ' ord=' + !!S.order); } return true; }
   if (NO_BARGE && (whTalking() || Date.now() - (S.spokeAt || 0) < 1000)) {
