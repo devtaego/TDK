@@ -159,3 +159,12 @@ def test_price_limits_by_voice():
           "console.log(JSON.stringify([f('30만 원'),f('10만 원'),f('호가 두 개 내려'),f('100주 팔아'),f('0주')]))") % json.dumps(str(ENGINE))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == [[236500, None, True], [127700, None, True], [186300, None, False], [None, 13, True], [None, None, True]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_named_other_stock_not_previous():
+    """하이닉스 얘기 뒤 '키움증권 5주 매수해 줘'는 하이닉스 주문 화면이 아님 (12/10). '두 주 사 줘'는 앞 종목 그대로."""
+    js = ("const A=require(%s);const st={mode:'normal',last:{ref:'하이닉스'}};"
+          "console.log(JSON.stringify(['키움증권 5수 매수해줘','키움증권 한 주 매수해 줘','두 주 사 줘','세 주 18만 원에 사 줘','그거 한 주 사 줘'].map(q=>A.converse(q,st).code||null)))") % json.dumps(str(ENGINE))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [None, None, "000660", "000660", "000660"]
