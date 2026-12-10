@@ -16,6 +16,7 @@ from ..analysis import disclosure_reaction as dr, precedent
 from ..clients import dart, dart_web, fred, krx, news, supabase
 from ..clients.kiwoom import KiwoomClient
 from ..config import settings
+from ..market_calendar import prev_trading_day
 from ..schemas import Holding, IndexQuote, NewsItem, Quote, ScheduleEvent
 from ..speech import spoken_date
 
@@ -304,9 +305,25 @@ class MarketService:
             return dict(await self.kiwoom.index_daily(market_code)) or None
         return await self._cached(f"idxd:{market_code}", 6 * 3600, real if self.kiwoom else None, {})
 
+    async def regular_rate(self, code: str, day: date) -> float | None:
+        """그 거래일의 정규장 종가(15:30) 등락률(%) = 그날 15:30 종가 / 직전 거래일 15:30 종가 − 1.
+        5분봉에 둘 중 하나라도 없으면 None (20:00 값으로 채우지 않는다. 데이터팀 흐름 5 와 같은 보류). 10분 재사용."""
+        if not self.kiwoom:
+            return None
+        closes = await self._cached(f"regular:{code}", 600, lambda: self.kiwoom.regular_closes(code), {})
+        now, prev = closes.get(day.strftime("%Y%m%d")), closes.get(prev_trading_day(day).strftime("%Y%m%d"))
+        return (now / prev - 1) * 100 if now and prev else None
+
     async def local_anomaly(self, code: str, rate: float, hist: list[float] | None = None) -> anomaly.Anomaly:
         """키바 자체 이상 변동 판정. 시장 지수 등락을 뺀 규칙(detect_adjusted)이 정본이고,
-        지수·날짜 붙은 종가를 못 받으면(미국 종목 포함) 지수를 빼지 않은 같은 규칙(detect)으로 대신한다."""
+        지수·날짜 붙은 종가를 못 받으면(미국 종목 포함) 지수를 빼지 않은 같은 규칙(detect)으로 대신한다.
+        국내 종목의 그날 등락은 키움 현재가 등락(16:00~20:00 애프터마켓까지 움직임)이 아니라 정규장 종가(15:30)로 다시 잰다
+        (12-10, 지수는 정규장 종가라 시각을 맞춘다). 정규장 종가를 못 구하면 판정하지 않는다(보류)."""
+        if not is_us(code) and self.kiwoom:
+            reg = await self.regular_rate(code, clock.move_day(clock.now_kst()))
+            if reg is None:
+                return anomaly.Anomaly(z=0.0, daily_vol=0.0, is_anomaly=False)
+            rate = reg
         if not is_us(code) and (mc := await self.market_code(code)):
             ser, idx, quote = await asyncio.gather(self.dated_closes(code), self.index_daily(mc), self.index_for(code))
             before = clock.move_day(clock.now_kst()).strftime("%Y%m%d")

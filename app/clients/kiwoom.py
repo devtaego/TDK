@@ -157,6 +157,16 @@ class KiwoomClient:
         rows = d.get("stk_dt_pole_chart_qry", []) or []
         return sorted((str(r.get("dt")), abs(_num(r.get("cur_prc")))) for r in rows if r.get("dt"))
 
+    async def regular_closes(self, code: str) -> dict[str, float]:
+        """최근 며칠의 KRX 정규장 종가 {거래일 YYYYMMDD: 종가} (ka10080 5분봉 한 번 조회, 수정주가).
+        2026-09-14 애프터마켓(16:00~20:00) 시행 뒤 일봉·현재가는 20:00 까지 움직여 15:30 종가가 아니다.
+        데이터팀 regular_close.py 와 같은 규칙: 09:00~15:30 라벨 봉의 마지막 종가 (보통 15:30 마감 동시호가 봉)."""
+        d = await self._post(
+            "/api/dostk/chart", "ka10080",
+            {"stk_cd": code, "tic_scope": "5", "upd_stkpc_tp": "1", "base_dt": date.today().strftime("%Y%m%d")},
+        )
+        return regular_closes_from_bars(next((v for v in d.values() if isinstance(v, list)), []))
+
     async def indices(self) -> list[IndexQuote]:
         """코스피와 코스닥 지수. 모의 서버에서 응답 확인."""
         out = []
@@ -253,3 +263,19 @@ class KiwoomClient:
 
     async def aclose(self):
         await self._http.aclose()
+
+
+REGULAR_FIRST, REGULAR_LAST = "0900", "1530"  # 봉 시작 라벨 기준 (데이터팀 regular_close.py)
+
+
+def regular_closes_from_bars(rows: list[dict]) -> dict[str, float]:
+    """5분봉 행(cntr_tm YYYYMMDDHHMMSS, cur_prc) → {거래일: 정규장 마지막 봉 종가}. 애프터마켓 봉은 뺀다."""
+    last: dict[str, tuple[str, float]] = {}
+    for r in rows:
+        tm = str(r.get("cntr_tm") or "")
+        if len(tm) < 12 or not (REGULAR_FIRST <= tm[8:12] <= REGULAR_LAST):
+            continue
+        price = abs(_num(r.get("cur_prc")))
+        if price and (tm[:8] not in last or tm > last[tm[:8]][0]):
+            last[tm[:8]] = (tm, price)
+    return {d: p for d, (_, p) in last.items()}

@@ -1,6 +1,8 @@
 """briefing 브랜치에서 가져온 테스트 (2026-12-09). 키바 자체 이상 변동 판정: 장 마감 뒤 종가로만, 시장 지수 등락을 빼고 (2026-12-08 결정)."""
 import asyncio
 import os
+
+import pytest
 from datetime import date, datetime
 
 from app import briefing, clock  # noqa: E402
@@ -364,3 +366,39 @@ def test_team_stock_falls_back_when_close_judgment_did_not_run(monkeypatch):
     monkeypatch.setattr(clock, "now_kst", lambda: datetime(2026, 12, 9, 7, 30, tzinfo=clock.KST))
     found = asyncio.run(briefing.find_anomalies([("000660", 6.8)], "morning"))
     assert "000660" in found and not isinstance(found["000660"], dict)
+
+
+def test_regular_close_ignores_after_market_bars():
+    """5분봉에서 09:00~15:30 라벨 봉의 마지막 종가만 정규장 종가로 본다 (애프터마켓 16:00~20:00 봉 제외)."""
+    from app.clients.kiwoom import regular_closes_from_bars
+    rows = [{"cntr_tm": "20261209200000", "cur_prc": "-12000"},   # 애프터마켓 마지막 봉
+            {"cntr_tm": "20261209153000", "cur_prc": "+11000"},   # 마감 동시호가
+            {"cntr_tm": "20261209152000", "cur_prc": "10900"},
+            {"cntr_tm": "20261208153000", "cur_prc": "10000"},
+            {"cntr_tm": "20261208083000", "cur_prc": "9000"}]     # 장전
+    assert regular_closes_from_bars(rows) == {"20261209": 11000.0, "20261208": 10000.0}
+
+
+def test_self_judgment_uses_regular_close_not_after_market(monkeypatch):
+    """현재가 등락(애프터마켓 20:00 가격)이 아니라 15:30 종가 등락으로 판정한다. 정규장 종가가 없으면 보류."""
+    ms = MarketService()
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime(2026, 12, 9, 21, 0, tzinfo=clock.KST))
+
+    class K:
+        closes = {"20261208": 10000.0, "20261209": 10100.0}
+
+        async def regular_closes(self, code):
+            return self.closes
+    ms.kiwoom = K()
+
+    async def no_market(code):
+        return None
+    monkeypatch.setattr(ms, "market_code", no_market)
+    hist = [10000 * (1 + 0.002 * (i % 3 - 1)) for i in range(41)]
+    assert anomaly.detect(hist, 12.0).is_anomaly  # 20:00 기준 +12% 였다면 이상 변동
+    assert asyncio.run(ms.regular_rate("035720", date(2026, 12, 9))) == pytest.approx(1.0)
+    assert not asyncio.run(ms.local_anomaly("035720", 12.0, hist)).is_anomaly  # 15:30 기준 +1% → 아님
+    K.closes = {"20261209": 10100.0}
+    ms.cache.clear()
+    assert asyncio.run(ms.regular_rate("035720", date(2026, 12, 9))) is None  # 직전 거래일 없음 → 보류
+    assert not asyncio.run(ms.local_anomaly("035720", 12.0, hist)).is_anomaly
