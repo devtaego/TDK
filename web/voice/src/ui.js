@@ -24,7 +24,10 @@ let SAMPLE = null, DICT = null, TTSC = null;
 const CV = [['buttery', '부드러운'], ['airy', '산뜻한'], ['glassy', '맑은'], ['rounded', '차분한']];
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const $ = id => document.getElementById(id);
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 화면 글자에서 비속어 가리기 (12/10: 받아쓰기가 '두 호가'를 비속어로 적음). '시발점'·'1조까지'·'영향을 미친' 같은 말은 그대로
+const PROF = /(좆\s?까|좃\s?까|좆|좃|씨발|씨빨|씨바|시발(?!점)|시빨|ㅅㅂ|ㅆㅂ|병신|븅신|빙신|개새끼|개새|새끼|지랄|존나|졸라|엿\s?먹|(?<![0-9일이삼사오육칠팔구십백천만억\d])조까(?!지))/g;
+const unprof = s => s.replace(PROF, w => '○'.repeat(w.replace(/\s/g, '').length));
+const esc = s => unprof(String(s == null ? '' : s)).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const snap = () => SL[S.slot].snap;
 const opts = () => ({ mode: S.mode, info: S.set.info, hold: S.set.info.hold, watch: S.set.info.watch, news: S.set.info.news, watchList: S.set.watchList.concat(S.set.watchList.map(wlName)) });
 // 관심 종목: 이 기기에 저장(kiba-wl) + 서버 설정 watchlist에도 보냄 (브리핑·대화가 같은 종목을 보게)
@@ -2812,7 +2815,7 @@ function orderVoice(text, hop) {
 }
 // 주문 화면에서는 말한 뒤 바로 다시 들음: 수량·가격을 이어서 말로 고칠 수 있게 (확인 버튼은 사람이 직접)
 // 주문 화면: 키바가 안내하는 동안에도 들음(앱 받아쓰기만). 안내 문장을 그대로 다시 들은 말은 버리고, 다른 말이 들리면 안내를 끊고 바로 반영
-const ORDW = /(\d|하나|둘|셋|넷|다섯|열|한|두|세|주|개|호가|칸|틱|원|시장가|지정가|현재가|매수|매도|사|팔|주문|넣어|뒤로|취소|닫아|그만|종료|끝|꺼|됐어|홈|처음|나가|아니|안\s?해|안\s?할|다른|얼마|더|줄여|빼|최대|절반|반)/;
+const ORDW = /(\d|하나|둘|셋|넷|다섯|열|한|두|세|주|개|호가|올려|내려|칸|틱|원|시장가|지정가|현재가|매수|매도|사|팔|주문|넣어|뒤로|취소|닫아|그만|종료|끝|꺼|됐어|홈|처음|나가|아니|안\s?해|안\s?할|다른|얼마|더|줄여|빼|최대|절반|반)/;
 const onorm = t => String(t || '').replace(/[^가-힣0-9]/g, '');
 function orderEcho(t) { const o = S.order; if (S.screen !== 'order' || !o || !(S.speaking || Date.now() - (S.spokeAt || 0) < 1200)) return false; const h = onorm(t); return !h || onorm(o.say).includes(h); }
 function orderEar() {

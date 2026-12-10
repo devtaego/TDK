@@ -137,3 +137,15 @@ def test_tick_moves_by_voice():
           "console.log(JSON.stringify([f('호가 두 개 내려줘'),f('두 호가 올려'),f('2틱 내려'),f('호가 세 칸 올려줘'),f('호가 올려'),f('호가 두 개 올려',{price:199900}),f('호가 두 개 내려',{price:200500})]))") % json.dumps(str(ENGINE))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == [[186300, None], [186700, None], [186300, None], [186800, None], [186600, None], [200500, None], [199900, None]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_mishear_tick_and_mask():
+    """받아쓰기가 '두 호가 올려'를 비속어로 적어도 호가로 동작, 화면엔 가림 (12/10)."""
+    ui = ENGINE.parent / "ui.js"
+    js = ("const fs=require('fs');const A=require(%s);const src=fs.readFileSync(%s,'utf8');"
+          "eval(src.match(/const PROF = .*\\n/)[0].replace('const','var')+src.match(/const unprof = .*\\n/)[0].replace('const','var'));"
+          "const o={side:'buy',type:'limit',qty:2,price:186500,px:186500,hold:13,tick:100};"
+          "console.log(JSON.stringify([A.orderCmd('두 좆까 올려 줘',o).patch.price,A.orderCmd('조까 내려',o).patch.price,unprof('좆까 올려'),unprof('시발점이에요'),unprof('1조까지')]))") % (json.dumps(str(ENGINE)), json.dumps(str(ui)))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [186700, 186400, "○○ 올려", "시발점이에요", "1조까지"]
