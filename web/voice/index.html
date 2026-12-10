@@ -2152,7 +2152,11 @@ async function apiFetch(url, opt) {
 // 기기별 id: 모든 폰이 같은 데모 계정을 써도 대화 횟수 제한은 기기마다 따로
 function devId() { try { let v = localStorage.getItem('kiba-dev'); if (!v) { v = 'd' + Math.random().toString(36).slice(2, 12); localStorage.setItem('kiba-dev', v); } return v; } catch (e) { return undefined; } }
 function kToast(t) { let el = document.getElementById('ktoast'); if (!el) { el = document.createElement('div'); el.id = 'ktoast'; el.setAttribute('role', 'status'); document.body.appendChild(el); } el.textContent = t; el.className = 'on'; clearTimeout(kToast.t); kToast.t = setTimeout(() => { el.className = ''; }, 1800); }
+// 질문을 보낼 때 무음 스위치를 바로 두 번 확인 (10초마다 확인만으론 무음을 켜도 20~30초 동안 소리가 나던 것, 12/10).
+// 앱의 'mic' 메시지가 권한이 이미 있으면 무음 확인(pushSilent)까지 해 줌: 앱 재설치 없이 화면 코드만으로
+function silentCheckNow() { if (!NATIVE || !(window.KIBA_APPV >= 10) || S.set.followSilent === false || window.KIBA_MIC !== 'granted') return; nativeMsg('mic', 'check'); setTimeout(() => nativeMsg('mic', 'check'), 150); }
 async function apiChat(text) {
+  silentCheckNow();
   const ac = window.AbortController ? new AbortController() : null, to = ac && setTimeout(() => ac.abort(), 15000);  // 서버가 응답 없이 멈추면 15초 뒤 포기 (무한 대기 방지)
   let r; try { r = await apiFetch('/v1/chat', Object.assign({ method: 'POST', body: JSON.stringify({ user_id: API.user, message: text, session_id: API.sid, device: devId(), mode: apiChat.mode || undefined }) }, ac ? { signal: ac.signal } : {})); } finally { clearTimeout(to); }
   if (!r.ok) { const e = new Error('chat ' + r.status); e.status = r.status; throw e; }
