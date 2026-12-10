@@ -4,7 +4,9 @@
 - 최소 이력: 기준선 유효 값이 ceil(0.8×N)개 미만이면 판정 보류(hold).
 - 발송 장부(out/alert_ledger.csv)로 같은 날 같은 알림의 재발송을 막는다. --commit을 줄 때만 기록한다.
 - --publish: 알림 후보를 Supabase air.anomaly_signals (signal_scope='close') 에 넣는다 (publish.py, AIR_ANOMALY_DATABASE_URL).
-  같은 종목·날짜·방향·param_version 은 DB unique 키가 막는다. 전 종목 상태는 로컬에만 둔다.
+  같은 종목·날짜·방향·param_version 은 DB unique 키가 막는다. 정상 종목 상태는 로컬에만 둔다.
+  판정한 거래일마다 실행 기록(air.anomaly_runs)과 보류 종목(air.anomaly_holds)도 올린다 (마이그레이션 31, 2026-12-10).
+  앱은 보류 종목과 실행 기록이 없는 날만 자체 판정으로 대신한다.
 - 대상 종목: config 의 universe (기본 코스피 보통주 791개, air_anomaly/universe.py). 약 15초.
 
 사용:
@@ -215,6 +217,10 @@ def run_day(day, prep, cfg, params, out, args, skipped, conn):
     if conn is not None:
         import publish
         published = publish.publish_candidates(conn, cands)
+        try:  # 마이그레이션 31 전이면 표가 없다. 알림 후보는 이미 올렸으니 판정 작업 전체를 실패시키지 않는다
+            published["run"] = publish.publish_run(conn, day, status, param_version(cfg, params))
+        except Exception as e:  # noqa: BLE001  (psycopg UndefinedTable 등. 연결 문자열은 출력하지 않는다)
+            published["run"] = f"실행 기록·보류 종목을 올리지 못함 ({type(e).__name__}). 마이그레이션 31 적용 여부 확인"
 
     counts = status["status"].value_counts().to_dict() if len(status) else {}
     print(f"기준일 {tag}: 종목 상태 {counts}")

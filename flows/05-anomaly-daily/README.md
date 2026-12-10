@@ -90,6 +90,17 @@ shared/market-data/11_kiwoom_daily_update.py   일봉·지수·5분봉 갱신 (2
 
 `results/report.json`이 현재 기준이다. 이전 기준(클린 적용 전, 20:00 종가, β=1)의 보고서는 git 이력에 있다.
 
+### Supabase 로 올리는 것 (`--publish`)
+| 표 | 무엇 | 다시 돌리면 |
+|---|---|---|
+| `air.anomaly_signals` (signal_scope='close') | 알림 후보 행과 판정 근거 16컬럼 | 같은 종목·날짜·방향·param_version 은 넣지 않는다 |
+| `air.anomaly_runs` (마이그레이션 31) | 판정한 거래일마다 1행: 대상·정상·알림·보류 종목 수, 끝난 시각 | 덮어쓴다 |
+| `air.anomaly_holds` (마이그레이션 31) | 대상인데 그날 판정하지 못한 종목과 이유: `short_history`(기준선 유효 값이 min_valid 미만) · `no_value`(그날 초과수익률 없음: 거래량 10주 이하·정규장 종가 없음·거래정지) · `no_data`(그날 시세 행 없음) | 그 거래일 것을 지우고 다시 넣는다 |
+
+왜 (2026-12-10): 앱은 대상 종목이면 팀 판정만 쓰고 판정 행이 없으면 '이상 없음' 으로 본다. 보류 종목(12-09 17개: no_value 15, short_history 2)은
+팀 판정도 자체 판정도 받지 못했고, 작업이 돌지 않은 날도 '이상 없음' 과 구분되지 않았다. 앱은 `anomaly_holds` 종목과 `anomaly_runs` 행이 없는 날만
+자체 판정으로 대신할 수 있다. **마이그레이션 31 을 운영 DB 에 적용한 뒤에** `--publish` 를 돌려야 한다 (표가 없으면 실행 기록 단계에서 실패한다).
+
 `out/`과 `results/`는 역할이 다르다. `out/`은 실행할 때마다 덮어쓰는 작업 폴더로 **커밋하지 않고**, `results/`는 고정본으로 깃에 들어간다 (2026-12-08 791종목 결과로 갱신). 전달 시점에는 내용이 같지만 한 번 실행하면 `out/`만 갱신된다. 자세한 설명은 [`results/README.md`](results/README.md)에 있다.
 
 ## 대상 종목 (config `universe`)

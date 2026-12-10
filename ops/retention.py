@@ -56,6 +56,8 @@ POLICIES = (
            "발송 이력. 운영 로그라 내보내지 않는다"),
     Policy("anomaly_signals", "judged_at", 365, True,
            "이상치 신호. 기준 재산정에 쓰므로 반드시 내보낸다"),
+    Policy("anomaly_runs", "finished_at", 365, False,
+           "판정 실행 기록 (마이그레이션 31). anomaly_holds 는 on delete cascade 로 함께 지워진다"),
     Policy("portfolio_snapshots", "captured_at", 30, False,
            "포트폴리오 스냅샷. positions 는 on delete cascade 로 함께 지워진다"),
     Policy("collection_runs", "started_at", 90, False,

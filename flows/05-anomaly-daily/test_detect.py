@@ -188,6 +188,52 @@ class TestPanelAndUniverse(unittest.TestCase):
         self.assertIsInstance(sent[0][7], float)               # numpy float32 → float
         self.assertEqual(sent[0][0], "uuid-1")
 
+    def test_publish_run_records_day_and_holds(self):
+        """판정한 거래일마다 실행 1행 + 보류 종목 (마이그레이션 31). 보류 이유는 셋으로 나눈다."""
+        from contextlib import contextmanager
+        import publish
+        status = pd.DataFrame([
+            {"date": "2026-12-09", "code": "000020", "status": "normal", "excess_return": 0.001,
+             "baseline_count": 120, "baseline_min_valid": 96},
+            {"date": "2026-12-09", "code": "004310", "status": "alert", "excess_return": 0.26,
+             "baseline_count": 120, "baseline_min_valid": 96},
+            {"date": "2026-12-09", "code": "002210", "status": "hold", "excess_return": 0.005,
+             "baseline_count": 89, "baseline_min_valid": 96},
+            {"date": "2026-12-09", "code": "001770", "status": "hold", "excess_return": np.nan,
+             "baseline_count": 70, "baseline_min_valid": 96},
+            {"date": "2026-12-09", "code": "123450", "status": "no_data"},
+            {"date": "2026-12-09", "code": "999990", "status": "hold", "excess_return": np.nan,
+             "baseline_count": 0, "baseline_min_valid": 96},
+        ])
+        calls = []
+
+        class Conn:
+            @contextmanager
+            def transaction(self):
+                yield
+
+            @contextmanager
+            def cursor(self):
+                class C:
+                    def execute(self, q, p=None):
+                        calls.append((q, p))
+
+                    def fetchall(self):
+                        return [("002210", "u1"), ("001770", "u2"), ("123450", "u3")]
+                yield C()
+        res = publish.publish_run(Conn(), "2026-12-09", status, "pv")
+        self.assertEqual(res, {"universe": 6, "normal": 1, "alert": 1, "hold": 4,
+                               "hold_reasons": {"short_history": 1, "no_value": 1, "no_data": 1},
+                               "missing_instruments": ["999990"]})
+        run = next(p for q, p in calls if "anomaly_runs" in q)
+        self.assertEqual(len(run), publish.SQL_RUN.count("%s"))
+        self.assertEqual(run[2:], (6, 1, 1, 4))
+        self.assertTrue(any("delete from air.anomaly_holds" in q for q, _ in calls))  # 다시 돌리면 바꿔 넣는다
+        holds = [p for q, p in calls if "insert into air.anomaly_holds" in q]
+        self.assertEqual([(h[3], h[4], h[5]) for h in holds],
+                         [("002210", "short_history", 89), ("001770", "no_value", 70), ("123450", "no_data", None)])
+        self.assertEqual(len(holds[0]), publish.SQL_HOLD.count("%s"))
+
 
 if __name__ == "__main__":
     unittest.main()
