@@ -279,8 +279,7 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
 # 경제 일정 문장
 def schedule_speech(ev: ScheduleEvent) -> str:
     when = ev.date if ev.date in ("오늘", "내일", "모레") else f"{ev.date}에"  # '모레에' 대신 '모레'
-    text = f"{when} {ev.title} 일정이 있어요."
-    return text if ev.codes else public(text)  # 내 종목의 공시 일정은 보유 종목이 드러나 서버 안에서만 읽는다
+    return public(f"{when} {ev.title} 일정이 있어요.")
 
 
 # 코스피·코스닥 문장

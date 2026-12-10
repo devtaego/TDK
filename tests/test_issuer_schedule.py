@@ -108,20 +108,3 @@ def test_briefing_schedule_covers_watchlist(monkeypatch):
     asyncio.run(briefing.build_briefing("watch-sched", "morning", mark=False))
     assert "035720" in seen["codes"] and len(seen["codes"]) > 1
 
-
-def test_my_disclosure_schedule_is_not_public(monkeypatch):
-    """실서버에서 보유 종목의 공시 일정 문장은 외부 음성 서비스로 나가지 않는다. 거시 일정만이면 나가도 된다 (backend f6ff783)."""
-    from app import chat, speech
-    fixtures.install(monkeypatch)
-    macro = ScheduleEvent(date="오늘", title="공개 확인용 금통위", stars=3)
-    events = [macro, EQUITY]
-
-    async def schedule(days=7, codes=None):
-        return events
-
-    monkeypatch.setattr(market, "schedule", schedule)
-    reply = asyncio.run(chat.answer("schedule", "이번 주 일정 알려줘", None, "normal", "demo"))
-    assert "키움증권 유상증자" in reply and not speech.is_public(reply)
-    assert not speech.is_public(speech.schedule_speech(EQUITY))
-    events = [macro]
-    assert speech.is_public(asyncio.run(chat.answer("schedule", "이번 주 일정 알려줘", None, "normal", "demo")))

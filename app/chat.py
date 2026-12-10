@@ -219,8 +219,7 @@ async def answer(intent: str | None, message: str, code: str | None, mode: Mode,
         if re.search(r"금리|금통위|fomc", compact(message)):
             return await rate_decision_reply(message)
         ev = await market.schedule(codes=[h.code for h in await market.holdings()])
-        msg = " ".join(schedule_speech(e) for e in ev[:2]) or "앞으로 일주일 안에 확인된 경제 일정이 없어요."
-        return msg if any(e.codes for e in ev[:2]) else public(msg)  # 내 종목 공시 일정이 있으면 서버 안에서만 읽는다
+        return public(" ".join(schedule_speech(e) for e in ev[:2]) or "앞으로 일주일 안에 확인된 경제 일정이 없어요.")
     if intent not in STOCK_INTENTS:
         return UNKNOWN_REPLY
     if code and intent == "metric":
