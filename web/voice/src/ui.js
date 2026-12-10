@@ -307,11 +307,12 @@ function homeAcct() {
     <div class="kad"><span>${dayW()}</span><b class="${cls(P.dp)}">${hide ? '••••' : esc((d >= 0 ? '+' : '−') + A.won(Math.abs(d)))} (${esc(pc(P.dp))})</b></div>
     <div class="kad"><span>산 값 대비</span><b class="${cls(P.ret)}">${hide ? '••••' : esc((P.pl >= 0 ? '+' : '−') + A.won(Math.abs(Math.round(P.pl))))} (${esc(pc(P.ret))})</b></div>
     ${mv.length ? `<div class="kamvl">오늘 많이 움직인 종목</div><div class="kamv">${mv.map(x => `<span><small>${esc(x.s.name)}</small><b class="${cls(x.d)}">${esc(pc(x.d))}</b></span>`).join('')}</div>` : ''}
-    ${hsayBtn('acct', '내 계좌 소리로 듣기', 'kbtn w kasay')}
+    ${hsayBtn('acct', '내 계좌 소리로 듣기', 'kbtn w kasay')}${hsTxt('acct')}
   </div>`;
 }
 /* 홈 카드의 '소리로 듣기': 화면을 옮기지 않고 그 자리에서 읽음 (12/9 오너: 듣기 버튼이 대화 화면으로 넘어가 어색).
    누르면 ■ 그만 듣기 + 진행도 채움, 다 들으면 '다시 듣기' 옆에 '이어서 물어보기'(마이크) */
+const hsTxt = id => S.hsTxt && S.hsTxt.id === id ? `<p class="khstxt" role="status">${ki('mute', 13)} ${esc(S.hsTxt.t)}</p>` : '';
 function hsayBtn(id, label, c, short) {
   if (S.hsay === id && S.speaking) return `<button class="${c} khp kfill on" data-hsay="${id}"${fillAttr()} aria-label="그만 듣기">${ki('stop', short ? 13 : 15)} 그만 듣기</button>`;
   const heard = S.hsHeard && S.hsHeard[id], b = `<button class="${c} khp" data-hsay="${id}" aria-label="${esc(label)}">${ki('play', short ? 13 : 15)} ${short ? '듣기' : heard ? '다시 듣기' : esc(label)}</button>`;
@@ -328,7 +329,7 @@ function homeToday() {
   const up = (gd.kospi ? gd.kospi.up : 0) + (gd.kosdaq ? gd.kosdaq.up : 0), dn = (gd.kospi ? gd.kospi.down : 0) + (gd.kosdaq ? gd.kosdaq.down : 0), upP = up + dn ? Math.round(up / (up + dn) * 100) : 0;
   const th = (gd.themes || []).slice(0, 2);
   const mine = pfWait() ? [] : A.HOLD.filter(h => h.qty).map(s => ({ s, d: A.chgAt(s, sn), h: 1 })).concat(API.on ? (API.watch || []).map(q => ({ s: q, d: q.change_rate, h: 0 })) : []).filter(x => isFinite(x.d) && Math.abs(x.d) >= 1).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 2);
-  return `<div class="card khome khome2"><div class="khh"><span class="ksec" style="margin:0">오늘 한눈에</span>${g.speech ? hsayBtn('mkt', '오늘 시장 소리로 듣기', 'kbtn w khsay', 1) : ''}</div>
+  return `<div class="card khome khome2"><div class="khh"><span class="ksec" style="margin:0">오늘 한눈에</span>${g.speech ? hsayBtn('mkt', '오늘 시장 소리로 듣기', 'kbtn w khsay', 1) : ''}</div>${hsTxt('mkt')}
     ${tiles.length ? `<div class="khts">${tiles.slice(0, 3).map(tile).join('')}</div>` : ''}
     ${up + dn ? `<div class="khb"><div class="khbl"><span class="up">오른 종목 ${up.toLocaleString('ko-KR')}</span><span class="dn">내린 종목 ${dn.toLocaleString('ko-KR')}</span></div><div class="khbar" role="img" aria-label="오른 종목 ${upP}%, 내린 종목 ${100 - upP}%"><i style="width:${upP}%"></i></div></div>` : ''}
     ${th.length ? `<div class="khth"><small>오늘 강한 업종</small>${th.map(t => `<span>${esc(t.name)} <b class="up">${esc(pc(t.rate))}</b></span>`).join('')}</div>` : ''}
@@ -587,7 +588,10 @@ function silentGate(text, done) {
 }
 function say(text, done) {
   if (silentGate(text, done)) return;
-  if (silentNow()) { const T = S.talk, br = T && T.playing && T.segs && T.segs.length; diag('tts silent'); if (!br || !T.i) tick(); if (!S.silentToast) { S.silentToast = 1; kToast('무음 모드라 소리 없이 글자로 보여 드려요'); } setTimeout(() => done && done(), br ? Math.min(9000, 800 + clean(String(text || '')).length * 110) : 0); return; }  // 브리핑은 읽을 시간만큼 기다렸다 다음 항목
+  if (silentNow()) { const T = S.talk, br = T && T.playing && T.segs && T.segs.length; diag('tts silent'); if (!br || !T.i) tick(); if (!S.silentToast) { S.silentToast = 1; kToast('무음 모드라 소리 없이 글자로 보여 드려요'); }
+    if (S.hsay) S.hsTxt = { id: S.hsay, t: String(text || '') };  // 홈 카드의 '소리로 듣기'(계좌·시장): 대화 화면이 아니라서 카드 아래에 글자로 보여 줌 (12/10: 무음이면 아무것도 안 나오던 것)
+    if (!br) { S.textOnlyAt = Date.now(); S.actAt = Math.max(S.actAt || 0, Date.now() + Math.min(20000, clean(String(text || '')).length * 110)); }  // 무음 답은 글자로 남겨 둠: 이어 듣기 마이크를 켜지 않고(주변 소리가 새 질문으로 들어가 답이 사라지던 것, 12/10) 읽을 시간만큼 화면을 닫지 않음
+    setTimeout(() => done && done(), br ? Math.min(9000, 800 + clean(String(text || '')).length * 110) : 0); return; }  // 브리핑은 읽을 시간만큼 기다렸다 다음 항목
   if (S.typedQuiet && S.set.quietType !== false) { setTimeout(() => done && done(), 0); return; }  // 글자로 물었을 때: 화면으로만 답함 (카드의 '듣기'로 읽기)
   if (S.listening || S.awake) diag('tts while listening');  // 듣는 중 키바가 말을 시작한 경우 (끊기가 막히던 상태) 추적용
   playStart(text); diag('tts start ' + hangul(String(text || '')).length + 'ch' + (S.talk && S.talk.playing ? ' brief i=' + S.talk.i : ''));
@@ -3052,7 +3056,7 @@ document.addEventListener('click', e => {
   else if (d.go) { if (d.go === 'talk' && !S.talk) return; if (d.ktab === 'alert' && !(S.screen === 'air' && S.ktab === 'alert')) S.alertFrom = { screen: S.screen, ktab: S.ktab, ssub: S.ssub }; if (d.ktab) { S.ktab = d.ktab; S.thread = null; S.alEdit = null; } if (d.go === 'setup') S.ssub = null; else if (d.go === 'air' && S.screen !== 'air' && !d.ktab) S.ktab = 'home'; /* 다른 화면에서 키바로 올 때만 홈으로. 종·탭처럼 갈 탭이 정해져 있으면 그 탭으로 */ S.screen = d.go; S.note = ''; render(); const b = $('scr').querySelector('.body'); if (b && d.ktab) b.scrollTop = 0; return; }
   if (d.slot) { try { ac(); } catch (x) { } trigger(d.slot); return; }
   if (d.mode) { setMode(d.mode); return; }
-  if (d.hsay) { const id = d.hsay;
+  if (d.hsay) { const id = d.hsay; S.hsTxt = null;
     if (S.hsay === id && S.speaking) { hush(); S.hsay = null; render(); return; }
     const text = id === 'acct' ? (pfWait() ? '' : acctBrief().text) : (API.glance || {}).speech || '';
     if (!text) return;
