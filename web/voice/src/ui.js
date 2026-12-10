@@ -413,12 +413,14 @@ function listenSet(on, say) {
   render(); if (on) setTimeout(standbyOn, 200);
 }
 // 아이폰 앱이 화면 잠금·다른 앱으로 갈 때 알려 줌(앱 8판): 웹의 visibilitychange가 안 오는 경우까지 확실히 마이크를 놓음
+// '키바야' 준비 알림 (12/10 사용자: 준비될 때까지 알려 주는 장치, 아주 간단하게): 호출어 모델 올라옴 + 마이크 듣는 중 + 서버 연결이 다 맞는 순간 한 번만 글자로. 소리·진동 없음. 앱이 앞으로 돌아올 때마다 다시
+function readyCheck() { if (!NATIVE || S.readyShown || !S.mwOk || !S.nsOn || !API.on || !(S.wakeOn || S.contOn) || S.screen === 'order') return; S.readyShown = true; diag('ready shown'); kToast('“키바야” 준비됐어요'); }
 window.kibaBg = bg => {
-  diag('app bg ' + bg);
+  diag('app bg ' + bg); if (bg) S.readyShown = false;
   // 백그라운드로 가는 순간 호출어 모델 준비가 실패함(iOS는 백그라운드에서 GPU 못 씀, 12/9 7번). 앞으로 돌아오면 바로 다시 받음
   if (!bg && S.mwFail && NSTT) { S.mwFail = false; setTimeout(() => { try { diag('ns wake model retry fg'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 500); }
   // 12/10 19:36: 앱으로 돌아온 뒤 30초쯤 모델 점수가 하나도 안 옴(다섯 번 불러도 안 깸) → 돌아올 때마다 모델을 다시 받아 새로 켬. 그동안은 받아쓰기에 '키바야'가 그대로 적히면 깸
-  else if (!bg && NSTT && mwActive()) { S.fgAt = Date.now(); setTimeout(() => { try { diag('ns wake model resume'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 800); }
+  else if (!bg && NSTT && mwActive()) { S.fgAt = Date.now(); S.mwOk = false; setTimeout(() => { try { diag('ns wake model resume'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 800); }
   if (bg) {
     if (!S.bgPaused) S.bgPaused = { wake: !!S.wakeOn };
     try { if (S.listening) { S.listening = false; DICT && DICT.stop().catch(() => { }); } } catch (e) { }
@@ -1205,7 +1207,7 @@ function nativeDict() {
       // 호출어 모델을 못 올림(12/9 18:31 맥 저장 공간이 꽉 찼을 때 등): 30초 뒤 다시 받아 올림, 최대 5번
       if (/^mode /.test(o.text)) S.modeAt = Date.now();  // 오디오 세션 전환: 직후 무음 판정은 틀림
       if (/wake model fail/.test(o.text)) S.mwFail = true;
-      if (/wake model ok/.test(o.text)) { S.mwFail = false; S.mwRetry = 0; }
+      if (/wake model ok/.test(o.text)) { S.mwFail = false; S.mwRetry = 0; S.mwOk = true; setTimeout(readyCheck, 300); }
       if (/wake model fail/.test(o.text) && (S.mwRetry || 0) < 5) { S.mwRetry = (S.mwRetry || 0) + 1; setTimeout(() => { try { diag('ns wake model retry ' + S.mwRetry); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 30000); }
       return;
     }
@@ -1235,7 +1237,7 @@ function nativeDict() {
       if (o.error === 'sr_denied') { window.KIBA_SR = 'denied'; window.kibaMic(window.KIBA_MIC); if (/^(air|talk|call|setup)$/.test(S.screen)) { S.micGuide = 'deny'; render(); } }  // 음성 인식 거절: 키바를 못 쓰고 설정으로 안내
       return;
     }
-    if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
+    if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; S.nsOn = on; if (on) setTimeout(readyCheck, 300); if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
     if (!on) return;
     if (S.wrec) { if (o.type === 'final') wrecTake(o); else if (o.type === 'partial') { S.wrec.heard = o.text; renderPhone(); } return; }  // 설정 › 호출어 녹음 중: 명령으로 처리하지 않음
     if (o.type === 'wake') { modelWake(+o.conf || 0); return; }
