@@ -9,9 +9,17 @@
 순서: analyze_disclosure_reaction.py → analyze_disclosure_sector.py (main_shrink) → build_disclosure_precedents.py
       → **load_disclosure_reaction.py**
 
-- 배치 SQL 을 $AIR_REACTION_ROOT/disclosure-v1/storage/ 에 쓴다 (manifest.json 에 건수·SHA-256·내용 md5).
+- 배치 SQL 을 $AIR_REACTION_ROOT/disclosure-v2/storage/ 에 쓴다 (manifest.json 에 건수·SHA-256·내용 md5).
 - 적재는 세 테이블을 한 트랜잭션에서 비우고 다시 넣는다 (지난 실행 값이 남지 않는다).
 - --execute 를 주면 AIR_REACTION_DATABASE_URL 로 실행하고 서버 건수·내용 md5 를 로컬과 비교한다. 연결 문자열은 출력하지 않는다.
+
+어느 PC 에서든 (Windows·macOS·Linux, 작업 스케줄러 암호화 설정 없이):
+  1. 공유 폴더의 analysis-data/parquet/reaction/data 를 받는다 (disclosure-v2 폴더가 들어 있어야 한다)
+  2. 이 폴더(또는 저장소 루트)의 .env 에 두 줄을 적는다. .env 는 커밋되지 않는다 (.gitignore)
+       AIR_REACTION_ROOT=<받은 위치>/analysis-data/parquet/reaction/data
+       AIR_REACTION_DATABASE_URL=postgresql://...   (Supabase → Connect → Session pooler 연결 문자열)
+     환경변수로 넘겨도 된다. 환경변수가 .env 보다 먼저다
+  3. pip install -r requirements.txt 후 아래를 실행한다
 
     python load_disclosure_reaction.py              # 배치만 만든다
     python load_disclosure_reaction.py --execute    # 만들고 적재 + 검증
@@ -29,6 +37,24 @@ from pathlib import Path
 import pandas as pd
 
 from reaction_paths import reaction_root
+
+DEFAULT_SRC = "disclosure-v2"  # 12-10: 전환사채·신주인수권부사채·신규시설투자 추가 측정. v1 은 비교용으로 남긴다
+
+
+def load_env_file() -> None:
+    """이 폴더 또는 저장소 루트의 .env 에서 KEY=VALUE 를 읽어, 아직 없는 환경변수만 채운다 (값은 출력하지 않는다)."""
+    here = Path(__file__).resolve().parent
+    for p in (here / ".env", here.parent.parent / ".env"):
+        if not p.is_file():
+            continue
+        for line in p.read_text(encoding="utf-8-sig").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip().removeprefix("export ").strip(), v.strip().strip('"').strip("'")
+            if k and k not in os.environ:
+                os.environ[k] = v
 
 CELLS_VERSION = "disclosure-sector-v1"
 EVENTS_VERSION = "disclosure-precedent-v1"
@@ -223,11 +249,14 @@ def verify_only(out: Path) -> None:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", help="결과 폴더 (기본 $AIR_REACTION_ROOT/disclosure-v1)")
+    ap.add_argument("--src", help=f"결과 폴더 또는 $AIR_REACTION_ROOT 아래 이름 (기본 {DEFAULT_SRC})")
     ap.add_argument("--execute", action="store_true")
     ap.add_argument("--verify-only", action="store_true", help="배치를 다시 만들지 않고 서버 값만 확인")
     a = ap.parse_args()
-    src = Path(a.src) if a.src else reaction_root() / "disclosure-v1"
+    load_env_file()
+    src = Path(a.src) if a.src and Path(a.src).is_dir() else reaction_root() / (a.src or DEFAULT_SRC)
+    if not (src / "sector_shrunk.csv").is_file() and not a.verify_only:
+        raise SystemExit(f"측정 결과가 없습니다: {src} (공유 폴더의 {DEFAULT_SRC} 를 받았는지 확인)")
     out = src / "storage"
     if a.verify_only:
         verify_only(out)
