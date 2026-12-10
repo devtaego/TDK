@@ -81,11 +81,6 @@ def prev_trading_day(d: date) -> date:
     return d
 
 
-def last_trading_day(d: date) -> date:
-    """d 가 거래일이면 d, 아니면 직전 거래일."""
-    return d if is_trading_day(d) else prev_trading_day(d)
-
-
 def holiday_name(d: date) -> str | None:
     """휴장 평일이면 이유 ('추석', '연말 휴장'). 주말·거래일·모르는 날은 None."""
     return _cal.names.get(d) if d.weekday() < 5 and _cal.is_holiday(d) else None

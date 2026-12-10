@@ -1,15 +1,9 @@
 """코스피·코스닥·환율 질문."""
 import asyncio
 
-from app.chat import _simple_market, rule_based
+from app.chat import rule_based
 from app.schemas import IndexQuote
 from app.services.market import market
-
-
-def test_simple_market():
-    assert _simple_market("코스피 어때")
-    assert _simple_market("환율 얼마야")
-    assert not _simple_market("코스피 왜 내렸어")
 
 
 def test_rule_kr_indices(monkeypatch):

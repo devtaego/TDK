@@ -2065,7 +2065,6 @@ function homeToday() {
 // 받침에 맞는 조사 (LG에너지솔루션이 / SK하이닉스가). 한글로 안 끝나면 '가'
 // 장 열기 전(평일 9시 전·주말)엔 시세 등락이 지난 거래일 것: 서버 브리핑·말 답과 같은 기준으로 부름 (실제 시세일 때만)
 function dayW() { const d = new Date(); return API.on && (d.getDay() % 6 === 0 || d.getHours() < 9) ? '지난 거래일' : '오늘'; }
-function eul(w) { const c = String(w).charCodeAt(String(w).length - 1); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '을' : '를'); }
 function iga(w) { const c = String(w).charCodeAt(String(w).length - 1); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '이' : '가'); }
 function liveAlert(a) {
   // 서버는 다시 연결할 때마다 오늘 마지막 알림을 한 번 더 보냄: 이미 띄운 알림이면 목록만 갱신하고 다시 울리지 않음
@@ -3704,7 +3703,6 @@ function pvItems(kind) {
 // 한 줄만 바로 듣기: 대화 화면으로 가서 그 문장만 읽어 줌
 function playOne(t) { if (!t) return; if (!S.talk) openTalk(null); S.screen = 'talk'; S.noti = null; bargeIn(); answer(t); }
 // 브리핑 탭 항목: 꼬리표는 앞 줄과 다를 때만, 숫자는 오름 빨강·내림 파랑, 줄 전체를 누르면 그 항목만 듣기
-const kpv2 = (it, i, kind, prev) => { const tg = esc(it.tag || KTAG[it.kind] || '소식'), pt = prev ? esc(prev.tag || KTAG[prev.kind] || '소식') : ''; const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); if (!ti.trim()) return tg !== pt ? `<div class="kpvg">${tg}</div>` : ''; return `${tg !== pt ? `<div class="kpvg">${tg}</div>` : ''}<button class="kpvr kpvb" data-pv="${kind}:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}</span>${ki('play', 16)}</button>`; };
 /* 브리핑 탭 머리 카드: 오늘 계좌 등락(크게) + 가장 좋은·약한 종목 + 듣기. 홈 계좌 카드와 같은 값, 지금 시각 기준 */
 function briefHero(slot, n) {
   // 시간대마다 머리 카드를 다르게 (12/9: 아침·점심·퇴근길이 같은 '오늘 내 계좌' 화면). 지난 시간대는 그때 기록한 값
@@ -3742,16 +3740,6 @@ function briefGroups(items) {
     return rows ? `<section class="card kbg"><div class="kbgh"><span class="ic">${ki(KICON[g.kind] || 'dots', 15)}</span><b>${esc(g.tg)}</b></div>${rows}</section>` : ''; }).join('');
 }
 /* 브리핑 탭 맨 위 요약 두세 문장: 홈 계좌 카드와 같은 값 */
-function briefSum() {
-  if (pfWait()) return '';
-  const sn = snap(), P = A.portfolio(sn), hs = A.HOLD.filter(h => h.qty);
-  if (!hs.length) return '';
-  const mv = hs.map(s => ({ s, c: A.chgAt(s, sn) })).filter(x => isFinite(x.c)).sort((a, b) => b.c - a.c);
-  const up = mv[0], dn = mv[mv.length - 1], pc = v => `<em class="kn ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}%</em>`;
-  const l1 = `오늘 내 계좌는 ${pc(P.dp)}, <em class="kn ${P.d >= 0 ? 'up' : 'dn'}">${P.d >= 0 ? '+' : '−'}${esc(A.won(Math.abs(Math.round(P.d))))}</em>이에요.`;
-  const l2 = up && dn && up !== dn ? `${esc(up.s.name)} ${pc(up.c)}로 가장 좋고, ${esc(dn.s.name)} ${pc(dn.c)}로 가장 약해요.` : '';
-  return `<div class="card kbsum"><div class="klbl">한 줄 요약</div><p>${l1} ${l2}</p></div>`;
-}
 const kpv = (it, i, kind) => `<div class="kpvr"><span class="ktag">${esc(it.tag || KTAG[it.kind] || '소식')}</span><span class="t">${esc(it.title)}</span><button class="kplay" data-pv="${kind}:${i}" aria-label="${esc(it.title)} 듣기">${ki('play', 20)}</button></div>`;
 const tsayBtn = i => S.tsay === i && S.speaking ? `<button class="kbtn w ksayit kfill" data-tsay="${i}"${fillAttr()}>${ki('pause', 16)} 멈추기</button>` : `<button class="kbtn w ksayit" data-tsay="${i}">${ki('play', 16)} 소리로 듣기</button>`;
 function kseg(cur, list, attr) { return `<div class="kseg2" role="tablist">${list.map(([k, n]) => `<button role="tab" data-${attr}="${k}" class="${cur === k ? 'on' : ''}" aria-selected="${cur === k}">${n}</button>`).join('')}</div>`; }
@@ -4198,11 +4186,6 @@ document.addEventListener('pointermove', e => { if (S.kcDrag) { kcAt(e); e.preve
 document.addEventListener('pointerup', () => { S.kcDrag = false; });
 document.addEventListener('keydown', e => { if (!(e.target.closest && e.target.closest('.kcnd .kchw')) || !S.chart || !S.chart._R) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); kcHover((S.chart.hv == null ? S.chart._R.length : S.chart.hv) + (e.key === 'ArrowLeft' ? -1 : 1)); } else if (e.key === 'Escape') kcLeave(); });
 /* 키바가 말하는 동안 '키바야'를 듣고 있는지: 초록 점 = 듣는 중, 회색 = 마이크가 잠깐 꺼짐 (화면을 누르면 끊을 수 있음) */
-function micDot() {
-  if (!S.set.voiceBarge && !S.wakeOn) return '';
-  const on = S.contOn === 'sr' ? S.contLive : !!(S.contOn || S.wakeOn);
-  return `<i class="kmicdot${on ? ' on' : ''}" title="${on ? '키바야 듣는 중' : '마이크 잠깐 꺼짐'}" aria-label="${on ? '키바야 듣는 중' : '마이크 잠깐 꺼짐'}"></i>`;
-}
 // ---------- 화면용 답변 카드: 말로 들은 문장은 그대로 두고, 다시 볼 때 숫자를 한눈에 (서버 /v1/chat의 view, 없으면 문장을 항목으로 나눔)
 const wonN = n => Math.round(n).toLocaleString('ko-KR').replace('-', '−');  // 빼기 기호는 홈과 같은 '−'
 const sgn = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';

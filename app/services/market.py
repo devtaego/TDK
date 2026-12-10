@@ -146,20 +146,27 @@ def _load_listed_cache() -> dict[str, str] | None:
     return None
 
 
+# 코스닥 종목코드: 종목 마스터를 받을 때 같이 채움 (kosdaq_codes가 ka10099 여러 쪽을 또 부르지 않게)
+KOSDAQ_CODES: set[str] | None = None
+
+
 async def load_kiwoom_master(kiwoom) -> int:
     """키움 종목 마스터(ka10099: 코스피·코스닥·ETF·ETN, 우선주 포함, 지금 상장된 것만)로 종목 목록을 바꾼다.
     DART 목록은 상장폐지 회사·옛 이름이 섞이고 ETF·우선주가 없어서, 키움 목록을 받으면 그걸 쓴다. 하루 한 번, 파일 캐시."""
-    global _listed
+    global _listed, KOSDAQ_CODES
     try:
         with open(LISTED_CACHE, encoding="utf-8") as f:
             d = json.load(f)
         if d.get("day") == date.today().isoformat() and d.get("src") == "kiwoom" and d.get("names"):
             with _listed_lock:
                 _listed = d["names"]
+            if len(d.get("kosdaq") or []) > 500:
+                KOSDAQ_CODES = set(d["kosdaq"])
             return len(_listed)
     except (OSError, ValueError):
         pass
     names: dict[str, str] = {}
+    kosdaq: set[str] = set()
     for tp in ("0", "10", "8", "60"):
         try:
             for row in await kiwoom.stock_list(tp):
@@ -167,15 +174,20 @@ async def load_kiwoom_master(kiwoom) -> int:
                 code = code[1:] if code[:1].isalpha() else code
                 if code and name:
                     names.setdefault(name, code)
+                if tp == "10" and code:
+                    kosdaq.add(code)
         except Exception as e:
             log.warning("키움 종목 목록(%s) 실패: %r", tp, e)
     if len(names) < 1000:  # 일부만 받았으면 기존 목록 유지
         return 0
     with _listed_lock:
         _listed = names
+    if len(kosdaq) > 500:  # 같은 ka10099 응답으로 코스닥 목록도 채워 둠 (따로 또 받지 않게)
+        KOSDAQ_CODES = kosdaq
     try:
         with open(LISTED_CACHE, "w", encoding="utf-8") as f:
-            json.dump({"day": date.today().isoformat(), "src": "kiwoom", "names": names}, f, ensure_ascii=False)
+            json.dump({"day": date.today().isoformat(), "src": "kiwoom", "names": names,
+                       "kosdaq": sorted(KOSDAQ_CODES or [])}, f, ensure_ascii=False)
     except OSError as e:
         log.warning("종목 목록 캐시 저장 실패: %r", e)
     return len(names)
@@ -406,8 +418,9 @@ class MarketService:
                 log.warning("%s 실데이터 조회 실패: %s", key, e)
         if value is None:
             value = empty
-        # 실패 결과는 최대 30초만 캐시해서, API가 복구되면 곧 다시 받도록 한다
-        self.cache.set(key, value, min(ttl, 30) if failed else ttl)
+        # 실패 결과는 잠깐만 캐시해서, API가 복구되면 곧 다시 받도록 한다.
+        # 오래 쓰는 값(일봉·긴 시계열·종목 목록, 10분 이상)은 2분: 키움이 밀릴 때 30초마다 다시 줄 서서 더 밀리지 않게
+        self.cache.set(key, value, (120 if ttl >= 600 else min(ttl, 30)) if failed else ttl)
         if not failed and value not in (None, {}, []):
             if not hasattr(self, "_good"):
                 self._good = {}
@@ -845,6 +858,8 @@ class MarketService:
 
     async def kosdaq_codes(self) -> set[str]:
         """코스닥 종목코드 (키움 ka10099 mrkt_tp=10). 하루 재사용. 실패하면 빈 집합."""
+        if KOSDAQ_CODES:
+            return KOSDAQ_CODES
         real = (lambda: self.kiwoom.market_codes("10")) if self.kiwoom else None
         return await self._cached("kosdaq_codes", 24 * 3600, real, set())
 

@@ -132,7 +132,6 @@ def test_app_served():
     assert client.get("/?token=abc", follow_redirects=False).headers["location"] == "/app/voice/?token=abc"
     assert client.get("/app/", follow_redirects=False).headers["location"] == "/app/voice/"
     assert "KIBA" in client.get("/app/voice/").text
-    assert "키움 AIR" in client.get("/app/index.html").text
     assert client.get("/apple-touch-icon.png").headers["content-type"] == "image/png"
     assert client.get("/mascot/rig.json").json()["poses"]["thumbs"]["eyes"]
 

@@ -13,6 +13,7 @@
 종목코드는 'A005930'처럼 접두어가 붙고, 숫자는 '+00071300' 같은 문자열로 온다.
 """
 import asyncio
+import time
 import logging
 from datetime import date, datetime, timedelta
 
@@ -81,6 +82,7 @@ class KiwoomClient:
         self._gap = 0.25 if use_mock_server else 0.06
         self._last = 0.0
         self._http = httpx.AsyncClient(timeout=httpx.Timeout(6, connect=3))
+        self._recent_q: dict[str, tuple[float, Quote]] = {}  # 종목코드 → (받은 시각, 시세)
         self._waiting = 0  # 줄 선 호출 수: 너무 길면 바로 실패시켜 서버가 밀려 멈추지 않게
 
     async def _get_token(self) -> str:
@@ -181,7 +183,17 @@ class KiwoomClient:
         if not rate and base > 0 and price > 0 and abs(price / base - 1) > 0.0005:
             # 등락률이 비어 0으로 온 응답: '보합'이라고 잘못 말하지 않게 기준가로 계산
             rate = round((price / base - 1) * 100, 2)
-        return Quote(code=code, name=d.get("stk_nm", code), price=price, change_rate=rate)
+        q = Quote(code=code, name=d.get("stk_nm", code), price=price, change_rate=rate)
+        self.__dict__.setdefault("_recent_q", {})[code] = (time.monotonic(), q)
+        return q
+
+    async def _quote_for_balance(self, code: str) -> Quote:
+        """잔고 등락률 채우기용 시세: 30초 안에 받은 시세(보유 종목 미리 받기·시세 질문)가 있으면 다시 부르지 않는다.
+        잔고를 받을 때마다 보유 종목 수만큼 ka10001이 줄 서서 키움 대기열이 밀리던 것을 줄임."""
+        hit = self.__dict__.get("_recent_q", {}).get(code)
+        if hit and time.monotonic() - hit[0] < 30:
+            return hit[1]
+        return await self.stock_info(code)
 
     async def sector_index(self, mrkt_tp: str, inds_cd: str, name: str) -> IndexQuote:
         """업종(지수) 현재가 ka20001. 코스피 mrkt_tp=0·inds_cd=001, 코스닥 mrkt_tp=1·inds_cd=101.
@@ -270,7 +282,7 @@ class KiwoomClient:
                 )
             )
         # 당일 등락률 채우기 (호출은 _post에서 한 번에 하나씩 처리됨)
-        quotes = await asyncio.gather(*(self.stock_info(h.code) for h in holdings), return_exceptions=True)
+        quotes = await asyncio.gather(*(self._quote_for_balance(h.code) for h in holdings), return_exceptions=True)
         if any(not isinstance(q, Quote) for q in quotes):  # 키움 호출 한도(429) 등으로 빠진 종목만 한 번 더
             await asyncio.sleep(0.6)
             quotes = [q if isinstance(q, Quote) else (await asyncio.gather(self.stock_info(h.code), return_exceptions=True))[0]

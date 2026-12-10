@@ -116,7 +116,6 @@ async def eleven_voices() -> list[dict]:
         lab = v.get("labels") or {}
         blob = " ".join([v.get("name", ""), v.get("description") or ""] + [str(x) for x in lab.values()]).lower()
         ko = lab.get("language") in ("ko", "korean") or "korean" in blob or "한국" in blob
-        desc = " · ".join(x for x in (lab.get("gender"), lab.get("age"), lab.get("descriptive") or lab.get("description"), lab.get("use_case") or lab.get("use case")) if x)
         if re.search(r"acting|character|drama", blob) or (lab.get("use_case") or lab.get("use case")) == "characters_animation":
             continue  # 연기·캐릭터용 목소리는 시세 안내에 맞지 않아 뺌
         base = v.get("name", "").split(" - ")[0].strip()

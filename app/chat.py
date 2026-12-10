@@ -581,7 +581,6 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         pr = (total / cost - 1) * 100 if cost else 0.0
         best = max(hs, key=lambda h: h.change_rate)
         worst = min(hs, key=lambda h: h.change_rate)
-        whole = f"산 가격 대비 {pct(pr)} {'수익' if pr >= 0 else '손실'}이에요" if abs(pr) >= 0.05 else "산 가격과 거의 같아요"
         if best.change_rate > 0:
             pick = f"가장 많이 오른 종목은 {josa_ro(best.name)}, {move(best.change_rate)}."
         else:
@@ -688,27 +687,6 @@ async def _verify_numbers(answer: str, history: list, before: int, said: str, mo
     fc.STATS["blocked"] += 1
     log.warning("factcheck: 답을 버림")
     return None
-
-
-_PRICE_Q = re.compile(r"^(.{1,20}?)\s*(주가|가격|시세|현재가)?\s*(얼마|얼마야|얼마예요|얼마에요|얼마지|얼마니|어때|어때요|알려\s?줘|알려\s?주세요)?[\s?.!]*$")
-
-
-_MKT_Q = re.compile(r"^(오늘\s?)?(지금\s?)?(코스피|코스닥|코스피\s?코스닥|코스피랑\s?코스닥|환율|원\s?달러\s?환율|달러\s?환율|국내\s?증시)\s?(는|은|이|가)?\s?(얼마|얼마야|어때|어때요|어땠어|알려\s?줘)?[\s?.!]*$")
-
-
-def _simple_price(text: str) -> bool:
-    """종목 하나 + '얼마/가격/시세'만 있는 짧은 질문. '왜·뉴스·공시·내·수익' 같은 말이 있으면 LLM이 답함."""
-    t = text.strip()
-    if len(t) > 24 or re.search(r"왜|뉴스|공시|내 |내가|수익|비교|랑|하고|보다|살까|팔까|사야|팔아|사 줘|사줘|주문|매수|매도|전망|예측|추천", t):
-        return False
-    if not re.search(r"얼마|가격|시세|현재가|주가", t):
-        return False
-    return bool(market.resolve_code(t)) and bool(_PRICE_Q.match(t))
-
-
-def _simple_market(text: str) -> bool:
-    """"코스피 어때", "환율 얼마야"처럼 지수·환율만 묻는 짧은 질문."""
-    return bool(_MKT_Q.match(text.strip()))
 
 
 _last: dict[str, str] = {}  # 사용자별 마지막 답 ("다시 말해 줘")

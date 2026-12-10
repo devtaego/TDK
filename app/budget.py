@@ -68,11 +68,6 @@ def tts_left() -> int | None:
     return max(0, lim - _today()["tts"]) if lim else None
 
 
-def usage() -> dict:
-    u = _today()
-    return {"llm": u["llm"], "llm_limit": settings.daily_llm_limit, "tts_chars": u["tts"], "tts_limit": settings.daily_tts_chars}
-
-
 # 사용자(접속 코드)별 대화 요청 제한: 1분 CHAT_PER_MIN회, 하루 CHAT_PER_DAY회. 폭주·오인식 연속 전송과 키움 호출 한도를 막음
 _recent: dict[str, deque] = defaultdict(deque)
 _daily: dict[str, list] = {}

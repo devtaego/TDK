@@ -593,7 +593,7 @@ async def schedule():
     """키바 화면 '이번 주 중요 일정' 카드용. 국내(팀 DB, 내 종목 업종 반응 별점) + 미국 일정, 7일 안."""
     from datetime import date as _date
     from .analysis.event_impact import spoken_date
-    hs = await market.holdings()
+    hs = await market.holdings(stale_ok=600)  # 종목 코드만 쓰므로 받아 둔 잔고로 충분 (키움 잔고·시세 재조회 안 함)
     kr, us = await asyncio.gather(market.kr_schedule([h.code for h in hs]), market.schedule())
     out = []
     for e in kr:
@@ -770,7 +770,7 @@ async def stream(request: Request, user_id: str = "demo", token: str = ""):
     """
     if settings.api_token and not secrets.compare_digest(token, settings.api_token) and not is_guest(token):
         raise HTTPException(status_code=401, detail="인증 실패")
-    hs = await market.holdings()
+    hs = await market.holdings(stale_ok=600)  # 구독할 종목 코드만 필요
     codes = {h.code: h.name for h in hs}
     for c in storage.get_settings(user_id).watchlist:
         q = await market.quote(c)
@@ -833,7 +833,7 @@ async def reset_delivered(user_id: str):
 
 # 앱 프로토타입(web/)과 마스코트(mascot/)를 같은 서버에서 서빙.
 # 기본 화면은 키바 음성 앱(/app/voice/). 홈 화면 아이콘이 주소 맨 앞(/)으로 저장돼도 키바로 가도록
-# /, /app, /app/ 는 쿼리(token 등)를 그대로 붙여 /app/voice/ 로 보낸다. 예전 앱은 /app/index.html.
+# /, /app, /app/ 는 쿼리(token 등)를 그대로 붙여 /app/voice/ 로 보낸다.
 ROOT = Path(__file__).resolve().parent.parent
 
 
