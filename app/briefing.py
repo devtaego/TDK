@@ -270,7 +270,7 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
     if mode == "easy":
         short = plain_news(title, name)
         return f"{name} 관련 뉴스가 있었어요. {short}." if short else f"{name} 관련 뉴스가 있었어요."
-    return f"{name} 소식이에요. {t}." if mode != "investor" else f"{name} 뉴스, {t}."
+    return f"{name} 뉴스, {t}."  # 한 줄로: '○○ 소식이에요.'만 따로 떨어져 보이던 것 (12/10)
 
 
 def us_open(now: datetime | None = None) -> bool:
@@ -278,6 +278,26 @@ def us_open(now: datetime | None = None) -> bool:
     ny = (now or datetime.now(KST)).astimezone(ZoneInfo("America/New_York"))
     m = ny.hour * 60 + ny.minute
     return ny.weekday() < 5 and 570 <= m < 960
+
+
+async def _check_flow(g: dict, names: dict) -> dict:
+    """시장 한눈에의 '외국인이 ○○를 가장 많이 샀/팔았어요'(ka90009)가 내 종목이면, 대화에서 쓰는 종목별 투자자 동향(ka10059)과
+    방향이 맞을 때만 말한다. 두 자료의 집계 시점이 달라 '많이 팔았어요'와 '1,074억 순매수'가 같이 나오던 것 (12/10)."""
+    f = dict(g.get("flow") or {})
+    by_name = {v: k for k, v in names.items()}
+    for key, want_buy in (("frgn_buy", True), ("frgn_sell", False)):
+        nm = f.get(key)
+        code = by_name.get(nm) if nm else None
+        if not code:
+            continue
+        try:
+            rows = await market.investor_flow(code)
+        except Exception:
+            rows = []
+        v = rows[0]["frgn"] if rows else None
+        if v is None or (v > 0) != want_buy or v == 0:
+            f.pop(key, None)
+    return {**g, "flow": f}
 
 
 def _with_fomc(sp: str, slot: str, mode: Mode) -> str:
@@ -467,7 +487,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
         sums = [cached_or_start(i.data["name"], i.data["title"], i.data["desc"], i.data.get("url") or i.key) for i in nws]
         for i, sm in zip(nws, sums):
             if sm:
-                i.speech = f"{i.data['name']} 소식이에요. {sm}"
+                i.speech = f"{i.data['name']} 뉴스, {sm}"
                 i.data["summary"] = sm
     for i in items:
         if i.kind == "news":
@@ -477,6 +497,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     # 오늘의 시장 한눈에 (키움 전업종지수·테마·외국인 매매 상위). 내 자산 요약 바로 다음에
     if "market" in kinds and glance_g:
         from .analysis.glance import glance_speech
+        glance_g = await _check_flow(glance_g, names)
         sp = glance_speech(glance_g, mode, set(names.values()))
         if sp:
             items.append(BriefingItem(key=f"market:{today}:{slot}", kind="market", title="오늘의 시장 한눈에", score=95,

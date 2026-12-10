@@ -25,3 +25,14 @@ def test_overseas_flow_first():
     sp = overseas_speech("normal", ix, "morning", t, codes=["000660"])
     assert sp.startswith("밤사이 미국 증시는 세 지수가 모두 올랐어요.")
     assert "나스닥이 상대적으로 강했어요" in sp and "SK하이닉스" in sp
+
+
+def test_check_flow_drops_conflicting_held(monkeypatch):
+    from app import briefing
+
+    async def flow(code):
+        return [{"dt": "20261210", "frgn": 107400.0, "orgn": 6400.0, "ind": -1.0}]
+    monkeypatch.setattr(briefing.market, "investor_flow", flow)
+    g = {"flow": {"frgn_buy": "삼성바이오로직스", "frgn_sell": "SK하이닉스"}}
+    out = asyncio.run(briefing._check_flow(g, {"000660": "SK하이닉스"}))
+    assert out["flow"] == {"frgn_buy": "삼성바이오로직스"}

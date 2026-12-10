@@ -233,7 +233,7 @@ async def _preview(user_id: str, slot):
         r = await build_briefing(user_id, sl, False)
         _PV[key] = (time.monotonic(), r, None)
         return r
-    if res is not None and age < 1800:  # 30분 안에 만든 게 있으면 바로 (뒤에서 새로 만듦)
+    if res is not None and age < 300:  # 5분 안에 만든 게 있으면 바로 (뒤에서 새로 만듦). 30분이던 것: 브리핑 등락률이 대화·종목 카드와 달라 보였음 (12/10)
         if age > 60 and not (task and not task.done()):
             _PV[key] = (at, res, asyncio.create_task(make()))
         return res
