@@ -22,6 +22,21 @@ from ..speech import spoken_date
 
 log = logging.getLogger("air.market")
 
+# 키움 업종 지수 코드 (ka20001 inds_cd). 업종명은 ka10099 upName 과 같다 (data_analysis sector_names.json)
+SECTOR_INDEX = {
+    "001": {"음식료/담배": "005", "섬유/의류": "006", "종이/목재": "007", "화학": "008", "제약": "009", "비금속": "010",
+            "금속": "011", "기계/장비": "012", "전기/전자": "013", "의료/정밀기기": "014", "운송장비/부품": "015",
+            "유통": "016", "전기/가스": "017", "건설": "018", "운송/창고": "019", "통신": "020", "금융": "021",
+            "증권": "024", "보험": "025", "일반서비스": "026", "제조": "027", "부동산": "028", "IT 서비스": "029",
+            "오락/문화": "030"},
+    "101": {"일반서비스": "103", "제조": "106", "건설": "107", "유통": "108", "운송/창고": "110", "금융": "111",
+            "음식료/담배": "115", "섬유/의류": "116", "종이/목재": "117", "출판/매체복제": "118", "화학": "119",
+            "제약": "120", "비금속": "121", "금속": "122", "기계/장비": "123", "전기/전자": "124",
+            "의료/정밀기기": "125", "운송장비/부품": "126", "기타제조": "127", "통신": "128", "IT 서비스": "129",
+            "오락/문화": "141"},
+}
+SIZE_INDEX = {"대형주": "002", "중형주": "003", "소형주": "004"}  # 코스피만. 코스닥은 코스닥 지수 자체가 중소형주 흐름에 가깝다
+
 # 말로 부르는 별칭 → 코드. 나머지 상장사 이름은 _listed_names()에서 받는다.
 NAME_TO_CODE = {
     "삼성전자": "005930", "삼전": "005930",
@@ -266,6 +281,32 @@ class MarketService:
             return None
         kosdaq = await self.kosdaq_codes()
         return ("101" if code in kosdaq else "001") if kosdaq else None
+
+    async def listing(self, market_code: str) -> dict[str, tuple[str, str]]:
+        """{종목코드: (업종명, 규모)} (키움 ka10099). 하루 재사용. 실패하면 빈 값."""
+        tp = "10" if market_code == "101" else "0"
+        real = (lambda: self.kiwoom.market_listing(tp)) if self.kiwoom else None
+        return await self._cached(f"listing:{market_code}", 24 * 3600, real, {})
+
+    async def group_indices(self, code: str) -> list[IndexQuote]:
+        """그 종목이 속한 업종 지수와 (코스피면) 규모 지수. 원인 설명에서 '업종·중소형주 전반의 흐름' 을 보는 데 쓴다.
+        팀 판정은 코스피 지수 하나만 빼므로 중소형주·업종이 함께 움직인 날(2026-06-29: 코스피 −0.2%, 코스닥 +8.1%,
+        코스피 종목 230개가 함께 상승)은 알림이 나도 이유를 못 댔다 (12-10). 모르면 빈 목록 — 추측하지 않는다."""
+        mc = await self.market_code(code)
+        if mc is None:
+            return []
+        sector, size = (await self.listing(mc)).get(code, ("", ""))
+        want = []
+        if (sc := SECTOR_INDEX[mc].get(sector)):
+            want.append((f"{sector.replace('/', '·')} 업종", sc))
+        if mc == "001" and (zc := SIZE_INDEX.get(size)):
+            want.append((f"코스피 {size}", zc))
+        tp = "1" if mc == "101" else "0"
+
+        async def one(name: str, ic: str) -> IndexQuote | None:  # 못 받으면 None (_cached 가 실패를 삼킨다)
+            real = (lambda: self.kiwoom.index_quote(name, tp, ic)) if self.kiwoom else None
+            return await self._cached(f"idx:{mc}:{ic}", 60, real, None)
+        return [q for q in await asyncio.gather(*(one(n, ic) for n, ic in want)) if q]
 
     async def team_universe(self) -> set[str]:
         """데이터팀 이상치 판정 대상 종목 (air.anomaly_universe). 하루 재사용. 못 읽으면 빈 집합."""

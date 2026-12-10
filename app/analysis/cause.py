@@ -1,7 +1,8 @@
 """'왜 움직였나' 설명.
 
 등락 원인을 확정할 수는 없어서, 확인된 근거 중 가장 가까운 것 하나를 골라 "~로 보여요"로 말한다.
-우선순위: 그 움직임 전에 나온 공시 > 관련 뉴스 > 시장 전체 흐름 > (보통 크게 안 움직이는 공시) > 평소 범위 안 > 확인된 이유 없음
+우선순위: 그 움직임 전에 나온 공시 > 관련 뉴스 > 시장 전체 흐름 > 업종·규모 흐름 > (보통 크게 안 움직이는 공시) > 평소 범위 안
+          > 확인된 이유 없음
 
 어떤 공시를 원인 후보로 보나: 중요도(importance.base_score) 0.7 이상 = 데이터팀 공시 반응 측정에서 평소보다
   확실히 크게(1.3배 이상) 움직이는 유형 (잠정실적·증자·감자·자사주취득 소형 등) 또는 합병·거래정지 같은 회사 상태 변화.
@@ -14,6 +15,11 @@
   지수가 같은 방향으로 1% 이상 움직였고, 지수 등락이 종목 등락의 절반 이상이면 시장 흐름으로 말한다.
   (β 는 1 로 둔다. 데이터팀 흐름 5 판정이나 지수를 뺀 자체 판정이 있는 종목은 이미 시장 영향을 빼고도 크게
   움직인 것이라 시장 흐름으로 말하지 않는다)
+
+'업종·규모 흐름' (12-10): 그 종목의 업종 지수(키움 업종 지수, 예: 전기/전자)와 코스피 종목이면 규모 지수(대형·중형·소형주)를
+  시장 지수와 같은 기준(같은 방향 1% 이상, 종목 등락의 절반 이상)으로 본다. 팀 판정·자체 판정이 빼는 건 시장 지수 하나라,
+  중소형주나 한 업종이 함께 움직인 날은 판정 뒤에도 남는다 (2026-06-29: 코스피 −0.2% 인데 코스피 종목 230개가 함께 올라
+  알림이 났고, 이유를 못 댔다). 그래서 market_removed 여도 이 흐름은 말한다. 판정 기준 자체는 바꾸지 않는다.
 
 공시가 그 움직임의 근거가 되려면 **움직임보다 먼저** 나와야 한다 (데이터팀 반응 분석의 반영일 규칙과 같다).
   움직인 거래일(move_day)의 창 = (직전 거래일 15:30, move_day 15:30] 과 지금 중 이른 쪽
@@ -187,6 +193,11 @@ MARKET_MIN = 1.0     # 지수가 이만큼(%) 움직여야 '시장 흐름' 이�
 MARKET_SHARE = 0.5   # 지수 등락이 종목 등락의 이 비율 이상이어야 한다
 
 
+def group_scope(name: str) -> str:
+    """'전기·전자 업종' → '같은 업종', '코스피 소형주' → '소형주'."""
+    return "같은 업종" if name.endswith("업종") else name.split()[-1]
+
+
 def market_explains(rate: float, index: IndexQuote | None) -> bool:
     if index is None or rate == 0:
         return False
@@ -196,10 +207,11 @@ def market_explains(rate: float, index: IndexQuote | None) -> bool:
 
 def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
             index: IndexQuote | None = None, move_day: date | None = None, now: datetime | None = None,
-            market_removed: bool = False) -> Cause:
+            market_removed: bool = False, groups: list[IndexQuote] | None = None) -> Cause:
     """rate: 그 거래일 등락률(%), z: 평소 변동폭 대비 배수, index: 그 종목 시장 지수(코스피/코스닥).
     move_day: 등락률이 가리키는 거래일 (기본: 지금 기준 clock.move_day).
-    market_removed: 데이터팀 판정처럼 시장 영향을 이미 뺀 값으로 '이상' 이 나온 경우 True."""
+    market_removed: 데이터팀 판정처럼 시장 영향을 이미 뺀 값으로 '이상' 이 나온 경우 True.
+    groups: 그 종목의 업종·규모 지수 (market.group_indices). 시장 지수만 빼는 판정에 남는 흐름이라 market_removed 와 무관하게 본다."""
     now = now or clock.now_kst()
     move_day = move_day or clock.move_day(now)
     timed = [d for d in discs if before_move(d, move_day, now) and importance.base_score(d) >= 0.7]
@@ -225,6 +237,11 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
     if not market_removed and market_explains(rate, index):
         return Cause("market", f"{index.name}도 {index.change_rate:+.1f}% 움직여서, 개별 이슈보다는 "
                                "시장 전체 흐름을 따라 움직인 것으로 보여요")
+    fit = [g for g in groups or [] if market_explains(rate, g)]
+    if fit:
+        g = max(fit, key=lambda x: abs(x.change_rate))
+        return Cause("group", f"{g.name} 지수도 {g.change_rate:+.1f}% 움직여서, 개별 이슈보다는 "
+                              f"{group_scope(g.name)} 전반의 흐름을 따라 움직인 것으로 보여요")
     if abs(z) < 1.5:
         return Cause("normal", "평소 움직이는 범위 안이라 특별한 이유를 찾기는 어려워요")
     weak = [d for d in discs if before_move(d, move_day, now) and d.reaction_level in ("weak", "none")]

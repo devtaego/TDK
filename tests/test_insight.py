@@ -310,3 +310,20 @@ def test_cause_hedges_types_with_low_probability_of_causation():
     assert c.kind == "disclosure" and c.text.endswith("전환사채 발행 공시 영향일 수 있어요"), c.text
     c = cause.explain(-6.0, 4.0, [earn], [], move_day=date(2026, 12, 9), now=now)
     assert c.text.endswith("잠정 실적 공시 영향으로 보여요"), c.text
+
+
+def test_cause_group_flow_for_small_caps_and_sectors():
+    """시장 지수만 빼는 판정에 남는 업종·규모 흐름 (12-10, 2026-06-29 코스피 −0.2% 인데 소형주 동반 상승)."""
+    small = _idx(6.1, "코스피 소형주")
+    sector = _idx(2.0, "전기·전자 업종")
+    c = cause.explain(8.6, 4.0, [], [], _idx(-0.2), move_day=None, now=TUE_2PM, market_removed=True, groups=[sector, small])
+    assert c.kind == "group" and c.text == ("코스피 소형주 지수도 +6.1% 움직여서, 개별 이슈보다는 소형주 전반의 흐름을 "
+                                            "따라 움직인 것으로 보여요"), c.text
+    c = cause.explain(-4.0, 3.0, [], [], _idx(-0.3), now=TUE_2PM, groups=[_idx(-2.5, "전기·전자 업종")])
+    assert c.kind == "group" and "같은 업종 전반의 흐름" in c.text
+    # 시장 지수로 설명되면 시장이 먼저, 공시·보도가 있으면 그게 먼저, 반대 방향·작은 움직임은 쓰지 않는다
+    assert cause.explain(2.0, 1.2, [], [], _idx(1.5), now=TUE_2PM, groups=[small]).kind == "market"
+    assert cause.explain(6.0, 3.0, [_n(EARN, "disclosure", "202612081012")], [], None, now=TUE_2PM,
+                         groups=[small]).kind == "disclosure"
+    assert cause.explain(-5.0, 3.0, [], [], None, now=TUE_2PM, groups=[small]).kind == "unknown"
+    assert cause.explain(8.0, 3.0, [], [], None, now=TUE_2PM, groups=[_idx(0.8, "코스피 소형주")]).kind == "unknown"

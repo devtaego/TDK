@@ -402,3 +402,27 @@ def test_self_judgment_uses_regular_close_not_after_market(monkeypatch):
     ms.cache.clear()
     assert asyncio.run(ms.regular_rate("035720", date(2026, 12, 9))) is None  # 직전 거래일 없음 → 보류
     assert not asyncio.run(ms.local_anomaly("035720", 12.0, hist)).is_anomaly
+
+
+def test_group_indices_from_kiwoom_listing(monkeypatch):
+    """종목의 업종(ka10099 upName)·규모(upSizeName)로 키움 업종 지수(ka20001)를 고른다. 코스닥은 규모 지수 없음."""
+    ms = MarketService()
+    asked = []
+
+    class K:
+        async def market_listing(self, tp):
+            return {"0": {"005930": ("전기/전자", "대형주"), "000020": ("제약", "소형주")},
+                    "10": {"247540": ("전기/전자", "중형주")}}[tp]
+
+        async def index_quote(self, name, tp, ic):
+            asked.append((tp, ic))
+            return IndexQuote(name=name, value=1000.0, change_rate=1.0)
+    ms.kiwoom = K()
+
+    async def mc(code):
+        return "101" if code == "247540" else "001"
+    monkeypatch.setattr(ms, "market_code", mc)
+    assert [g.name for g in asyncio.run(ms.group_indices("000020"))] == ["제약 업종", "코스피 소형주"]
+    assert [g.name for g in asyncio.run(ms.group_indices("247540"))] == ["전기·전자 업종"]
+    assert asyncio.run(ms.group_indices("999999")) == []  # 목록에 없는 종목은 추측하지 않는다
+    assert ("0", "009") in asked and ("0", "004") in asked and ("1", "124") in asked

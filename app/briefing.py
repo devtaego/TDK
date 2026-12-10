@@ -191,10 +191,11 @@ async def anomaly_items(c: Context) -> list[BriefingItem]:
             # 팀 판정과 같은 눈금: 기준값(anomaly.Z_THRESHOLD) 대비 배수 + 보유 비중
             score, title = priority.anomaly(a.z, anomaly.Z_THRESHOLD, i.weight), title + " · 자체 판정"
             extra = {"z": round(a.z, 2), "source": "local", "market_adjusted": a.adjusted}
-        # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 (확인된 근거 하나만, 단정하지 않음)
+        # 왜 움직였나: 움직임 전에 나온 공시 > 뉴스 > 시장 흐름 > 업종·규모 흐름 (확인된 근거 하나만, 단정하지 않음)
         why = cause.explain(h.change_rate, extra["z"] or 0.0, [d for d in discs if d.code == h.code],
                             [n for n in news if n.code == h.code], await market.index_for(h.code),
-                            market_removed=extra["source"] == "team" or bool(extra.get("market_adjusted")))
+                            market_removed=extra["source"] == "team" or bool(extra.get("market_adjusted")),
+                            groups=await market.group_indices(h.code))
         if c.user.mode != "investor" or why.kind in ("disclosure", "disclosure_untimed", "disclosure_weak", "news"):
             sp = speech.end_sentence(sp) + " " + why.text
         extra["cause"] = why.kind

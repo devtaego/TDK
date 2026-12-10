@@ -135,11 +135,16 @@ class KiwoomClient:
         return out
 
     async def market_codes(self, mrkt_tp: str) -> set[str]:
-        """시장별 상장 종목코드 ka10099. mrkt_tp: 0=코스피, 10=코스닥 (데이터팀 universe 스냅샷과 같은 호출).
+        """시장별 상장 종목코드 ka10099. mrkt_tp: 0=코스피, 10=코스닥 (데이터팀 universe 스냅샷과 같은 호출)."""
+        return set(await self.market_listing(mrkt_tp))
+
+    async def market_listing(self, mrkt_tp: str) -> dict[str, tuple[str, str]]:
+        """시장별 상장 종목 ka10099 → {종목코드: (업종명 upName, 규모 upSizeName)}. 예: ("전기/전자", "대형주").
         응답의 종목 목록 키 이름이 문서마다 달라 첫 번째 리스트 값을 쓴다."""
         d = await self._post("/api/dostk/stkinfo", "ka10099", {"mrkt_tp": mrkt_tp})
         rows = next((v for v in d.values() if isinstance(v, list)), [])
-        return {str(r.get("code", "")).strip() for r in rows if isinstance(r, dict) and r.get("code")}
+        return {str(r["code"]).strip(): (str(r.get("upName") or "").strip(), str(r.get("upSizeName") or "").strip())
+                for r in rows if isinstance(r, dict) and r.get("code")}
 
     async def index_daily(self, inds_cd: str) -> list[tuple[str, float]]:
         """업종(지수) 일봉 ka20006 첫 쪽: (거래일 YYYYMMDD, 종가), 오래된 것부터. 코스피 001, 코스닥 101.
@@ -169,11 +174,13 @@ class KiwoomClient:
 
     async def indices(self) -> list[IndexQuote]:
         """코스피와 코스닥 지수. 모의 서버에서 응답 확인."""
-        out = []
-        for name, market_type, code in (("코스피", "0", "001"), ("코스닥", "1", "101")):
-            d = await self._post("/api/dostk/sect", "ka20001", {"mrkt_tp": market_type, "inds_cd": code})
-            out.append(IndexQuote(name=name, value=abs(_num(d["cur_prc"])), change_rate=_num(d["flu_rt"])))
-        return out
+        return [await self.index_quote(name, market_type, code)
+                for name, market_type, code in (("코스피", "0", "001"), ("코스닥", "1", "101"))]
+
+    async def index_quote(self, name: str, market_type: str, inds_cd: str) -> IndexQuote:
+        """업종·규모 지수 하나의 현재가 (ka20001). market_type 0=코스피, 1=코스닥. 예: 코스피 소형주 004, 전기/전자 013."""
+        d = await self._post("/api/dostk/sect", "ka20001", {"mrkt_tp": market_type, "inds_cd": inds_cd})
+        return IndexQuote(name=name, value=abs(_num(d["cur_prc"])), change_rate=_num(d["flu_rt"]))
 
     async def _us_post(self, path: str, api_id: str, code: str, **body) -> dict:
         """미국 종목 조회에는 거래소가 필요하다. 모르면 차례로 찾아보고, 찾은 거래소를 기억한다."""

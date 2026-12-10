@@ -106,10 +106,10 @@ async def why_reply(code: str) -> str:
     if abs(q.change_rate) < 0.05:
         return msg
     # 이상 변동 여부는 브리핑·알림과 같은 판정 (find_anomalies). 아니면 z 0 으로 두어 '크게 움직였다' 고 말하지 않는다
-    found, discs, news, index = await asyncio.gather(
+    found, discs, news, index, groups = await asyncio.gather(
         find_anomalies([(code, q.change_rate)]),
         market.timed_disclosures([code]) if not is_us(code) else asyncio.sleep(0, []),
-        market.cause_news([(code, q.name)]), market.index_for(code))
+        market.cause_news([(code, q.name)]), market.index_for(code), market.group_indices(code))
     a = found.get(code)
     if isinstance(a, dict):  # 데이터팀 판정: 시장 영향을 이미 뺐다
         z, removed = a.get("z_score") or 0.0, True
@@ -118,7 +118,7 @@ async def why_reply(code: str) -> str:
     else:
         z, removed = 0.0, False
     why = cause.explain(q.change_rate, z, [d for d in discs if d.code == code], [n for n in news if n.code == code],
-                        index, market_removed=removed)
+                        index, market_removed=removed, groups=groups)
     if a is None and why.kind in ("normal", "unknown"):
         return f"{msg} {NO_REASON}"  # 판정이 없는 장중 등에는 '평소 범위' 라고 단정하지 않는다
     return f"{msg} {end_sentence(why.text)}"
