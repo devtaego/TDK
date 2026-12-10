@@ -149,3 +149,13 @@ def test_mishear_tick_and_mask():
           "console.log(JSON.stringify([A.orderCmd('두 좆까 올려 줘',o).patch.price,A.orderCmd('조까 내려',o).patch.price,unprof('좆까 올려'),unprof('시발점이에요'),unprof('1조까지')]))") % (json.dumps(str(ENGINE)), json.dumps(str(ui)))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == [186700, 186400, "○○ 올려", "시발점이에요", "1조까지"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_price_limits_by_voice():
+    """상한가·하한가(전일 ±30%, 호가 단위 맞춤) 밖 가격은 끝에서 멈추고 안내, 0주는 막음 (12/10)."""
+    js = ("const A=require(%s);const o={side:'buy',type:'limit',qty:2,price:186500,px:186500,prev:182300,hold:13,tick:100};"
+          "const f=q=>{const r=A.orderCmd(q,o);return [r.patch.price||null,r.patch.qty==null?null:r.patch.qty,/상한가|하한가|1주부터|보유 수량/.test(r.say)]};"
+          "console.log(JSON.stringify([f('30만 원'),f('10만 원'),f('호가 두 개 내려'),f('100주 팔아'),f('0주')]))") % json.dumps(str(ENGINE))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [[236500, None, True], [127700, None, True], [186300, None, False], [None, 13, True], [None, None, True]]

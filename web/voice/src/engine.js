@@ -553,6 +553,7 @@
   var NUMW = '[\\d,.]+|[영공일이삼사오육륙칠팔구십백천만억\\d,.\\s]+|(?:스무|스물|열|아홉|여덟|일곱|여섯|다섯|네|넷|세|셋|두|둘|한|하나)+';
   var TNW = '\\d+|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열';
   function krTick(p) { return p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; }  // 국내 주식 호가 단위 (2023년 개편)
+  function priceLimits(prev) { var hi = prev * 1.3, lo = prev * 0.7, th = krTick(hi), tl = krTick(lo); return [Math.ceil(lo / tl - 1e-9) * tl, Math.floor(hi / th + 1e-9) * th]; }  // [하한가, 상한가]
   function orderCmd(text, o) {
     // o: {side, type, qty, price, hold(보유 수량), buyMax, tick, px, sheet('confirm'이면 확인 창이 열림)}. 반환 {patch, say, act}  act: 'confirm'(확인 창 열기) | 'close' | 'back' | 'nosend' | null
     var t = ordNorm(String(text || '').replace(/키바야?\s*,?\s*/g, '').trim()), patch = {}, says = [], m;  // '처분해'·'팔아 버려'도 매도로
@@ -602,6 +603,9 @@
     // 가격
     var tk = o.tick || 1;
     if ((m = t.match(new RegExp('(' + NUMW + ')\\s*원'))) && sinoNum(m[1]) > 0) { patch.price = Math.round(sinoNum(m[1]) / tk) * tk; patch.type = 'limit'; }
+    // 상한가·하한가(전일 종가 ±30%) 밖 가격은 끝에서 멈춤 (12/10 사용자: 가능한 범위를 벗어나면 막기)
+    if (patch.price != null && o.prev > 0) { var lim = priceLimits(o.prev); if (patch.price > lim[1]) { patch.price = lim[1]; says.push('상한가까지만 넣었어요'); } else if (patch.price < lim[0]) { patch.price = lim[0]; says.push('하한가까지만 넣었어요'); } }
+    if (patch.qty == null && /(^|\s)(0|영|공)\s?주(?![가-힣]*식)/.test(t)) return { patch: patch, say: '수량은 1주부터 넣을 수 있어요.', act: null };
     var changed = Object.keys(patch).length > 0;
     // 확인 창은 '주문해 줘·넣어·보내·진행'처럼 분명히 말할 때만. '열 주로 해 줘'처럼 값만 바꾸는 말로는 열지 않음
     var wantSend = /(주문|넣어|보내|진행|체결|확인\s?창|^(네\s?)?확인(해\s?줘|할게|해요|이요)?$|ㄱㄱ)/.test(t.replace(/[\s.!?]+$/, '')) && !/(얼마|뭐|어떻게)/.test(t);
