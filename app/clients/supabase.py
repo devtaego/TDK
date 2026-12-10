@@ -108,6 +108,24 @@ async def anomaly_universe() -> set[str]:
     return {r["symbol"] for r in rows}
 
 
+async def close_judgment(day: date) -> dict | None:
+    """air.anomaly_runs · anomaly_holds (마이그레이션 31, 2026-12-10): 그 거래일 흐름 5 종가 판정이 돌았나, 보류한 종목은.
+    반환 {"ran": bool, "holds": {종목코드: 이유}}. 표가 없거나 권한이 없으면 None (그때 앱은 예전처럼 '판정 없음 = 이상 없음').
+    param_version 이 여럿이면(기준을 바꾼 날) 어느 판이든 돌았으면 돈 것으로 본다."""
+    async with httpx.AsyncClient(**settings.supabase_http) as c:
+        try:
+            runs = await _get(c, "anomaly_runs", [("select", "param_version"), ("signal_scope", "eq.close"),
+                                                  ("trade_date", f"eq.{day}")])
+            holds = await _get(c, "anomaly_holds", [("select", "symbol,reason"), ("signal_scope", "eq.close"),
+                                                    ("trade_date", f"eq.{day}")]) if runs else []
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403, 404):
+                log.info("air.anomaly_runs·anomaly_holds 를 읽지 못함 (%s). 마이그레이션 31 전", e.response.status_code)
+                return None
+            raise
+    return {"ran": bool(runs), "holds": {h["symbol"]: h["reason"] for h in holds}}
+
+
 def anomalies_readable() -> bool:
     """air.anomaly_signals 를 읽을 수 있나 (한 번 401·403 을 받으면 재시작 전까지 False)."""
     return not _anomaly_denied

@@ -271,9 +271,15 @@ class MarketService:
         real = supabase.anomaly_universe if settings.supabase_enabled else None
         return await self._cached("team_universe", 24 * 3600, real, set())
 
+    async def close_judgment(self, day: date) -> dict | None:
+        """그 거래일 데이터팀 종가 판정 실행 기록·보류 종목 (air.anomaly_runs·holds). 5분 재사용. 못 읽으면 None."""
+        real = (lambda: supabase.close_judgment(day)) if settings.supabase_enabled else None
+        return await self._cached(f"close_judgment:{day}", 300, real, None)
+
     async def team_judges(self, code: str) -> bool:
         """데이터팀이 이상 변동을 판정하는 종목인가 (흐름 5 종가 791종목·흐름 6 장중 757종목 = 코스피 보통주).
         이 종목은 팀 판정이 정본이라 그날 팀 판정이 없으면 '이상 없음'으로 보고 자체 판정을 하지 않는다 (2026-12-09 결정).
+        예외는 briefing._team_missed (데이터팀 보류 종목·판정이 돌지 않은 날, 12-10).
         서버는 β(종목별 250일 회귀)를 받을 곳이 없어 흐름 5 와 같은 판정을 할 수 없다.
         팀 판정을 읽을 수 없으면(Supabase 미연결·권한 없음) False — 그때는 자체 판정으로 대신한다.
         대상 목록은 air.anomaly_universe. 그 표를 못 읽으면 '코스피 + 코드 끝자리 0(보통주)' 으로 근사한다

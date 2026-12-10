@@ -23,7 +23,7 @@ git commit -m "briefing 최신판으로 app·tests 맞춤"
 
 | 영역 | 바뀌는 것 | 왜 |
 |---|---|---|
-| 이상 변동 판정 | 팀 판정 대상(코스피 보통주, `air.anomaly_universe`)은 **팀 판정만** 쓴다. 그날 판정 행이 없으면 이상 없음 (`market.team_judges`) | 팀(흐름 5·6)이 정본. 두 기준을 섞지 않는다 (12-09 결정) |
+| 이상 변동 판정 | 팀 판정 대상(코스피 보통주, `air.anomaly_universe`)은 **팀 판정만** 쓴다. 그날 판정 행이 없으면 이상 없음 (`market.team_judges`). 예외: 데이터팀이 그날 보류한 종목(`air.anomaly_holds`)과, 종가 판정이 끝났어야 하는데(지난 거래일, 또는 오늘 22시 이후) 실행 기록(`air.anomaly_runs`)이 없는 날은 종가 자체 판정으로 대신한다 (12-10, data_analysis 마이그레이션 31). 표를 못 읽으면 예전대로 (`briefing._team_missed`, `market.close_judgment`) | 팀(흐름 5·6)이 정본. 두 기준을 섞지 않는다 (12-09 결정) |
 | | 자체 판정은 팀 대상이 아닌 종목(코스닥·우선주·미국)만, **장 마감 뒤 종가로만** | 장중 자체 판정은 종목당 월 2.3회, 58% 가 시장 급변일에 몰렸다. 장중은 팀 흐름 6 이 맡는다 |
 | | 자체 판정 규칙: 지수 등락을 뺀 초과 등락 ÷ **직전 40거래일** 표준편차 ≥ **3배** 이고 등락 3% 이상. 등락 5개 이상이면 있는 만큼으로 | 20일·2.5배는 코스닥에서 종목당 연 7.9번 울렸다. 40일·3배면 연 5.3번으로 팀 종가 판정(연 약 5.8번)과 비슷 (자체-기준-근거.md B1) |
 | | 없어지는 backend 코드: `anomaly.detect_beta`, `supabase.anomaly_baseline`(`air.intraday_baselines` 읽기), `supabase.anomaly_ran`, `market.team_judged` | 위 결정으로 쓰지 않는다 |

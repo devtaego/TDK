@@ -6,7 +6,7 @@
 """
 import asyncio
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from . import clock, speech, storage
@@ -100,6 +100,8 @@ async def find_anomalies(stocks: list[tuple[str, float]], slot: str = "") -> dic
     - 데이터팀 판정(air.anomaly_signals 흐름 5 종가·흐름 6 장중)이 정본. 브리핑(slot 있음)에는 장중 판정을 넣지 않고
       알림·대화(slot '')에만 쓴다. 판정 거래일은 등락이 가리키는 거래일(clock.move_day: 아침·주말이면 직전 거래일)
     - 팀 판정 대상(코스피 보통주)은 팀 판정만 쓴다. 그날 판정이 없으면 이상 없음 (market.team_judges)
+      예외 (12-10, 데이터팀 air.anomaly_runs·holds): 그 종목을 데이터팀이 그날 보류했거나, 종가 판정이 끝났어야 할
+      때(판정 거래일이 지난날이거나 오늘 22시 이후)인데 그날 실행 기록이 없으면 자체 판정으로 대신한다
     - 팀 판정 대상이 아닌 국내 종목(코스닥·우선주 등)만 자체 판정, 그것도 장이 끝난 뒤 종가로만
       (장중 자체 판정은 종목당 월 2.3회, 시장 급변일에 몰림)
     - 미국 종목은 팀 판정이 없어 자체 판정"""
@@ -119,12 +121,28 @@ async def find_anomalies(stocks: list[tuple[str, float]], slot: str = "") -> dic
             continue
         if session_open and not is_us(code):
             continue
-        if await market.team_judges(code):  # 팀 판정 대상인데 판정이 없으면 이상 없음
-            continue
+        if await market.team_judges(code) and not await _team_missed(code, day, now):
+            continue  # 팀 판정 대상인데 판정이 없으면 이상 없음 (보류·미실행이면 아래 자체 판정으로 대신)
         a = await market.local_anomaly(code, rate, hist)
         if a.is_anomaly:
             found[code] = a
     return found
+
+
+CLOSE_JUDGE_DUE = time(22, 0)  # 데이터팀 종가 판정(평일 20:15 시작, 12-09 은 21:37 끝)이 끝났어야 하는 시각
+
+
+async def _team_missed(code: str, day: date, now: datetime) -> bool:
+    """팀 판정 대상 종목인데 그날 팀이 판정하지 못했나 (자체 판정으로 대신할 때).
+    - 데이터팀이 그 종목을 보류했다 (air.anomaly_holds: 기준선 이력 부족·그날 값 없음)
+    - 종가 판정이 끝났어야 하는데 그 거래일 실행 기록(air.anomaly_runs)이 없다 (PC 꺼짐·작업 실패)
+    실행 기록 표를 못 읽으면(마이그레이션 31 전) False — 예전처럼 '판정 없음 = 이상 없음'."""
+    status = await market.close_judgment(day)
+    if status is None:
+        return False
+    if code in status["holds"]:
+        return True
+    return not status["ran"] and (day < now.date() or now.time() >= CLOSE_JUDGE_DUE)
 
 
 async def load_context(user: UserSettings, delivered: set[str], slot: str, with_anomaly: bool) -> Context:

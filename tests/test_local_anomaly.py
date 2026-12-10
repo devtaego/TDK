@@ -313,3 +313,54 @@ def test_team_signals_are_read_from_move_day(monkeypatch):
     monkeypatch.setattr(briefing, "date", type("D", (date,), {"today": staticmethod(lambda: date(2026, 9, 28))}))
     asyncio.run(briefing.find_anomalies([("000660", 1.0)], "morning"))
     assert asked[-1] >= 5  # 추석 연휴 뒤 첫 거래일 아침: 연휴 전 마지막 거래일부터
+
+
+def test_team_missed_holds_and_missing_runs(monkeypatch):
+    """팀 판정 대상이라도 데이터팀이 보류했거나, 끝났어야 할 종가 판정 기록이 없으면 자체 판정으로 대신한다 (12-10).
+    실행 기록 표를 못 읽으면(마이그레이션 31 전) 예전처럼 대신하지 않는다."""
+    status = {}
+
+    async def close_judgment(day):
+        return status.get("v")
+    monkeypatch.setattr(market, "close_judgment", close_judgment)
+    K = clock.KST
+    tue = date(2026, 12, 8)
+    evening, night, next_morning = (datetime(2026, 12, 8, 19, 0, tzinfo=K), datetime(2026, 12, 8, 22, 5, tzinfo=K),
+                                    datetime(2026, 12, 9, 8, 0, tzinfo=K))
+
+    def missed(code, now):
+        return asyncio.run(briefing._team_missed(code, tue, now))
+    status["v"] = None  # 표 없음
+    assert not missed("000660", night)
+    status["v"] = {"ran": True, "holds": {"0220W0": "short_history"}}
+    assert missed("0220W0", evening) and not missed("000660", night)
+    status["v"] = {"ran": False, "holds": {}}
+    assert not missed("000660", evening)  # 아직 판정 시각 전 (20:15 시작)
+    assert missed("000660", night) and missed("000660", next_morning)
+
+
+def test_team_stock_falls_back_when_close_judgment_did_not_run(monkeypatch):
+    """종가 판정이 안 돈 다음 날 아침: 팀 대상 종목도 자체 판정으로 알려 준다 (제목에 '자체 판정')."""
+    from app.clients import supabase
+    from app.config import settings
+    install(monkeypatch)
+    for k in ("supabase_url", "supabase_key", "supabase_demo_user_id"):
+        monkeypatch.setattr(settings, k, "x")
+    monkeypatch.setattr(supabase, "_anomaly_denied", False)
+
+    async def signals(codes, days=5):
+        return []
+
+    async def kospi(code):
+        return "001"
+
+    async def not_run(day):
+        return {"ran": False, "holds": {}}
+    monkeypatch.setattr(market, "anomaly_signals", signals)
+    monkeypatch.setattr(market, "market_code", kospi)
+    monkeypatch.setattr(market, "team_judges", MarketService.team_judges.__get__(market))
+    monkeypatch.setattr(market, "team_universe", _universe({"000660"}))
+    monkeypatch.setattr(market, "close_judgment", not_run)
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime(2026, 12, 9, 7, 30, tzinfo=clock.KST))
+    found = asyncio.run(briefing.find_anomalies([("000660", 6.8)], "morning"))
+    assert "000660" in found and not isinstance(found["000660"], dict)

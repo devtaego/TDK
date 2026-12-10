@@ -89,3 +89,23 @@ def test_market_rates_read_fx_and_ktb(monkeypatch):
 def test_market_rates_speech():
     from app.speech import market_rates_speech
     assert market_rates_speech([("원·달러 환율", 1432.5, "KRW"), ("국고채 10년", 3.2, "%")]) ==         "원·달러 환율 1,432.5원, 국고채 10년 3.2%"
+
+
+def test_close_judgment_reads_runs_and_holds(monkeypatch):
+    """마이그레이션 31: 실행 기록이 있으면 보류 종목까지, 표가 없으면(404) None."""
+    import httpx
+    from app.clients import supabase
+    real = httpx.AsyncClient
+    state = {"code": 200}
+
+    def handler(req):
+        if state["code"] != 200:
+            return httpx.Response(state["code"], json={})
+        if req.url.path.endswith("/anomaly_runs"):
+            return httpx.Response(200, json=[{"param_version": "pv"}])
+        return httpx.Response(200, json=[{"symbol": "0220W0", "reason": "short_history"}])
+    monkeypatch.setattr(supabase.httpx, "AsyncClient", lambda **kw: real(base_url="https://x.test/rest/v1",
+                                                                         transport=httpx.MockTransport(handler)))
+    assert asyncio.run(supabase.close_judgment(date(2026, 12, 9))) == {"ran": True, "holds": {"0220W0": "short_history"}}
+    state["code"] = 404
+    assert asyncio.run(supabase.close_judgment(date(2026, 12, 9))) is None
