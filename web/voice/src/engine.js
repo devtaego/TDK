@@ -1,7 +1,7 @@
 /* AIR 엔진: 가상 데이터 · 개인화 선별 · 브리핑 문장 · 대화 의도 (DOM 없음, node에서도 실행) */
 (function (root) {
   'use strict';
-  var ME = '인애';
+  var ME = '건';
   var HOLD = [
     { code: '005930', name: '삼성전자', al: ['삼성전자', '삼전', '삼성'], qty: 40, avg: 68500, sig: 1.6, y: -0.8, w: 3.1, p: { pre: 71200, am: 71900, noon: 72300, close: 72800 } },
     { code: '000660', name: 'SK하이닉스', al: ['sk하이닉스', '에스케이하이닉스', '하이닉스', '하닉'], qty: 8, avg: 165000, sig: 2.4, y: 1.1, w: 8.4, p: { pre: 182000, am: 191500, noon: 192000, close: 193500 } },

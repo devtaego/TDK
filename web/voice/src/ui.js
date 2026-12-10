@@ -1750,7 +1750,7 @@ async function askAI(q) {
     자산: { 평가금액: Math.round(P.val), 평가손익: Math.round(P.pl), 수익률: +P.ret.toFixed(2) },
     뉴스: A.NEWS.map(n => ({ 종목: A.find(n.code).name, 구분: n.kind, 제목: n.title })), 미국: A.IDX, 일정: A.SCHED
   };
-  const prompt = '너는 증권 앱 안의 음성 투자 정보 비서 "키바"의 기획 프로토타입이다. 사용자 이름은 인애 님. 아래 가상 데이터만 근거로, 소리 내어 읽기 좋은 한국어 구어체 2~3문장(150자 이내)으로 답하라. 설명 모드가 쉬움이면 쉬운 말과 용어 풀이, 일반이면 핵심 수치, 투자자면 정확한 수치 위주. 매수·매도 권유, 목표가, 주문 대행은 하지 말고 정보만 준다. 데이터에 없는 시세나 뉴스는 지어내지 말고 지금 가진 정보로는 알 수 없다고 말한다. 투자와 무관한 질문이면 키바는 투자 정보만 안내한다고 짧게 말하고 물어볼 수 있는 예를 하나 든다. 마크다운, 목록, 이모지 금지.\n\n가상 데이터: ' + JSON.stringify(data) + '\n\n질문: ' + q;
+  const prompt = '너는 증권 앱 안의 음성 투자 정보 비서 "키바"의 기획 프로토타입이다. 사용자 이름은 건 님. 아래 가상 데이터만 근거로, 소리 내어 읽기 좋은 한국어 구어체 2~3문장(150자 이내)으로 답하라. 설명 모드가 쉬움이면 쉬운 말과 용어 풀이, 일반이면 핵심 수치, 투자자면 정확한 수치 위주. 매수·매도 권유, 목표가, 주문 대행은 하지 말고 정보만 준다. 데이터에 없는 시세나 뉴스는 지어내지 말고 지금 가진 정보로는 알 수 없다고 말한다. 투자와 무관한 질문이면 키바는 투자 정보만 안내한다고 짧게 말하고 물어볼 수 있는 예를 하나 든다. 마크다운, 목록, 이모지 금지.\n\n가상 데이터: ' + JSON.stringify(data) + '\n\n질문: ' + q;
   try { const r = await SAMPLE(prompt, { modelTier: 'quick', cache: false }); return String(r && r.text || '').replace(/[*#`]/g, '').trim().slice(0, 400) || null; }
   catch (e) { if (e && e.code === 'not_granted') { SAMPLE = null; renderEng(); } return null; }
 }
@@ -1772,7 +1772,7 @@ function trigger(k) {
     else { S.ring = k; S.screen = 'call'; startRing(); }
   } else {
     openTalk(null); S.talk.title = '출근길 대화';
-    answer('출근길이시네요, 인애 님. 키바예요. 궁금한 걸 바로 물어보세요. 예를 들면 "하이닉스 얼마야?"처럼요.');
+    answer('출근길이시네요, 건 님. 키바예요. 궁금한 걸 바로 물어보세요. 예를 들면 "하이닉스 얼마야?"처럼요.');
     return;
   }
   render();
