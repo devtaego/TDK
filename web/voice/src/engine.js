@@ -46,7 +46,7 @@
     '공시': '회사가 투자자에게 중요한 일을 공식적으로 알리는 거예요.',
     'hbm': '인공지능 서버에 들어가는 고성능 메모리 반도체예요. SK하이닉스의 주력 제품이에요.',
     '평가손익': '지금 팔면 얼마를 벌거나 잃는지 계산한 금액이에요.',
-    '수익률': '처음 넣은 돈에 비해 몇 퍼센트를 벌었는지예요.',
+    '수익률': '산 금액에 비해 지금 평가금액이 몇 퍼센트 달라졌는지예요.',
     '순매수': '산 양이 판 양보다 많다는 뜻이에요.',
     '변동성': '주가가 평소에 얼마나 크게 오르내리는지예요. 키바는 이걸 기준으로 이상 변동을 찾아요.',
     '금통위': '한국은행이 기준금리를 정하는 회의예요.',
@@ -393,8 +393,7 @@
     var m2 = /(쉽게|쉬운|어려워)/.test(t) ? 'easy' : /(자세히|전문|투자자\s?모드|숫자로|보통|일반\s?모드)/.test(t) ? 'normal' : null;
     if (m2 && !/뭐야|뜻/.test(t)) {
       var again = st.last && st.last.q ? converse0(st.last.q, Object.assign({}, st, { mode: m2, pendingResume: false, last: st.last.ref ? { ref: st.last.ref } : null })) : null;
-      var lab = { easy: '쉬움', normal: '일반', pro: '투자자' }[m2];
-      return { say: lab + ' 모드로 바꿀게요. ' + (again && again.say ? again.say : ''), intent: 'mode', act: 'mode', mode: m2 };
+      return { say: (again && again.say ? (m2 === 'easy' ? '쉽게 다시 말씀드릴게요. ' : '자세히 다시 말씀드릴게요. ') + again.say : (m2 === 'easy' ? '네, 다음 질문은 쉬운 말로 답해 드릴게요.' : '네, 다음 질문은 자세히 답해 드릴게요.')), intent: 'mode', act: 'mode', mode: m2 };
     }
     if (/(건너뛰|건너 뛰|넘어가|다음\s?거|스킵|패스)/.test(t) && st.hasRest) return { say: '', intent: 'skip', act: 'skip' };
     // "잠깐, 삼성전자는?"처럼 뒤에 질문이 붙으면 멈춤이 아니라 그 질문으로 받음
@@ -438,7 +437,7 @@
       if (/(수익|벌|손익|손해|잃)/.test(t)) {
         if (!s.qty) return { say: josa(s.name, '은', '는') + ' 관심 종목이라 보유 수익률은 없어요. ' + REF[snap] + ' ' + pct(r.c) + ' ' + upw(r.c, mode) + '.', intent: 'ret', ref: s.al[0], q: t };
         var px = priceAt(s, snap), pl = s.qty * (px - s.avg), rr = (px / s.avg - 1) * 100;
-        return { say: mode === 'easy' ? josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계시고, 산 가격보다 ' + kmoney(Math.abs(pl)) + ' ' + (pl >= 0 ? '벌고 있어요.' : '잃고 있어요.') + ' 퍼센트로는 ' + (rr < 0 ? '마이너스 ' : '') + pct(rr) + '예요.' : mode === 'pro' ? s.name + ' ' + s.qty + '주, 평균 매입가 ' + won(s.avg) + ', 평가손익 ' + (pl >= 0 ? '+' : '−') + won(Math.abs(pl)) + ', 수익률 ' + spct(rr) + '.' : josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계세요. 평균 매입가가 ' + won(s.avg) + '이라, 지금 평가손익은 ' + (pl >= 0 ? '플러스 ' : '마이너스 ') + won(Math.abs(pl)) + ', 수익률은 ' + (rr < 0 ? '마이너스 ' : '') + pct(rr) + '예요.', intent: 'ret', ref: s.al[0], q: t };
+        return { say: mode === 'easy' ? josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계시고, 평가 손익은 ' + (pl >= 0 ? '플러스 ' : '마이너스 ') + kmoney(Math.abs(pl)) + '이에요.' + ' 퍼센트로는 ' + (rr < 0 ? '마이너스 ' : '') + pct(rr) + '예요.' : mode === 'pro' ? s.name + ' ' + s.qty + '주, 평균 매입가 ' + won(s.avg) + ', 평가손익 ' + (pl >= 0 ? '+' : '−') + won(Math.abs(pl)) + ', 수익률 ' + spct(rr) + '.' : josa(s.name, '은', '는') + ' ' + s.qty + '주 갖고 계세요. 평균 매입가가 ' + won(s.avg) + '이라, 지금 평가손익은 ' + (pl >= 0 ? '플러스 ' : '마이너스 ') + won(Math.abs(pl)) + ', 수익률은 ' + (rr < 0 ? '마이너스 ' : '') + pct(rr) + '예요.', intent: 'ret', ref: s.al[0], q: t };
       }
       return { say: stockLine(r, snap, mode), intent: 'price', ref: s.al[0], q: t };
     }
@@ -448,7 +447,7 @@
     }
     if (/(손해|손실|마이너스|물린|잃고\s?있)/.test(t) && /(종목|뭐|어떤|있어|있나)/.test(t)) {
       var los = HOLD.filter(function (x) { return priceAt(x, snap) < x.avg; });
-      if (!los.length) return { say: '지금 손해 보고 있는 종목은 없어요. 모두 산 가격보다 위에 있어요.', intent: 'loss', q: t };
+      if (!los.length) return { say: '지금 산 가격보다 내려 있는 종목은 없어요.', intent: 'loss', q: t };
       return { say: '산 가격보다 내려가 있는 종목은 ' + los.map(function (x) { var pl = x.qty * (priceAt(x, snap) - x.avg); return x.name + '로, ' + kmoney(pl) + ' 손실'; }).join(', ') + '이에요.', intent: 'loss', ref: los[0].al[0], q: t };
     }
     if (/(비중|비율|얼마나\s?차지|포트폴리오)/.test(t)) {

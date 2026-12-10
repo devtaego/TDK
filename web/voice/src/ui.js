@@ -217,7 +217,7 @@ if (location.protocol.indexOf('http') === 0) {
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
     apiFetch('/v1/users/' + API.user + '/settings', {}).then(r => r.ok ? r.json() : null).then(st => {
-      if (st) { S.mode = st.mode === 'easy' ? 'easy' : 'normal'; if (st.mode === 'investor') apiMode('normal'); if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
+      if (st) { S.mode = 'normal'; if (st.mode && st.mode !== 'normal') apiMode('normal');  /* 말투는 하나(자세히)로 통일 (12/10). 예전 '쉽게'·'투자자'로 저장된 값도 되돌림 */ if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
       if (st && st.ui) uiRestore(st.ui);
       render();
     }).catch(() => render());
@@ -270,7 +270,7 @@ function acctBrief() {
   const ret = `${P.ret >= 0 ? '플러스' : '마이너스'} ${A.pct(P.ret, 2)}`;
   const flat = Math.abs(d) < 1000;
   const open = flat ? ['오늘 계좌는 어제와 거의 같아요.', '오늘은 계좌에 큰 변화가 없어요.', '오늘 계좌는 거의 그대로예요.'][k]
-    : [`오늘 계좌는 어제보다 ${A.kmoney(d)} ${d >= 0 ? '늘었어요' : '줄었어요'}.`, `오늘은 ${A.kmoney(d)} ${d >= 0 ? '벌었어요' : '잃었어요'}. ${A.pct(P.dp, 2)} ${dir(P.dp, true)}.`, `오늘 하루 ${A.pct(P.dp, 2)} ${dir(P.dp, true)}. 금액으로는 ${A.kmoney(d)}이에요.`][k];
+    : [`오늘 계좌는 어제보다 ${A.kmoney(d)} ${d >= 0 ? '늘었어요' : '줄었어요'}.`, `오늘 평가 손익은 ${d >= 0 ? '플러스' : '마이너스'} ${A.kmoney(Math.abs(d))}, ${A.pct(P.dp, 2)} ${dir(P.dp, true)}.`, `오늘 하루 ${A.pct(P.dp, 2)} ${dir(P.dp, true)}. 금액으로는 ${A.kmoney(d)}이에요.`][k];
   say.push(open);
   if (top && !flat) say.push(k === 1 ? `가장 크게 움직인 건 ${top.s.name}, ${A.pct(top.c)} ${dir(top.c, true)}.` : '많이 움직인 종목은 ' + mv.map(x => `${x.s.name} ${A.pct(x.c)} ${ez ? (x.c >= 0 ? '오름' : '내림') : (x.c >= 0 ? '상승' : '하락')}`).join(', ') + '이에요.');
   say.push([`평가금액은 ${A.kmoney(P.val)}, 산 값과 비교한 전체 수익률은 ${ret}예요.`, `지금 평가금액은 ${A.kmoney(P.val)}이에요.`, `전체 수익률은 ${ret}, 평가금액은 ${A.kmoney(P.val)}이에요.`][k]);
@@ -1542,8 +1542,8 @@ async function submit(text, conf) {
   // 대화를 끝내는 말: "종료·그만·끝·됐어…"는 언제나, "없어·아니·괜찮아" 같은 짧은 거절은 "더 궁금한 거 있으세요?" 뒤일 때만
   if (endWords(text, asked) && !T.playing) { T.resumeAt = null; answer('네, 대화를 마칠게요. 언제든 다시 불러 주세요.', () => setTimeout(() => { endTalk(); S.ktab = 'home'; render(); }, 300)); return; }
   // 화면 전환 말: "글씨 크게 해 줘 / 간편모드" ↔ "글씨 작게 / 일반 화면"
-  const calmCmd = /편하게\s*듣기\s*(켜|해|모드)?\s*(줘|주세요)?$/.test(text) ? true : /편하게\s*듣기\s*(꺼|끄|그만)/.test(text) ? false : null;
-  if (calmCmd != null && text.length <= 20) { calmSet(calmCmd); answer(calmCmd ? '네, 지금부터 쉬운 말로 조금 천천히 말씀드릴게요.' : '네, 원래 속도로 돌아갈게요.'); return; }
+  const calmCmd = /(편하게\s*듣기|큰\s*화면|간편\s*화면|크게\s*보여|글씨\s*크게)\s*(켜|해|모드)?\s*(줘|주세요)?$/.test(text) ? true : /(편하게\s*듣기|큰\s*화면|간편\s*화면)\s*(꺼|끄|그만)/.test(text) ? false : null;
+  if (calmCmd != null && text.length <= 20) { calmSet(calmCmd); answer(calmCmd ? '네, 크고 간편한 화면으로 바꿀게요. 말도 조금 천천히 할게요.' : '네, 원래 화면으로 돌아갈게요.'); return; }
   const ezCmd = /(글씨|글자).{0,6}(크게|키워|커)|간편\s*(모드|화면)|큰\s*글(씨|자)/.test(text) ? true : /(글씨|글자).{0,6}(작게|줄여)|일반\s*(모드|화면)/.test(text) ? false : null;
   if (ezCmd != null && text.length <= 20) { if (ezCmd !== ywEasy()) easySwitch(ezCmd); answer(ezCmd ? '네, 영웅문 홈을 간편 모드로 바꿨어요. 원래대로 하려면 일반 모드라고 말해 주세요.' : '네, 영웅문 홈을 일반 모드로 바꿨어요.'); return; }
   if (conf != null && conf > 0 && conf < (noisy() ? 0.3 : 0.45) && A.converse(text, { snap: snap(), mode: S.mode, slot: S.slot }).intent === 'unknown') { answer('잘 못 알아들었어요. 한 번만 다시 말씀해 주세요.'); return; }
@@ -1579,7 +1579,11 @@ async function submit(text, conf) {
   if (r.act === 'pause') { T.miss = 0; T.cap = r.say; T.log.push({ a: r.say }); render(); say(r.say, render); return; }
   if (r.act === 'rate') { S.set.rate = Math.max(0.8, Math.min(1.5, +(S.set.rate + r.delta).toFixed(2))); if (T.resumeAt != null && T.resumeAt < T.segs.length) { T.cap = r.say; T.log.push({ a: r.say }); render(); say(r.say, () => resume()); } else answer(r.say); return; }
   if (r.act === 'drop') T.resumeAt = null;
-  if (r.act === 'mode') setMode(r.mode, true);
+  if (r.act === 'mode') {  // "쉽게 말해줘": 말투 설정은 그대로 두고 방금 질문만 한 번 더 쉽게 (12/10 톤 하나로 통일)
+    const pq = T.log.slice(0, -1).reverse().find(m => m.u && !/(쉽게|쉬운|어려워|자세히)/.test(m.u));
+    if (API.on && pq) { S.modeOnce = r.mode; T.log.pop(); submit(pq.u); return; }
+    if (!pq) { S.modeOnce = r.mode; answer(r.mode === 'easy' ? '네, 다음 질문은 쉬운 말로 답해 드릴게요.' : '네, 다음 질문은 자세히 답해 드릴게요.'); return; }
+  }
   if (r.q && r.intent !== 'mode') T.last = { q: r.q, ref: r.ref };
   if (r.act === 'end') { T.resumeAt = null; answer(r.say, () => setTimeout(endTalk, 300)); return; }
   if (r.act === 'order') { orderGo(T, r); return; }
@@ -1729,7 +1733,7 @@ const ywEasy = () => !!S.set.easy;
 try { S.set.whisper = localStorage.getItem('kiba-wh') !== '0'; } catch (e) { }
 try { S.set.easy = /[?&]easy=1/.test(location.search) || localStorage.getItem('kiba-easy') === '1'; } catch (e) { }
 function setEasy(on) { S.set.easy = !!on; try { localStorage.setItem('kiba-easy', on ? '1' : '0'); } catch (e) { } uiSave(); }
-/* 편하게 듣기(중장년 기본값, 12/9 기획 v2): 쉬운 말 + 조금 느린 목소리 + 큰 글씨 + 영웅문 간편 홈 + 말 끝을 더 기다림 */
+/* 크고 간편한 화면(12/10, 예전 편하게 듣기): 조금 느린 목소리 + 큰 글씨 + 영웅문 간편 홈 + 말 끝을 더 기다림. 말투는 안 바꿈 */
 try { S.set.calm = /[?&]calm=1/.test(location.search) || localStorage.getItem('kiba-calm') === '1'; } catch (e) { }
 function calmApply() {
   document.documentElement.classList.toggle('calm', !!S.set.calm);
@@ -1739,9 +1743,10 @@ function calmSet(on) {
   S.set.calm = !!on; try { localStorage.setItem('kiba-calm', on ? '1' : '0'); } catch (e) { }
   // 켤 때 이전 설명 방식·속도·간편 홈을 기억했다가 끌 때 그대로 되돌림
   let prev = null; try { prev = JSON.parse(localStorage.getItem('kiba-calm-prev') || 'null'); } catch (e) { }
-  if (on) { if (!prev) try { localStorage.setItem('kiba-calm-prev', JSON.stringify({ mode: S.mode, rate: S.set.rate, easy: !!S.set.easy })); } catch (e) { } S.mode = 'easy'; S.set.rate = 0.9; setEasy(true); }
-  else { S.mode = prev ? prev.mode : 'normal'; S.set.rate = prev ? prev.rate : 1.0; setEasy(prev ? prev.easy : false); try { localStorage.removeItem('kiba-calm-prev'); } catch (e) { } }
-  apiMode(S.mode); calmApply();
+  // 말투는 바꾸지 않음 (12/10 톤 하나로 통일): 화면 크기·간편 홈·말 속도·기다리는 시간만
+  if (on) { if (!prev) try { localStorage.setItem('kiba-calm-prev', JSON.stringify({ rate: S.set.rate, easy: !!S.set.easy })); } catch (e) { } S.set.rate = 0.9; setEasy(true); }
+  else { S.set.rate = prev ? prev.rate : 1.0; setEasy(prev ? prev.easy : false); try { localStorage.removeItem('kiba-calm-prev'); } catch (e) { } }
+  calmApply();
 }
 /* 일반↔간편 전환: 새로 불러오지 않고 그 자리에서. 되는 브라우저(사파리 18+, 크롬)는 View Transition으로 부드럽게, '동작 줄이기'면 바로 */
 function easySwitch(on) {
@@ -2067,7 +2072,7 @@ function scrAir() {
       const th = S.thread === 'cur' && S.talk ? { log: S.talk.log } : past.find(p => p.t0 === S.thread) || { log: [] };
       const thd = `<div class="kthd"><button class="kib" data-act="talknew" aria-label="새 대화">${ki('plus')}</button>${S.thread !== 'cur' ? `<button class="kib" data-act="threaddel" aria-label="이 대화 삭제">${ki('trash')}</button>` : ''}<button class="kib" data-act="threadx" aria-label="대화 목록으로">${ki('x')}</button></div>`;
       main = `${S.delAsk === S.thread ? `<div class="card kdelc"><b>이 대화를 삭제할까요?</b><span>이 기기에서 지워지고 되돌릴 수 없어요.</span><div class="kbtns2"><button class="kbtn w" data-act="delno">취소</button><button class="kbtn" data-act="delyes">삭제</button></div></div>` : ''}
-      <div class="kmsgs">${th.log.map((m, i) => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바${m.at ? ' · ' + esc(m.at) : ''}</small>${ansBlock(m.a, m.v, null) || `<p class="kmat">${emNum(m.a)}</p>`}<div class="ksayrow">${tsayBtn(i)}</div><em>키움 데이터 · 설명 ${ML[S.mode]}</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
+      <div class="kmsgs">${th.log.map((m, i) => m.u ? `<div class="kmu"><small>내 질문</small>${esc(m.u)}</div>` : `<div class="kma"><img src="kiba-talk.png" alt="" width="42" height="42"><div><small>키바${m.at ? ' · ' + esc(m.at) : ''}</small>${ansBlock(m.a, m.v, null) || `<p class="kmat">${emNum(m.a)}</p>`}<div class="ksayrow">${tsayBtn(i)}</div><em>키움 데이터</em></div></div>`).join('') || '<p class="kempty">아직 나눈 말이 없어요.</p>'}</div>`;
       return sb() + `<div class="body kpad kthread">${kbHead('talk', 'home', thd)}${main}</div>${S.newMsg ? `<button class="knew" data-act="tonew">${ki('ar', 16)} 새 메시지</button>` : ''}
       ${`<form class="kcomp" id="kcomp"><button type="button" class="kmic" data-act="talknow" aria-label="말로 묻기">${ki('mic', 22)}</button><input id="kctxt" placeholder="메시지…" autocomplete="off" enterkeyhint="send" aria-label="메시지"><button class="ksend" aria-label="보내기">${ki('up', 22)}</button></form>`}`;
     }
@@ -2184,7 +2189,7 @@ function scrSetupEz() {
   return sb() + `<div class="body kpad ezb">${kbHead('setup', 'air')}<h1 class="ezh">설정</h1>
   ${row('type', '휴대폰 글자 크기', '아주 크게 · 누르면 보통 크기로', 'data-act="easy"')}
   ${row('type', '워치 글자 크기', '크게', 'data-act="watchset"')}
-  ${row('msg', '설명 방식', ML[S.mode] === '쉬움' ? '쉬운 말로 설명' : ML[S.mode], 'data-act="ezmode"')}
+  ${row('msg', '크고 간편한 화면', S.set.calm ? '켜짐 · 누르면 끄기' : '꺼짐 · 누르면 켜기', 'data-act="calm"')}
   ${row('spk', '읽어 주는 속도', rn, 'data-act="ezrate"')}
   ${row('bell', '알림 설정', S.set.alertOn ? '중요한 변화만 알림' : '꺼짐', 'data-opt="alertOn"')}
   ${row('watch', '워치 사용 안내', 'Apple Watch에서 말하기', 'data-act="ssub" data-sub="device"')}
@@ -2299,9 +2304,9 @@ function scrSetup() {
     ${hearOn && !NATIVE ? row('백그라운드 재생', '끄면 다른 앱으로 가거나 화면을 끌 때 키바 소리와 듣기를 멈춰요', tg(!!S.set.bgListen, 'opt', 'bgListen')) : ''}
   </div>
   ${NATIVE ? `<div class="card klist">${link('mic', '“키바야” 목소리 녹음', '내 목소리로 녹음하면 더 잘 알아들어요', 'data-act="ssub" data-sub="wake"')}</div>` : ''}
+  <div class="ksec">화면</div>
+  <button class="card ksenior${S.set.calm ? ' on' : ''}" data-act="calm" aria-pressed="${!!S.set.calm}"><span class="kstx"><b>크고 간편한 화면</b><small>글씨와 버튼을 크게, 영웅문 홈은 간편 화면으로 바꿔요. 목소리는 조금 천천히, 말씀은 끝까지 기다려요.</small></span><span class="kssw">${S.set.calm ? '켜짐' : '꺼짐'}</span></button>
   <div class="ksec">답 듣기</div>
-  <div class="card">${row('편하게 듣기', '쉬운 말 · 조금 천천히 · 큰 글씨 · 말을 끝까지 기다려요', tg(!!S.set.calm, 'act', 'calm'))}</div>
-  <div class="card"><div class="klbl" style="margin-bottom:8px">설명 방식</div>${seg(S.mode, 'mode')}<div class="k" style="margin-top:8px">${{ easy: '전문 용어 없이 일상적인 말로 설명해요. 퍼센트 대신 내 돈으로 얼마인지 알려 드려요.', normal: '퍼센트, 평균 단가, 공시 이름까지 넣어서 자연스럽게 말해 줘요.' }[S.mode] || ''}</div></div>
   <div class="card">${row('목소리', '', voiceSel)}<div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   <div class="card">${row('글자로 물으면 소리 없이 답하기', '화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요', tg(S.set.quietType !== false, 'opt', 'quietType'))}${NATIVE ? row('아이폰 무음 모드 따르기', (S.silent ? '지금 무음 모드예요 · ' : '') + '무음 모드면 키바도 소리 없이 글자로만 보여 줘요', tg(S.set.followSilent !== false, 'opt', 'followSilent')) : ''}</div>
   <div class="ksec">브리핑·알림</div>
@@ -3010,7 +3015,7 @@ function renderDay() {
 }
 function renderRank() {
   const rows = S.rows || A.rank(snap(), opts(), S.delivered);
-  $('ranksub').textContent = (API.on ? '서버 연결 중이라 실제 선별은 서버(영향도·이상 변동 2.5배·공시 중요도)가 해요. 아래는 선별 방식 설명용 가상 예시예요. ' : '') + `${SL[S.slot].label} 시점 · ${ML[S.mode]} 모드 · ${S.rows ? '방금 브리핑에 쓴 결과' : '지금 브리핑하면 이렇게 골라요'}`;
+  $('ranksub').textContent = (API.on ? '서버 연결 중이라 실제 선별은 서버(영향도·이상 변동 2.5배·공시 중요도)가 해요. 아래는 선별 방식 설명용 가상 예시예요. ' : '') + `${SL[S.slot].label} 시점 · ${S.rows ? '방금 브리핑에 쓴 결과' : '지금 브리핑하면 이렇게 골라요'}`;
   $('rank').innerHTML = `<thead><tr><th>종목</th><th>변동</th><th>자산 영향</th><th>평소 대비</th><th>뉴스·공시</th><th>종합</th><th>결과</th></tr></thead><tbody>` + rows.map(r => `<tr><td><b>${esc(r.s.name)}</b>${r.held ? '' : ' <span style="color:var(--mut)">관심</span>'}</td><td class="${cls(r.c)}">${sign(r.c, v => v.toFixed(1) + '%')}</td><td>${r.held ? r.impact.toFixed(2) + '%p' : '–'}</td><td>${r.anom.toFixed(1)}배</td><td>${r.nimp ? r.nimp.toFixed(2) : '–'}</td><td><span class="meter"><i style="width:${Math.round(r.score * 100)}%"></i></span>${r.score.toFixed(2)}</td><td class="w ${r.inc ? 'inc' : ''}" style="color:${r.inc ? '' : 'var(--mut)'}">${r.inc ? '포함 · ' : '제외 · '}${esc(r.why)}</td></tr>`).join('') + '</tbody>';
 }
 function renderEng() {
@@ -3132,7 +3137,7 @@ document.addEventListener('click', e => {
   else if (a === 'admhealth') { fetch('/health').then(r => r.json()).then(h => { const sr = h.sources || {}; API.bud = h.budget || API.bud; if (S.screen === 'setup') render(); kToast(admSrc(sr) + (h.wake_thr ? ' · 호출어 기준 ' + JSON.stringify(h.wake_thr).replace(/[{}"]/g, '') : '')); }).catch(() => kToast('서버에 연결하지 못했어요')); }
   else if (a === 'admreload') { location.reload(); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
-  else if (a === 'calm') { calmSet(!S.set.calm); kToast(S.set.calm ? '편하게 듣기를 켰어요. 쉬운 말로 조금 천천히 말할게요' : '편하게 듣기를 껐어요'); render(); }
+  else if (a === 'calm') { calmSet(!S.set.calm); kToast(S.set.calm ? '크고 간편한 화면을 켰어요' : '크고 간편한 화면을 껐어요'); render(); }
   else if (a === 'admasr') { asrStart(); }
   else if (a === 'admlm') { const on = localStorage.getItem('kiba-lm') !== '1'; try { localStorage.setItem('kiba-lm', on ? '1' : '0'); } catch (x) { } S.lmAsk = true; try { NSTT.postMessage({ cmd: 'lm', on }); if (on && (!S.lm || S.lm.state === 'error')) NSTT.postMessage({ cmd: 'lmload' }); } catch (e) { } render(); }
   else if (a === 'listentog') { listenSet(!S.set.voiceBarge, true); }
