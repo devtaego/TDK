@@ -196,10 +196,10 @@ def test_big_screen_voice():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
-def test_whoami_line():
-    """시연 한마디: '나 누구야?' → 김건 팀장님 (앱·서버 같게). '너 누구야'·종목 질문은 그대로 (12/10)."""
-    js = ("const A=require(%s);console.log(JSON.stringify(['나 누구야?','내 이름 알아?','너 누구야','나 삼성전자 몇 주 있어?'].map(q=>A.converse(q,{mode:'normal'}).say.slice(0,6))))") % json.dumps(str(ENGINE))
+def test_greet_line():
+    """시연 첫 마디: '키바야, 안녕' → 김건 팀장님 인사 (앱·서버 같게). 말 전체가 인사일 때만, 대화 종료 아님 (12/10)."""
+    js = ("const A=require(%s);console.log(JSON.stringify(['안녕','키바야 안녕!','안녕하세요','안녕 키바','하이닉스 얼마야','안녕 삼성전자 얼마야'].map(q=>A.converse(q,{mode:'normal'}).say.slice(0,6))))") % json.dumps(str(ENGINE))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert out[0] == out[1] == "김건 팀장님" and "김건" not in out[2] + out[3]
-    r = asyncio.run(chat.handle_chat(ChatRequest(user_id="who", message="나 누구야?")))
-    assert r.reply.startswith("김건 팀장님")
+    assert out[:4] == ["안녕하세요,"] * 4 and "안녕하세요," not in out[4:]
+    r = asyncio.run(chat.handle_chat(ChatRequest(user_id="hi", message="키바야 안녕")))
+    assert r.reply.startswith("안녕하세요, 김건 팀장님") and not r.end_conversation

@@ -1621,7 +1621,7 @@ html.scr-talk .kstock .kspk{display:none}
     if (/(일정|이벤트|발표|이번\s?주|다음\s?주|캘린더)/.test(t)) return { say: /다음\s?주/.test(t) ? schedLine(SCHED.next, '다음 주에는', mode) : schedLine(SCHED.today.concat(SCHED.week), '확인해 둘 일정은', mode), intent: 'sched', q: t };
     // 시연 한마디 (12/10 사용자): '우리 몇 등 할 것 같아?' → 1등이요. 종목 순위 질문(삼성전자 시총 몇 등)은 제외
     if (CHEER.test(t) && !findStock(t)) return { say: CHEER_SAY, intent: 'cheer' };
-    if (WHOAMI.test(t)) return { say: WHOAMI_SAY, intent: 'cheer' };  // 시연 한마디: '나 누구야?' → 심사위원 이름 (12/10 사용자)
+    if (GREET.test(t)) return { say: GREET_SAY, intent: 'cheer' };  // 시연 첫 마디: '키바야, 안녕' → 심사위원 인사 (12/10 사용자). 말 전체가 인사일 때만
     if (/(너\s?(누구|이름)|이름이\s?뭐|누구야|자기소개)/.test(t)) return { say: '저는 키움의 음성 투자 비서 키바예요. 키움의 키, 카피바라의 바를 따서 지었어요. 느긋해 보여도 시장 소식은 놓치지 않아요.', intent: 'name' };
     if (/(뭐\s?할\s?수|도움|사용법|어떻게\s?써)/.test(t)) return { say: '보유 종목 시세, 수익률, 뉴스와 공시, 미국 증시, 경제 일정을 물어보실 수 있어요. 예를 들면 "삼전 몇 주 있어?"나 "하이닉스 왜 올랐어?"처럼요.', intent: 'help' };
     return { say: '', intent: 'unknown', q: t };
@@ -1704,8 +1704,8 @@ html.scr-talk .kstock .kspk{display:none}
   var TNW = '\\d+|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열';
   function krTick(p) { return p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; }  // 국내 주식 호가 단위 (2023년 개편)
   function priceLimits(prev) { var hi = prev * 1.3, lo = prev * 0.7, th = krTick(hi), tl = krTick(lo); return [Math.ceil(lo / tl - 1e-9) * tl, Math.floor(hi / th + 1e-9) * th]; }  // [하한가, 상한가]
-  var CHEER = /(몇\s?등|몇\s?위)\s?(이나|쯤|정도)?\s?(할|하겠|할까|될까|먹|예상|같아|것\s?같|거\s?같)/, CHEER_SAY = '1등이요. 김건 팀장님이 보고 계시니까 더 자신 있어요.';
-  var WHOAMI = /^(키바야?\s*)?(나|내가|저|제가)\s*(누구(야|게|일까|인지\s*알아)|누군지\s*알아|알아(\?|요)?$)|(내|제)\s*이름\s*(알아|뭐|뭔지)/, WHOAMI_SAY = '김건 팀장님이시잖아요. 오늘 심사 잘 부탁드려요.';
+  var CHEER = /(몇\s?등|몇\s?위)\s?(이나|쯤|정도)?\s?(할|하겠|할까|될까|먹|예상|같아|것\s?같|거\s?같)/, CHEER_SAY = '1등이요. 제가 옆에서 응원할게요.';
+  var GREET = /^(헤이\s*)?(키바야?|기바야?)?[\s,.!~]*(안녕|안녕하세요|안녕하십니까|안뇽|하이|헬로|반가워|반가워요|반갑습니다)[\s,.!?~]*(키바야?)?[\s,.!?~]*$/, GREET_SAY = '안녕하세요, 김건 팀장님! 키바예요. 궁금한 거 편하게 물어보세요.';
   function orderCmd(text, o) {
     // o: {side, type, qty, price, hold(보유 수량), buyMax, tick, px, sheet('confirm'이면 확인 창이 열림)}. 반환 {patch, say, act}  act: 'confirm'(확인 창 열기) | 'close' | 'back' | 'nosend' | null
     var t = ordNorm(String(text || '').replace(/키바야?\s*,?\s*/g, '').trim()), patch = {}, says = [], m;  // '처분해'·'팔아 버려'도 매도로
