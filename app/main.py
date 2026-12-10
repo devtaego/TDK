@@ -316,6 +316,7 @@ async def speak(body: TTSRequest):
 
 class DiagReq(BaseModel):
     m: str = Field(max_length=200)
+    d: str = Field(default="", max_length=24, pattern=r"^[A-Za-z0-9 ._-]*$")  # 기기 구분 (앱 판·짧은 기기 id). 아이폰 두 대 로그가 섞여서 (12/10)
 
 
 @app.post("/v1/diag", dependencies=[Depends(auth)], include_in_schema=False)
@@ -331,7 +332,7 @@ async def diag(req: DiagReq):
         else:
             m = k.group(1) + f"[{len(''.join(m[k.end():].split()))}자]" if k else re.sub(r"[가-힣][가-힣0-9\s,.?!]*", lambda x: "[" + str(len("".join(x.group().split()))) + "자]", m)
     import datetime as _dt
-    logging.getLogger("kiba.diag").warning("app %s: %s", _dt.datetime.now().strftime("%H:%M:%S.%f")[:-3], m)
+    logging.getLogger("kiba.diag").warning("app %s: %s%s", _dt.datetime.now().strftime("%H:%M:%S.%f")[:-3], m, f" {{{req.d}}}" if req.d else "")
     return {"ok": True}
 
 

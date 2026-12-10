@@ -2866,7 +2866,9 @@ function whWav(chunks, n, sr) {
 let DIAG_TXT = /[?&]debug=1/.test(location.search) || (() => { try { return localStorage.getItem('kiba-debug') === '1'; } catch (e) { return false; } })();
 const DIAG_PFX = /^(ns final |ns order |ns barge |wd text |ns (?!state |err |eleven |mode |log |wake ))/;
 const diagMask = m => { m = String(m); if (DIAG_TXT) return m.slice(0, 200); const k = m.match(DIAG_PFX); if (k) { const tl = (m.match(/\s\[(?:srv|dev|후보)[^\]]*\]$/) || [''])[0], body = m.slice(k[1].length, m.length - tl.length); return k[1] + '[' + body.replace(/\s/g, '').length + '자]' + tl; } return m.replace(/[가-힣][가-힣0-9\s,.?!]*/g, x => '[' + x.replace(/\s/g, '').length + '자]'); };
-function diag(m) { if (!NATIVE || !API.on) return; m = diagMask(m); if (/^ns \[\d+자\]$/.test(m)) { if (Date.now() - (diag.nsAt || 0) < 3000) return; diag.nsAt = Date.now(); }  /* 받아쓰기 중간 글자 수 기록이 1초에 여러 번 서버로 가서(12/10 로그 1천 건) 3초에 한 번만 */ try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200) }) }).catch(() => { }); } catch (e) { } }
+function diag(m) { if (!NATIVE || !API.on) return; m = diagMask(m); if (/^ns \[\d+자\]$/.test(m)) { if (Date.now() - (diag.nsAt || 0) < 3000) return; diag.nsAt = Date.now(); }  /* 받아쓰기 중간 글자 수 기록이 1초에 여러 번 서버로 가서(12/10 로그 1천 건) 3초에 한 번만 */ try { fetch('/v1/diag', { method: 'POST', headers: Object.assign(apiH(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ m: String(m).slice(0, 200), d: diagDev() }) }).catch(() => { }); } catch (e) { } }
+// 기기 구분: 앱 판 + 이 기기에 한 번 만든 짧은 id (12/10: 아이폰 두 대 로그가 섞임)
+function diagDev() { if (diagDev.v) return diagDev.v; let id = ''; try { id = localStorage.getItem('kiba-dev') || ''; if (!id) { id = Math.random().toString(36).slice(2, 6); localStorage.setItem('kiba-dev', id); } } catch (e) { id = 'x'; } return (diagDev.v = 'a' + (window.KIBA_APPV || 0) + ' ' + id); }
 function whisperDict() {
   const cb = { p: [], f: [], s: [] }, X = { on: false, starting: null, ctx: null, node: null, src: null, seg: [], n: 0, pre: [], floor: -60, vo: 0, sil: 0, hot: 0, peak: -90, busy: 0 };
   const emit = (k, v) => cb[k].forEach(f => { try { f(v); } catch (e) { } });
@@ -4280,7 +4282,7 @@ function stockCard() {
   // 서버가 답한 종목(view)이 있으면 그 종목으로: 화면이 따로 찾으면 '삼성SDS'를 '삼성전자'로 잘못 잡을 수 있음
   const sv = S.talk && !S.talk.playing && S.talk.view && S.talk.view.kind === 'quote' && S.talk.view.code ? S.talk.view : null;
   if (sv && sv.cur !== 'USD') {
-    const ls = A.find(sv.code);
+    const ls = A.find(sv.code) || (/^\d[0-9A-Z]{5}$/.test(sv.code) && +sv.price > 0 ? A.addStock({ code: sv.code, name: sv.name, price: +sv.price, change_rate: +sv.chg || 0 }) : null);  // 보유·관심에 없는 국내 종목(키움증권 등)도 주문 버튼 (12/10)
     return `<div>${`<div class="kstock"><span class="lg">${esc(sv.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(sv.name)}</b><span>${esc(sv.code)}${ls && ls.qty ? `<span class="nw">보유 ${ls.qty}주</span>` : ''}</span></span>${spark(sv.code, +sv.price)}<span class="px"><b>${owon(+sv.price)}</b><span class="${cls(+sv.chg)}">${sign(+sv.chg, v => v.toFixed(1) + '%')}</span></span></div>`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${esc(sv.code)}" aria-expanded="${S.chart && S.chart.code === sv.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === sv.code ? '차트 닫기' : '차트 보기'}</button>${ls ? `<button class="kbtn" data-order="${esc(sv.code)}">주문하기 ${ki('ar', 18)}</button>` : ''}</div>${S.chart && S.chart.code === sv.code ? kchart(S.chart, +sv.price) : ''}</div>`;
   }
   let apiH = API.on && S.talk && !S.talk.playing && S.talk.me ? A.findStock(S.talk.me) : null;

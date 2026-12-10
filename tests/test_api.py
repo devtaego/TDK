@@ -331,3 +331,12 @@ def test_guest_token_read_only(monkeypatch):
     assert client.post("/v1/admin/order-unlock", headers=g).status_code == 403
     assert client.put("/v1/users/demo/settings", json={}, headers=g).status_code == 403
     assert client.post("/v1/chat", json={"user_id": "demo", "message": "hi"}, headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_diag_device_tag(caplog):
+    """아이폰 두 대 로그 구분: 앱 판·기기 id를 줄 끝에 (12/10). 이상한 글자는 거절."""
+    import logging
+    with caplog.at_level(logging.WARNING, logger="kiba.diag"):
+        client.post("/v1/diag", json={"m": "ns state listening", "d": "a13 ab12"})
+    assert "ns state listening {a13 ab12}" in caplog.text
+    assert client.post("/v1/diag", json={"m": "x", "d": "<script>"}).status_code == 422
