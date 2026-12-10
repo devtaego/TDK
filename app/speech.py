@@ -3,6 +3,7 @@
 예) 71300 -> '7만 1천300 원', +6.8 -> '6.8% 올랐어요'
 '+6.8%'를 그대로 넘기면 '플러스 육 점 팔 퍼센트'처럼 어색하게 읽히는 문제를 줄인다.
 """
+import re
 
 
 def _group(n: int) -> str:
@@ -131,3 +132,70 @@ def tone(text: str, mode: str) -> str:
     for a, b in _TONE:
         text = text.replace(a, b)
     return text
+
+
+# ---- 소리로 읽을 문장의 숫자를 한글 읽기로 (12/10) ----
+# ElevenLabs는 '133주'·'132만 996원'처럼 숫자가 섞인 한국어를 어떻게 읽을지 그때그때 추측해서
+# 같은 숫자도 영어식·한 자리씩·다른 읽기로 흔들렸음. 보내기 직전에 한자어 수사로 바꿔 늘 같게 읽힌다. 화면 글자는 그대로 숫자.
+_D = "영일이삼사오육칠팔구"
+_NATIVE_AFTER = re.compile(r"\s?(시(?!장|세|가|간외|총|점|작)|시간|개|명|살|번|가지|달|마리|잔|곳|군데)")
+_MONTH = {6: "유", 10: "시"}
+
+
+def _four(n: int) -> str:
+    out = ""
+    for v, u in ((1000, "천"), (100, "백"), (10, "십")):
+        d, n = divmod(n, v)
+        if d:
+            out += ("" if d == 1 else _D[d]) + u
+    return out + (_D[n] if n else "")
+
+
+_N1 = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"]
+_N10 = ["", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"]
+
+
+def ko_native(n: int) -> str:
+    """1~99 고유어 (뒤에 단위가 오는 꼴): 3 → '세', 20 → '스무', 18 → '열여덟'."""
+    t, o = divmod(n, 10)
+    if t == 2 and o == 0:
+        return "스무"
+    return _N10[t] + _N1[o]
+
+
+def ko_int(n: int) -> str:
+    """정수를 한자어 수사로: 1320996 → '백삼십이만 구백구십육'."""
+    if n == 0:
+        return "영"
+    parts = []
+    for v, u in ((10**12, "조"), (10**8, "억"), (10**4, "만"), (1, "")):
+        g, n = divmod(n, v)
+        if g:
+            parts.append(("" if g == 1 and u == "만" else _four(g)) + u)
+    return " ".join(parts)
+
+
+def _ko_num(m: "re.Match[str]") -> str:
+    s, text, end = m.group(0), m.string, m.end()
+    raw = s.replace(",", "")
+    after = text[end:end + 4]
+    if _NATIVE_AFTER.match(after) and raw.isdigit() and 0 < int(raw) < 100:  # 고유어로 읽는 말: 세 시, 다섯 개, 두 명, 세 번째
+        return ko_native(int(raw))
+    if "." in raw:
+        a, b = raw.split(".", 1)
+        return ko_int(int(a)) + " 점 " + "".join(_D[int(c)] for c in b)
+    if len(raw) > 1 and raw.startswith("0") or len(raw) > 15:  # 종목 코드 등: 한 자리씩
+        return "".join("공" if c == "0" else _D[int(c)] for c in raw)
+    n = int(raw)
+    if after.startswith("월") and n in _MONTH:
+        return _MONTH[n]
+    if n == 1 and after[:1] in ("천", "백", "십", "만") and text[m.start() - 1:m.start()] not in ("천", "백", "십"):  # 1천 → 천, 1만 → 만 (8천1만은 팔천일만)
+        return ""
+    return ko_int(n)
+
+
+def ko_read(text: str) -> str:
+    """TTS로 보낼 문장의 아라비아 숫자를 한글 읽기로. 시각(18:19)처럼 콜론이 낀 숫자는 그대로."""
+    text = re.sub(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)",
+                  lambda m: f"{ko_native(int(m.group(1))) if int(m.group(1)) else '영'} 시" + (f" {ko_int(int(m.group(2)))} 분" if int(m.group(2)) else ""), text)
+    return re.sub(r"(?<![\d:.,])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d:])", _ko_num, text)

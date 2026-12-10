@@ -110,7 +110,7 @@ def test_tts_returns_mp3_and_caches(monkeypatch):
         r = c.post("/v1/tts", json={"text": "삼성전자는 50주(보유) 갖고 계세요.", "rate": 1.2})
         assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3fake"
     assert len(calls) == 1  # 같은 문장은 캐시
-    assert calls[0]["text"] == "삼성전자는 50주, 보유, 갖고 계세요." and calls[0]["speed"] == "-2"
+    assert calls[0]["text"] == "삼성전자는 오십주, 보유, 갖고 계세요." and calls[0]["speed"] == "-2"
 
 
 def test_tts_macos_engine(monkeypatch):

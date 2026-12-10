@@ -27,7 +27,9 @@ _CACHE_MAX = 300
 
 def _spoken(text: str) -> str:
     # 클로바는 괄호 안을 건너뛰어서, 쉼표로 바꿔 읽게 한다
-    return re.sub(r"\s*[()]\s*", ", ", text).strip(" ,")[:2000]
+    # 숫자는 한글 읽기로 바꿔 보냄: ElevenLabs가 '133주'·'132만 996원'을 그때그때 다르게 읽던 것 (speech.ko_read)
+    from .speech import ko_read
+    return ko_read(re.sub(r"\s*[()]\s*", ", ", text).strip(" ,"))[:2000]
 
 
 def _speed(rate: float) -> int:

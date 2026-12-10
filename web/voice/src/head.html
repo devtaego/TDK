@@ -1097,6 +1097,10 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 body:has(.osheet) .kbdbtn{display:none}
 /* 작은 버튼은 모양은 그대로, 누르는 영역만 44px 이상으로 (점검 12/9; .tg·.kkbd2·.omic은 위에 이미 있음) */
 .khsay,.chips button,.ezback{position:relative}.khsay::before,.chips button::before,.ezback::before{content:"";position:absolute;inset:-6px -2px}
+/* 12/10 답 화면 종목 카드: 이름이 'SK하이닉 / 스'처럼 글자 중간에서 끊기던 것. 답 화면에선 작은 추세선을 빼고(차트 보기 버튼이 있음) 이름은 낱말 단위로만 줄바꿈 */
+html.scr-talk .kstock .kspk{display:none}
+.kstock .nm b{word-break:keep-all!important;overflow-wrap:normal!important}
+.kstock .px{flex:none}
 </style>
 </head>
 <body>
