@@ -847,6 +847,7 @@ html.app.kbd .kbdbg{display:block;position:fixed;inset:0;z-index:49;background:r
 .kchip{background:#f1f2f5;color:var(--k-ink)}
 .kchip.up{background:#fdeceb;color:var(--k-up)}.kchip.dn{background:#e9f0fc;color:var(--k-dn)}
 .kbslot button{box-shadow:none}
+.kbinfo{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;margin:2px 0 10px}.kbinfo::-webkit-scrollbar{display:none}.kbinfo span{flex:none;font-size:12px;font-weight:700;color:var(--k-mut);margin-right:2px}.kbinfo button{flex:none;height:30px;padding:0 11px;border-radius:15px;border:1px solid var(--k-line);background:#fff;font:inherit;font-size:13px;font-weight:600;color:var(--k-mut);text-decoration:line-through}.kbinfo button.on{border-color:var(--k-a1);color:var(--k-a1);background:var(--k-soft);text-decoration:none}
 /* 브리핑 미리보기: 두 줄까지, 줄 간격 */
 .kpvr .t{line-height:1.45;color:var(--k-ink)}
 /* 답 카드 */
@@ -3746,6 +3747,9 @@ const KICON = { overseas: 'globe', market: 'chart', impact: 'pie', summary: 'pie
 /* 브리핑 탭 소식: 같은 꼬리표끼리 카드 하나로 묶고, 카드 머리에 아이콘·꼬리표, 줄을 누르면 그 줄만 듣기 */
 // 뉴스·공시 원문 보기 (12/10): 서버 브리핑 항목의 data.url. 아이폰 앱에선 링크를 누르면 Safari로 열림(앱 왼쪽 위 '◀ KIBA'로 돌아옴)
 const srcLink = it => { const u = it && it.data && it.data.url; if (!u || !/^https?:\/\//.test(u) || !/^(news|disclosure)$/.test(it.kind)) return ''; return `<a class="ksrcl" href="${esc(u)}"${NATIVE ? '' : ' target="_blank"'} rel="noopener noreferrer">${it.kind === 'disclosure' ? '공시 원문 보기' : '뉴스 원문 보기'} ${ki('cr', 13)}</a>`; };
+// 브리핑 탭의 '넣을 내용' 칩: 설정 › 브리핑에 넣을 내용과 같은 스위치 (어느 쪽에서 바꿔도 같이 바뀜, 12/10)
+const infoChips = () => `<div class="kbinfo" role="group" aria-label="브리핑에 넣을 내용"><span>넣을 내용</span>${INFO.map(([k, n]) => `<button data-info="${k}" class="${S.set.info[k] !== false ? 'on' : ''}" aria-pressed="${S.set.info[k] !== false}" aria-label="${n}">${INFO_SHORT[k] || n}</button>`).join('')}</div>`;
+const INFO_SHORT = { overseas: '해외', hold: '보유', watch: '관심', news: '뉴스·공시', sched: '일정' };
 function briefGroups(items) {
   const gs = []; items.forEach((it, i) => { const tg = it.tag || KTAG[it.kind] || '소식', g = gs[gs.length - 1]; if (g && g.tg === tg) g.rows.push([it, i]); else gs.push({ tg, kind: it.kind, rows: [[it, i]] }); });
   return gs.map(g => { const rows = g.rows.map(([it, i]) => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); const sp = String(it.speech || ''), more = sp.startsWith(String(it.title || '')) ? sp.slice(String(it.title || '').length).trim() : (sp && !sp.includes(ti) ? sp : ''); return ti.trim() ? `<button class="kbr" data-pv="brief:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}${more ? `<small>${esc(more)}</small>` : ''}</span><span class="pl">${ki('play', 14)}</span></button>${srcLink(it)}` : ''; }).join('');
@@ -3795,6 +3799,7 @@ function scrAir() {
     const wk = [0, 6].includes(new Date().getDay()) && API.on, BS = wk ? [['sat', '토요일'], ['sun', '일요일']] : [['morning', '아침'], ['lunch', '점심'], ['evening', '퇴근길'], ['night', '취침 전']];
     main = `<div class="kbslot kbseg" role="tablist" aria-label="시간대별 브리핑">${BS.map(([k, n]) => `<button role="tab" data-bslot="${k}" class="${pvSlot() === k ? 'on' : ''}${later(k) ? ' soon' : ''}" aria-selected="${pvSlot() === k}">${n}${k === curS ? '<i>지금</i>' : ''}</button>`).join('')}</div>
     ${briefHero(pvSlot(), it ? Math.min(it.length, 6) : 0)}
+    ${API.on ? infoChips() : ''}
     ${it == null ? '<div class="card kbg"><p class="kempty">브리핑 내용을 불러오는 중이에요…</p></div>' : it.length ? briefGroups(it.slice(0, 6)) : '<div class="card kbg"><p class="kempty">지금은 전해 드릴 새 소식이 없어요.</p></div>'}
     <button class="knext2" data-go="air" data-ktab="alarm">${ki('cal', 16)} 다음 브리핑 ${esc(nextBrief())}<span>시간 바꾸기 ${ki('cr', 14)}</span></button>`;
     }
@@ -4006,7 +4011,7 @@ function scrSetup() {
   <div class="card">${row('글자로 물으면 소리 없이 답하기', '화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요', tg(S.set.quietType !== false, 'opt', 'quietType'))}${NATIVE ? row('아이폰 무음 모드 따르기', (S.silent ? '지금 무음 모드예요 · ' : '') + '무음 모드면 키바도 소리 없이 글자로만 보여 줘요', tg(S.set.followSilent !== false, 'opt', 'followSilent')) : ''}</div>
   <div class="ksec">브리핑·알림</div>
   <div class="card klist">${link('alarm', '브리핑 시간', '다음 브리핑 · ' + esc(nextBrief()), 'data-go="air" data-ktab="alarm"')}</div>
-  <div class="card"><div class="klbl" style="margin-bottom:4px">브리핑에 넣을 내용</div>${INFO.map(([k, n]) => row(n, '', tg(S.set.info[k], 'info', k))).join('')}</div>
+  <div class="card"><div class="klbl" style="margin-bottom:4px">브리핑에 넣을 내용 <small style="font-weight:400;color:var(--k-mut)">· 브리핑 탭에서도 바꿀 수 있어요</small></div>${INFO.map(([k, n]) => row(n, '', tg(S.set.info[k], 'info', k))).join('')}</div>
   <div class="card kwlc"><div class="kwlh"><b>관심 종목</b><button class="kwladd${S.wlEdit ? ' on' : ''}" data-act="wledit" aria-label="${S.wlEdit ? '관심 종목 추가 끝내기' : '관심 종목 추가'}" aria-pressed="${!!S.wlEdit}">${ki('plus', 24)}</button></div>
     <div class="chips">${S.set.watchList.map(c => `<button data-wl="${esc(c)}" class="on" aria-label="${esc(wlName(c))} 관심 종목에서 빼기">${esc(wlName(c))} <i aria-hidden="true">×</i></button>`).join('') || '<span class="k">＋를 눌러 관심 종목을 추가해 주세요</span>'}</div>
     ${S.wlEdit ? `<div class="kwls"><input id="wlq" placeholder="종목 이름 검색 (예: 카카오뱅크)" autocomplete="off" enterkeyhint="search" aria-label="관심 종목 검색" value="${esc(S.wlQ || '')}">
