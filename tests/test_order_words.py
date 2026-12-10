@@ -99,3 +99,19 @@ def test_market_by_voice():
     eng = Path(__file__).resolve().parents[1] / "web" / "voice" / "src" / "engine.js"
     js = ("const A=require(%s);console.log(JSON.stringify(['시장가로','시장가로 바꿔줘','시장가로 변경해 줘','지정가로 바꿔 줘'].map(t=>A.orderCmd(t,{side:'buy',type:'limit',qty:2,price:100000,hold:0,tick:100}).patch.type)))") % json.dumps(str(eng))
     assert json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout) == ["market", "market", "market", "limit"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_repeat_only_when_asked_alone():
+    """'한 번 더 하면 돼. 삼전 얼마니'는 앞 답 다시 읽기가 아니라 삼성전자 시세 (12/10 FOMC 답이 다시 나옴)."""
+    js = ("const A=require(%s);const st={mode:'normal',lastSay:'앞 답'};"
+          "console.log(JSON.stringify(['한 번 더 하면 돼. 삼전 얼마니','삼성전자 다시 올랐어?','다시 말해 줘','한 번 더','뭐라고?','다시 한 번만 말해 줄래요'].map(t=>A.converse(t,st).intent)))") % json.dumps(str(ENGINE))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out[:2] == ["price", "price"]
+    assert out[2:] == ["repeat"] * 4
+
+
+def test_llm_range_percent_kept():
+    from app.chat import tidy_llm
+    assert "4.00~4.25%" in tidy_llm("범위는 4.00~4.25%예요.", "normal")
+    assert "2.3%" in tidy_llm("2.345% 올랐어요", "normal")

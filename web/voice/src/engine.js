@@ -393,7 +393,8 @@
       }
       return { say: '키바는 정보만 알려드리고 주문은 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
     }
-    if (/(다시|한\s?번\s?더|뭐라고)/.test(t) && st.lastSay) return { say: st.lastSay, intent: 'repeat' };
+    // 다시 말해 달라는 말만 있을 때만 앞 답을 다시 읽음 (12/10: '한 번 더 하면 돼. 삼전 얼마니'가 앞 FOMC 답을 다시 읽고 카드만 삼성전자였음)
+    if (/(다시|한\s?번\s?더|뭐라고)/.test(t) && st.lastSay && !findStock(t) && t.replace(/다시|한\s?번\s?더|한\s?번만|뭐라고|말해|얘기해|들려|읽어|해|줘|줄래|주세요|주실래|요|했어|했지|라고|좀|키바|[\s?.!,]/g, '').length <= 2) return { say: st.lastSay, intent: 'repeat' };
     var m2 = /(쉽게|쉬운|어려워)/.test(t) ? 'easy' : /(자세히|전문|투자자\s?모드|숫자로|보통|일반\s?모드)/.test(t) ? 'normal' : null;
     if (m2 && !/뭐야|뜻/.test(t)) {
       var again = st.last && st.last.q ? converse0(st.last.q, Object.assign({}, st, { mode: m2, pendingResume: false, last: st.last.ref ? { ref: st.last.ref } : null })) : null;

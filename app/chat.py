@@ -646,7 +646,8 @@ NUM_BLOCKED = "조회한 값과 숫자가 맞지 않아서 답을 멈췄어요. 
 def tidy_llm(text: str, mode: Mode) -> str:
     """Claude 답을 규칙 답과 같은 모양으로: 마크다운 기호 제거, 퍼센트 소수 첫째 자리, 지수 소수점 제거, 쉽게 모드 용어."""
     t = re.sub(r"[*#`>]+|^\s*[-•]\s*", "", text, flags=re.M)
-    t = re.sub(r"(\d+\.\d{2,})\s?%", lambda m: f"{float(m.group(1)):.1f}%", t)
+    # 범위(4.00~4.25%)의 끝 값은 줄이지 않음 (12/10: 연준 금리가 '4.00~4.2%'로 나옴)
+    t = re.sub(r"(?<![~∼\d.])(\d+\.\d{2,})\s?%", lambda m: f"{float(m.group(1)):.1f}%", t)
     t = re.sub(r"(?<![\d.])(\d{1,3}(?:,\d{3})+|\d{4,})\.\d{1,2}(?![\d%])", lambda m: f"{round(float(m.group(0).replace(',', ''))):,}", t)
     if mode == "easy":
         t = t.replace("보합이에요", "거의 그대로예요").replace("보합", "거의 그대로")
