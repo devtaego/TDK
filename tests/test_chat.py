@@ -192,3 +192,24 @@ def test_off_words_end_conversation():
     for w in ["종료", "키바 종료", "꺼", "꺼줘", "키바야 꺼 줘", "ㄲ"]:
         assert _wants_end(w), w
     assert not _wants_end("알림 꺼줘 그리고 삼성전자 얼마야")
+
+
+def test_next_week_schedule_range(monkeypatch):
+    from datetime import date, timedelta
+    from app.schemas import ScheduleEvent
+    td = date.today()
+    nxt = td + timedelta(days=7 - td.weekday() + 2)  # 다음 주 수요일
+    far = td + timedelta(days=21)
+
+    async def kr(codes, days=45):
+        return [{"date": td, "title": "오늘 발표"}, {"date": nxt, "title": "다음주 발표"}, {"date": far, "title": "먼 발표"},
+                {"date": nxt, "title": "테라사이언스 유상증자 납입일"}]
+
+    async def us():
+        return [ScheduleEvent(date="오늘", title="미국 CPI 발표")]
+    install(monkeypatch)
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    monkeypatch.setattr(chat.market, "kr_schedule", kr)
+    monkeypatch.setattr(chat.market, "schedule", us)
+    r = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="다음 주 일정", session_id="t-nw"))).reply
+    assert "다음주 발표" in r and "오늘 발표" not in r and "먼 발표" not in r and "유상증자" not in r and "CPI" not in r

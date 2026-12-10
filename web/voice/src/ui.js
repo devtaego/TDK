@@ -217,7 +217,7 @@ if (location.protocol.indexOf('http') === 0) {
     const live = ['kiwoom', 'dart', 'naver_news'].filter(k => API.src[k] === 'real').length;
     const d = document.getElementById('discT'); if (d) d.textContent = '기획 검증용 프로토타입이에요. 키바 서버에 연결돼 있어서 브리핑과 대화는 서버가 만든 내용이에요' + (live ? '(실데이터 소스 ' + live + '개 연결).' : '(지금은 연결된 실데이터 키가 없어요).') + ' 음성 주문과 자동매매는 기획 범위에서 제외했어요.';
     apiFetch('/v1/users/' + API.user + '/settings', {}).then(r => r.ok ? r.json() : null).then(st => {
-      if (st) { S.mode = 'normal'; if (st.mode && st.mode !== 'normal') apiMode('normal');  /* 말투는 하나(자세히)로 통일 (12/10). 예전 '쉽게'·'투자자'로 저장된 값도 되돌림 */ if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
+      if (st) { try { const mine = [...new Set(S.set.watchList.map(wlSrv).filter(Boolean))].sort().join(','); if (mine !== (st.watchlist || []).slice().sort().join(',')) wlSave(); } catch (e) { }  /* 설정 화면의 관심 종목을 서버에도 맞춤: 서버 기본값(LG에너지솔루션)이 브리핑에 나오던 것 (12/10) */ S.mode = 'normal'; if (st.mode && st.mode !== 'normal') apiMode('normal');  /* 말투는 하나(자세히)로 통일 (12/10). 예전 '쉽게'·'투자자'로 저장된 값도 되돌림 */ if (st.speech_rate) S.set.rate = st.speech_rate; S.set.handsfree = st.handsfree !== false; }
       if (st && st.ui) uiRestore(st.ui);
       render();
     }).catch(() => render());
@@ -2659,7 +2659,7 @@ function openOrder(code, side, fill, confirm) {
   if (fromKiba) { const sc = $('scr'); if (sc) { sc.classList.remove('oin'); void sc.offsetWidth; sc.classList.add('oin'); setTimeout(() => sc.classList.remove('oin'), 300); } }
   if (API.on) {  // 서버 연결 시 호가: 말로 가격을 안 했으면 매수는 매도 1호가, 매도는 매수 1호가  // 서버 연결 시 실제 10단 호가
     const o = S.order;
-    const pull = () => { if (S.order !== o || S.screen !== 'order') return; apiFetch('/v1/orderbook/' + code, {}).then(r => r.ok ? r.json() : null).then(b => { if (b && S.order === o && (b.ask.length || b.bid.length)) { o.book = b; if (!o.typed && b.ask.length && b.bid.length) o.price = o.side === 'buy' ? b.ask[0][0] : b.bid[0][0]; if (o.sheet !== 'confirm') renderPhone(); } }).catch(() => { }).finally(() => setTimeout(pull, 5000)); };  // 5초마다 새 호가, 가격을 말·손으로 안 바꿨으면 매수=매도 1호가, 매도=매수 1호가
+    const pull = () => { if (S.order !== o || S.screen !== 'order') return; apiFetch('/v1/orderbook/' + code, {}).then(r => r.ok ? r.json() : null).then(b => { if (b && S.order === o && (b.ask.length || b.bid.length)) { o.book = b; if (!o.typed && !o.sheet && b.ask.length && b.bid.length) o.price = o.side === 'buy' ? b.ask[0][0] : b.bid[0][0]; if (!o.sheet) renderPhone();  /* 확인 창이 뜬 뒤엔 가격을 바꾸지 않음: 본 가격 그대로 보냄 (12/10) */ } }).catch(() => { }).finally(() => setTimeout(pull, 5000)); };  // 5초마다 새 호가, 가격을 말·손으로 안 바꿨으면 매수=매도 1호가, 매도=매수 1호가
     pull();
   }
 }

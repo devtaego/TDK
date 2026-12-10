@@ -463,20 +463,44 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return "경제 지표 데이터는 아직 연결되어 있지 않아요.", ["get_schedule"]
         return macro_speech(mode, want), ["get_schedule"]
     if any(k in t for k in ["일정", "발표", "언제", "금통위", "금리결정", "이벤트"]):
-        if re.search(r"이번주|금주|이번한주", t) and not re.search(r"미국|연준|fomc|파월|금리|물가", t.lower()):
+        if re.search(r"이번주|금주|이번한주|다음주|다다음주", t) and not re.search(r"미국|연준|fomc|파월|금리|물가", t.lower()):
             # "이번 주 일정": 7일 안의 미국·국내 일정만, 중요한 것 셋까지 (45일 안 국내 일정이 섞이던 것)
             from datetime import date as _date
             from .analysis.event_impact import spoken_date
             hs = await market.holdings(stale_ok=30)
             kr, us = await asyncio.gather(market.kr_schedule([h.code for h in hs]), market.schedule())
-            items = [f"{e.date} {e.title}" for e in us if re.search(r"연준|FOMC|금리|CPI|물가|고용", e.title)][:2]
             held = {h.name for h in hs}
             def macro_or_mine(e):  # 다른 회사의 유상증자·상장 같은 일정은 빼고, 경제 발표나 내 종목 일정만
                 return not re.search(r"유상증자|무상증자|납입|상장|청약|공모|배정|감자|합병", e["title"]) or any(n in e["title"] for n in held)
-            items += [f"{spoken_date(e['date'])} {e['title']}" for e in kr if 0 <= (e["date"] - _date.today()).days <= 7 and macro_or_mine(e)][:3 - len(items)]
+            # 기간: 이번 주 = 오늘부터 7일, 다음 주 = 다음 월요일~일요일 (12/10: '다음 주 일정'에 오늘·다다음 주 일정이 나오던 것)
+            from datetime import timedelta as _td
+            td = _date.today()
+            if "다다음주" in t:
+                lo = td + _td(days=14 - td.weekday()); hi = lo + _td(days=6); label = "다다음 주"
+            elif "다음주" in t:
+                lo = td + _td(days=7 - td.weekday()); hi = lo + _td(days=6); label = "다음 주"
+            else:
+                lo, hi, label = td, td + _td(days=7), "이번 주"
+            def _d(x):  # 미국 일정 날짜는 '오늘'·'내일'·'모레'·'12월 17일'처럼 말로 옴
+                if isinstance(x, _date):
+                    return x
+                x = str(x)
+                rel = {"오늘": 0, "내일": 1, "모레": 2}
+                if x in rel:
+                    return td + _td(days=rel[x])
+                m = re.match(r"(\d{1,2})월\s*(\d{1,2})일", x)
+                if m:
+                    d = _date(td.year, int(m.group(1)), int(m.group(2)))
+                    return d if d >= td - _td(days=30) else _date(td.year + 1, d.month, d.day)
+                try:
+                    return _date.fromisoformat(x[:10])
+                except ValueError:
+                    return None
+            items = [f"{spoken_date(d)} {e.title}" for e in us if (d := _d(e.date)) and lo <= d <= hi and re.search(r"연준|FOMC|금리|CPI|물가|고용", e.title)][:2]
+            items += [f"{spoken_date(e['date'])} {e['title']}" for e in kr if lo <= e["date"] <= hi and macro_or_mine(e)][:3 - len(items)]
             if not items:
-                return "이번 주에는 큰 경제 발표 일정이 없어요.", ["get_schedule"]
-            return "이번 주 중요한 일정은 " + ieyo(", ".join(items)) + ".", ["get_schedule"]
+                return f"{label}에는 큰 경제 발표 일정이 없어요.", ["get_schedule"]
+            return f"{label} 중요한 일정은 " + ieyo(", ".join(items)) + ".", ["get_schedule"]
         if re.search(r"미국|연준|fomc|파월", t.lower()):
             allev = await market.schedule()
             ev = ([e for e in allev if re.search(r"금리|FOMC|연준", e.title)] if "금리" in t else []) or [e for e in allev if re.search(r"미국|연준|FOMC|CPI|고용", e.title)] or allev

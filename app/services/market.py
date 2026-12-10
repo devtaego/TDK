@@ -832,7 +832,11 @@ class MarketService:
         key = f"krsched:{today}:{days}:" + ",".join(sorted(codes))
         real = (lambda: air_db.upcoming_events(settings.air_database_url, codes, today, today + timedelta(days=days))) \
             if settings.air_db_enabled else None
-        return await self._cached(key, 1800, real, [])
+        evs = await self._cached(key, 1800, real, [])
+        # 다른 회사의 유상증자 납입일·상장·청약 같은 일정은 빼고, 경제 발표와 내 종목 일정만 (12/10: 홈·대화·브리핑 어디서나)
+        held = [self.name_of(c) for c in codes]
+        corp = re.compile(r"유상증자|무상증자|납입|상장|청약|공모|배정|감자|합병|분할|주주총회|주총")
+        return [e for e in evs if not corp.search(e.get("title", "")) or any(n and n in e.get("title", "") for n in held)]
 
     async def base_rate(self) -> dict | None:
         real = (lambda: air_db.base_rate(settings.air_database_url)) if settings.air_db_enabled else None
