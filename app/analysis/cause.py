@@ -24,7 +24,8 @@
     (미국 종목은 국내 장 시각과 맞지 않아 지금부터 36시간 안)
   - 이유가 없는 시세 기사("○○ 3% 하락 마감")와 반대 방향을 말하는 기사는 뺀다
   - 같은 보도자료를 옮긴 기사는 제목이 비슷한 것끼리 묶어 한 건으로 센다
-  - 순서: 이유 + 같은 방향 움직임을 함께 말하는 기사 > 이유 단서가 있는 기사 > 그 밖의 종목 기사, 같으면 묶인 기사 수가 많은 쪽
+  - 이유 단서가 없는 기사("○○ 채용 설명회")는 쓰지 않는다 (12-10. 원인으로 들려서)
+  - 순서: 이유 + 같은 방향 움직임을 함께 말하는 기사 > 이유 단서가 있는 기사, 같으면 묶인 기사 수가 많은 쪽
 """
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -64,7 +65,8 @@ def _clean(title: str) -> str:
 
 def _label(d: NewsItem) -> str:
     """측정 유형이면 그 이름("잠정 실적"), 아니면 공시 제목."""
-    return dr.SPOKEN.get(d.reaction_type) or _clean(d.title)
+    lm = importance.local_measured(d.title)
+    return dr.SPOKEN.get(d.reaction_type) or (lm[0] if lm else _clean(d.title))
 
 
 def posted(item: NewsItem) -> datetime | None:
@@ -167,7 +169,7 @@ def related_news(news: list[NewsItem], rate: float, move_day: date, now: datetim
     for n in news:
         t = news_time(n)
         tier = _tier(n.title, rate > 0)
-        if t is None or tier is None or not (start < t <= end):
+        if t is None or not tier or not (start < t <= end):  # tier 0 (이유 단서 없는 종목 기사)도 뺀다 (12-10)
             continue
         g = next((g for g in groups if same_story(g[0][0].title, n.title)), None)
         (g.append((n, t, tier)) if g else groups.append([(n, t, tier)]))

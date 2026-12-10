@@ -272,3 +272,26 @@ def test_anomaly_alert_carries_related_news(monkeypatch):
     data = a.data if "code" in a.data else next(d for d in a.data["items"] if d["code"] == "000660")
     assert data["cause"] == "news" and data["related_news"][0]["title"].endswith("수주 소식에 급등")
     assert "엔비디아 수주 소식에 급등" in a.speech and "상승 마감" not in a.speech
+
+
+def test_convertible_bond_is_measured_strong_but_others_stay_below_alert():
+    """12-10 자체 측정: 전환사채 발행만 배당(같은 방법 상한 1.40)보다 확실히 커서 strong. 교환사채·시설투자는 0.5 그대로,
+    분할·최대주주변경은 원래대로 회사 상태 사건 1.0."""
+    def score(title):
+        return importance.base_score(NewsItem(code="000660", source="disclosure", title=title, reaction_basis="unmeasured"))
+    assert score("주요사항보고서(전환사채권발행결정)") == 0.754
+    assert score("주요사항보고서(교환사채권발행결정)") == 0.5
+    assert score("신규시설투자등") == 0.5
+    assert score("주요사항보고서(회사분할결정)") == 1.0 and score("최대주주변경") == 1.0
+    d = NewsItem(code="000660", source="disclosure", title="주요사항보고서(전환사채권발행결정)")
+    assert cause._label(d) == "전환사채 발행"
+
+
+def test_related_news_skips_articles_without_a_reason():
+    """이유 단서 없는 종목 기사('채용 설명회')는 관련 보도로도 쓰지 않는다 (12-10)."""
+    now = datetime(2026, 12, 9, 18, 0, tzinfo=clock.KST)
+    at = "Wed, 09 Dec 2026 11:00:00 +0900"
+    news = [NewsItem(code="005930", source="news", title=t, published=at)
+            for t in ("삼성전자 채용 설명회 개최", "삼성전자, 대형 수주 소식에 강세")]
+    picked = [n.title for n, _ in cause.related_news(news, 2.0, date(2026, 12, 9), now)]
+    assert picked == ["삼성전자, 대형 수주 소식에 강세"]
