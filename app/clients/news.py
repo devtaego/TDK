@@ -53,6 +53,7 @@ async def search_news(client_id: str, client_secret: str, code: str, name: str, 
             title=_clean(i.get("title")),
             url=i.get("originallink") or i.get("link", ""),
             published=i.get("pubDate", ""),
+            summary=_clean(i.get("description"))[:300],
         )
         for i in items
         if relevant(_clean(i.get("title")), name)

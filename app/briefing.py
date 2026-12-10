@@ -4,6 +4,7 @@
 → 4) 설명 방식(쉬움/일반/투자자)에 맞춰 TTS 문장 생성
 """
 import asyncio
+import re
 from .speech import tone
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -288,18 +289,44 @@ def _with_fomc(sp: str, slot: str, mode: Mode) -> str:
     return (_end(sp) + " " + line) if line else sp
 
 
-def overseas_speech(mode: Mode, indices, slot: str, now: datetime | None = None) -> str:
+_SEMI = {"005930": "삼성전자", "000660": "SK하이닉스", "042700": "한미반도체", "000990": "DB하이텍", "403870": "HPSP", "058470": "리노공업"}
+
+
+def overseas_speech(mode: Mode, indices, slot: str, now: datetime | None = None, codes: list[str] | None = None) -> str:
+    """해외 카드: 숫자만 늘어놓지 않고 '어떤 흐름이었는지'(전체 방향·기술주와 우량주 차이·크기)를 먼저 말하고, 숫자는 짧게 붙임 (12/10).
+    원인(금리·실적 등)은 데이터가 없으면 지어내지 않음. 연준 결과는 _with_fomc가 따로 붙임."""
     live = us_open(now)
     head = "지금 미국 증시는" if live else ("밤사이 미국 증시는" if slot == "morning" else "지난 미국 증시는")
-    parts = [f"{i.name} {move(i.change_rate, polite=False)}" for i in indices]
-    if mode == "easy":
-        ups = sum(1 for i in indices if i.change_rate > 0)
-        if live:
-            tone = "대체로 오르고 있어요" if ups > len(indices) / 2 else "대체로 내리고 있어요" if ups < len(indices) / 2 else "오르내림이 섞여 있어요"
+    rates = {i.name: i.change_rate for i in indices}
+    ups = sum(1 for r in rates.values() if r > 0.05)
+    downs = sum(1 for r in rates.values() if r < -0.05)
+    n = len(rates)
+    big = max((abs(r) for r in rates.values()), default=0)
+    past = not live
+    if ups == n:
+        flow = ("세 지수가 모두 " if n == 3 else "주요 지수가 모두 ") + ("크게 " if big >= 1.5 else "") + ("올랐어요" if past else "오르고 있어요")
+    elif downs == n:
+        flow = ("세 지수가 모두 " if n == 3 else "주요 지수가 모두 ") + ("크게 " if big >= 1.5 else "") + ("떨어졌어요" if past else "내리고 있어요")
+    elif big < 0.3:
+        flow = "거의 제자리였어요" if past else "거의 제자리예요"
+    else:
+        flow = "지수마다 엇갈렸어요" if past else "지수마다 엇갈리고 있어요"
+    nas = next((r for k, r in rates.items() if "나스닥" in k), None)
+    dow = next((r for k, r in rates.items() if "다우" in k), None)
+    style = ""
+    if nas is not None and dow is not None and abs(nas - dow) >= 0.5:
+        if nas > dow:
+            style = "기술주 중심의 나스닥이 상대적으로 강했어요." if past else "기술주 중심의 나스닥이 상대적으로 강해요."
         else:
-            tone = "대체로 올랐어요" if ups > len(indices) / 2 else "대체로 떨어졌어요" if ups < len(indices) / 2 else "혼조세였어요"
-        return f"{head} {tone}."
-    return f"{head} " + ", ".join(parts) + ("으로 움직이고 있어요." if live else "을 기록했어요.")
+            style = "기술주 중심의 나스닥이 상대적으로 약했고, 전통 대형주 중심의 다우가 더 버텼어요." if past else "기술주 중심의 나스닥이 상대적으로 약하고, 다우가 더 버티고 있어요."
+    semi = [_SEMI[c] for c in (codes or []) if c in _SEMI]
+    link = ""
+    if semi and nas is not None and abs(nas) >= 0.5:
+        link = f"갖고 계신 {', '.join(semi[:2])} 같은 반도체 종목은 나스닥 기술주 흐름의 영향을 자주 받아요."
+    if mode == "easy":
+        return " ".join(x for x in (f"{head} {flow}.", style) if x)
+    nums = ", ".join(f"{i.name} {move(i.change_rate, polite=False)}" for i in indices)
+    return " ".join(x for x in (f"{head} {flow}.", style, f"{nums}.", link) if x)
 
 
 # ---------- 브리핑 생성 ----------
@@ -429,7 +456,22 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
             news_codes.add(it.code)
             items.append(BriefingItem(key=key, kind=kind, title=f"[뉴스] {name}", score=10 + sc * 20,
                                       speech=news_speech(mode, name, it.title),
-                                      data={"code": it.code, "title": it.title, "url": it.url, "importance": sc}))
+                                      data={"code": it.code, "title": it.title, "url": it.url, "importance": sc,
+                                            "desc": it.summary, "name": name}))
+
+    # 뉴스: 제목 대신 '무슨 내용인지' 한 줄 (LLM, 3.5초·하루 상한 안에서만. 안 되면 제목 문장 그대로)
+    nws = [i for i in items if i.kind == "news" and i.data.get("desc")]
+    if nws:
+        from .news_sum import one_line
+        sums = await asyncio.gather(*(one_line(i.data["name"], i.data["title"], i.data["desc"], i.data.get("url") or i.key) for i in nws))
+        for i, sm in zip(nws, sums):
+            if sm:
+                i.speech = f"{i.data['name']} 소식이에요. {sm}"
+                i.data["summary"] = sm
+    for i in items:
+        if i.kind == "news":
+            i.data.pop("desc", None)
+            i.data.pop("name", None)
 
     # 오늘의 시장 한눈에 (키움 전업종지수·테마·외국인 매매 상위). 내 자산 요약 바로 다음에
     if "market" in kinds and glance_g:
@@ -442,7 +484,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     # 해외 증시
     if "overseas" in kinds and indices:  # 해외 지수 데이터가 없으면 항목을 만들지 않는다
         items.append(BriefingItem(key=f"overseas:{today}:{slot}", kind="overseas", title="미국 증시", score=90,
-                                  speech=_with_fomc(overseas_speech(mode, indices, slot), slot, mode),
+                                  speech=_with_fomc(overseas_speech(mode, indices, slot, codes=codes), slot, mode),
                                   data={"indices": [i.model_dump() for i in indices]}))
 
     # 국내 주요 지표 (팀 DB에 값이 있을 때만, 아침에)
@@ -491,14 +533,20 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     # 일정: 국내(팀 AIR DB, 내 종목 업종의 과거 반응 포함) 먼저, 7일 안의 것만
     if "schedule" in kinds:
         from .analysis.event_impact import event_info, event_speech, pick
-        week = [e for e in kr_sched if (e["date"] - date.today()).days <= 7]
+        held = set(names.values())
+        # 다른 회사의 유상증자 납입일·상장·청약 같은 일정은 내 종목이 아니면 빼고, 경제 발표·내 종목 일정만 (12/10, 대화의 '이번 주 일정'과 같은 기준)
+        corp = re.compile(r"유상증자|무상증자|납입|상장|청약|공모|배정|감자|합병|분할")
+        week = [e for e in kr_sched if (e["date"] - date.today()).days <= 7
+                and (not corp.search(e["title"]) or any(n in e["title"] for n in held))]
+        week.sort(key=lambda e: (pick(e, codes) is None, e["date"]))  # 내 종목 업종에 과거 반응이 있는 일정 먼저
         for i, ev in enumerate(week[:2]):
             has = pick(ev, codes) is not None
             items.append(BriefingItem(key=f"krsched:{ev['case_key']}", kind="schedule", title=ev["title"],
                                       score=(30 if has else 6) - i,
                                       speech=event_speech(ev, names, mode, codes=codes),
                                       data={**ev, "date": ev["date"].isoformat()}))
-        for i, ev in enumerate(sched[:2]):
+        key_us = re.compile(r"연준|FOMC|금리|CPI|물가|고용|GDP")
+        for i, ev in enumerate(sorted(sched, key=lambda e: (not key_us.search(e.title), str(e.date)))[:2]):  # 금리·물가·고용 같은 큰 발표 먼저
             items.append(BriefingItem(key=f"schedule:{ev.date}:{ev.title}", kind="schedule", title=ev.title,
                                       # 연준 금리 결정은 국내 증시에도 크게 영향을 주는 일정이라 항목 수 제한에 밀리지 않게
                                       score=(28 if "연준" in ev.title else 5) - i,

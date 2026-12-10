@@ -489,7 +489,9 @@ function audioUnlock() {
 /* '키바야'는 언제든: 처음 화면을 한 번 누른 뒤부터 대화 밖(홈·브리핑 탭·전화 화면)에서도 받아쓰기를 켜 두고 호출어만 기다림 */
 // 아이폰은 마이크를 열 때 시스템 허용 창이 뜨므로: 사용자가 직접 허용(설정 › 마이크 허용 또는 '말하기')한 뒤에만, 그리고 키바 화면에서만 대기를 자동으로 켬
 function standbyOn() { if ((IOS || NATIVE) && (!micOk() || !/^(air|talk|call|setup)$/.test(S.screen))) return; if (!S.contOn && !S.wakeOn && S.set.voiceBarge && S.sound && (SR || DICT) && S.screen !== 'order' && document.visibilityState !== 'hidden') contStart(); }
-document.addEventListener('pointerdown', () => { if (NATIVE) { try { ac(); } catch (e) { } } setTimeout(standbyOn, 0); if (S.contOn === 'sr' && brec && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { } } }, { capture: true, passive: true });
+/* 앱(NATIVE)은 누른 손을 뗀 뒤에 듣기를 켬: 누르는 순간 마이크·오디오가 켜지며 화면이 바뀌어 첫 탭이 씹히던 것(12/10 '탭이 한 번에 안 눌림') */
+document.addEventListener('pointerup', () => { if (NATIVE) setTimeout(standbyOn, 400); }, { capture: true, passive: true });
+document.addEventListener('pointerdown', () => { if (NATIVE) { try { ac(); } catch (e) { } } else setTimeout(standbyOn, 0); if (S.contOn === 'sr' && brec && !S.contLive) { S.contFails = 0; clearTimeout(S.contRT); try { brec.start(); } catch (x) { } } }, { capture: true, passive: true });
 const NTTS = NATIVE && window.webkit.messageHandlers.tts ? { id: 0, cb: {} } : null;
 window.kibaTtsDone = (id, ok) => { const f = NTTS && NTTS.cb[id]; if (f) f(ok); };
 function sayNative(text, done) {

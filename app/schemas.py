@@ -39,6 +39,7 @@ class NewsItem(BaseModel):
     source: Literal["news", "disclosure"]
     url: str = ""
     published: str = ""
+    summary: str = ""  # 뉴스 검색이 주는 본문 앞부분(네이버 description). 한 줄 요약의 근거로만 씀
 
 
 class IndexQuote(BaseModel):
