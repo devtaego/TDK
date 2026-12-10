@@ -7,6 +7,8 @@
   확실히 크게(1.3배 이상) 움직이는 유형 (잠정실적·증자·감자·자사주취득 소형 등) 또는 합병·거래정지 같은 회사 상태 변화.
   공급계약·배당처럼 측정상 보통 평소 대비 1.2배 안팎이거나 평소와 구분되지 않는 공시는 원인으로 말하지 않고,
   다른 근거가 없을 때 "공시가 있었지만 보통 크게 움직이는 종류는 아니다" 라고 사실만 말한다 (disclosure_weak).
+  원인 후보라도 과거 자료로 본 '원인일 확률' 이 70% 아래인 유형(전환사채 58%)은 "~공시 영향일 수 있어요" 로 낮춰 말한다
+  (disclosure_reaction.HEDGED_TYPES, 12-10).
 
 '시장 전체 흐름' 은 그 종목이 속한 시장 지수(코스피/코스닥, 키움 ka20001)로 본다.
   지수가 같은 방향으로 1% 이상 움직였고, 지수 등락이 종목 등락의 절반 이상이면 시장 흐름으로 말한다.
@@ -203,7 +205,9 @@ def explain(rate: float, z: float, discs: list[NewsItem], news: list[NewsItem],
     timed = [d for d in discs if before_move(d, move_day, now) and importance.base_score(d) >= 0.7]
     if timed:
         d = max(timed, key=importance.base_score)
-        return Cause("disclosure", f"{when_text(posted(d), now.date())} 나온 {_label(d)} 공시 영향으로 보여요", d)
+        hedged = (d.reaction_type or dr.event_type(d.title)) in dr.HEDGED_TYPES and importance.base_score(d) < 1.0
+        tail = "공시 영향일 수 있어요" if hedged else "공시 영향으로 보여요"
+        return Cause("disclosure", f"{when_text(posted(d), now.date())} 나온 {_label(d)} {tail}", d)
     untimed = [d for d in discs if not d.posted_at and d.published == move_day.strftime("%Y%m%d")
                and importance.base_score(d) >= 0.7]
     if untimed:

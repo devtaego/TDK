@@ -296,3 +296,17 @@ def test_related_news_skips_articles_without_a_reason():
             for t in ("삼성전자 채용 설명회 개최", "삼성전자, 대형 수주 소식에 강세")]
     picked = [n.title for n, _ in cause.related_news(news, 2.0, date(2026, 12, 9), now)]
     assert picked == ["삼성전자, 대형 수주 소식에 강세"]
+
+
+def test_cause_hedges_types_with_low_probability_of_causation():
+    """원인일 확률 58% 인 전환사채는 '공시 영향일 수 있어요', 잠정실적(80%)은 '공시 영향으로 보여요' (12-10)."""
+    now = datetime(2026, 12, 9, 18, 0, tzinfo=clock.KST)
+    at = "202612091000"
+    cb = NewsItem(code="000660", source="disclosure", title="주요사항보고서(전환사채권발행결정)", published="20261209",
+                  posted_at=at, reaction_level="strong", typical=1.51, reaction_type="전환사채발행", reaction_basis="cell")
+    earn = NewsItem(code="000660", source="disclosure", title="연결재무제표기준영업(잠정)실적(공정공시)", published="20261209",
+                    posted_at=at, reaction_level="strong", typical=1.70, reaction_type="잠정실적", reaction_basis="cell")
+    c = cause.explain(-6.0, 4.0, [cb], [], move_day=date(2026, 12, 9), now=now)
+    assert c.kind == "disclosure" and c.text.endswith("전환사채 발행 공시 영향일 수 있어요"), c.text
+    c = cause.explain(-6.0, 4.0, [earn], [], move_day=date(2026, 12, 9), now=now)
+    assert c.text.endswith("잠정 실적 공시 영향으로 보여요"), c.text
