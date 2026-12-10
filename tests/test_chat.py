@@ -54,7 +54,7 @@ def test_rules_first_llm_only_when_not_understood(monkeypatch):
     monkeypatch.setattr(chat, "llm_answer", fake)
     res = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="미국 증시 어때", session_id="t-rf")))
     assert "나스닥100" in res.reply and not calls  # 규칙으로 답할 수 있으면 Claude를 부르지 않음
-    res = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="오늘 날씨 어때", session_id="t-rf")))
+    res = asyncio.run(chat.handle_chat(ChatRequest(user_id="demo", message="요즘 개미들 분위기는 좀 어때", session_id="t-rf")))
     assert res.reply == "이건 Claude 답이에요." and calls
 
 

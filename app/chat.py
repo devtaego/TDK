@@ -125,6 +125,7 @@ SYSTEM_PROMPT = """너는 키움증권 영웅문 안의 음성 투자 비서 '�
 - 경제 일정의 업종 반응은 status가 ready인 것만 숫자로 말하고, 지난 기록이지 이번 예측이 아니라고 덧붙인다.
 - 매수·매도 주문, 자동매매는 지원하지 않는다. 요청 시 영웅문 앱에서 직접 해달라고 안내한다.
 - 사용자가 대화를 끝내려 하면 end_conversation 도구를 호출하고 짧게 인사한다.
+- 키바는 증권 비서다. 날씨, 맛집, 노래, 스포츠, 연예, 운세처럼 주식·경제와 상관없는 질문엔 도구를 쓰지 말고 "저는 증권 비서 키바라서 그런 정보는 잘 몰라요. 내 종목이나 시장 소식은 바로 알려 드릴게요."처럼 한두 문장으로 가볍게 넘긴다.
 - 설명 방식: {mode_guide}
 """
 
@@ -731,6 +732,12 @@ def pick_text(raw: str) -> tuple[str, str | None]:
     return raw, r_raw
 
 
+# 증권과 상관없는 질문 (날씨·맛집·노래 등): "저는 증권 비서라 몰라요"로 가볍게 넘김. 주식·경제 말이 같이 있으면 넘기지 않음
+_OFF_TOPIC = re.compile(r"날씨|기온|비\s?(와|올|오나|온대)|눈\s?(와|올|오나)|미세\s?먼지|우산|맛집|점심\s?(뭐|메뉴)|저녁\s?(뭐|메뉴)|메뉴\s?추천|노래|음악|틀어\s?줘|영화|드라마|연예인|축구|야구|농구|경기\s?결과|운세|별자리|로또|번역|길\s?(찾|안내)|몇\s?시야|지금\s?몇\s?시")
+_FIN_WORD = re.compile(r"주식|주가|종목|증시|코스피|코스닥|나스닥|환율|금리|수익|계좌|공시|배당|시장|경제|투자|브리핑|관련주|테마")
+OFF_TOPIC_REPLY = "저는 증권 비서 키바라서 그런 정보는 잘 몰라요. 내 종목이나 시장 소식이라면 바로 알려 드릴게요."
+
+
 async def _handle_chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or uuid.uuid4().hex
     _prune_sessions()
@@ -752,6 +759,8 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
         _sessions.pop(session_id, None)
         return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)
     named = market.resolve_code(text, fuzzy=False) is not None  # 비슷한 발음 말고 이름이 그대로 있을 때만
+    if not named and _OFF_TOPIC.search(text) and not _FIN_WORD.search(text):  # 증권과 상관없는 질문: LLM 없이 가볍게 넘김 (12/10)
+        return ChatResponse(session_id=session_id, reply=OFF_TOPIC_REPLY, end_conversation=False, tools_used=[], heard=heard)
     if _wants_order(text, named):
         # 앱이 주문 말을 놓치고 여기로 보낸 경우의 안전망: 종목을 알면 주문 화면을 열라는 view 만 돌려준다.
         # 주문은 넣지 않는다 (/v1/order 를 부르지 않음, 확인·비밀번호는 사람이 누름)
