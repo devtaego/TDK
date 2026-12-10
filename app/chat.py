@@ -10,10 +10,10 @@ import asyncio
 import re
 import uuid
 
-from . import storage
-from .analysis import anomaly, importance
+from . import clock, storage
+from .analysis import importance, team_anomaly
 from .analysis.impact import portfolio_impacts, total_profit_rate
-from .briefing import anomaly_items, build_briefing, load_context
+from .briefing import anomaly_items, build_briefing, find_anomalies, load_context
 from .clients import claude
 from .config import settings
 from .rules import CALL_NAME, FOLLOW_UP, MINE, US_WORD, WHY, compact, rule_intent
@@ -136,9 +136,14 @@ async def anomaly_reply(mode: Mode, code: str | None) -> str:
         q, hist = await market.quote(code), await market.history(code)
         if not q or len(hist) < 6:
             return "평소 움직임을 확인하지 못했어요."
-        a = anomaly.detect(hist, q.change_rate)
-        size = f"평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요." if a.is_anomaly else "평소와 비교해 이상 변동은 아니에요."
-        return f"{josa(q.name, '은는')} 오늘 {move(q.change_rate)}. {size}"
+        a = (await find_anomalies([(code, q.change_rate)])).get(code)  # 브리핑·알림과 같은 판정
+        if isinstance(a, dict):  # 데이터팀 판정
+            return team_anomaly.speech(a, q.name, mode, clock.now_kst().date())
+        size = "평소와 비교해 이상 변동은 아니에요."
+        if a:
+            size = f"{'시장 움직임을 빼고 봐도 ' if a.adjusted else ''}평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요."
+        day = "오늘" if is_us(code) else clock.move_word()
+        return f"{josa(q.name, '은는')} {day} {move(q.change_rate)}. {size}"
     c = await load_context(UserSettings(mode=mode), set(), "", True)
     if not c.impacts:
         return NO_HOLDINGS_REPLY
@@ -214,7 +219,8 @@ async def answer(intent: str | None, message: str, code: str | None, mode: Mode,
         if re.search(r"금리|금통위|fomc", compact(message)):
             return await rate_decision_reply(message)
         ev = await market.schedule(codes=[h.code for h in await market.holdings()])
-        return public(" ".join(schedule_speech(e) for e in ev[:2]) or "앞으로 일주일 안에 확인된 경제 일정이 없어요.")
+        msg = " ".join(schedule_speech(e) for e in ev[:2]) or "앞으로 일주일 안에 확인된 경제 일정이 없어요."
+        return msg if any(e.codes for e in ev[:2]) else public(msg)  # 내 종목 공시 일정이 있으면 서버 안에서만 읽는다
     if intent not in STOCK_INTENTS:
         return UNKNOWN_REPLY
     if code and intent == "metric":

@@ -80,8 +80,9 @@ def _listed_names() -> dict[str, str]:
                 log.warning("DART 상장사 목록 로드 실패: %s", _reason(e))
         if settings.krx_enabled:
             try:
-                for name, code in krx.latest_listed_names(settings.krx_api_key).items():
-                    _listed.setdefault(name, code)  # DART에 있으면 DART 값을 유지
+                if listed := krx.latest_listed_names(settings.krx_api_key):
+                    codes = set(listed.values())  # DART에는 상장폐지된 회사('도움', '기린')도 있어 뺀다 (backend f6ff783)
+                    _listed = listed | {n: c for n, c in _listed.items() if c in codes}
             except Exception as e:
                 log.warning("KRX 종목 목록 로드 실패: %s", _reason(e))
     return _listed
@@ -465,7 +466,8 @@ class MarketService:
             sources.append(supabase.scheduled_rows(today, end, codes))
         stars = await self.calendar_stars()
         rows_kr: list[dict] = []
-        extra: dict[tuple, dict] = {}  # (날짜, 제목) → 공시 일정의 유형·내 종목, 거시 일정의 달력 별
+        # (날짜, 제목) → 공시 일정의 유형·내 종목, 거시 일정의 달력 별. 연준 결정은 팀 DB 달력에 없어 별 3개로 둔다 (backend f6ff783)
+        extra: dict[tuple, dict] = {f: {"stars": 3} for f in found}
         for r in await asyncio.gather(*sources, return_exceptions=True):
             if isinstance(r, BaseException):  # 한쪽이 실패해도 나머지 일정은 보여준다
                 log.warning("발표 일정 조회 실패: %s", _reason(r))

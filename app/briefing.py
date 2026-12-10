@@ -90,36 +90,42 @@ class Context:
 
 
 # 잔고와 관심 종목을 읽고, 필요하면 이상 변동도 판정
-async def load_context(user: UserSettings, delivered: set[str], slot: str, with_anomaly: bool) -> Context:
-    """이상 변동 (briefing 브랜치 규칙, 2026-12-08 결정):
+async def find_anomalies(stocks: list[tuple[str, float]], slot: str = "") -> dict:
+    """(종목코드, 등락률)들 중 이상 변동만 {코드: 데이터팀 판정 행(dict) 또는 자체 판정(Anomaly)}.
+    브리핑·알림과 대화("하닉 이상 변동이야?")가 같은 판정을 쓴다. 규칙 (briefing 브랜치, 2026-12-08·09 결정):
     - 데이터팀 판정(air.anomaly_signals 흐름 5 종가·흐름 6 장중)이 정본. 브리핑(slot 있음)에는 장중 판정을 넣지 않고
-      알림(slot '')에만 쓴다
-    - 팀 판정 대상(코스피 보통주)은 팀 판정만 쓴다. 그날 판정이 없으면 이상 없음 (2026-12-09 결정, market.team_judges)
+      알림·대화(slot '')에만 쓴다. 판정 거래일은 등락이 가리키는 거래일(clock.move_day: 아침·주말이면 직전 거래일)
+    - 팀 판정 대상(코스피 보통주)은 팀 판정만 쓴다. 그날 판정이 없으면 이상 없음 (market.team_judges)
     - 팀 판정 대상이 아닌 국내 종목(코스닥·우선주 등)만 자체 판정, 그것도 장이 끝난 뒤 종가로만
       (장중 자체 판정은 종목당 월 2.3회, 시장 급변일에 몰림)
-    - 미국 종목은 팀 판정이 없어 예전처럼 자체 판정"""
+    - 미국 종목은 팀 판정이 없어 자체 판정"""
+    codes = [c for c, _ in stocks]
+    if not codes:
+        return {}
+    histories, team = await asyncio.gather(asyncio.gather(*(market.history(c) for c in codes)),
+                                           market.anomaly_signals(codes, days=5 if slot else 1))
+    now = clock.now_kst()
+    day, session_open = clock.move_day(now), team_anomaly.kr_session_open(now)
+    found: dict = {}
+    for (code, rate), hist in zip(stocks, histories):
+        t = None if is_us(code) else team_anomaly.pick(team, code, day, slot or None, intraday=not slot)
+        if t:
+            found[code] = t
+            continue
+        if session_open and not is_us(code):
+            continue
+        if await market.team_judges(code):  # 팀 판정 대상인데 판정이 없으면 이상 없음
+            continue
+        a = await market.local_anomaly(code, rate, hist)
+        if a.is_anomaly:
+            found[code] = a
+    return found
+
+
+async def load_context(user: UserSettings, delivered: set[str], slot: str, with_anomaly: bool) -> Context:
     impacts, total, day_delta = portfolio_impacts(await market.holdings())
     quotes = await asyncio.gather(*(market.quote(c) for c in user.watchlist))
-    found: dict = {}
-    if with_anomaly:
-        codes = [i.holding.code for i in impacts]
-        histories, team = await asyncio.gather(asyncio.gather(*(market.history(c) for c in codes)),
-                                               market.anomaly_signals(codes, days=5 if slot else 1))
-        now = clock.now_kst()
-        session_open = team_anomaly.kr_session_open(now)
-        for i, hist in zip(impacts, histories):
-            h = i.holding
-            t = None if is_us(h.code) else team_anomaly.pick(team, h.code, now.date(), slot or None, intraday=not slot)
-            if t:
-                found[h.code] = t
-                continue
-            if session_open and not is_us(h.code):
-                continue
-            if await market.team_judges(h.code):  # 팀 판정 대상인데 판정이 없으면 이상 없음
-                continue
-            a = await market.local_anomaly(h.code, h.change_rate, hist)
-            if a.is_anomaly:
-                found[h.code] = a
+    found = await find_anomalies([(i.holding.code, i.holding.change_rate) for i in impacts], slot) if with_anomaly else {}
     return Context(user, slot, date.today().isoformat(), delivered, impacts, total, day_delta,
                    [q for q in quotes if q], found, clock.move_word())
 

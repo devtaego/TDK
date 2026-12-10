@@ -169,6 +169,11 @@ def _signed(rate: float) -> str:
     return ("플러스 " if rate > 0 else "마이너스 " if rate < 0 else "") + pct(rate)
 
 
+def _signed_krw(amount: float) -> str:
+    """손익 기여는 손실이면 '마이너스' 를 붙인다 (krw_approx 는 크기만 읽는다)."""
+    return ("마이너스 " if amount < 0 else "") + krw_approx(amount)
+
+
 # 쉬움 모드에서 공시 제목 뒤에 붙일 풀이
 EASY_EXPLAIN = {
     "공급계약": "큰 판매 계약을 맺었다는 뜻이에요.",
@@ -209,7 +214,7 @@ def impact_speech(mode: Mode, name: str, rate: float, delta: float, weight: floa
     if mode == "easy":
         return f"{josa(name)} {_on(day, move(rate))}. 이 종목 때문에 자산이 {gain(delta)}."
     if mode == "investor":
-        return f"{_on(day, name)} {_signed(rate)}, 비중 {w}%, 손익 기여 {krw_approx(delta)}."
+        return f"{_on(day, name)} {_signed(rate)}, 비중 {w}%, 손익 기여 {_signed_krw(delta)}."
     return f"{josa(name)} {_on(day, move(rate))}. 비중이 {w}%라 자산이 {gain(delta)}."
 
 
@@ -224,14 +229,14 @@ def anomaly_speech(mode: Mode, name: str, rate: float, a: Anomaly, delta: float,
                     f"자산은 {gain(delta)}.")
         if mode == "investor":
             return (f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 지수 대비 초과 {_signed(a.excess)}, "
-                    f"40일 초과 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}.")
+                    f"40일 초과 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {_signed_krw(delta)}.")
         return (f"{pre}{josa(name)} {_on(day, move(rate))}. 시장 움직임을 빼고 봐도 평소 하루 변동폭의 약 "
                 f"{abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}.")
     if mode == "easy":
         return (f"{pre}{josa(name)} {day} 평소보다 훨씬 크게 움직였어요. {move(rate)}. "
                 f"보통 하루에 {a.daily_vol:.1f}% 정도 움직이는 종목이에요. 자산은 {gain(delta)}.")
     if mode == "investor":
-        return f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 40일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {krw_approx(delta)}."
+        return f"{pre}{_on(day, name)} 이상 변동, {_signed(rate)}, 40일 변동성 대비 {abs(a.z):.1f}배, 손익 기여 {_signed_krw(delta)}."
     return f"{pre}{josa(name)} {_on(day, move(rate))}. 평소 하루 변동폭의 약 {abs(a.z):.1f}배로 크게 움직였어요. 자산은 {gain(delta)}."
 
 
@@ -274,7 +279,8 @@ def news_speech(mode: Mode, name: str, title: str) -> str:
 # 경제 일정 문장
 def schedule_speech(ev: ScheduleEvent) -> str:
     when = ev.date if ev.date in ("오늘", "내일", "모레") else f"{ev.date}에"  # '모레에' 대신 '모레'
-    return public(f"{when} {ev.title} 일정이 있어요.")
+    text = f"{when} {ev.title} 일정이 있어요."
+    return text if ev.codes else public(text)  # 내 종목의 공시 일정은 보유 종목이 드러나 서버 안에서만 읽는다
 
 
 # 코스피·코스닥 문장

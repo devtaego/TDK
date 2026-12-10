@@ -263,3 +263,34 @@ def test_window_is_40_days_or_what_is_there():
     index = {d: 100.0 for d, _ in stock}
     assert an.detect_adjusted(stock, index, 4.0, 0.0).is_anomaly
     assert an.detect_adjusted(stock[:4], index, 4.0, 0.0) is None
+
+
+def test_chat_uses_same_judgment_as_briefing(monkeypatch):
+    """'하닉 이상 변동이야?' 도 브리핑·알림과 같은 판정(find_anomalies)을 쓴다. 아침에는 직전 거래일 팀 판정 (backend f6ff783)."""
+    from app import chat
+    from app.clients import supabase
+    from app.config import settings
+    install(monkeypatch)
+    for k in ("supabase_url", "supabase_key", "supabase_demo_user_id"):
+        monkeypatch.setattr(settings, k, "x")
+    monkeypatch.setattr(supabase, "_anomaly_denied", False)
+    rows = []
+
+    async def signals(codes, days=5):
+        return rows
+    monkeypatch.setattr(market, "anomaly_signals", signals)
+    monkeypatch.setattr(market, "team_judges", MarketService.team_judges.__get__(market))
+    monkeypatch.setattr(market, "team_universe", _universe({"000660"}))
+    now = datetime(2026, 12, 9, 7, 30, tzinfo=clock.KST)  # 수요일 아침 → 등락은 화요일(12-08) 것
+    monkeypatch.setattr(clock, "now_kst", lambda: now)
+    assert "이상 변동은 아니에요" in asyncio.run(chat.anomaly_reply("normal", "000660"))  # 팀 대상, 판정 없음
+    rows.append({"symbol": "000660", "trade_date": date(2026, 12, 8), "signal_scope": "close", "z_score": 4.2,
+                 "threshold_on": 3.5, "raw_return": 0.068, "excess_return": 0.051})
+    reply = asyncio.run(chat.anomaly_reply("normal", "000660"))
+    assert reply.startswith("어제 SK하이닉스가") and "이상 변동은 아니에요" not in reply
+
+
+def test_investor_mode_says_loss_sign():
+    """투자자 방식의 손익 기여는 손실이면 '마이너스' (backend f6ff783)."""
+    from app import speech
+    assert speech.impact_speech("investor", "삼성전자", -2.0, -150_000, 0.3).count("마이너스") == 2

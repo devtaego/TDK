@@ -24,6 +24,9 @@ KR_INDEX = re.compile(r"코스피(?!200)|코스닥(?!150)|(?:한국|국내|우�
 INDEX = re.compile(r"나스닥|다우|s&p|(?:미국|해외|뉴욕)(?:.*(?:증시|시장|주식|지수|장)|[은는]?(?:어때|어땠|어떻게))")  # "미국 날씨 어때"는 제외
 US_WORD = re.compile(r"미국|미장|뉴욕|월가|간밤|밤사이|밤새|어젯밤")  # AI가 다른 나라 증시를 index로 골라도 이 말이 없으면 답하지 않는다
 MACRO = re.compile(r"금리|실업률|성장률|환율|국고채|국채")
+# 가진 지표는 한국 것과 원·달러 환율뿐이다. 이 말이 있으면 지표로 답하지 않는다 (backend f6ff783)
+NOT_MACRO = re.compile(r"미국(?!달러|환율)|연준|언제|종목|대출|예금|적금|엔화|엔환율|엔달러|원엔|(?<!이)유로|위안|파운드|프랑|바트|페소|루피"
+                       r"|일본|중국|유럽|영국|독일|스위스|호주|캐나다|홍콩|대만|베트남|태국|필리핀|인도|싱가포르")
 PRICE = re.compile(r"얼마|주가|시세|가격|현재가")
 # 종목 이름 없이 앞에서 말한 종목을 이어 묻는 말. "축구 소식 있어?"처럼 다른 말로 시작하면 이어 묻는 것이 아니다
 FOLLOW_UP = re.compile(r"(?:그럼|그러면|그거|그건|그|거기|근데|혹시|지금|현재|오늘|어제|최근|요즘|갑자기|새로운|새|다른|또|더|좀|관련|무슨|어떤|종목|회사|많이|은|는)*"
@@ -68,7 +71,7 @@ def rule_intent(message: str, code: str | None) -> str | None:
         return "news"
     if SCHEDULE.search(t):
         return "schedule"
-    if MACRO.search(t) and not code and not re.search(r"미국|연준|언제|종목|대출|예금|적금", t):  # 가진 지표는 한국 것뿐이다
+    if MACRO.search(t) and not code and not NOT_MACRO.search(t):
         return "macro"
     if PRICE.search(t) and (code or re.match(rf"(?:그럼|지금|현재|그거|그건)*(?:{PRICE.pattern})", t)):  # "달러 얼마야"는 제외
         return "price"
