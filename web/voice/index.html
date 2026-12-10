@@ -2071,9 +2071,19 @@ function homeAcct() {
 }
 // 12/10 오너: '내 계좌 소리로 듣기' 대신 먼저 보유 종목을 펼쳐 보여 주고, 그 안에 '소리로 듣기'를 따로
 function acctHold(sn) {
-  const H = A.HOLD.filter(h => h.qty).map(h => { const px = A.priceAt(h, sn), val = px * h.qty, r = h.avg ? (px / h.avg - 1) * 100 : 0; return { h, px, val, r, pl: (px - h.avg) * h.qty }; }).sort((x, y) => y.val - x.val);
-  const rows = H.length ? H.map(x => `<div class="kahr" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--k-line,#eef0f3)"><span style="flex:1;min-width:0"><b style="display:block;font-size:15px;word-break:keep-all">${esc(x.h.name)}</b><small style="color:var(--k-mut);font-size:12.5px">${x.h.qty}주 · 평균 ${esc(A.won(Math.round(x.h.avg)))}</small></span><span style="text-align:right;flex:none"><b style="display:block;font-size:15px;font-variant-numeric:tabular-nums">${esc(A.won(Math.round(x.val)))}</b><small class="${cls(x.r)}" style="font-size:12.5px;font-weight:700">${esc(sign(x.r, v => v.toFixed(2) + '%'))}</small></span></div>`).join('') : '<div class="k" style="padding:8px 0">보유 종목이 없어요.</div>';
-  return `<div class="kahold" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px"><span class="kamvl" style="margin:0">보유 종목 ${H.length}개</span><button data-act="accto" aria-expanded="true" style="border:0;background:none;color:var(--k-mut);font-size:13px;min-height:36px;padding:0 4px">접기</button></div>${rows}</div>
+  // 12/10 오너: 종목이 많아도 보기 편하게. 정렬 칩(평가금액·수익률·오늘) + 위 5개만, 나머지는 '더 보기'. 줄마다 비중 막대
+  const all = A.HOLD.filter(h => h.qty).map(h => { const px = A.priceAt(h, sn), val = px * h.qty, r = h.avg ? (px / h.avg - 1) * 100 : 0; return { h, px, val, r, d: A.chgAt(h, sn) }; });
+  const tot = all.reduce((a, x) => a + x.val, 0) || 1, so = S.acctSort || 'val';
+  const H = all.slice().sort((x, y) => so === 'ret' ? y.r - x.r : so === 'day' ? Math.abs(y.d) - Math.abs(x.d) : y.val - x.val);
+  const N = 5, more = H.length > N && !S.acctAll, show = more ? H.slice(0, N) : H;
+  const chip = (k, t) => `<button data-act="acctsort" data-k="${k}" aria-pressed="${so === k}" style="min-height:32px;padding:0 11px;border-radius:16px;border:1px solid ${so === k ? 'var(--k-ink,#111)' : 'var(--k-line,#e3e6ea)'};background:${so === k ? 'var(--k-ink,#111)' : 'transparent'};color:${so === k ? '#fff' : 'inherit'};font-size:13px;font-weight:700">${t}</button>`;
+  const row = x => { const w = Math.max(2, Math.round(x.val / tot * 100)); return `<div style="padding:9px 0;border-top:1px solid var(--k-line,#eef0f3)"><div style="display:flex;align-items:baseline;gap:10px"><b style="flex:1;min-width:0;font-size:15px;word-break:keep-all">${esc(x.h.name)}</b><b class="${cls(x.r)}" style="flex:none;font-size:15px;font-variant-numeric:tabular-nums">${esc(sign(x.r, v => v.toFixed(2) + '%'))}</b></div>
+    <div style="display:flex;gap:10px;font-size:12.5px;color:var(--k-mut);margin-top:2px"><span style="flex:1">${x.h.qty}주 · 평균 ${esc(A.won(Math.round(x.h.avg)))}${so === 'day' ? ` · 오늘 <span class="${cls(x.d)}">${esc(sign(x.d, v => v.toFixed(2) + '%'))}</span>` : ''}</span><span style="flex:none;font-variant-numeric:tabular-nums">${esc(A.won(Math.round(x.val)))}</span></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:5px"><i style="display:block;height:4px;border-radius:2px;background:var(--k-acc,#e5007e);opacity:.55;width:${w}%"></i><small style="flex:none;font-size:11.5px;color:var(--k-mut)">비중 ${w}%</small></div></div>`; };
+  const rows = H.length ? show.map(row).join('') : '<div class="k" style="padding:8px 0">보유 종목이 없어요.</div>';
+  return `<div class="kahold" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="kamvl" style="margin:0">보유 종목 ${H.length}개</span><button data-act="accto" aria-expanded="true" style="border:0;background:none;color:var(--k-mut);font-size:13px;min-height:36px;padding:0 4px">접기</button></div>
+    ${H.length > 1 ? `<div style="display:flex;gap:6px;margin-bottom:6px" role="group" aria-label="정렬">${chip('val', '평가금액순')}${chip('ret', '수익률순')}${chip('day', '오늘 등락순')}</div>` : ''}${rows}
+    ${H.length > N ? `<button data-act="acctall" style="width:100%;min-height:40px;margin-top:4px;border:0;border-top:1px solid var(--k-line,#eef0f3);background:none;color:inherit;font-size:14px;font-weight:700">${S.acctAll ? '접어서 5개만 보기' : `나머지 ${H.length - N}종목 더 보기`}</button>` : ''}</div>
     <div style="margin-top:10px">${hsayBtn('acct', '소리로 듣기', 'kbtn w kasay')}</div>${hsTxt('acct')}`;
 }
 /* 홈 카드의 '소리로 듣기': 화면을 옮기지 않고 그 자리에서 읽음 (12/9 오너: 듣기 버튼이 대화 화면으로 넘어가 어색).
@@ -5069,6 +5079,8 @@ document.addEventListener('click', e => {
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
   else if (a === 'wrec') { S.note = ''; wrecStart(b.dataset.lb); }
   else if (a === 'wrecstop') wrecStop();
+  else if (a === 'acctsort') { S.acctSort = b.dataset.k; render(); }
+  else if (a === 'acctall') { S.acctAll = !S.acctAll; render(); }
   else if (a === 'accto') { S.acctOpen = !S.acctOpen; if (!S.acctOpen && S.hsay === 'acct' && S.speaking) hush(); render(); }
   else if (a === 'ofill') { const o = S.order; if (o && o.sent) oFillCheck(o, 4); }
   else if (a === 'ssub') { S.ssub = b.dataset.sub; S.note = ''; if (S.ssub === 'wake') wrecCount(); render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = 0; }
