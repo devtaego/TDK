@@ -2179,6 +2179,8 @@ window.kibaBg = bg => {
   diag('app bg ' + bg);
   // 백그라운드로 가는 순간 호출어 모델 준비가 실패함(iOS는 백그라운드에서 GPU 못 씀, 12/9 7번). 앞으로 돌아오면 바로 다시 받음
   if (!bg && S.mwFail && NSTT) { S.mwFail = false; setTimeout(() => { try { diag('ns wake model retry fg'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 500); }
+  // 12/10 19:36: 앱으로 돌아온 뒤 30초쯤 모델 점수가 하나도 안 옴(다섯 번 불러도 안 깸) → 돌아올 때마다 모델을 다시 받아 새로 켬. 그동안은 받아쓰기에 '키바야'가 그대로 적히면 깸
+  else if (!bg && NSTT && mwActive()) { S.fgAt = Date.now(); setTimeout(() => { try { diag('ns wake model resume'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 800); }
   if (bg) {
     if (!S.bgPaused) S.bgPaused = { wake: !!S.wakeOn };
     try { if (S.listening) { S.listening = false; DICT && DICT.stop().catch(() => { }); } } catch (e) { }
@@ -2433,7 +2435,7 @@ function flushDict() { clearTimeout(bufT); const t = buf.trim(); if (t) S.autoMi
 function noiseOnly() { const T = S.talk; if (!T) { render(); return; } S.noiseDrop = (S.noiseDrop || 0) + 1; T.cap = '주변 소리만 들리고 말소리는 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말씀해 주세요.'; render(); say(T.cap, render); }
 function wireDict() {
   DICT.onPartial(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text) || orderEcho(text))) { if (S.interim) { S.interim = ''; renderPhone(); } return; } if (!S.listening) { if (S.wakeOn) wakeHear(text, false); else if (S.contOn) contHear(text, false); return; } S.interim = dropWake(buf + ' ' + text); renderPhone(); });
-  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text) || orderEcho(text))) { if (S.interim) { S.interim = ''; renderPhone(); } return; } if (!S.listening) { if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); return; } buf += ' ' + text; S.interim = dropWake(buf); renderPhone(); clearTimeout(bufT); { const w = endWait(dropWake(buf), DICT && DICT.native); bufT = setTimeout(flushDict, nsQuick && w < 1000 ? 60 : w); } });
+  DICT.onFinal(({ text }) => { pulse(); if (S.listening && S.contOn) text = wakeStrip(text); if (S.listening && !buf.trim() && (!text || selfHeard(text) || orderEcho(text))) { if (S.interim) { S.interim = ''; renderPhone(); } return; } if (!S.listening) { if (/[키기]\s?바\s?야/.test(text)) diag('heard kibaya fin wake=' + !!S.wakeOn + ' cont=' + !!S.contOn + ' awake=' + !!S.awake + ' talk=' + !!whTalking() + ' scr=' + S.screen); if (S.wakeOn) wakeHear(text, true); else if (S.contOn) contHear(text, true); else if (NATIVE && strongWake(text) != null && /^(air|talk|call|setup)$/.test(S.screen)) { diag('wake text idle'); contHear(text, true); } return; } buf += ' ' + text; S.interim = dropWake(buf); renderPhone(); clearTimeout(bufT); { const w = endWait(dropWake(buf), DICT && DICT.native); bufT = setTimeout(flushDict, nsQuick && w < 1000 ? 60 : w); } });
  DICT.onState(({ state, reason }) => { if (S.contOn === 'dict' && state === 'idle') {
     S.contOn = false; if (S.listening && !buf.trim()) { S.listening = false; S.interim = ''; render(); }
     // 받아쓰기가 저절로 멈추면(침묵·시간 제한) 대화 중인 동안 다시 켬. 사용자가 끈 경우·너무 잦으면 멈춤
