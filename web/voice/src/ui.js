@@ -1677,11 +1677,13 @@ const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e
 /* 키바 상단 마이크 상태: 초록 = 듣는 중, 회색 = 대기 꺼짐(누르면 켬), 빨강 = 권한 없음·소리 안 들어옴(누르면 해결 방법) */
 // 마이크 장치에서 소리를 못 받으면(다른 앱이 쓰는 중 등) 상단 표시를 빨강으로
 function micErr(e) { if (e && e.error === 'audio-capture') { S.micNoInput = true; S.note = '마이크 소리가 안 들어와요. 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'; renderPhone(); setTimeout(() => { S.note = ''; renderPhone(); }, 4000); } }
+// 무음 모드 표시: 오른쪽(듣기 표시 옆)에 두면 가운데 'KIBA' 제목과 겹쳐서 뒤로 버튼 옆(왼쪽 빈 자리)에 둠. 누르면 뜻을 알려 주고 다시 확인 (12/10)
+const silChip = () => silentNow() ? `<button type="button" class="ksil" data-act="silinfo" aria-label="아이폰 무음 모드라 글자로만 답해요. 누르면 설명">${ki('mute', 14)}무음</button>` : '';
 function micBadge() {
   const bad = !micOk() || S.micNoInput, on = !bad && (S.wakeOn || S.listening || S.contOn);
   // 상태 파동: 회색 = '키바야' 기다림, 파랑 = 듣는 중, 보라 = 생각하는 중, 초록 = 답하는 중 (글자 대신 색과 움직임, 이름은 화면 읽기용)
   if (!bad && on) { const T = S.talk, st = S.listening || S.awake ? 'hear' : T && (/^생각하는 중|^준비하는 중/.test(T.cap || '') || T.prep) && !S.speaking ? 'think' : whTalking() ? 'talk' : 'idle', lab = { idle: '“키바야”라고 부르면 들어요', hear: '듣는 중', think: '생각하는 중', talk: '답하는 중' }[st];
-    return (silentNow() ? `<span class="ksil" role="status" aria-label="무음 모드">${ki('mute', 14)}무음</span>` : '') + `<button type="button" data-act="listentog" class="kvo s-${st}" aria-pressed="true" aria-label="${lab} · 누르면 키바야 듣기를 꺼요" title="${lab} · 누르면 꺼요"><i></i><i></i><i></i><i></i><i></i></button>`; }
+    return `<button type="button" data-act="listentog" class="kvo s-${st}" aria-pressed="true" aria-label="${lab} · 누르면 키바야 듣기를 꺼요" title="${lab} · 누르면 꺼요"><i></i><i></i><i></i><i></i><i></i></button>`; }
   // 키바야 듣기를 끈 상태: 마이크에 빗금. 누르면 다시 켬 (꺼져 있는 동안은 말하기 버튼으로만 들음)
   if (!bad && !S.set.voiceBarge) return `<button type="button" data-act="listentog" class="kvo koff" aria-pressed="false" aria-label="키바야 듣기 꺼짐 · 누르면 켜요" title="키바야 듣기 꺼짐 · 누르면 켜요">${ki('mute', 15)}<b>꺼짐</b></button>`;
   if (!bad) return '';  // 피그마 상단바: 뒤로·KIBA·알림 종만. 마이크는 확인이 필요할 때만 보여 줌
@@ -1692,7 +1694,7 @@ function kbHead(tab, back, extra) {
   const EZ = isEasy(), t = [['home', '홈', 'data-go="air" data-ktab="home"'], ['talk', '대화', 'data-go="air" data-ktab="talk"'], ['brief', '브리핑', 'data-go="air" data-ktab="brief"'], ['alert', '알림', 'data-go="air" data-ktab="alert"'], ['setup', '설정', 'data-go="setup"']];
   // 일반모드(피그마 최신): 뒤로 · KIBA · 일반/간편 토글 · 알림 종, 탭은 홈·브리핑·설정 (대화 목록은 홈 '지난 대화'로 합침)
   const bk = tab === 'alert' ? 'data-act="alertclose"' : tab === 'brief' && S.ktab === 'alarm' && S.alEdit ? 'data-act="alecancel"' : tab === 'brief' && S.ktab === 'alarm' ? 'data-go="air" data-ktab="brief"' : tab === 'brief' ? 'data-go="air" data-ktab="home"' : tab === 'setup' && S.ssub ? 'data-act="ssubx"' : tab === 'talk' && !EZ ? 'data-go="air" data-ktab="home"' : `data-go="${back || 'home'}"`;
-  return `<div class="kstick"><div class="khd">${tab === 'alert' ? `<button class="kib" ${bk} aria-label="알림 닫기">${ki('x', 20)}</button>` : `<button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button>`}<b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span>${micBadge()}<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
+  return `<div class="kstick"><div class="khd">${tab === 'alert' ? `<button class="kib" ${bk} aria-label="알림 닫기">${ki('x', 20)}</button>` : `<button class="kib" ${bk} aria-label="뒤로">${ki('cl')}</button>`}${EZ ? '' : silChip()}<b class="ttl">KIBA</b>${EZ ? `<span class="kbadge">음성</span><button class="kib kezbell${tab === 'alert' ? ' on' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button><span class="sp"></span>` : `<span class="sp"></span>${micBadge()}<button class="kib kezbell${tab === 'alert' ? ' on' : ''}${(S.liveLog || []).length && tab !== 'alert' ? ' dot' : ''}" data-go="air" data-ktab="alert" aria-label="알림">${ki('bell')}</button>`}</div>
   <nav class="ktabs${EZ ? '' : ' k3'}">${t.filter(x => x[0] !== 'alert' && (EZ || x[0] !== 'talk')).map(([k, n, a]) => `<button ${a} class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>${extra || ''}</div>`;
 }
 const kfab = t => isEasy() ? `<div class="ezdock"><button class="ezbar" data-act="talknow">${ki('mic', 24)} ${t || '말하기'}</button></div>` : `<button class="kfab" data-act="talknow"><span>말로 물어보세요</span><img src="kiba-say.png" alt="" width="54" height="49"></button>`;
@@ -3094,6 +3096,7 @@ document.addEventListener('click', e => {
   else if (a === 'admbrief') { startBrief(b.dataset.k); }
   else if (a === 'admredeliver') { admPost('/v1/users/' + API.user + '/reset-delivered', '오늘 브리핑을 처음부터 다시 만들어요').then(() => { S.rows = null; S.bHeard = {}; render(); }); }
   else if (a === 'admwake') { try { NSTT.postMessage({ cmd: 'wake' }); kToast('호출어 모델을 다시 받는 중이에요'); } catch (e) { } }
+  else if (a === 'silinfo') { S.silentHits = 0; silentCheckNow(); kToast('아이폰이 무음 모드라 키바도 글자로만 답해요. 옆면 스위치를 끄면 다시 소리로 읽어요'); }  // 무음 표시를 누르면 뜻을 알려 주고 바로 다시 확인 (스위치를 껐는데 남아 있던 표시가 곧 사라지게)
   else if (a === 'admsilent') { window.kibaSilent(!S.silent); kToast(S.silent ? '무음 모드로 흉내 내요' : '무음 모드를 풀었어요'); render(); }
   else if (a === 'admhealth') { fetch('/health').then(r => r.json()).then(h => { const sr = h.sources || {}; kToast(admSrc(sr) + (h.wake_thr ? ' · 호출어 기준 ' + JSON.stringify(h.wake_thr).replace(/[{}"]/g, '') : '')); }).catch(() => kToast('서버에 연결하지 못했어요')); }
   else if (a === 'admreload') { location.reload(); }
