@@ -870,7 +870,7 @@ function modelWake(c) {
   // 키바 목소리로 스스로 깨지 않게: 말하는 중과 말이 끝난 뒤 1초(스피커 울림·모델 지연)는 '말하는 중' 기준, 키바가 방금 "키바야"가 든 문장을 읽었으면 무시
   const talking = whTalking() || Date.now() - (S.spokeAt || 0) < 1000, thr = talking ? WAKE_THR.talk : WAKE_THR.idle;
   const selfSaid = talking && /[키기]\s?바\s?야/.test(String(S.echoTxt || '').slice(-120));
-  if (talking && !selfSaid && c >= 0.55 && c < thr) mwHold();
+  // 12/10: 0.55 넘으면 미리 멈추던 것(mwHold) 삭제. 키바 목소리·주변 말소리가 0.55~0.9를 자주 받아 실제 끊기 0번에 헛멈춤 100번 → 말하다 툭툭 끊김
   // 듣는 중에 다시 "키바야"(연속 호출): 듣기를 처음부터 다시 (받은 조각 버리고 8초 타이머 새로)
   // 질문하는 도중의 말소리도 모델이 0.8~0.98을 줘서 질문이 계속 버려지던 것(12/9 18:28, 2분에 13번): 받은 글자가 하나도 없고 solo 기준 이상일 때만 다시 듣기
   if (S.listening && !talking && c >= thr && (buf.trim() || S.interim || c < (WAKE_THR.solo || 0.9))) { if (c >= 0.85 && Date.now() - mwLog > 1000) { mwLog = Date.now(); diag('ns wake relisten skip c=' + c.toFixed(2)); } return; }
@@ -913,7 +913,7 @@ function modelWake(c) {
   // 말하는 중: 한 창만 넘으면 바로 끊지 않고 0.9초 멈춘 뒤(키바 목소리 없이) 1.5초 안에 다시 기준을 넘으면 끊음. 키바 자기 목소리·알림 문장에 속아 혼자 끊기던 것(12/9 18:28:49 c=0.94)
   if (talking && whTalking()) {
     const held = S.mwHeld && now - S.mwHeld < 1500;  // 이미 멈춘 상태(키바 목소리 없음)에서 넘은 점수면 바로 끊음
-    if (!held && now - (S.talkPend || 0) > 1500) { S.talkPend = now; S.mwHeldAt = 0; mwHold(); diag('ns wake talk pend c=' + c.toFixed(2)); return; }
+    if (!held && now - (S.talkPend || 0) > 1500) { S.talkPend = now; S.mwHeldAt = 0; if (c >= 0.85) mwHold(); diag('ns wake talk pend c=' + c.toFixed(2) + (c >= 0.85 ? ' hold' : '')); return; }  // 멈춤은 확실할 때(0.85 이상)만
     S.talkPend = 0;
     // 두 번 넘었어도 받아쓰기에 키바 문장이 아닌 새 글자가 1.8초 안에 있어야 끊음 (헬리콥터·사이렌처럼 계속되는 소음은 멈춘 뒤에도 점수가 높게 나옴, 12/9 실제 소음 26% 오인)
     if (now - (S.newSpeechAt || 0) > 1800) { S.talkWait = { at: now, c }; diag('ns wake talk wait c=' + c.toFixed(2)); return; }
