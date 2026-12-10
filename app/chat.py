@@ -93,8 +93,9 @@ LIST_RE = re.compile(r"뭐\s?(갖고|가지고|들고)\s?있|보유\s?(종목|�
 MAX_TURNS = 10
 
 _ref: dict[str, str] = {}  # 세션별 마지막으로 말한 종목 이름 (이어 묻기용)
+_FOMC_SPOKEN = re.compile(r"에프\s?오\s?엠\s?(씨|시)|f\s?o\s?m\s?c", re.I)
 _FOLLOW = re.compile(r"(왜|이유|얼마|어때|올랐|내렸|떨어|빠졌|뉴스|공시|소식|몇\s?주|수익|손익)")
-_MARKET_WORD = re.compile(r"(시장|코스피|코스닥|지수|나스닥|환율|내\s?종목|내\s?(수익|주식|자산|계좌|돈)|전체|계좌|자산|업종|섹터|테마|산업|일정|종목은|종목\s?(있|뭐))")
+_MARKET_WORD = re.compile(r"(예수금|현금|잔액|잔고|주문\s?가능|출금\s?가능|지표|CPI|cpi|연준|fomc|FOMC|파월|금리|미국|시장|코스피|코스닥|지수|나스닥|환율|내\s?종목|내\s?(수익|주식|자산|계좌|돈)|전체|계좌|자산|업종|섹터|테마|산업|일정|종목은|종목\s?(있|뭐))")
 _sessions: dict[str, list] = defaultdict(list)  # 세션별 대화 기록 (메모리. 운영 시 Redis 등으로)
 _SESSIONS_MAX = 200  # 오래된 대화 세션부터 지움 (서버 메모리가 끝없이 늘지 않게, 대화 원문을 오래 들고 있지 않게)
 
@@ -234,6 +235,8 @@ _END_SOFT = re.compile(r"^(이제)?(끝|끝이야|아니|아니요|아뇨|아니
 def _wants_end(text: str) -> bool:
     t = re.sub(r"[\s,.!?~]", "", text)
     t = re.sub(r"^(헤이)?(키바|기바)(야)?", "", t)
+    if re.search(r"어떻게|fomc|연준|금리|예수금", t, re.I):  # 'FOMC 어떻게 됐어'의 '됐어'는 끝내는 말이 아님 (12/11)
+        return False
     return (any(w in t for w in END_WORDS) and len(t) <= 15) or bool(_END_SOFT.match(t)) or bool(re.fullmatch(r"(꺼|꺼라|꺼줘|꺼주세요|꺼줄래|끄자|끄기|ㄲ)(요)?", t))
 
 
@@ -439,7 +442,7 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         want = [r for r in rates if r["label"].split()[-1] in t] or rates
         return "최근 거래일 기준 " + market_rates_speech(want), ["get_kr_market"]
     # 미국 금리 결과 (12/10: '미국 금리 얼마야'·'FOMC 결과'에 답이 없던 것). 다음 일정을 묻는 말(언제·다음·일정)은 아래 일정 답으로
-    if re.search(r"미국|연준|fomc|파월", t.lower()) and re.search(r"금리|결과|결정|올렸|내렸|동결|인상|인하", t) and not re.search(r"언제|다음|일정|발표일|며칠", t):
+    if re.search(r"미국|연준|fomc|파월", t.lower()) and (re.search(r"금리|결과|결정|올렸|내렸|동결|인상|인하", t) or (re.search(r"연준|fomc|파월", t.lower()) and re.search(r"어떻게\s?됐|어땠|어때|됐어|됐나|나왔", t))) and not re.search(r"언제|다음|일정|발표일|며칠", t):
         from .clients.calendar import us_rate_speech
         sp = us_rate_speech(mode)
         if sp:
@@ -523,7 +526,14 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return f"{label} 중요한 일정은 " + ieyo(", ".join(items)) + ".", ["get_schedule"]
         if re.search(r"미국|연준|fomc|파월", t.lower()):
             allev = await market.schedule()
-            ev = ([e for e in allev if re.search(r"금리|FOMC|연준", e.title)] if "금리" in t else []) or [e for e in allev if re.search(r"미국|연준|FOMC|CPI|고용", e.title)] or allev
+            fed_q = re.search(r"연준|fomc|파월", t.lower())
+            if fed_q and not any(re.search(r"FOMC|연준", e.title) for e in allev):  # 일정 목록(앞으로 7일)에 없으면 연준 일정표에서 다음 결정일 (12/11: 'FOMC 언제야'에 고용보고서를 답하던 것)
+                from datetime import date as _today_d
+                from .clients.calendar import FOMC_DECISIONS
+                nxt = next((d for d in FOMC_DECISIONS if d >= _today_d.today()), None)
+                if nxt:
+                    return f"다음 미국 FOMC 금리 결정은 {nxt.month}월 {nxt.day}일(미국 시간)이에요.", ["get_schedule"]
+            ev = ([e for e in allev if re.search(r"금리|FOMC|연준", e.title)] if re.search(r"금리|연준|fomc|파월", t.lower()) else []) or [e for e in allev if re.search(r"미국|연준|FOMC|CPI|고용", e.title)] or allev
             if ev:
                 return " ".join(f"{_when(e.date)} {e.title} 일정이 있어요." for e in ev[:2]), ["get_schedule"]
         kr = await upcoming(message, code, mode)
@@ -794,6 +804,7 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
     raw = strip_wake(req.message) or req.message.strip()  # 앱이 못 뺀 '키바야'도 서버에서 한 번 더 뺌
     # 받아쓰기 보정: 원문에서 종목을 못 찾을 때만 비슷한 발음으로 맞춘다 ("삼천 몇 주" -> "삼전 몇 주")
     text, code_now = pick_text(raw)
+    text = _FOMC_SPOKEN.sub("FOMC", text)  # 받아쓰기가 '에프오엠씨'로 적은 것 (12/11)
     heard = text if text != raw else None
     # 이어 묻기: "삼성전자 얼마야" 다음 "왜 올랐어"처럼 종목 없이 물으면 바로 앞 종목으로 이어서 답함
     if code_now:
