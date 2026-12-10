@@ -3975,6 +3975,7 @@ function scrSetup() {
     return row(`${nsrNeed() ? '마이크·음성 인식' : '마이크'} <b class="${ok ? 'kmok' : 'kmno'}">${ok ? '● 허용됨' : den ? '● 꺼짐' : '● 확인 필요'}</b>`, ok ? '' : den ? '키바를 쓰려면 마이크를 켜 주세요' : '한 번 허용하면 “키바야”를 바로 들어요', ok ? (NATIVE ? '' : '<button class="btn g" data-act="micguide" style="height:44px;font-size:14px">방법 보기</button>') : `<button class="btn g" data-act="${NATIVE && den ? 'micset' : 'micok'}" style="height:44px;font-size:14px">${NATIVE && den ? '설정 열기' : '허용하기'}</button>`); })() : '';
   const voiceSel = `<select id="voice" aria-label="목소리">${API.evs && API.evs.length ? `<option value="b:" ${/^(b:|e:)$/.test(S.set.voice) || S.set.voice === 'e:' + API.evDef ? 'selected' : ''}>기본 · ${esc((API.evs.find(v => v.id === API.evDef) || {}).name || 'AI 목소리')}</option>${API.evs.filter(v => v.id !== API.evDef).map(v => `<option value="e:${esc(v.id)}" ${S.set.voice === 'e:' + v.id ? 'selected' : ''}>${esc(v.name)}${v.desc ? ' · ' + esc(v.desc) : ''}</option>`).join('')}<option value="device" ${S.set.voice === 'device' ? 'selected' : ''}>휴대폰 기본 음성</option>` : `<option value="b:" ${S.set.voice === 'b:' ? 'selected' : ''}>기본</option>`}${API.evs && API.evs.length ? '' : vs.map(v => `<option value="b:${esc(v.name)}" ${S.set.voice === 'b:' + v.name ? 'selected' : ''}>기기 · ${esc(v.name)}</option>`).join('')}${TTSC ? CV.map(([v, n]) => `<option value="c:${v}" ${S.set.voice === 'c:' + v ? 'selected' : ''}>Claude · ${n} (외국인 억양)</option>`).join('') : ''}</select>`;
   const micBad = mic && !micOk();
+  // 아이폰 앱은 이 설정과 상관없이 백그라운드에서 소리는 계속, 마이크만 끔(kibaBg) → 앱에선 스위치를 숨김 (눌러도 바뀌는 게 없어서)
   const hearOn = NATIVE ? S.set.voiceBarge : !!S.wakeOn;
   return sb() + `<div class="body set kpad">
   ${kbHead('setup', 'air')}
@@ -3983,7 +3984,7 @@ function scrSetup() {
   <div class="ksec">“키바야” 부르기</div>
   <div class="card">
     ${row('“키바야”로 부르기', '언제든, 키바가 말하는 중에도 불러서 질문해요', NATIVE ? tg(S.set.voiceBarge, 'opt', 'voiceBarge') : tg(!!S.wakeOn, 'act', 'wake'))}
-    ${hearOn ? row('다른 앱에서도 듣기', '끄면 다른 앱으로 가거나 화면을 끌 때 듣기를 멈춰요', tg(!!S.set.bgListen, 'opt', 'bgListen')) : ''}
+    ${hearOn && !NATIVE ? row('백그라운드 재생', '끄면 다른 앱으로 가거나 화면을 끌 때 키바 소리와 듣기를 멈춰요', tg(!!S.set.bgListen, 'opt', 'bgListen')) : ''}
   </div>
   ${NATIVE ? `<div class="card klist">${link('mic', '“키바야” 목소리 녹음', '내 목소리로 녹음하면 더 잘 알아들어요', 'data-act="ssub" data-sub="wake"')}</div>` : ''}
   <div class="ksec">답 듣기</div>
