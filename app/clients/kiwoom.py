@@ -265,6 +265,11 @@ class KiwoomClient:
                 log.warning("%s 미국 등락률 조회 실패: %r", h.code, q)
         return holdings
 
+    async def account_no(self) -> str:
+        """현재 토큰의 계좌번호: ka00001 계좌번호조회, POST /api/dostk/acnt, 응답 acctNo (10자리)."""
+        d = await self._post("/api/dostk/acnt", "ka00001", {})
+        return str(d.get("acctNo") or "").strip()
+
     async def balance(self) -> list[Holding]:
         d = await self._post("/api/dostk/acnt", "kt00018", {"qry_tp": "1", "dmst_stex_tp": "KRX"})
         rows = d.get("acnt_evlt_remn_indv_tot", []) or []

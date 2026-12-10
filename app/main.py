@@ -529,6 +529,31 @@ async def wake_verify(request: Request):
         return {"ok": True, "skipped": "timeout"}
 
 
+_ACCT: dict = {"v": None, "t": 0.0}
+
+
+def mask_acct(no: str) -> str:
+    """계좌번호 가운데를 가림: 0123456789 → 0123-****-89 (설정 화면 표시용, 전체 번호는 내보내지 않음)."""
+    d = _re.sub(r"\D", "", no or "")
+    if len(d) < 6:
+        return ""
+    return f"{d[:4]}-{'*' * max(2, len(d) - 6)}-{d[-2:]}"
+
+
+@app.get("/v1/account", dependencies=[Depends(auth)])
+async def account():
+    """설정 › 계좌 연결 표시: 가린 계좌번호만 (10분 캐시). 키움이 꺼져 있거나 실패하면 빈 값."""
+    if not market.kiwoom:
+        return {"connected": False, "masked": "", "mock": settings.kiwoom_use_mock_server}
+    if _ACCT["v"] is None or time.time() - _ACCT["t"] > 600:
+        try:
+            _ACCT["v"] = mask_acct(await market.kiwoom.account_no())
+        except Exception:
+            _ACCT["v"] = _ACCT["v"] or ""
+        _ACCT["t"] = time.time()
+    return {"connected": True, "masked": _ACCT["v"], "mock": settings.kiwoom_use_mock_server}
+
+
 @app.get("/v1/wake/verify", dependencies=[Depends(auth)])
 async def wake_verify_status():
     """화자 확인 상태 (설정 화면·맥 점검용): 작업자 상태, 등록 녹음 수, 기준값, 마지막 점수."""

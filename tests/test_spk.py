@@ -125,3 +125,13 @@ def test_outlier_enrollment_dropped():
     c = spk.centroid(good + bad)
     kept = [e for e in good + bad if spk.cos(e, c) >= 0.35]
     assert len(kept) == 6
+
+
+def test_account_masked(monkeypatch):
+    class K:
+        async def account_no(self):
+            return "8012345631"
+    monkeypatch.setattr(m.market, "kiwoom", K())
+    monkeypatch.setattr(m, "_ACCT", {"v": None, "t": 0.0})
+    j = client.get("/v1/account").json()
+    assert j["connected"] and j["masked"] == "8012-****-31" and "8012345631" not in str(j)
