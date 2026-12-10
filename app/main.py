@@ -802,6 +802,22 @@ async def chart(code: str, p: str = "d"):
     if not _is_kr(code):
         raise HTTPException(status_code=404, detail="차트를 가져올 수 없어요")
     closes, ohlc = await asyncio.gather(market.history(code, 20), market.ohlc(code, p if p in ("d", "w", "m") else "d", 60))
+    # 12/10: history는 어제까지라 선 차트 끝이 실제(오늘 +2%)와 반대로 '떨어진' 모양이었음 → 오늘 포함 일봉 종가로 그리고, 오늘 칸은 지금 가격으로
+    dly = ohlc if p == "d" else await market.ohlc(code, "d", 60)
+    if dly:
+        dly = [list(r) for r in dly]
+        today = datetime.now(KST).strftime("%Y%m%d")
+        try:
+            q = await asyncio.wait_for(market.quote(code), timeout=3)
+        except Exception:
+            q = None
+        if q and getattr(q, "price", 0) and str(dly[-1][0]) == today:
+            r = dly[-1]
+            r[4] = float(q.price)
+            r[2], r[3] = max(r[2], r[4]), min(r[3], r[4])
+        closes = [r[4] for r in dly][-20:]
+        if p == "d":
+            ohlc = dly
     hs = await market.holdings(stale_ok=600)
     avg = next((h.avg_price for h in hs if h.code == code and h.qty), None)
     return {"code": code, "p": p, "closes": closes, "ohlc": ohlc, "avg": avg}
