@@ -307,8 +307,15 @@ function homeAcct() {
     <div class="kad"><span>${dayW()}</span><b class="${cls(P.dp)}">${hide ? '••••' : esc((d >= 0 ? '+' : '−') + A.won(Math.abs(d)))} (${esc(pc(P.dp))})</b></div>
     <div class="kad"><span>산 값 대비</span><b class="${cls(P.ret)}">${hide ? '••••' : esc((P.pl >= 0 ? '+' : '−') + A.won(Math.abs(Math.round(P.pl))))} (${esc(pc(P.ret))})</b></div>
     ${mv.length ? `<div class="kamvl">오늘 많이 움직인 종목</div><div class="kamv">${mv.map(x => `<span><small>${esc(x.s.name)}</small><b class="${cls(x.d)}">${esc(pc(x.d))}</b></span>`).join('')}</div>` : ''}
-    ${hsayBtn('acct', '내 계좌 소리로 듣기', 'kbtn w kasay')}${hsTxt('acct')}
+    ${S.acctOpen ? acctHold(sn) : `<button class="kbtn w kasay" data-act="accto" aria-expanded="false">${ki('chart', 15)} 내 보유 종목 보기${A.HOLD.filter(h => h.qty).length ? ' (' + A.HOLD.filter(h => h.qty).length + '종목)' : ''}</button>`}
   </div>`;
+}
+// 12/10 오너: '내 계좌 소리로 듣기' 대신 먼저 보유 종목을 펼쳐 보여 주고, 그 안에 '소리로 듣기'를 따로
+function acctHold(sn) {
+  const H = A.HOLD.filter(h => h.qty).map(h => { const px = A.priceAt(h, sn), val = px * h.qty, r = h.avg ? (px / h.avg - 1) * 100 : 0; return { h, px, val, r, pl: (px - h.avg) * h.qty }; }).sort((x, y) => y.val - x.val);
+  const rows = H.length ? H.map(x => `<div class="kahr" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--k-line,#eef0f3)"><span style="flex:1;min-width:0"><b style="display:block;font-size:15px;word-break:keep-all">${esc(x.h.name)}</b><small style="color:var(--k-mut);font-size:12.5px">${x.h.qty}주 · 평균 ${esc(A.won(Math.round(x.h.avg)))}</small></span><span style="text-align:right;flex:none"><b style="display:block;font-size:15px;font-variant-numeric:tabular-nums">${esc(A.won(Math.round(x.val)))}</b><small class="${cls(x.r)}" style="font-size:12.5px;font-weight:700">${esc(sign(x.r, v => v.toFixed(2) + '%'))}</small></span></div>`).join('') : '<div class="k" style="padding:8px 0">보유 종목이 없어요.</div>';
+  return `<div class="kahold" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px"><span class="kamvl" style="margin:0">보유 종목 ${H.length}개</span><button data-act="accto" aria-expanded="true" style="border:0;background:none;color:var(--k-mut);font-size:13px;min-height:36px;padding:0 4px">접기</button></div>${rows}</div>
+    <div style="margin-top:10px">${hsayBtn('acct', '소리로 듣기', 'kbtn w kasay')}</div>${hsTxt('acct')}`;
 }
 /* 홈 카드의 '소리로 듣기': 화면을 옮기지 않고 그 자리에서 읽음 (12/9 오너: 듣기 버튼이 대화 화면으로 넘어가 어색).
    누르면 ■ 그만 듣기 + 진행도 채움, 다 들으면 '다시 듣기' 옆에 '이어서 물어보기'(마이크) */
@@ -3303,6 +3310,7 @@ document.addEventListener('click', e => {
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
   else if (a === 'wrec') { S.note = ''; wrecStart(b.dataset.lb); }
   else if (a === 'wrecstop') wrecStop();
+  else if (a === 'accto') { S.acctOpen = !S.acctOpen; if (!S.acctOpen && S.hsay === 'acct' && S.speaking) hush(); render(); }
   else if (a === 'ofill') { const o = S.order; if (o && o.sent) oFillCheck(o, 4); }
   else if (a === 'ssub') { S.ssub = b.dataset.sub; S.note = ''; if (S.ssub === 'wake') wrecCount(); render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = 0; }
   else if (a === 'ssubx') { S.ssub = null; S.note = ''; render(); }
