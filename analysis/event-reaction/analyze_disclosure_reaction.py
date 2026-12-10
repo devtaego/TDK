@@ -51,6 +51,10 @@ def event_type(report_nm: str):
     if "자기주식처분결정" in n: return "자사주처분"
     if "신탁계약체결결정" in n: return "자사주신탁체결"
     if "신탁계약해지결정" in n: return "자사주신탁해지"
+    # 2026-12-10 추가: 앱 자체 측정에서 평소보다 크게 움직이던 유형을 같은 방법(위약 T-10 대비)으로 다시 잰다
+    if "전환사채권발행결정" in n: return "전환사채발행"
+    if "신주인수권부사채권발행결정" in n: return "신주인수권부사채발행"
+    if "신규시설투자" in n: return "신규시설투자"
     return None
 
 
