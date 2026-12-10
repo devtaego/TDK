@@ -1271,9 +1271,13 @@ function nativeDict() {
     native: true,
     onPartial: f => cb.p.push(f), onFinal: f => cb.f.push(f), onState: f => cb.s.push(f),
     start() {
-      if (on) return Promise.resolve(); if (pend) return pend.p;
-      let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); pend = { p, res, rej };
+      if (on) return Promise.resolve();
+      // 12/10 19:00 '삼전 얼마야' 무반응: 앱이 앞으로 막 돌아온 순간 보낸 start를 앱이 못 받아(상태 답 없음) 10초짜리 대기가 남았고, 그 뒤 듣기도 같은 대기를 기다리기만 함
+      // → 기다린 지 1.5초 넘었으면 start를 다시 보내고, 새로 보낸 뒤에도 1.5초 안에 listening이 안 오면 한 번 더
+      if (pend) { if (Date.now() - pend.at > 1500) { pend.at = Date.now(); diag('ns start resend'); try { NSTT.postMessage({ cmd: 'start', words: words() }); } catch (e) { } } return pend.p; }
+      let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); pend = { p, res, rej, at: Date.now() };
       NSTT.postMessage({ cmd: 'start', words: words() });
+      setTimeout(() => { if (pend && pend.p === p && !on) { pend.at = Date.now(); diag('ns start retry'); try { NSTT.postMessage({ cmd: 'start', words: words() }); } catch (e) { } } }, 1500);
       setTimeout(() => { if (pend && pend.p === p) { pend = null; rej(Object.assign(new Error('mic'), { code: 'mic' })); } }, 10000);  // 처음엔 음성 인식 허용 창이 떠서 넉넉히
       return p;
     },
