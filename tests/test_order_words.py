@@ -115,3 +115,15 @@ def test_llm_range_percent_kept():
     from app.chat import tidy_llm
     assert "4.00~4.25%" in tidy_llm("범위는 4.00~4.25%예요.", "normal")
     assert "2.3%" in tidy_llm("2.345% 올랐어요", "normal")
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_follow_window_filter():
+    """답 뒤 이어 묻기(8초)에 들어온 주변 말은 버리고, 이어 질문은 받음 (12/10)."""
+    ui = ENGINE.parent / "ui.js"
+    js = ("const fs=require('fs');const src=fs.readFileSync(%s,'utf8');const A=require(%s);const S={screen:'talk'};"
+          "const endWords=t=>/^(그만|종료|끝)/.test(t.trim());"
+          "eval(src.match(/const FOLLOW_WORD = .*\\n/)[0].replace('const ','var ')+src.match(/function followDrop.*\\n/)[0]);"
+          "console.log(JSON.stringify(['그게 맞는 것 같아','네네','오늘 점심 뭐 먹지','그럼 삼성전자는?','두 주 사 줘','왜 올랐어?','삼전은?','그만'].map(followDrop)))") % (json.dumps(str(ui)), json.dumps(str(ENGINE)))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert all(out[:3]) and not any(out[3:])
