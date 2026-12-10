@@ -594,7 +594,7 @@ function silentGate(text, done) {
   if (!NATIVE || !(window.KIBA_APPV >= 10) || S.set.followSilent === false || window.KIBA_MIC !== 'granted' || S.speaking) return false;
   if (Date.now() - (S.spokeAt || 0) < 3000 || Date.now() - (say._chkAt || 0) < 2000) return false;
   say._chkAt = Date.now(); const my = tok, wait = S.silent ? 450 : 280; silentCheckNow();
-  setTimeout(() => { if (my === tok) say(text, done); }, wait); return true;
+  setTimeout(() => { if (my === tok) { say(text, done); render(); } }, wait); return true;  // 확인 뒤 말이 시작되면 다시 그려서 '듣기' 버튼 차오르기가 보이게 (12/10)
 }
 function say(text, done) {
   if (silentGate(text, done)) return;
