@@ -15,31 +15,46 @@ URL = "https://api.stlouisfed.org/fred"
 SERIES = [("나스닥 종합", "NASDAQCOM"), ("나스닥100", "NASDAQ100"), ("S&P500", "SP500"), ("다우", "DJIA")]
 # FRED release_id → 음성에 읽을 이름 (50 = Employment Situation, 10 = Consumer Price Index: 실제 응답으로 확인함)
 WATCH = {50: "미국 고용보고서 발표", 10: "미국 소비자물가 발표"}
-# 연준 금리 결정 발표일 (회의 마지막 날). 연준 공식 일정표(federalreserve.gov/monetarypolicy/fomccalendars.htm)에서 옮김.
-# 2027년은 원문에 발표일이 없어서 회의 마지막 날로 가정 (잠정 일정: 연준이 전 회의에서 확정)
+# 연준 금리 결정 발표일 (회의 둘째 날). 연준 공식 일정표(federalreserve.gov/monetarypolicy/fomccalendars.htm)에서 옮김.
+# 2027년 이후는 2026-11-12 수정 발표(monetary20261112a) 기준. 2027-10-26~27 회의는 통화정책 전략만 논의하고
+# 금리 결정을 하지 않아 뺐다. 잠정 일정이라 연준이 바로 앞 회의에서 확정한다 (바뀌면 여기를 고친다)
 FOMC_DECISIONS = [
     date(2026, 1, 28), date(2026, 3, 18), date(2026, 4, 29), date(2026, 6, 17),
     date(2026, 7, 29), date(2026, 9, 16), date(2026, 10, 28), date(2026, 12, 9),
     date(2027, 1, 27), date(2027, 3, 17), date(2027, 4, 28), date(2027, 6, 9),
-    date(2027, 7, 28), date(2027, 9, 15), date(2027, 10, 27), date(2027, 11, 17),
+    date(2027, 7, 28), date(2027, 9, 15), date(2027, 11, 17),
+    date(2028, 1, 26),
 ]
 
 
-# FRED 관측치에서 최신 종가와 등락률 계산
+Z_WINDOW = 60  # 평소 변동폭을 재는 등락 개수 (12-10 측정과 같은 창)
+Z_MIN = 20  # 이보다 적으면 평소 변동폭을 말하지 않는다
+FETCH = Z_WINDOW + 15  # 휴장('.') 몫을 더해 받는다
+
+
+# FRED 관측치에서 최신 종가와 등락률, 평소 대비 크기 계산
 def parse_latest(name: str, observations: list[dict]) -> IndexQuote:
-    """최신 두 관측치로 종가와 전일 대비 등락률을 만든다. '.'(휴장·결측)은 건너뛴다."""
+    """최신 두 관측치로 종가와 전일 대비 등락률을 만든다. '.'(휴장·결측)은 건너뛴다.
+    z = 오늘 등락 ÷ 그 앞 최대 60개 등락의 표준편차. 등락이 Z_MIN 개보다 적으면 None."""
     obs = [o for o in observations if o.get("value") not in (None, ".")]
     if len(obs) < 2:
         raise ValueError(f"{name}: 관측치가 부족합니다")
-    last, prev = float(obs[0]["value"]), float(obs[1]["value"])  # sort_order=desc 이므로 첫 값이 최신
-    return IndexQuote(name=name, value=last, change_rate=(last / prev - 1) * 100, as_of=obs[0]["date"])
+    vals = [float(o["value"]) for o in obs]  # sort_order=desc 이므로 첫 값이 최신
+    rets = [vals[i] / vals[i + 1] - 1 for i in range(len(vals) - 1)]
+    past = rets[1:Z_WINDOW + 1]
+    z = None
+    if len(past) >= Z_MIN:
+        m = sum(past) / len(past)
+        sd = (sum((r - m) ** 2 for r in past) / (len(past) - 1)) ** 0.5
+        z = round(rets[0] / sd, 2) if sd > 0 else None
+    return IndexQuote(name=name, value=vals[0], change_rate=rets[0] * 100, as_of=obs[0]["date"], z=z)
 
 
 # FRED에서 지수 종가를 받아 IndexQuote로 만듦
 async def fetch_index(name: str, series_id: str, api_key: str) -> IndexQuote:
     async with httpx.AsyncClient(timeout=15) as c:
         r = await c.get(URL + "/series/observations", params={
-            "series_id": series_id, "api_key": api_key, "file_type": "json", "sort_order": "desc", "limit": 10})
+            "series_id": series_id, "api_key": api_key, "file_type": "json", "sort_order": "desc", "limit": FETCH})
     r.raise_for_status()
     return parse_latest(name, r.json().get("observations", []))
 

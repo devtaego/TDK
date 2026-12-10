@@ -57,9 +57,13 @@ def auto_slot(now: datetime | None = None) -> Slot:
 # 지금 보이는 등락률이 어느 거래일 것인지
 def trading_day(code: str, now: datetime | None = None) -> str:
     """장이 다시 열릴 때까지는 지난 거래일로 본다. 금요일 급등을 주말에 새 일처럼 또 알리지 않기 위해서다."""
-    d = (now or datetime.now(KST)) - timedelta(hours=22 if is_us(code) else 9)  # 개장: 국내 9시, 미국 밤 10시 이후
-    if not is_us(code):  # 국내 종목: 주말·공휴일·연말 휴장을 휴장일 달력(market_calendar)으로 건너뛴다
-        return last_trading_day(d.date()).isoformat()
+    now = now or datetime.now(KST)
+    if not is_us(code):  # 국내 종목: 개장 9시. 주말·공휴일·연말 휴장을 휴장일 달력(market_calendar)으로 건너뛴다
+        return last_trading_day((now - timedelta(hours=9)).date()).isoformat()
+    # 미국 종목: 뉴욕 9:30 개장 (한국 시간 서머타임 22:30, 아니면 23:30). 예전엔 한국 22시로 고정이라 겨울엔
+    # 22:00~23:30 사이 어제 등락을 '오늘' 로 보고 다시 알릴 수 있었다 (12-10 고침)
+    ny = now.astimezone(clock.NY)
+    d = ny - timedelta(hours=9, minutes=30)
     while d.weekday() >= 5:
         d -= timedelta(days=1)
     return d.date().isoformat()  # shortcut: 미국 공휴일은 모른다(한 번 더 알림), 미국 휴장일 목록이 생기면 upgrade
@@ -102,10 +106,11 @@ async def find_anomalies(stocks: list[tuple[str, float]], slot: str = "") -> dic
     codes = [c for c, _ in stocks]
     if not codes:
         return {}
-    histories, team = await asyncio.gather(asyncio.gather(*(market.history(c) for c in codes)),
-                                           market.anomaly_signals(codes, days=5 if slot else 1))
     now = clock.now_kst()
     day, session_open = clock.move_day(now), team_anomaly.kr_session_open(now)
+    # 판정 거래일(day)부터 읽는다. 예전엔 고정 5일(브리핑)·1일(알림·대화)이라 주말 알림·대화와 긴 연휴 뒤 아침에 그 거래일 판정을 못 읽었다
+    histories, team = await asyncio.gather(asyncio.gather(*(market.history(c) for c in codes)),
+                                           market.anomaly_signals(codes, days=max(1, (date.today() - day).days)))
     found: dict = {}
     for (code, rate), hist in zip(stocks, histories):
         t = None if is_us(code) else team_anomaly.pick(team, code, day, slot or None, intraday=not slot)
@@ -253,7 +258,9 @@ async def news_items(c: Context) -> list[BriefingItem]:
 async def overseas_items(c: Context) -> list[BriefingItem]:
     indices = await market.overseas()
     us = sum(w for code, w in c.weights.items() if is_us(code))  # 미국 종목을 가진 만큼 위로
-    return [BriefingItem(key=f"overseas:{c.today}:{c.slot}", kind="overseas", title="미국 증시", score=priority.overseas(us),
+    zs = [abs(i.z) for i in indices if i.z is not None]  # 미국 지수가 평소보다 크게 움직인 만큼 위로 (가장 크게 움직인 지수)
+    return [BriefingItem(key=f"overseas:{c.today}:{c.slot}", kind="overseas", title="미국 증시",
+                         score=priority.overseas(us, max(zs) if zs else None),
                          speech=speech.overseas_speech(c.user.mode, indices),
                          data={"indices": [i.model_dump() for i in indices]})] if indices else []
 

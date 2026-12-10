@@ -46,3 +46,10 @@ def test_team_close_signal_from_previous_day_says_so():
            "signal_scope": "close", "bar_time": None, "z_score": 4.2, "raw_return": 0.068, "excess_return": 0.051}
     assert team_anomaly.speech(row, "SK하이닉스", "normal", date(2026, 12, 7)).startswith("지난 금요일 SK하이닉스가")
     assert team_anomaly.speech(row, "SK하이닉스", "normal", date(2026, 12, 4)).startswith("SK하이닉스가")
+
+
+def test_morning_does_not_reach_back_past_move_day():
+    """화요일 아침(판정 거래일 = 월요일)에 지난 금요일 종가 판정을 다시 고르지 않는다 (12-10 고침)."""
+    rows = [{"symbol": "000660", "trade_date": date(2026, 12, 4), "signal_scope": "close", "z_score": 5.0}]
+    assert team_anomaly.pick(rows, "000660", date(2026, 12, 7), "morning", intraday=False) is None
+    assert team_anomaly.pick(rows, "000660", date(2026, 12, 4), "morning", intraday=False) == rows[0]

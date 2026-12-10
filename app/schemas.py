@@ -59,6 +59,7 @@ class IndexQuote(BaseModel):
     value: float
     change_rate: float
     as_of: str = ""  # 종가 날짜 (YYYY-MM-DD). FRED는 지수마다 올라오는 날이 다르다
+    z: float | None = None  # 오늘 등락 ÷ 직전 60거래일 등락 표준편차 (평소의 몇 배). 모르면 None
 
 
 # 경제 일정 한 건

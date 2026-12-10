@@ -294,3 +294,22 @@ def test_investor_mode_says_loss_sign():
     """투자자 방식의 손익 기여는 손실이면 '마이너스' (backend f6ff783)."""
     from app import speech
     assert speech.impact_speech("investor", "삼성전자", -2.0, -150_000, 0.3).count("마이너스") == 2
+
+
+def test_team_signals_are_read_from_move_day(monkeypatch):
+    """알림·대화도 판정 거래일부터 읽는다: 토요일이면 금요일 판정까지 (예전엔 1일이라 못 읽었다)."""
+    install(monkeypatch)
+    asked = []
+
+    async def signals(codes, days=5):
+        asked.append(days)
+        return []
+    monkeypatch.setattr(market, "anomaly_signals", signals)
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime(2026, 12, 5, 10, 0, tzinfo=clock.KST))
+    monkeypatch.setattr(briefing, "date", type("D", (date,), {"today": staticmethod(lambda: date(2026, 12, 5))}))
+    asyncio.run(briefing.find_anomalies([("000660", 1.0)]))
+    assert asked == [1]  # 토요일 - 금요일 = 1일 → 금요일부터
+    monkeypatch.setattr(clock, "now_kst", lambda: datetime(2026, 9, 28, 8, 0, tzinfo=clock.KST))
+    monkeypatch.setattr(briefing, "date", type("D", (date,), {"today": staticmethod(lambda: date(2026, 9, 28))}))
+    asyncio.run(briefing.find_anomalies([("000660", 1.0)], "morning"))
+    assert asked[-1] >= 5  # 추석 연휴 뒤 첫 거래일 아침: 연휴 전 마지막 거래일부터
