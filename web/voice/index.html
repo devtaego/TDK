@@ -605,7 +605,10 @@ html.calm .kb .klbl,html.calm .kb .kamvl{font-size:16px}html.calm .kb .kamv smal
 html.calm .kb .klive b{font-size:24px}html.calm .kb .klive p{font-size:17px}html.calm .kb .khbl,html.calm .kb .khth span,html.calm .kb .khm span{font-size:16px}html.calm .kb .khsay{height:40px;font-size:15px}
 html.calm .kb .khts{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
 /* 크고 간편한 화면 v2 (12/10 '차이가 없다'): 키바 화면 전체를 1.2배로 키우고(글씨·버튼·간격 모두), 흐린 글씨를 진하게, 부가 정보는 숨김 */
-html.calm #scr.kb .body{zoom:1.2}
+html.calm:not(.scr-talk) #scr.kb .body{zoom:1.2}  /* 대화 화면은 확대하지 않음(종목 카드·버튼이 좁아져 깨짐): 답 글씨만 크게 */
+html.calm .kb .kamv{grid-template-columns:1fr;gap:6px}html.calm .kb .kamv span{flex-direction:row;justify-content:space-between;align-items:center;padding:10px 14px}
+html.calm.scr-talk .kb li{font-size:18px;line-height:1.55}
+html.calm.scr-talk .kb .kmat,html.calm.scr-talk .kb .kma p{font-size:21px}
 html.calm .kb{--k-mut:#2c2f36;--k-line:#d5d8de}
 html.calm .kb .khth,html.calm .kb .khm,html.calm .kb .khb,html.calm .kb .kvat,html.calm .kb .kbinfo,html.calm .kb .knext2 span{display:none!important}
 html.calm .kb .card{border-width:2px}
@@ -4136,7 +4139,7 @@ function stockCard() {
   const sv = S.talk && !S.talk.playing && S.talk.view && S.talk.view.kind === 'quote' && S.talk.view.code ? S.talk.view : null;
   if (sv && sv.cur !== 'USD') {
     const ls = A.find(sv.code);
-    return `<div>${`<div class="kstock"><span class="lg">${esc(sv.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(sv.name)}</b><span>${esc(sv.code)}${ls && ls.qty ? ` · <span class="nw">보유 ${ls.qty}주</span>` : ''}</span></span>${spark(sv.code, +sv.price)}<span class="px"><b>${owon(+sv.price)}</b><span class="${cls(+sv.chg)}">${sign(+sv.chg, v => v.toFixed(2) + '%')}</span></span></div>`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${esc(sv.code)}" aria-expanded="${S.chart && S.chart.code === sv.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === sv.code ? '차트 닫기' : '차트 보기'}</button>${ls ? `<button class="kbtn" data-order="${esc(sv.code)}">주문하기 ${ki('ar', 18)}</button>` : ''}</div>${S.chart && S.chart.code === sv.code ? kchart(S.chart, +sv.price) : ''}</div>`;
+    return `<div>${`<div class="kstock"><span class="lg">${esc(sv.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(sv.name)}</b><span>${esc(sv.code)}${ls && ls.qty ? `<span class="nw">보유 ${ls.qty}주</span>` : ''}</span></span>${spark(sv.code, +sv.price)}<span class="px"><b>${owon(+sv.price)}</b><span class="${cls(+sv.chg)}">${sign(+sv.chg, v => v.toFixed(2) + '%')}</span></span></div>`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${esc(sv.code)}" aria-expanded="${S.chart && S.chart.code === sv.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === sv.code ? '차트 닫기' : '차트 보기'}</button>${ls ? `<button class="kbtn" data-order="${esc(sv.code)}">주문하기 ${ki('ar', 18)}</button>` : ''}</div>${S.chart && S.chart.code === sv.code ? kchart(S.chart, +sv.price) : ''}</div>`;
   }
   let apiH = API.on && S.talk && !S.talk.playing && S.talk.me ? A.findStock(S.talk.me) : null;
   // 서버 연결 중엔 질문에 종목 이름(또는 별칭)이 그대로 들어 있을 때만 종목 줄을 보여 줌 ('삼성SDS' → '삼성전자' 같은 어림짐작 방지)
@@ -4150,7 +4153,7 @@ function stockCard() {
   if (!st && apiH) st = apiH.s;
   if (!st) return '';
   const sn = snap(), qv = T.view && T.view.kind === 'quote' && !T.playing && T.view.name === st.name && T.view.price > 0 ? T.view : null, px = qv ? +qv.price : A.priceAt(st, sn), c = qv ? +qv.chg : A.chgAt(st, sn),  /* 답 문장과 같은 시세를 쓴다 */ n = API.on ? null : A.newsFor(st.code, sn).sort((a, b) => b.imp - a.imp)[0];  // 서버 연결 시 가상 뉴스·수급 문구는 숨김
-  return `<div>${dup ? '' : `<div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? ` · <span class="nw">보유 ${st.qty}주</span>` : ' · 관심 종목'}</span></span>${spark(st.code, px)}<span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${st.code}" aria-expanded="${S.chart && S.chart.code === st.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === st.code ? '차트 닫기' : '차트 보기'}</button><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div>${S.chart && S.chart.code === st.code ? kchart(S.chart, px) : ''}</div>`;
+  return `<div>${dup ? '' : `<div class="kstock"><span class="lg">${esc(st.name.replace(/^(SK|LG)/, '').slice(0, 2))}</span><span class="nm"><b>${esc(st.name)}</b><span>${st.code}${st.qty ? `<span class="nw">보유 ${st.qty}주</span>` : ' · 관심 종목'}</span></span>${spark(st.code, px)}<span class="px"><b>${owon(px)}</b><span class="${cls(c)}">${sign(c, v => v.toFixed(2) + '%')}</span></span></div>${n ? `<div class="k" style="font-size:13px;margin:8px 4px 0">${esc(n.kind)} · ${esc(n.title)}</div>` : ''}`}<div class="kbtns"><button class="kbtn w" data-act="chart" data-code="${st.code}" aria-expanded="${S.chart && S.chart.code === st.code ? 'true' : 'false'}">${ki('chart', 18)} ${S.chart && S.chart.code === st.code ? '차트 닫기' : '차트 보기'}</button><button class="kbtn" data-order="${st.code}">주문하기 ${ki('ar', 18)}</button></div>${S.chart && S.chart.code === st.code ? kchart(S.chart, px) : ''}</div>`;
 }
 /* [차트 보기]: 최근 20거래일 종가 선 그래프. 누를 때만 받아 오고 서버가 10분 캐시 (실시간 갱신 없음) */
 /* 종목 줄의 작은 선 (시안 9): 서버 차트(10분 캐시)를 한 번만 받아 그린다. 자료가 없으면 그리지 않는다 */

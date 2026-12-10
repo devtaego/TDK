@@ -605,7 +605,10 @@ html.calm .kb .klbl,html.calm .kb .kamvl{font-size:16px}html.calm .kb .kamv smal
 html.calm .kb .klive b{font-size:24px}html.calm .kb .klive p{font-size:17px}html.calm .kb .khbl,html.calm .kb .khth span,html.calm .kb .khm span{font-size:16px}html.calm .kb .khsay{height:40px;font-size:15px}
 html.calm .kb .khts{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
 /* 크고 간편한 화면 v2 (12/10 '차이가 없다'): 키바 화면 전체를 1.2배로 키우고(글씨·버튼·간격 모두), 흐린 글씨를 진하게, 부가 정보는 숨김 */
-html.calm #scr.kb .body{zoom:1.2}
+html.calm:not(.scr-talk) #scr.kb .body{zoom:1.2}  /* 대화 화면은 확대하지 않음(종목 카드·버튼이 좁아져 깨짐): 답 글씨만 크게 */
+html.calm .kb .kamv{grid-template-columns:1fr;gap:6px}html.calm .kb .kamv span{flex-direction:row;justify-content:space-between;align-items:center;padding:10px 14px}
+html.calm.scr-talk .kb li{font-size:18px;line-height:1.55}
+html.calm.scr-talk .kb .kmat,html.calm.scr-talk .kb .kma p{font-size:21px}
 html.calm .kb{--k-mut:#2c2f36;--k-line:#d5d8de}
 html.calm .kb .khth,html.calm .kb .khm,html.calm .kb .khb,html.calm .kb .kvat,html.calm .kb .kbinfo,html.calm .kb .knext2 span{display:none!important}
 html.calm .kb .card{border-width:2px}
