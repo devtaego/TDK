@@ -1,6 +1,7 @@
 import pytest
 
 from app.config import settings
+from app.services.market import market
 
 
 @pytest.fixture(autouse=True)
@@ -11,3 +12,4 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "supabase_key", "")
     monkeypatch.setattr(settings, "elevenlabs_api_key", "")
     monkeypatch.setattr(settings, "anthropic_api_key", "")  # 테스트 문장이 실제 Claude로 나가지 않도록
+    monkeypatch.setattr(market, "kiwoom", None)  # .env의 키로 이미 만들어진 연결이라 키를 비워도 실제 키움을 부른다

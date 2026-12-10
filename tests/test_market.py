@@ -51,3 +51,23 @@ def test_fed_schedule_survives_fred_failure(monkeypatch):
     monkeypatch.setattr(fred, "release_dates", fail)
     monkeypatch.setattr(fred, "FOMC_DECISIONS", [date.today()])
     assert len(asyncio.run(MarketService().schedule())) == 1
+
+
+def test_delisted_companies_are_not_recognized(monkeypatch):
+    """DART 목록의 상장폐지 회사 '도움'이 '도움말'에 잡히지 않게. KRX 목록을 못 받으면 DART 목록을 그대로 쓴다."""
+    from app.clients import krx
+    from app.services import market as m
+    monkeypatch.setattr(settings, "dart_api_key", "k")
+    monkeypatch.setattr(settings, "krx_api_key", "k")
+    monkeypatch.setattr(dart, "listed_names", lambda _key: {"도움": "078610", "삼성전자": "005930"})
+    for krx_names, expected in (({"삼성전자": "005930", "삼성전자우": "005935"}, {"삼성전자", "삼성전자우"}),
+                                ({}, {"도움", "삼성전자"})):
+        monkeypatch.setattr(m, "_listed", None)
+        monkeypatch.setattr(krx, "latest_listed_names", lambda _key, n=krx_names: n)
+        assert set(m._listed_names()) == expected
+
+
+def test_investor_mode_says_loss_as_minus():
+    from app.speech import impact_speech
+    assert "손익 기여 마이너스 약 399만 원" in impact_speech("investor", "SK하이닉스", -2.4, -3_990_000, 0.34)
+    assert "손익 기여 약 381만 원" in impact_speech("investor", "한미사이언스", 7.2, 3_810_000, 0.12)
