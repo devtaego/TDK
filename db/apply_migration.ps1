@@ -13,7 +13,8 @@ try {
     $env:PYTHONIOENCODING = 'utf-8'
     $sql = Join-Path $PSScriptRoot (Join-Path 'migrations' $File)
     $pyArgs = @((Join-Path $PSScriptRoot 'apply_migration.py'), $sql)
-    if ($Expect.Count) { $pyArgs += @('--expect') + $Expect }
+    $names = @($Expect | ForEach-Object { $_ -split "," } | Where-Object { $_ })  # -File 로 부르면 쉼표 목록이 한 문자열로 온다
+    if ($names.Count) { $pyArgs += @("--expect") + $names }
     & $config.python @pyArgs
     $code = $LASTEXITCODE
 } finally {

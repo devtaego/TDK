@@ -30,14 +30,18 @@ def main() -> int:
             conn.execute(sql)
             ok = True
             for t in args.expect:
-                exists, readable = conn.execute(
+                exists, readable, writable = conn.execute(
                     "select to_regclass(%s) is not null, "
-                    "coalesce(has_table_privilege('service_role', to_regclass(%s), 'select'), false)", (t, t)).fetchone()
-                print(f"{t}: {'있음' if exists else '없음'}, service_role 읽기 {'가능' if readable else '불가'}")
+                    "coalesce(has_table_privilege('service_role', to_regclass(%s), 'select'), false), "
+                    "coalesce(has_table_privilege(current_user, to_regclass(%s), 'insert,delete,update'), false)",
+                    (t, t, t)).fetchone()
+                print(f"{t}: {'있음' if exists else '없음'}, service_role 읽기 {'가능' if readable else '불가'}, "
+                      f"이 연결(판정 작업) 쓰기 {'가능' if writable else '불가'}")
                 ok &= bool(exists and readable)
             conn.execute("notify pgrst, 'reload schema'")  # 앱(PostgREST)이 새 표를 바로 보게
     except psycopg.Error as e:  # 연결 문자열이 섞일 수 있는 메시지 전체 대신 종류·SQLSTATE 만
-        print(f"적용 실패: {type(e).__name__} (SQLSTATE {getattr(e, 'sqlstate', None)})", file=sys.stderr)
+        msg = getattr(getattr(e, "diag", None), "message_primary", None)  # 서버가 보낸 오류 문장 (연결 문자열 없음)
+        print(f"적용 실패: {type(e).__name__} (SQLSTATE {getattr(e, 'sqlstate', None)}) {msg or ''}", file=sys.stderr)
         return 1
     print(f"{args.sql.name} 적용 {'완료' if ok else '했지만 확인 실패'}")
     return 0 if ok else 1
