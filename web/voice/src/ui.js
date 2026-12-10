@@ -1237,7 +1237,7 @@ function nativeDict() {
       if (o.error === 'sr_denied') { window.KIBA_SR = 'denied'; window.kibaMic(window.KIBA_MIC); if (/^(air|talk|call|setup)$/.test(S.screen)) { S.micGuide = 'deny'; render(); } }  // 음성 인식 거절: 키바를 못 쓰고 설정으로 안내
       return;
     }
-    if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; S.nsOn = on; if (on) setTimeout(readyCheck, 300); if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
+    if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; S.nsOn = on; if (on) setTimeout(readyCheck, 300); if (on && S.mwOk === undefined && !S.mwAsk && NSTT) { S.mwAsk = true; setTimeout(() => { if (S.mwOk === undefined) { try { diag('ns wake model ask'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } } }, 4000); }  /* 앱이 웹보다 먼저 모델을 올려 'model ok'를 놓쳤으면 한 번 다시 받아서 준비 알림을 띄움 */ if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
     if (!on) return;
     if (S.wrec) { if (o.type === 'final') wrecTake(o); else if (o.type === 'partial') { S.wrec.heard = o.text; renderPhone(); } return; }  // 설정 › 호출어 녹음 중: 명령으로 처리하지 않음
     if (o.type === 'wake') { modelWake(+o.conf || 0); return; }
