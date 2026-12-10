@@ -562,7 +562,8 @@
     if (/(취소|뒤로|나가|그만|닫아|종료|끝내|끝낼|^끝(이야|이에요|요)?$|\s끝$|됐어|됐다|홈으로|처음으로|안\s?할래|안\s?할게|안\s?살래|안\s?팔래|안\s?해)/.test(t) || /(^|\s|키바\s?)(꺼|꺼\s?줘|꺼라|끄자)(요)?$/.test(t)) return { patch: patch, say: '', act: sheet ? 'close' : 'back' };
     if (/다른\s?(종목|거|주식|회사)/.test(t)) return { patch: patch, say: '어떤 종목으로 바꿀까요? 종목 이름을 말씀해 주세요.', act: null };
     if (/(매도|팔)/.test(t)) patch.side = 'sell'; else if (/(매수|사\s?줘|살래|사자|사\b|살게)/.test(t)) patch.side = 'buy';
-    if (/시장가/.test(n)) says.push('말로는 지정가만 정할 수 있어요. 시장가는 화면에서 직접 눌러 주세요');  // 음성 실수가 가격으로 화면에 드러나도록
+    // 12/10 사용자: '시장가로 (바꿔 줘)'도 말로 바꿈. 주문은 여전히 확인 버튼·비밀번호를 손으로 눌러야 나감. 지금 가격으로 바로 체결된다고 알려 줌
+    if (/시장가/.test(n)) { patch.type = 'market'; says.push('지금 가격으로 바로 체결돼요'); }
     else if (/(지정가|현재가)/.test(n)) { patch.type = 'limit'; if (/현재가/.test(n) && o.px) patch.price = o.px; }
     var side = patch.side || o.side, ez = !!o.easy, max = side === 'sell' ? (o.hold || 0) : (o.buyMax == null ? 9999 : o.buyMax);
     // 질문: 몇 주까지 살·팔 수 있는지, 지금 몇 주인지, 모두 얼마인지 (값은 바꾸지 않음)

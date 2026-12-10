@@ -90,3 +90,12 @@ def test_quantity_bare_verb_python():
     from app import order_intent as o
     assert o.wants_order("두주 구매") and o.side("세 주 매도") == "sell"
     assert not o.wants_order("사업 구매 계획")
+
+
+def test_market_by_voice():
+    import json
+    import subprocess
+    from pathlib import Path
+    eng = Path(__file__).resolve().parents[1] / "web" / "voice" / "src" / "engine.js"
+    js = ("const A=require(%s);console.log(JSON.stringify(['시장가로','시장가로 바꿔줘','시장가로 변경해 줘','지정가로 바꿔 줘'].map(t=>A.orderCmd(t,{side:'buy',type:'limit',qty:2,price:100000,hold:0,tick:100}).patch.type)))") % json.dumps(str(eng))
+    assert json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout) == ["market", "market", "market", "limit"]
