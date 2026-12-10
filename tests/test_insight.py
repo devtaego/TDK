@@ -84,3 +84,17 @@ def test_briefing_merges_cause_disclosure_into_anomaly(monkeypatch):
     assert "3거래일" in anomaly_items[0].speech
     # 같은 공시를 별도 항목으로 또 읽지 않는다
     assert not [i for i in b.items if i.kind == "disclosure" and i.data["code"] == "000660"]
+
+
+def test_watchlist_disclosure_read_by_name_not_code(monkeypatch):
+    """관심 종목(보유 안 함) 공시도 '035720 공시' 대신 '카카오 공시'로 읽는다 (12/10)."""
+    from datetime import date
+    from app.services.market import market
+    install(monkeypatch)
+
+    async def discs(codes):
+        return [NewsItem(code="035720", source="disclosure", title="단일판매ㆍ공급계약체결", published=date.today().strftime("%Y%m%d"))]
+    monkeypatch.setattr(market, "disclosures", discs)
+    b = asyncio.run(briefing.build_briefing("name-test", "close", mark=False))
+    d = [i for i in b.items if i.kind == "disclosure" and i.data["code"] == "035720"]
+    assert d and "035720" not in d[0].speech and "035720" not in d[0].title and "카카오" in d[0].speech

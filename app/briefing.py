@@ -396,7 +396,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     news_codes: set[str] = set()
     merged_keys: list[str] = []
     for sc, key, it, kind in scored:
-        name = names.get(it.code, it.code)
+        name = names.get(it.code) or market.name_of(it.code)  # 관심 종목 공시·뉴스도 코드(035720) 대신 이름으로
         if kind == "disclosure" and it.code + it.title in cause_disc:
             # 이미 이상 변동 항목에서 원인으로 말한 공시: 과거 반응만 그 항목에 붙이고 따로 읽지 않는다
             p = precs.get(it.title + it.code)
@@ -545,7 +545,7 @@ async def build_alerts(user_id: str, mark: bool = True) -> list[BriefingItem]:
     for d in discs:
         sc = importance.score(d, weights.get(d.code, 0.0))
         if importance.base_score(d) >= 0.7:
-            name = names.get(d.code, d.code)
+            name = names.get(d.code) or market.name_of(d.code)
             alerts.append(BriefingItem(key=f"disclosure:{d.code}:{d.title}", kind="disclosure",
                                        title=f"[공시] {name} {_clean_title(d.title)}", score=20 + sc * 30,
                                        speech=disclosure_speech(mode, name, d.title),

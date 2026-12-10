@@ -774,7 +774,7 @@ async def stream(request: Request, user_id: str = "demo", token: str = ""):
     codes = {h.code: h.name for h in hs}
     for c in storage.get_settings(user_id).watchlist:
         q = await market.quote(c)
-        codes.setdefault(c, q.name if q else c)
+        codes.setdefault(c, q.name if q and q.name else market.name_of(c))  # 시세를 못 받아도 알림에서 코드 대신 이름
     await realtime.ensure(codes)
     q = realtime.subscribe()
     cap = storage.get_settings(user_id).alerts_daily_max

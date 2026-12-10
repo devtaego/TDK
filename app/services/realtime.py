@@ -127,7 +127,7 @@ class Realtime:
         code = tick["code"]
         self.last[code] = tick
         self.publish("quote", tick)
-        name = self.names.get(code, code)
+        name = self.names.get(code) or code
         text = intraday_alert(name, tick["change_rate"], self.vol.get(code, 0.0))
         if text:
             key = (date.today().isoformat(), code, "up" if tick["change_rate"] > 0 else "down")
