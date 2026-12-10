@@ -3448,7 +3448,9 @@ async function submit(text, conf) {
   // 대화를 끝내는 말: "종료·그만·끝·됐어…"는 언제나, "없어·아니·괜찮아" 같은 짧은 거절은 "더 궁금한 거 있으세요?" 뒤일 때만
   if (endWords(text, asked) && !T.playing) { T.resumeAt = null; answer('네, 대화를 마칠게요. 언제든 다시 불러 주세요.', () => setTimeout(() => { endTalk(); S.ktab = 'home'; render(); }, 300)); return; }
   // 화면 전환 말: "글씨 크게 해 줘 / 간편모드" ↔ "글씨 작게 / 일반 화면"
-  const calmCmd = /(편하게\s*듣기|큰\s*화면|간편\s*화면|크게\s*보여|글씨\s*크게)\s*(켜|해|모드)?\s*(줘|주세요)?$/.test(text) ? true : /(편하게\s*듣기|큰\s*화면|간편\s*화면)\s*(꺼|끄|그만)/.test(text) ? false : null;
+  // 12/10: '큰 화면으로 해 줘·바꿔 줘'가 안 먹던 것('으로'·'바꿔'를 못 받음). 반대로 '작은·원래·기본 화면으로'·'큰 화면 꺼 줘'
+  const ct = text.replace(/[\s.!?~,]+$/, '');
+  const calmCmd = /(작은|원래|기본|보통)\s*화면|(편하게\s*듣기|큰\s*화면|간편\s*화면)\s*(모드\s*)?(꺼|끄|그만|해제|취소)/.test(ct) ? false : /(편하게\s*듣기|큰\s*화면|간편\s*화면|크게\s*보여|글씨\s*크게)\s*(모드)?\s*(으로|로)?\s*(켜|해|바꿔|변경|전환|보여)?\s*(줘|주세요|줄래|봐)?(요)?$/.test(ct) ? true : null;
   if (calmCmd != null && text.length <= 20) { calmSet(calmCmd); answer(calmCmd ? '네, 크고 간편한 화면으로 바꿀게요. 말도 조금 천천히 할게요.' : '네, 원래 화면으로 돌아갈게요.'); return; }
   const ezCmd = /(글씨|글자).{0,6}(크게|키워|커)|간편\s*(모드|화면)|큰\s*글(씨|자)/.test(text) ? true : /(글씨|글자).{0,6}(작게|줄여)|일반\s*(모드|화면)/.test(text) ? false : null;
   if (ezCmd != null && text.length <= 20) { if (ezCmd !== ywEasy()) easySwitch(ezCmd); answer(ezCmd ? '네, 영웅문 홈을 간편 모드로 바꿨어요. 원래대로 하려면 일반 모드라고 말해 주세요.' : '네, 영웅문 홈을 일반 모드로 바꿨어요.'); return; }

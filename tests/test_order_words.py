@@ -180,3 +180,14 @@ def test_cheer_line():
     assert r.reply.startswith("1등이요")
     r2 = asyncio.run(chat.handle_chat(ChatRequest(user_id="cheer", message="삼성전자 몇 등 할 것 같아")))
     assert not r2.reply.startswith("1등이요")
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_big_screen_voice():
+    """'큰 화면으로 해 줘·바꿔 줘'로 켜고 '작은·원래 화면으로'·'큰 화면 꺼 줘'로 끔 (12/10)."""
+    ui = ENGINE.parent / "ui.js"
+    js = ("const fs=require('fs');const src=fs.readFileSync(%s,'utf8');const body=src.match(/  const ct = .*\\n  const calmCmd = .*\\n/)[0];"
+          "const f=new Function('text',body+'return calmCmd;');"
+          "console.log(JSON.stringify(['큰화면으로 해줘','큰 화면으로 바꿔줘','작은 화면으로 해줘','원래 화면으로 바꿔줘','큰 화면 꺼 줘','삼성전자 얼마야'].map(f)))") % json.dumps(str(ui))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [True, True, False, False, False, None]
