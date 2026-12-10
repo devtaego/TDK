@@ -135,3 +135,11 @@ def test_account_masked(monkeypatch):
     monkeypatch.setattr(m, "_ACCT", {"v": None, "t": 0.0})
     j = client.get("/v1/account").json()
     assert j["connected"] and j["masked"] == "8012-****-31" and "8012345631" not in str(j)
+
+
+def test_web_spk_gate_off_path_sets_pass():
+    """꺼져 있을 때도 spkPass를 세우고 go(): mwFire → spkGate → mwFire 무한 반복으로 모델 호출이 다 죽던 것 (12/10 19시)."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "web" / "voice" / "src" / "ui.js").read_text(encoding="utf-8")
+    line = next(ln for ln in src.splitlines() if ln.strip().startswith("if (S.spkPass || !spkOn())"))
+    assert "S.spkPass = true" in line and "go()" in line

@@ -2505,7 +2505,8 @@ const SPKC = { pend: null, n: 0 };
 try { S.set.spkOnly = localStorage.getItem('kiba-spk2') === '1'; } catch (e) { S.set.spkOnly = false; }
 function spkOn() { return !!(NSTT && window.KIBA_APPV >= 13 && API.on && API.spk && API.spk.ready && API.spk.on !== false && S.set.spkOnly === true); }
 function spkGate(go, why) {
-  if (S.spkPass || !spkOn()) { go(); return; }
+  // 12/10 19시 버그: 꺼져 있을 때 spkPass 없이 go()를 불러 mwFire → spkGate → mwFire 무한 반복(RangeError)으로 모델 호출이 전부 조용히 실패했음
+  if (S.spkPass || !spkOn()) { const p = S.spkPass; S.spkPass = true; try { go(); } finally { S.spkPass = p; } return; }
   if (Date.now() - (SPKC.rejAt || 0) < 2000) return;  // 방금 다른 목소리로 막은 같은 말의 이어지는 조각
   const P = SPKC.pend;
   if (P && Date.now() - P.at < 2500) { P.go = go; return; }  // 확인하는 동안 들어온 같은 호출: 가장 최근 것으로
