@@ -147,4 +147,4 @@
 - 등록: 설정 › "키바야" 목소리 녹음 › '내 목소리 등록하기'(10번) → data/wake/rec/owner (학습용 rec/kibaya에는 팀원 녹음이 섞일 수 있어 따로). 5개 넘으면 바로 다시 등록. 중심에서 먼(코사인 <0.35) 녹음은 등록에서 뺌. 결과 캐시 data/wake/spk_owner.json.
 - 기준값: data/wake/spk.json {"on": true, "thr": 0.30}. tools/wake/spk_eval.py가 본인 녹음 leave-one-out으로 본인 통과 95% 기준을 찾고 합성 목소리(data/wake/test/kibaya)·팀원 폴더(rec/team*) 통과율을 보여 줌. --write로 저장(서버가 다음 확인부터 읽음).
 - 맥 설치(한 번): `python3.12 -m venv ~/spk-venv && ~/spk-venv/bin/pip install torch torchaudio speechbrain numpy` (kws-venv의 torch를 건드리지 않게 따로). 서버는 SPK_PYTHON → ~/spk-venv → ~/kws-venv 순서로 찾음. 처음 켤 때 허깅페이스에서 모델(약 80MB)을 data/wake/cache/spkrec로 받음. 상태: GET /v1/wake/verify, /health spk.
-- 설정에 '내 목소리에만 반응' 켜고 끄기(기본 켜짐, 기기에 저장). 소리는 저장하지 않음(등록 녹음만 사용자가 직접 누를 때 저장).
+- 설정에 '내 목소리에만 반응' 켜고 끄기. 12/10 19시 사용자 결정으로 기본 꺼짐(시연에서 팀장님이 직접 부름, 보안 질문이 나오면 켜서 보여 주는 장치). 기기 저장 키 kiba-spk2. 소리는 저장하지 않음(등록 녹음만 사용자가 직접 누를 때 저장).

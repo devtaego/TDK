@@ -742,8 +742,9 @@ function vpCard() {
 // 서버(/v1/wake/verify, speechbrain ECAPA)가 설정 › 호출어 녹음 › '내 목소리 등록'으로 등록한 목소리인지 가름. 다른 사람이면 깨지 않음.
 // 늦거나(1.2초) 실패하거나 서버 준비 전이면 막지 않음 (시연 중 아예 안 깨는 일은 없게). 말하는 중 끊기·말하기 버튼·글자 질문은 그대로.
 const SPKC = { pend: null, n: 0 };
-try { S.set.spkOnly = localStorage.getItem('kiba-spk') !== '0'; } catch (e) { S.set.spkOnly = true; }
-function spkOn() { return !!(NSTT && window.KIBA_APPV >= 13 && API.on && API.spk && API.spk.ready && API.spk.on !== false && S.set.spkOnly !== false); }
+// 12/10 사용자: 기본은 꺼짐 (시연 때 팀장님이 직접 '키바야'를 부름). 보안 질문이 나오면 설정에서 켜서 보여 주는 장치. 예전 값과 섞이지 않게 새 키
+try { S.set.spkOnly = localStorage.getItem('kiba-spk2') === '1'; } catch (e) { S.set.spkOnly = false; }
+function spkOn() { return !!(NSTT && window.KIBA_APPV >= 13 && API.on && API.spk && API.spk.ready && API.spk.on !== false && S.set.spkOnly === true); }
 function spkGate(go, why) {
   if (S.spkPass || !spkOn()) { go(); return; }
   if (Date.now() - (SPKC.rejAt || 0) < 2000) return;  // 방금 다른 목소리로 막은 같은 말의 이어지는 조각
@@ -1011,9 +1012,9 @@ function acctLine() {
 function spkCard(N) {
   const st = S.spkSt || {}, own = N.owner || st.owner_n || 0, ready = !!(API.spk && API.spk.ready), L = S.spkLast;
   const app13 = NSTT && window.KIBA_APPV >= 13;
-  const state = !app13 ? '앱을 새로 설치하면 켜져요' : ready ? (S.set.spkOnly !== false ? '켜짐 · 등록한 목소리에만 깨요' : '꺼짐 · 누구 목소리든 깨요') : own >= (st.min_owner || 5) ? '서버 준비 중 · 준비 전엔 누구 목소리든 깨요' : '등록 전 · 아래 버튼으로 10번 녹음해 주세요';
+  const on = S.set.spkOnly === true, state = !app13 ? '앱을 새로 설치하면 쓸 수 있어요' : !on ? '꺼짐 · 누구 목소리든 깨요' : ready ? '켜짐 · 등록한 목소리에만 깨요' : own >= (st.min_owner || 5) ? '켜짐 · 서버 준비 중 (준비 전엔 누구 목소리든 깨요)' : '켜짐 · 등록 전 (아래 버튼으로 10번 녹음해 주세요)';
   return `<div class="card"><b style="font-size:18px;font-weight:800">내 목소리에만 반응</b><div class="k" style="margin-top:6px">내 목소리로 “키바야”를 10번 녹음하면, 대기 중엔 등록한 목소리로 부를 때만 키바가 깨요. 옆 사람이 “키바야”라고 해도 반응하지 않아요. 녹음은 키바 서버(맥)에만 저장해요.</div>
-  <div class="row" style="margin-top:10px"><span>${esc(state)}<br><span class="k">등록 녹음 ${own}번${L ? ' · 마지막 확인 ' + (L.ok ? '통과' : '다른 목소리') + ' ' + Math.round(L.s * 100) + '점 (기준 ' + Math.round((L.thr || 0) * 100) + ')' : ''}${S.spkRej ? ' · 막은 호출 ' + S.spkRej + '번' : ''}</span></span>${ready && app13 ? tg(S.set.spkOnly !== false, 'opt', 'spkOnly') : ''}</div>
+  <div class="row" style="margin-top:10px"><span>${esc(state)}<br><span class="k">등록 녹음 ${own}번${L ? ' · 마지막 확인 ' + (L.ok ? '통과' : '다른 목소리') + ' ' + Math.round(L.s * 100) + '점 (기준 ' + Math.round((L.thr || 0) * 100) + ')' : ''}${S.spkRej ? ' · 막은 호출 ' + S.spkRej + '번' : ''}</span></span>${app13 ? tg(on, 'opt', 'spkOnly') : ''}</div>
   <button class="kbtn${own ? ' w' : ''}" data-act="wrec" data-lb="owner" style="width:100%;margin-top:10px">${own ? '내 목소리 더 등록하기 (10번)' : '내 목소리 등록하기 (“키바야” 10번)'}</button></div>`;
 }
 function scrWakeRec() {
@@ -3238,7 +3239,7 @@ document.addEventListener('click', e => {
   if (d.act === 'alesave' && S.alEdit) { const e = S.alEdit, al = S.set.alarms[e.k]; al.t = e.t; al.days = e.days.slice(); al.call = e.call; al.snooze = e.snooze; al.on = true; S.alEdit = null; S.note = SL[e.k].label + ' 알람을 ' + e.t + '로 저장했어요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
   if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; try { localStorage.setItem('kiba-info', JSON.stringify(S.set.info)); } catch (x) { } uiSave(); render(); return; }
-  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'aec') { try { localStorage.setItem('kiba-aec', S.set.aec ? '1' : '0'); } catch (x) { } } if (d.opt === 'spkOnly') { try { localStorage.setItem('kiba-spk', S.set.spkOnly ? '1' : '0'); } catch (x) { } } if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
+  if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'aec') { try { localStorage.setItem('kiba-aec', S.set.aec ? '1' : '0'); } catch (x) { } } if (d.opt === 'spkOnly') { try { localStorage.setItem('kiba-spk2', S.set.spkOnly ? '1' : '0'); } catch (x) { } } if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
   if (d.act === 'wledit') { S.wlEdit = !S.wlEdit; render(); return; }
   if (d.hx) { S.hx = S.hx === d.hx ? null : d.hx; render(); return; }
   if (d.pvs) { playOne(d.pvs); return; }
