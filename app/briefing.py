@@ -279,6 +279,15 @@ def us_open(now: datetime | None = None) -> bool:
     return ny.weekday() < 5 and 570 <= m < 960
 
 
+def _with_fomc(sp: str, slot: str, mode: Mode) -> str:
+    """아침·취침 전 해외 카드: 연준 금리 결정 뒤 사흘 안이면 결과 한 줄을 붙임 (12/10)."""
+    if slot not in ("morning", "night"):
+        return sp
+    from .clients.calendar import us_rate_brief
+    line = us_rate_brief(mode=mode)
+    return (_end(sp) + " " + line) if line else sp
+
+
 def overseas_speech(mode: Mode, indices, slot: str, now: datetime | None = None) -> str:
     live = us_open(now)
     head = "지금 미국 증시는" if live else ("밤사이 미국 증시는" if slot == "morning" else "지난 미국 증시는")
@@ -433,7 +442,7 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     # 해외 증시
     if "overseas" in kinds and indices:  # 해외 지수 데이터가 없으면 항목을 만들지 않는다
         items.append(BriefingItem(key=f"overseas:{today}:{slot}", kind="overseas", title="미국 증시", score=90,
-                                  speech=overseas_speech(mode, indices, slot),
+                                  speech=_with_fomc(overseas_speech(mode, indices, slot), slot, mode),
                                   data={"indices": [i.model_dump() for i in indices]}))
 
     # 국내 주요 지표 (팀 DB에 값이 있을 때만, 아침에)

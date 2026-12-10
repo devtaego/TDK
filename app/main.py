@@ -184,6 +184,9 @@ async def health():
         "disk_free_gb": round(__import__("shutil").disk_usage(str(WAKE_DIR.parent if WAKE_DIR.parent.exists() else ".")).free / 1e9, 1),  # 12/9 맥 저장 공간이 꽉 차 호출어 모델·로그가 멈춘 일
         "factcheck": _factcheck_stats(),  # 오너가 동의한 시험 동안만: 앱 진단 로그에 들은 말 글자를 남김
         "time": datetime.now(KST).isoformat(timespec="seconds"),
+        # 오늘 남은 서버 음성 글자·LLM 호출 (시연 전 리허설 때 설정 › 관리자에서 확인, 12/10). 숫자만
+        "budget": {"tts_left": budget.tts_left(), "tts_limit": settings.daily_tts_chars or None,
+                   "llm_left": (max(0, settings.daily_llm_limit - budget._today()["llm"]) if settings.daily_llm_limit else None)},
         "sources": {
             "kiwoom": "real" if settings.kiwoom_enabled else "off",
             "dart": "real" if settings.dart_enabled else "off",

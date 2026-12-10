@@ -209,7 +209,7 @@ function healthRetry() { if (healthRetry.t || location.protocol.indexOf('http') 
 if (location.protocol.indexOf('http') === 0) {
   fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
     if (!h || h.status !== 'ok') { API.noServer = true; render(); healthRetry(); return; }
-    API.on = true; API.src = h.sources || {}; try { localStorage.setItem('kiba-eleven', /^eleven/.test(API.src.tts || '') ? '1' : '0'); } catch (e) { } if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); if (h.diag_text) DIAG_TXT = true; API.ui = h.ui || ''; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
+    API.on = true; API.src = h.sources || {}; try { localStorage.setItem('kiba-eleven', /^eleven/.test(API.src.tts || '') ? '1' : '0'); } catch (e) { } if (h.wake_thr) Object.assign(WAKE_THR, h.wake_thr); if (h.diag_text) DIAG_TXT = true; API.ui = h.ui || ''; API.bud = h.budget || null; API.tts = /^(eleven|clova|macos)/.test(API.src.tts || '');
     if (/^eleven/.test(API.src.tts || '')) { try { const v = localStorage.getItem('kiba-ev'); if (v) S.set.voice = v; } catch (e) { } fetch('/v1/tts/voices', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.voices) { API.evs = j.voices; API.evDef = j.default; if (S.screen === 'setup') render(); } }).catch(() => { }); }
     if (NATIVE) diag('boot ns=' + !!NSTT + ' sr=' + window.KIBA_SR + ' stt=' + API.src.stt + ' gum=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) + ' SR=' + !!SR + ' mic=' + window.KIBA_MIC + ' sound=' + S.sound + ' barge=' + S.set.voiceBarge);
     if (NATIVE && !DICT && NSTT) { DICT = nativeDict(); wireDict(); setTimeout(standbyOn, 300); }  // 아이폰 앱: 아이폰 자체 음성 인식
@@ -2259,6 +2259,7 @@ function adminCard() {
     ${b('admasr', '음성 인식 측정', '정해진 24문장을 읽어 인식률을 재요')}
     ${NATIVE && window.KIBA_APPV >= 9 ? b('admlm', '종목 전용 언어 모델 ' + (localStorage.getItem('kiba-lm') === '1' ? '끄기' : '켜기'), S.lm ? ({ ready: '켜짐', off: '꺼짐', none: '만드는 중', error: '만들기 실패', unsupported: 'iOS 17 이상 필요' }[S.lm.state] || S.lm.state) + (S.lm.n ? ' · 문장 ' + S.lm.n + '개' : '') : '확인 중') : ''}
     ${b('admhealth', '서버 상태 보기', API.on ? '연결됨 · ' + admSrc(API.src) : '서버 연결 안 됨')}
+    ${API.on && API.bud && API.bud.tts_limit ? b('admhealth', '오늘 남은 음성 글자', API.bud.tts_left.toLocaleString('ko-KR') + ' / ' + API.bud.tts_limit.toLocaleString('ko-KR') + '자' + (API.bud.tts_left < API.bud.tts_limit * 0.2 ? ' · 곧 기기 목소리로 바뀌어요' : '') + ' · 누르면 새로 확인') : ''}
     ${b('admreload', '화면 새로 고침', '최신 화면을 다시 불러와요')}
   </div>
   </details>`;
@@ -3128,7 +3129,7 @@ document.addEventListener('click', e => {
   else if (a === 'admwake') { try { NSTT.postMessage({ cmd: 'wake' }); kToast('호출어 모델을 다시 받는 중이에요'); } catch (e) { } }
   else if (a === 'silinfo') { S.silentHits = 0; silentCheckNow(); kToast('아이폰이 무음 모드라 키바도 글자로만 답해요. 옆면 스위치를 끄면 다시 소리로 읽어요'); }  // 무음 표시를 누르면 뜻을 알려 주고 바로 다시 확인 (스위치를 껐는데 남아 있던 표시가 곧 사라지게)
   else if (a === 'admsilent') { window.kibaSilent(!S.silent); kToast(S.silent ? '무음 모드로 흉내 내요' : '무음 모드를 풀었어요'); render(); }
-  else if (a === 'admhealth') { fetch('/health').then(r => r.json()).then(h => { const sr = h.sources || {}; kToast(admSrc(sr) + (h.wake_thr ? ' · 호출어 기준 ' + JSON.stringify(h.wake_thr).replace(/[{}"]/g, '') : '')); }).catch(() => kToast('서버에 연결하지 못했어요')); }
+  else if (a === 'admhealth') { fetch('/health').then(r => r.json()).then(h => { const sr = h.sources || {}; API.bud = h.budget || API.bud; if (S.screen === 'setup') render(); kToast(admSrc(sr) + (h.wake_thr ? ' · 호출어 기준 ' + JSON.stringify(h.wake_thr).replace(/[{}"]/g, '') : '')); }).catch(() => kToast('서버에 연결하지 못했어요')); }
   else if (a === 'admreload') { location.reload(); }
   else if (a === 'talknow') { S.noti = null; if (!S.talk) { openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; } listen(); }
   else if (a === 'calm') { calmSet(!S.set.calm); kToast(S.set.calm ? '편하게 듣기를 켰어요. 쉬운 말로 조금 천천히 말할게요' : '편하게 듣기를 껐어요'); render(); }

@@ -148,7 +148,7 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_kr_market", "description": "코스피·코스닥 지수 현재값과 오늘 등락률, 원·달러·원·엔(100엔당)·원·유로 환율(전 영업일 기준), 국고채 3년·10년 금리를 조회한다.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 기준금리를 조회한다. stock을 주면 그 종목 기준.",
+    {"name": "get_schedule", "description": "다가오는 국내(한국은행 금리 결정, 물가 발표 등)·미국 경제 일정과, 각 일정에 내 종목이 속한 업종이 과거 발표 다음 날 평소보다 몇 배 움직였는지(reaction, 표본 samples, 별점 stars, status가 ready일 때만 근거 충분), 현재 한국 기준금리(base_rate)와 가장 최근 미국 연준 금리 결정(us_rate)을 조회한다. stock을 주면 그 종목 기준.",
      "input_schema": {"type": "object", "properties": {"stock": {"type": "string", "description": "선택. 종목명"}}}},
     {"name": "end_conversation", "description": "사용자가 대화를 끝내려 할 때 호출한다.",
      "input_schema": {"type": "object", "properties": {}}},
@@ -156,6 +156,13 @@ TOOLS = [
 
 
 # ---------- 도구 실행 ----------
+
+def _us_rate() -> dict | None:
+    """LLM 도구용 미국 기준금리: 가장 최근 연준 결정 (결정일, 변경폭 %p, 목표 범위)."""
+    from .clients.calendar import last_fomc
+    r = last_fomc()
+    return {"decided": r[0].isoformat(), "change_pp": r[1], "range": [r[2], r[3]], "note": "미국 연준 기준금리(목표 범위)"} if r else None
+
 async def run_tool(name: str, args: dict) -> dict:
     if name == "get_portfolio":
         hs = await market.holdings(stale_ok=30)
@@ -212,7 +219,8 @@ async def run_tool(name: str, args: dict) -> dict:
                           for e in kr["events"][:4]],
                 "suggested_speech": kr["text"],
                 "us": [e.model_dump() for e in await market.schedule()],
-                "base_rate": ({**br, "asof": str(br["asof"]), "since": str(br["since"])} if br else None)}
+                "base_rate": ({**br, "asof": str(br["asof"]), "since": str(br["since"])} if br else None),
+                "us_rate": _us_rate()}
     if name == "end_conversation":
         return {"ok": True}
     return {"error": "알 수 없는 도구"}
@@ -409,6 +417,12 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             return "국고채 금리는 지금 가져오지 못했어요.", ["get_kr_market"]
         want = [r for r in rates if r["label"].split()[-1] in t] or rates
         return "최근 거래일 기준 " + market_rates_speech(want), ["get_kr_market"]
+    # 미국 금리 결과 (12/10: '미국 금리 얼마야'·'FOMC 결과'에 답이 없던 것). 다음 일정을 묻는 말(언제·다음·일정)은 아래 일정 답으로
+    if re.search(r"미국|연준|fomc|파월", t.lower()) and re.search(r"금리|결과|결정|올렸|내렸|동결|인상|인하", t) and not re.search(r"언제|다음|일정|발표일|며칠", t):
+        from .clients.calendar import us_rate_speech
+        sp = us_rate_speech(mode)
+        if sp:
+            return sp, ["get_schedule"]
     if any(k in t for k in ["환율", "달러", "원달러", "원화"]) and not code:
         fx = await market.fx()
         if not fx:  # FRED 가 없으면 팀 DB 의 서울 외환시장 종가로
