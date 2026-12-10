@@ -2991,7 +2991,7 @@ function morph(from, to) {
 function renderPhone() {
   if (SEGD && SEGD.moved) { SEGD.pending = true; return; }
   const scr = $('scr'), dark = S.screen === 'call' || S.screen === 'talk', yw = S.screen === 'menu' || (S.screen === 'order' && S.order);
-  scr.className = 'scr ' + (yw ? 'yw' : 'kb');  // 키바 화면·영웅문 메인은 피그마 밝은 테마(kb), 영웅문 메뉴·주문은 어두운 영웅문 테마(yw)
+  scr.className = 'scr ' + (yw ? 'yw' : 'kb') + (S.screen === 'home' || yw ? '' : ' kair');  // 키바 화면·영웅문 메인은 피그마 밝은 테마(kb), 영웅문 메뉴·주문은 어두운 영웅문 테마(yw)
   $('phone').classList.toggle('shake', S.screen === 'call');
   if (QKD && QKD.moved) { QKD.pending = true; return; }
   if (S.screen === 'order' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#scr .ostep')) return;

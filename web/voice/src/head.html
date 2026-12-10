@@ -592,33 +592,33 @@ html.easy .scr.kb{--k-mut:#5a4f5c}
 /* 탭 반응 (12/10): 두 번 눌러 확대 대기 없애고, 누르는 순간 눌린 표시 */
 html{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #scr button:active,#scr [data-act]:active,#scr [data-go]:active{filter:brightness(.92);transition:none}
-html.calm .kb .cap{font-size:24px;line-height:1.6}html.calm .kb .me.live{font-size:22px}html.calm .kb .row .k,html.calm .kb small{font-size:15px}html.calm .kb .kfull div{font-size:18px}
+html.calm .kb.kair .cap{font-size:24px;line-height:1.6}html.calm .kb.kair .me.live{font-size:22px}html.calm .kb.kair .row .k,html.calm .kb.kair small{font-size:15px}html.calm .kb.kair .kfull div{font-size:18px}
 /* 크고 간편한 화면(12/10, 시니어): 설정 카드 + 키바 화면 글씨·버튼 키움 */
 .kb .ksenior{display:flex;align-items:center;gap:14px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:20px 18px;border:2px solid var(--k-line)}
 .kb .ksenior .kstx{flex:1;min-width:0}.kb .ksenior b{display:block;font-size:20px;margin-bottom:6px}.kb .ksenior small{display:block;font-size:14px;color:var(--k-mut);line-height:1.5}
 .kb .ksenior .kssw{flex:none;min-width:72px;padding:12px 0;border-radius:14px;background:#eef0f3;color:#4a5360;font-weight:700;font-size:17px;text-align:center}
 .kb .ksenior.on{border-color:var(--k-a1)}.kb .ksenior.on .kssw{background:var(--k-a1);color:#fff}
-html.calm .kb .row{font-size:19px;min-height:56px}html.calm .kb .row .k{font-size:16px}
-html.calm .kb .btn,html.calm .kb .kbtn{font-size:18px;min-height:52px}html.calm .kb .kmu,html.calm .kb .kmat,html.calm .kb .kma p{font-size:20px;line-height:1.6}
-html.calm .kb .ksenior b{font-size:22px}html.calm .kb .ksenior small{font-size:16px}
-html.calm .kb .klbl,html.calm .kb .kamvl{font-size:16px}html.calm .kb .kamv small,html.calm .kb .kht small,html.calm .kb .khth small,html.calm .kb .khm small{font-size:15px}html.calm .kb .kamv b,html.calm .kb .kht em{font-size:19px}html.calm .kb .kht b{font-size:20px}html.calm .kb .kht em{white-space:nowrap;font-size:18px}
-html.calm .kb .klive b{font-size:24px}html.calm .kb .klive p{font-size:17px}html.calm .kb .khbl,html.calm .kb .khth span,html.calm .kb .khm span{font-size:16px}html.calm .kb .khsay{height:40px;font-size:15px}
-html.calm .kb .khts{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+html.calm .kb.kair .row{font-size:19px;min-height:56px}html.calm .kb.kair .row .k{font-size:16px}
+html.calm .kb.kair .btn,html.calm .kb.kair .kbtn{font-size:18px;min-height:52px}html.calm .kb.kair .kmu,html.calm .kb.kair .kmat,html.calm .kb.kair .kma p{font-size:20px;line-height:1.6}
+html.calm .kb.kair .ksenior b{font-size:22px}html.calm .kb.kair .ksenior small{font-size:16px}
+html.calm .kb.kair .klbl,html.calm .kb.kair .kamvl{font-size:16px}html.calm .kb.kair .kamv small,html.calm .kb.kair .kht small,html.calm .kb.kair .khth small,html.calm .kb.kair .khm small{font-size:15px}html.calm .kb.kair .kamv b,html.calm .kb.kair .kht em{font-size:19px}html.calm .kb.kair .kht b{font-size:20px}html.calm .kb.kair .kht em{white-space:nowrap;font-size:18px}
+html.calm .kb.kair .klive b{font-size:24px}html.calm .kb.kair .klive p{font-size:17px}html.calm .kb.kair .khbl,html.calm .kb.kair .khth span,html.calm .kb.kair .khm span{font-size:16px}html.calm .kb.kair .khsay{height:40px;font-size:15px}
+html.calm .kb.kair .khts{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
 /* 크고 간편한 화면 v2 (12/10 '차이가 없다'): 키바 화면 전체를 1.2배로 키우고(글씨·버튼·간격 모두), 흐린 글씨를 진하게, 부가 정보는 숨김 */
-html.calm:not(.scr-talk) #scr.kb .body{zoom:1.2}  /* 대화 화면은 확대하지 않음(종목 카드·버튼이 좁아져 깨짐): 답 글씨만 크게 */
-html.calm .kb .kamv{grid-template-columns:1fr;gap:6px}html.calm .kb .kamv span{flex-direction:row;justify-content:space-between;align-items:center;padding:10px 14px}
-html.calm.scr-talk .kb li{font-size:18px;line-height:1.55}
+html.calm:not(.scr-talk) #scr.kb.kair .body{zoom:1.2}  /* 대화 화면은 확대하지 않음(종목 카드·버튼이 좁아져 깨짐): 답 글씨만 크게 */
+html.calm .kb.kair .kamv{grid-template-columns:1fr;gap:6px}html.calm .kb.kair .kamv span{flex-direction:row;justify-content:space-between;align-items:center;padding:10px 14px}
+html.calm.scr-talk .kb.kair li{font-size:18px;line-height:1.55}
 /* 큰 화면 v3 (12/10 '설명은 빼고 주요 정보만 크게'): 홈은 숫자, 브리핑은 한 줄 요지, 설정은 제목만 */
-html.calm .kb .kad{font-size:15px;flex-direction:column;align-items:flex-start;gap:0;padding:6px 0}html.calm .kb .kad b{font-size:22px}
-html.calm .kb .klive p,html.calm .kb .kamvl{display:none}
-html.calm .kb .kbr .t small,html.calm .kb .kbr+.ksrcl{display:none}html.calm .kb .kbr .t{font-size:18px;line-height:1.45}
-html.calm .kb .row>span br,html.calm .kb .row>span>.k{display:none}html.calm .kb .row{min-height:60px}
-html.calm .kb .kalc small,html.calm .kb .kalc .sub{font-size:15px}
-html.calm.scr-talk .kb .kmat,html.calm.scr-talk .kb .kma p{font-size:21px}
-html.calm .kb{--k-mut:#2c2f36;--k-line:#d5d8de}
-html.calm .kb .khth,html.calm .kb .khm,html.calm .kb .khb,html.calm .kb .kvat,html.calm .kb .kbinfo,html.calm .kb .knext2 span{display:none!important}
-html.calm .kb .card{border-width:2px}
-html.calm .kb .kbtn{font-weight:800}
+html.calm .kb.kair .kad{font-size:15px;flex-direction:column;align-items:flex-start;gap:0;padding:6px 0}html.calm .kb.kair .kad b{font-size:22px}
+html.calm .kb.kair .klive p,html.calm .kb.kair .kamvl{display:none}
+html.calm .kb.kair .kbr .t small,html.calm .kb.kair .kbr+.ksrcl{display:none}html.calm .kb.kair .kbr .t{font-size:18px;line-height:1.45}
+html.calm .kb.kair .row>span br,html.calm .kb.kair .row>span>.k{display:none}html.calm .kb.kair .row{min-height:60px}
+html.calm .kb.kair .kalc small,html.calm .kb.kair .kalc .sub{font-size:15px}
+html.calm.scr-talk .kb.kair .kmat,html.calm.scr-talk .kb.kair .kma p{font-size:21px}
+html.calm .kb.kair{--k-mut:#2c2f36;--k-line:#d5d8de}
+html.calm .kb.kair .khth,html.calm .kb.kair .khm,html.calm .kb.kair .khb,html.calm .kb.kair .kvat,html.calm .kb.kair .kbinfo,html.calm .kb.kair .knext2 span{display:none!important}
+html.calm .kb.kair .card{border-width:2px}
+html.calm .kb.kair .kbtn{font-weight:800}
 html.easy .ktabs button{font-size:18px;height:50px;font-weight:700}
 html.easy .ktabs button.on::before{height:44px}
 .kwq{display:flex;align-items:center;justify-content:space-between;padding:0 6px}.kwq b{display:block;font-size:17px;font-weight:700}.kwq small{font-size:14px;color:var(--k-mut)}
