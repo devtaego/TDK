@@ -127,3 +127,13 @@ def test_follow_window_filter():
           "console.log(JSON.stringify(['그게 맞는 것 같아','네네','오늘 점심 뭐 먹지','그럼 삼성전자는?','두 주 사 줘','왜 올랐어?','삼전은?','그만'].map(followDrop)))") % (json.dumps(str(ui)), json.dumps(str(ENGINE)))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert all(out[:3]) and not any(out[3:])
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_tick_moves_by_voice():
+    """'호가 두 개 내려 줘'·'두 칸 올려'·'2틱 내려': 가격대별 호가 단위로, '두 개'가 수량으로 잡히지 않음 (12/10)."""
+    js = ("const A=require(%s);const o={side:'buy',type:'limit',qty:2,price:186500,px:186500,hold:13,tick:100};"
+          "const f=(q,p)=>{const r=A.orderCmd(q,Object.assign({},o,p||{}));return [r.patch.price||null,r.patch.qty==null?null:r.patch.qty]};"
+          "console.log(JSON.stringify([f('호가 두 개 내려줘'),f('두 호가 올려'),f('2틱 내려'),f('호가 세 칸 올려줘'),f('호가 올려'),f('호가 두 개 올려',{price:199900}),f('호가 두 개 내려',{price:200500})]))") % json.dumps(str(ENGINE))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [[186300, None], [186700, None], [186300, None], [186800, None], [186600, None], [200500, None], [199900, None]]

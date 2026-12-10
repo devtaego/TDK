@@ -549,6 +549,8 @@
     var v = sinoNum(w); return v != null && v > 0 ? Math.round(v) : null;
   }
   var NUMW = '[\\d,.]+|[영공일이삼사오육륙칠팔구십백천만억\\d,.\\s]+|(?:스무|스물|열|아홉|여덟|일곱|여섯|다섯|네|넷|세|셋|두|둘|한|하나)+';
+  var TNW = '\\d+|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열';
+  function krTick(p) { return p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; }  // 국내 주식 호가 단위 (2023년 개편)
   function orderCmd(text, o) {
     // o: {side, type, qty, price, hold(보유 수량), buyMax, tick, px, sheet('confirm'이면 확인 창이 열림)}. 반환 {patch, say, act}  act: 'confirm'(확인 창 열기) | 'close' | 'back' | 'nosend' | null
     var t = ordNorm(String(text || '').replace(/키바야?\s*,?\s*/g, '').trim()), patch = {}, says = [], m;  // '처분해'·'팔아 버려'도 매도로
@@ -572,6 +574,13 @@
     if (/(몇\s?주|얼마|최대).{0,6}(살|팔)\s?수/.test(t)) return { patch: patch, say: '최대 ' + max + '주까지 ' + (side === 'sell' ? '팔' : '살') + ' 수 있어요.', act: null };
     if (/(지금|현재)\s?몇\s?주/.test(t)) return { patch: patch, say: '지금 ' + (o.qty || 0) + '주로 넣어 뒀어요.', act: null };
     if (/(총|전체|모두|다\s?해서|합계|금액).{0,4}얼마/.test(t)) { var p0 = o.type === 'market' ? (o.px || o.price || 0) : (o.price || o.px || 0); return { patch: patch, say: (o.qty || 0) + '주, 모두 ' + won((o.qty || 0) * p0) + (o.type === 'market' ? '쯤' : '') + '이에요.', act: null }; }
+    // 호가 올리고 내리기 (12/10 사용자: '호가 두 개 내려 줘'). '두 호가·두 칸·2틱 올려', '호가 두 개 내려'. 가격대별 호가 단위(KRX)로 한 칸씩
+    var tmv = t.match(new RegExp('(?:(' + TNW + ')\\s*(?:호가|칸|틱|단계)|호가\\s*(' + TNW + ')?\\s*(?:개|칸|틱|단계|호가)?)\\s*(?:만큼\\s*)?(?:더\\s*)?(올려|올리|위로|높여|높게|내려|내리|아래로|낮춰|낮게)'));
+    if (tmv) {
+      var tk0 = Math.min(50, qtyNum(tmv[1] || tmv[2] || '1') || 1), up0 = /(올려|올리|위로|높여|높게)/.test(tmv[3]), p1 = o.price || o.px || 0;
+      if (p1 > 0) { for (var ti = 0; ti < tk0; ti++) p1 = up0 ? p1 + krTick(p1) : Math.max(1, p1 - krTick(p1 - 1)); patch.price = p1; patch.type = 'limit'; }
+      t = t.replace(tmv[0], ' ');  // '두 개'가 수량으로 잡히지 않게
+    }
     // 수량 ('주'·'개' 둘 다, '하나 더'처럼 단위 없이도)
     var U = '(?:주|개)', CNT = '(?:하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열|한|두|세|네)';
     if (((m = t.match(new RegExp('(' + NUMW + ')\\s*' + U + '\\s*(더|추가|늘려)'))) || (m = t.match(new RegExp('(' + CNT + ')\\s*(더|추가|늘려)')))) && qtyNum(m[1])) patch.qty = (o.qty || 0) + qtyNum(m[1]);
@@ -591,14 +600,10 @@
     // 가격
     var tk = o.tick || 1;
     if ((m = t.match(new RegExp('(' + NUMW + ')\\s*원'))) && sinoNum(m[1]) > 0) { patch.price = Math.round(sinoNum(m[1]) / tk) * tk; patch.type = 'limit'; }
-    else if ((m = t.match(/(한|두|세|네|다섯|\d+)?\s*(?:호가|칸|틱)\s*(올려|위로|높여|내려|아래로|낮춰)/))) {
-      var k = m[1] ? qtyNum(m[1]) || 1 : 1, up = /(올려|위로|높여)/.test(m[2]);
-      patch.price = Math.max(tk, (o.price || o.px || 0) + (up ? k : -k) * tk); patch.type = 'limit';
-    }
     var changed = Object.keys(patch).length > 0;
     // 확인 창은 '주문해 줘·넣어·보내·진행'처럼 분명히 말할 때만. '열 주로 해 줘'처럼 값만 바꾸는 말로는 열지 않음
     var wantSend = /(주문|넣어|보내|진행|체결|확인\s?창|^(네\s?)?확인(해\s?줘|할게|해요|이요)?$|ㄱㄱ)/.test(t.replace(/[\s.!?]+$/, '')) && !/(얼마|뭐|어떻게)/.test(t);
-    if (!changed && !wantSend) return { patch: patch, say: '주문 화면에서는 "10주", "5주 더", "18만 5천 원", "한 호가 올려", "시장가로", "매도로"처럼 말해 주세요.', act: null };
+    if (!changed && !wantSend) return { patch: patch, say: '주문 화면에서는 "10주", "5주 더", "18만 5천 원", "호가 두 개 내려", "시장가로", "매도로"처럼 말해 주세요.', act: null };
     var f = Object.assign({}, o, patch), parts = [];
     if (patch.side) parts.push(ez ? (f.side === 'sell' ? '파는 주문' : '사는 주문') : (f.side === 'sell' ? '매도' : '매수'));
     if (patch.type || patch.price != null) parts.push(f.type === 'market' ? (ez ? '지금 가격' : '시장가') : (ez ? kmoney(f.price) : won(f.price) + ' 지정가'));
