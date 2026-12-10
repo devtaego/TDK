@@ -3453,7 +3453,8 @@ const eok = v => v >= 1e8 ? (v / 1e8).toFixed(2) + '억 원' : Math.round(v / 1e
 // 마이크 장치에서 소리를 못 받으면(다른 앱이 쓰는 중 등) 상단 표시를 빨강으로
 function micErr(e) { if (e && e.error === 'audio-capture') { S.micNoInput = true; S.note = '마이크 소리가 안 들어와요. 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'; renderPhone(); setTimeout(() => { S.note = ''; renderPhone(); }, 4000); } }
 // 무음 모드 표시: 오른쪽(듣기 표시 옆)에 두면 가운데 'KIBA' 제목과 겹쳐서 뒤로 버튼 옆(왼쪽 빈 자리)에 둠. 누르면 뜻을 알려 주고 다시 확인 (12/10)
-const silChip = () => silentNow() ? `<button type="button" class="ksil" data-act="silinfo" aria-label="아이폰 무음 모드라 글자로만 답해요. 누르면 설명">${ki('mute', 14)}무음</button>` : '';
+// 12/10 사용자 결정: 상단 '무음' 표시는 빼고 무음일 때 글자로 답하는 동작만 둠
+const silChip = () => false && silentNow() ? `<button type="button" class="ksil" data-act="silinfo" aria-label="아이폰 무음 모드라 글자로만 답해요. 누르면 설명">${ki('mute', 14)}무음</button>` : '';
 function micBadge() {
   const bad = !micOk() || S.micNoInput, on = !bad && (S.wakeOn || S.listening || S.contOn);
   // 상태 파동: 회색 = '키바야' 기다림, 파랑 = 듣는 중, 보라 = 생각하는 중, 초록 = 답하는 중 (글자 대신 색과 움직임, 이름은 화면 읽기용)
