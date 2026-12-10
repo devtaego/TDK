@@ -1,9 +1,10 @@
 import asyncio
+from datetime import timedelta
 
 import httpx
 import pytest
 
-from app import chat
+from app import chat, clock
 from app.analysis import importance
 from app.briefing import build_briefing
 from app.schemas import ChatRequest, Holding, NewsItem
@@ -182,16 +183,46 @@ def test_greeting_does_not_end_the_conversation():
 
 
 def test_why_says_the_real_move_and_only_matching_articles(monkeypatch):
+    """이유는 브리핑과 같은 cause.explain (12-10): 시세 기사·반대 방향·시각 없는 기사는 빼고, 움직임 창 안 보도만."""
+    from app.clients import supabase
+    monkeypatch.setattr(supabase, "_anomaly_denied", True)
+    now = clock.now_kst()
+    at = (now - timedelta(hours=2)).strftime("%a, %d %b %Y %H:%M:%S +0900")
     titles = ["삼성전자 채용 설명회", "삼성전자 급락", "삼성전자, 하락 딛고 상승", "삼성전자우 급등", "삼성전자 1.2% 상승 마감"]
 
     async def news(code, name, price=False):
-        return [NewsItem(code=code, source="news", title=t) for t in titles]
+        return [NewsItem(code=code, source="news", title=t, published=at) for t in titles]
 
+    async def no_disclosures(codes):
+        return []
     monkeypatch.setattr(market, "news", news)
+    monkeypatch.setattr(market, "disclosures", no_disclosures)
     reply = ask("삼성전자 왜 떨어졌어").reply  # 실제로는 올랐다
-    assert reply == "삼성전자는 오늘 1.2% 올랐어요. 관련 기사로는 이런 제목이 있어요. 삼성전자 1.2% 상승 마감."
-    titles.pop()
-    assert ask("삼성전자 왜 올랐어").reply.endswith("이유를 다룬 기사는 아직 찾지 못했어요.")
+    assert reply.startswith("삼성전자는 ") and "1.2% 올랐어요." in reply
+    assert "상승 마감" not in reply and "급락" not in reply  # 이유 없는 시세 기사·반대 방향은 읽지 않는다
+    titles[:] = ["삼성전자 1.2% 상승 마감"]
+    assert ask("삼성전자 왜 올랐어").reply.endswith(chat.NO_REASON)
+
+
+def test_why_names_the_disclosure_before_the_move(monkeypatch):
+    """측정상 크게 움직이는 공시가 움직임 전에 나왔으면 대화도 브리핑처럼 그 공시를 이유로 말한다."""
+    from app.clients import supabase
+    monkeypatch.setattr(supabase, "_anomaly_denied", True)
+    now = clock.now_kst()
+    posted = clock.prev_trading_day(clock.move_day(now))
+
+    async def disclosures(codes):
+        return [NewsItem(code="005930", source="disclosure", title="연결재무제표기준영업(잠정)실적(공정공시)",
+                         published=posted.strftime("%Y%m%d"), reaction_level="strong", typical=1.67,
+                         reaction_type="잠정실적", posted_at=posted.strftime("%Y%m%d") + "1600")]
+
+    async def no_news(code, name, price=False):
+        return []
+    monkeypatch.setattr(market, "disclosures", disclosures)
+    monkeypatch.setattr(market, "timed_disclosures", disclosures)
+    monkeypatch.setattr(market, "news", no_news)
+    reply = ask("삼성전자 왜 올랐어").reply
+    assert "공시 영향으로 보여요" in reply, reply
 
 
 def test_metric_is_not_answered_with_the_price(monkeypatch):

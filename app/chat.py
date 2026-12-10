@@ -11,7 +11,7 @@ import re
 import uuid
 
 from . import clock, storage
-from .analysis import importance, team_anomaly
+from .analysis import cause, importance, team_anomaly
 from .analysis.impact import portfolio_impacts, total_profit_rate
 from .briefing import anomaly_items, build_briefing, find_anomalies, load_context
 from .clients import claude
@@ -92,16 +92,36 @@ async def my_articles_reply(intent: str, mode: Mode) -> str:
             or f"보유 종목에 새로 나온 {'소식은' if intent == 'news' else '공시는'} 없어요.")
 
 
-# "왜 올랐어?": 실제 등락을 먼저 말하고, 같은 방향을 다룬 오늘 기사만 소개한다. 원인이라고 단정하지 않는다
+# "왜 올랐어?": 실제 등락을 먼저 말하고, 이유는 브리핑·알림과 같은 cause.explain 으로 고른다 (12-10).
+# 움직임 전에 나온 공시(측정상 크게 움직이는 유형만) > 움직임 창 안의 관련 보도 > 시장 흐름. 원인이라고 단정하지 않는다
+NO_REASON = "이유를 다룬 공시나 기사는 아직 찾지 못했어요."
+
+
 async def why_reply(code: str) -> str:
     q = await market.quote(code)
     if not q:
         return "시세를 가져오지 못했어요."
-    msg = f"{josa(q.name, '은는')} 오늘 {move(q.change_rate)}."
+    day = "오늘" if is_us(code) else clock.move_word()
+    msg = f"{josa(q.name, '은는')} {day} {move(q.change_rate)}."
     if abs(q.change_rate) < 0.05:
         return msg
-    n = await market.move_news(code, q.name, q.change_rate > 0)
-    return f"{msg} " + (end_sentence(f"관련 기사로는 이런 제목이 있어요. {n.title}") if n else "이유를 다룬 기사는 아직 찾지 못했어요.")
+    # 이상 변동 여부는 브리핑·알림과 같은 판정 (find_anomalies). 아니면 z 0 으로 두어 '크게 움직였다' 고 말하지 않는다
+    found, discs, news, index = await asyncio.gather(
+        find_anomalies([(code, q.change_rate)]),
+        market.timed_disclosures([code]) if not is_us(code) else asyncio.sleep(0, []),
+        market.cause_news([(code, q.name)]), market.index_for(code))
+    a = found.get(code)
+    if isinstance(a, dict):  # 데이터팀 판정: 시장 영향을 이미 뺐다
+        z, removed = a.get("z_score") or 0.0, True
+    elif a is not None:  # 자체 판정
+        z, removed = a.z, a.adjusted
+    else:
+        z, removed = 0.0, False
+    why = cause.explain(q.change_rate, z, [d for d in discs if d.code == code], [n for n in news if n.code == code],
+                        index, market_removed=removed)
+    if a is None and why.kind in ("normal", "unknown"):
+        return f"{msg} {NO_REASON}"  # 판정이 없는 장중 등에는 '평소 범위' 라고 단정하지 않는다
+    return f"{msg} {end_sentence(why.text)}"
 
 
 # (물어본 말, 수치 이름, 읽는 이름, 값을 읽는 방법). 여기 없는 수치는 모른다고 답한다
