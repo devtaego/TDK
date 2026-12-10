@@ -40,6 +40,7 @@
 | 19 | **적용 (2026-12-07).** `index_reaction_profiles.cohort` 에 `without_macro_and_disclosure_in_window` 허용 (섹터 공시 코호트, 최종 결과 묶음). 12-07 재분석본 적재 전에 적용 |
 | 22 | 공시 반응 앱용 표 (`disclosure_reaction_cells`·`_stocks`·`_recent`). 별점 없이 배수·95% 구간·표본 수. **적용 (2026-12-08, Supabase 이력 22 → 22b → 22c).** 적재(`load_disclosure_reaction.py --execute`)는 아직 |
 | 23 | **반응성 별점 제거 (2026-12-08 10:17 적용).** `index_reaction_profiles.stars` 비우고 잠금(15 이전), `event_sector_impact_profiles.importance_score` 비움 + `calendar_stars`·`calendar_is_proxy` 열, `ready` 조건에서 점수 제외, 종목 영향은 점수 없이 업종 프로필을 가리킬 수 있게. 적용 뒤 `publish_sector_impact.py` (`reaction-profile-v1`) |
+| 31 | **미적용 (2026-12-10 작성).** 판정 실행 기록 `anomaly_runs` · 보류 종목 `anomaly_holds` (흐름 5 `--publish` 가 올린다, 앱이 보류 종목·미실행 날을 자체 판정으로 대신). 새 표만 만들고 기존 표는 바꾸지 않는다. 적용: `powershell -ExecutionPolicy Bypass -File db\apply_migration.ps1 -File 31_anomaly_runs_holds.sql -Expect air.anomaly_runs,air.anomaly_holds` (판정 작업과 같은 암호화 연결, 연결 문자열은 출력하지 않는다). 적용 뒤 이 줄을 '적용'으로 고친다 |
 
 ## queries/
 운영 점검용 조회다. 쓰기를 하지 않는다.
