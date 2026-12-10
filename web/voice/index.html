@@ -604,6 +604,12 @@ html.calm .kb .ksenior b{font-size:22px}html.calm .kb .ksenior small{font-size:1
 html.calm .kb .klbl,html.calm .kb .kamvl{font-size:16px}html.calm .kb .kamv small,html.calm .kb .kht small,html.calm .kb .khth small,html.calm .kb .khm small{font-size:15px}html.calm .kb .kamv b,html.calm .kb .kht em{font-size:19px}html.calm .kb .kht b{font-size:20px}html.calm .kb .kht em{white-space:nowrap;font-size:18px}
 html.calm .kb .klive b{font-size:24px}html.calm .kb .klive p{font-size:17px}html.calm .kb .khbl,html.calm .kb .khth span,html.calm .kb .khm span{font-size:16px}html.calm .kb .khsay{height:40px;font-size:15px}
 html.calm .kb .khts{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+/* 크고 간편한 화면 v2 (12/10 '차이가 없다'): 키바 화면 전체를 1.2배로 키우고(글씨·버튼·간격 모두), 흐린 글씨를 진하게, 부가 정보는 숨김 */
+html.calm #scr.kb .body{zoom:1.2}
+html.calm .kb{--k-mut:#2c2f36;--k-line:#d5d8de}
+html.calm .kb .khth,html.calm .kb .khm,html.calm .kb .khb,html.calm .kb .kvat,html.calm .kb .kbinfo,html.calm .kb .knext2 span{display:none!important}
+html.calm .kb .card{border-width:2px}
+html.calm .kb .kbtn{font-weight:800}
 html.easy .ktabs button{font-size:18px;height:50px;font-weight:700}
 html.easy .ktabs button.on::before{height:44px}
 .kwq{display:flex;align-items:center;justify-content:space-between;padding:0 6px}.kwq b{display:block;font-size:17px;font-weight:700}.kwq small{font-size:14px;color:var(--k-mut)}
@@ -4058,7 +4064,7 @@ function scrSetup() {
   </div>
   ${NATIVE ? `<div class="card klist">${link('mic', '“키바야” 목소리 녹음', '내 목소리로 녹음하면 더 잘 알아들어요', 'data-act="ssub" data-sub="wake"')}</div>` : ''}
   <div class="ksec">화면</div>
-  <button class="card ksenior${S.set.calm ? ' on' : ''}" data-act="calm" aria-pressed="${!!S.set.calm}"><span class="kstx"><b>크고 간편한 화면</b><small>글씨와 버튼을 크게, 영웅문 홈은 간편 화면으로 바꿔요. 목소리는 조금 천천히, 말씀은 끝까지 기다려요.</small></span><span class="kssw">${S.set.calm ? '켜짐' : '꺼짐'}</span></button>
+  <button class="card ksenior${S.set.calm ? ' on' : ''}" data-act="calm" aria-pressed="${!!S.set.calm}"><span class="kstx"><b>크고 간편한 화면</b><small>화면 전체를 크게, 흐린 글씨는 진하게, 꼭 필요한 정보만 보여요. 목소리는 조금 천천히 말해요.</small></span><span class="kssw">${S.set.calm ? '켜짐' : '꺼짐'}</span></button>
   <div class="ksec">답 듣기</div>
   <div class="card">${row('목소리', '', voiceSel)}<div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   <div class="card">${row('글자로 물으면 소리 없이 답하기', '화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요', tg(S.set.quietType !== false, 'opt', 'quietType'))}${NATIVE ? row('아이폰 무음 모드 따르기', (S.silent ? '지금 무음 모드예요 · ' : '') + '무음 모드면 키바도 소리 없이 글자로만 보여 줘요', tg(S.set.followSilent !== false, 'opt', 'followSilent')) : ''}</div>
