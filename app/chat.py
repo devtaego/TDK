@@ -20,7 +20,7 @@ from .briefing import _when, build_briefing, ieyo, josa, josa_ro, macro_speech
 from .config import settings
 from .schemas import ChatRequest, ChatResponse, Mode
 from .services.market import is_us as market_is_us, market
-from .speech import gain, headline, krw, krw_approx, market_rates_speech, move, pct, price_text, signed_krw
+from .speech import gain, headline, krw, krw_approx, krw_round, market_rates_speech, move, pct, price_text, signed_krw
 from .stt_fix import fix_transcript, strip_wake
 from . import budget
 from .insight import move_reason, upcoming
@@ -588,8 +588,8 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
             q = await market.quote(code)
             return f"{josa(q.name if q else market.name_of(code), '은는')} 갖고 계신 주식이 없어요.", ["get_portfolio"]
         if mode == "investor":
-            return f"{h.name} {h.qty}주, 평균 {krw(h.avg_price)}, 평가금액 {krw_approx(h.value)}.", ["get_portfolio"]
-        tail = f"지금 가격으로 {krw_approx(h.value)}어치예요." if mode == "easy" else f"평균 {krw(h.avg_price)}에 사셨고, 평가금액은 {krw_approx(h.value)}이에요."
+            return f"{h.name} {h.qty}주, 평균 {krw_round(h.avg_price)}, 평가금액 {krw_approx(h.value)}.", ["get_portfolio"]
+        tail = f"지금 가격으로 {krw_approx(h.value)}어치예요." if mode == "easy" else f"평균 {krw_round(h.avg_price)}에 사셨고, 평가금액은 {krw_approx(h.value)}이에요."
         return f"{josa(h.name, '은는')} {h.qty}주 갖고 계세요. {tail}", ["get_portfolio"]
     if code:
         q = await market.quote(code)
@@ -604,11 +604,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         elif mode == "investor":  # (화면에서는 안 씀) 숫자 위주
             msg = f"{q.name} {price_text(q.price, q.currency)}, 전일 대비 {move(q.change_rate, False)}."
             if h:
-                msg += f" 보유 {h.qty}주, 평균 단가 {krw(h.avg_price)}, 수익률 {pct(h.profit_rate)} {'수익' if h.profit_rate >= 0 else '손실'}, 평가손익 {signed_krw(_pnl(h))}."
+                msg += f" 보유 {h.qty}주, 평균 단가 {krw_round(h.avg_price)}, 수익률 {pct(h.profit_rate)} {'수익' if h.profit_rate >= 0 else '손실'}, 평가손익 {signed_krw(_pnl(h))}."
         else:  # 자세히: 자연스러운 문장에 퍼센트·평균 단가·내 돈
             msg = f"{josa(q.name, '은는')} 지금 {price_text(q.price, q.currency)}이에요. 어제보다 {move(q.change_rate)}."
             if h:
-                msg += f" 갖고 계신 {h.qty}주는 평균 {krw(h.avg_price)}에 사셨고, 수익률은 {'플러스' if h.profit_rate >= 0 else '마이너스'} {pct(h.profit_rate)}, {gain(_pnl(h))}."
+                msg += f" 갖고 계신 {h.qty}주는 평균 {krw_round(h.avg_price)}에 사셨고, 수익률은 {'플러스' if h.profit_rate >= 0 else '마이너스'} {pct(h.profit_rate)}, {gain(_pnl(h))}."
         return msg, ["get_quote"]
     if any(k in t for k in ["수익", "잔고", "보유", "내주식", "내종목", "자산", "계좌", "포트폴리오", "움직인"]):
         hs = await market.holdings(stale_ok=30)

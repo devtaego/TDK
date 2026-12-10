@@ -64,3 +64,11 @@ def test_many_prices_round_trip():
         for t in (krw(n), f"{n}주", f"{n:,}원"):
             out = ko_read(t)
             assert not any(c.isdigit() for c in out), (t, out)
+
+
+def test_krw_round_for_speech():
+    from app.speech import krw_round
+    assert krw_round(1320996) == "약 132만 원"
+    assert krw_round(1250000) == "125만 원"
+    assert krw_round(212400) == "약 21만 2천 원"
+    assert krw_round(7350) == "7,350원"

@@ -50,6 +50,19 @@ def krw_approx(amount: float) -> str:
     return f"{int(round(n)):,}원"
 
 
+def krw_round(amount: float) -> str:
+    """말로 읽을 단가(평균 단가 등): 우수리를 떼고 '약'. 1320996 → '약 132만 원', 212400 → '약 21만 2천 원', 7350 → '7,350원'.
+    딱 떨어지면 '약' 없이. 화면 숫자는 따로 정확히 보여 줌."""
+    n = int(round(abs(amount)))
+    if n >= 1_000_000:
+        r = round(n / 10_000) * 10_000
+    elif n >= 10_000:
+        r = round(n / 1_000) * 1_000
+    else:
+        return f"{n:,}원"
+    return krw(r) if r == n else "약 " + krw(r)
+
+
 def pct(rate: float) -> str:
     return f"{abs(rate):.1f}%"
 
