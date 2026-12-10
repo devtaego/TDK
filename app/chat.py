@@ -761,7 +761,9 @@ def pick_text(raw: str) -> tuple[str, str | None]:
 _OFF_TOPIC = re.compile(r"날씨|기온|비\s?(와|올|오나|온대)|눈\s?(와|올|오나)|미세\s?먼지|우산|맛집|점심\s?(뭐|메뉴)|저녁\s?(뭐|메뉴)|메뉴\s?추천|노래|음악|틀어\s?줘|영화|드라마|연예인|축구|야구|농구|경기\s?결과|운세|별자리|로또|번역|길\s?(찾|안내)|몇\s?시야|지금\s?몇\s?시")
 _FIN_WORD = re.compile(r"주식|주가|종목|증시|코스피|코스닥|나스닥|환율|금리|수익|계좌|공시|배당|시장|경제|투자|브리핑|관련주|테마")
 CHEER = re.compile(r"(몇\s?등|몇\s?위)\s?(이나|쯤|정도)?\s?(할|하겠|할까|될까|먹|예상|같아|것\s?같|거\s?같)")
-CHEER_REPLY = "1등이요. 제가 옆에서 응원할게요."
+CHEER_REPLY = "1등이요. 김건 팀장님이 보고 계시니까 더 자신 있어요."
+WHOAMI = re.compile(r"^(키바야?\s*)?(나|내가|저|제가)\s*(누구(야|게|일까|인지\s*알아)|누군지\s*알아|알아(\?|요)?$)|(내|제)\s*이름\s*(알아|뭐|뭔지)")
+WHOAMI_REPLY = "김건 팀장님이시잖아요. 오늘 심사 잘 부탁드려요."
 OFF_TOPIC_REPLY = "저는 증권 비서 키바라서 그런 정보는 잘 몰라요. 내 종목이나 시장 소식이라면 바로 알려 드릴게요."
 
 
@@ -786,6 +788,8 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
         _sessions.pop(session_id, None)
         return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)
     named = market.resolve_code(text, fuzzy=False) is not None  # 비슷한 발음 말고 이름이 그대로 있을 때만
+    if not named and WHOAMI.search(text.strip()):  # 시연 한마디: '나 누구야?' → 심사위원 이름 (12/10 사용자)
+        return ChatResponse(session_id=session_id, reply=WHOAMI_REPLY, end_conversation=False, tools_used=[], heard=heard)
     if not named and CHEER.search(text):  # 시연 한마디 (12/10 사용자): '우리 몇 등 할 것 같아?' → 1등이요. 종목 순위 질문은 제외
         return ChatResponse(session_id=session_id, reply=CHEER_REPLY, end_conversation=False, tools_used=[], heard=heard)
     if not named and _OFF_TOPIC.search(text) and not _FIN_WORD.search(text):  # 증권과 상관없는 질문: LLM 없이 가볍게 넘김 (12/10)

@@ -193,3 +193,13 @@ def test_big_screen_voice():
     assert out == [True, True, False, False, False, None]
     js2 = js.replace("['큰화면으로 해줘','큰 화면으로 바꿔줘','작은 화면으로 해줘','원래 화면으로 바꿔줘','큰 화면 꺼 줘','삼성전자 얼마야']", "['큰모드로바꿔줘','시니어 모드로 바꿔 줘','원래대로','큰모드 꺼줘','크게 올랐어?']")
     assert json.loads(subprocess.run(["node", "-e", js2], capture_output=True, text=True, check=True).stdout) == [True, True, False, False, None]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_whoami_line():
+    """시연 한마디: '나 누구야?' → 김건 팀장님 (앱·서버 같게). '너 누구야'·종목 질문은 그대로 (12/10)."""
+    js = ("const A=require(%s);console.log(JSON.stringify(['나 누구야?','내 이름 알아?','너 누구야','나 삼성전자 몇 주 있어?'].map(q=>A.converse(q,{mode:'normal'}).say.slice(0,7))))") % json.dumps(str(ENGINE))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out[0] == out[1] == "김건 팀장님" and "김건" not in out[2] + out[3]
+    r = asyncio.run(chat.handle_chat(ChatRequest(user_id="who", message="나 누구야?")))
+    assert r.reply.startswith("김건 팀장님")
