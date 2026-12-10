@@ -2150,8 +2150,9 @@ function scrAir() {
   } else {
     const past = pastLoad(), cur = S.talk && S.talk.log.some(m => m.u) ? [{ t0: S.talk.t0, title: S.talk.log.find(m => m.u).u, n: S.talk.log.length, cur: true }] : [];
     const list = cur.concat(past.filter(p => !cur.length || p.t0 !== cur[0].t0));
-    main = `${homeAcct()}
-  <div class="klive"><b>라이브 대화</b><p>${liveTalk() ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${liveTalk() ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<span class="kbtns2"><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button><button class="kbtn w" data-act="talktype">${ki('kb')} 입력</button></span>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>
+    const liveCard = `<div class="klive"><b>라이브 대화</b><p>${liveTalk() ? '키바와 대화 중이에요' : '키바에게 말로 물어보세요'}</p>${liveTalk() ? `<button class="kbtn" data-go="talk">${ki('audio')} 대화로 돌아가기</button>` : `<span class="kbtns2"><button class="kbtn" data-act="talknow">${ki('mic')} 말하기</button><button class="kbtn w" data-act="talktype">${ki('kb')} 입력</button></span>`}<img src="kiba-wave.png" alt="키바" width="108" height="108" class="${S.speaking ? 'bob' : ''}"></div>`;
+    // 크고 간편한 화면: 서비스의 중심인 '라이브 대화'를 맨 위에 (화면을 키워도 첫 화면에 보이게, 12/10)
+    main = `${S.set.calm ? liveCard + homeAcct() : homeAcct() + liveCard}
   ${homeToday()}
   <div class="ksec kpast">지난 대화${list.length > 4 ? '<button data-go="air" data-ktab="talk">모두 보기</button>' : ''}</div>
   ${list.length ? `<div class="card klist">${list.slice(0, 4).map(p => `<button class="kli" data-thread="${p.cur ? 'cur' : p.t0}"><span class="kchip s">${ki(p.cur ? 'mic' : pastIcon(p.title))}</span><span class="tx"><b>${esc(p.title)}</b><small>${p.cur ? '지금 대화 중' : esc(when(p.t0))} · ${p.n}개 메시지</small></span>${ki('cr')}</button>`).join('')}</div>` : `<p class="kempty">아직 대화가 없어요. “삼성전자 왜 떨어졌어?”처럼 말로 물어보세요.</p>`}`;
@@ -2318,7 +2319,7 @@ function scrSetup() {
   </div>
   ${NATIVE ? `<div class="card klist">${link('mic', '“키바야” 목소리 녹음', '내 목소리로 녹음하면 더 잘 알아들어요', 'data-act="ssub" data-sub="wake"')}</div>` : ''}
   <div class="ksec">화면</div>
-  <button class="card ksenior${S.set.calm ? ' on' : ''}" data-act="calm" aria-pressed="${!!S.set.calm}"><span class="kstx"><b>크고 간편한 화면</b><small>화면 전체를 크게, 흐린 글씨는 진하게, 꼭 필요한 정보만 보여요. 목소리는 조금 천천히 말해요.</small></span><span class="kssw">${S.set.calm ? '켜짐' : '꺼짐'}</span></button>
+  <button class="card ksenior${S.set.calm ? ' on' : ''}" data-act="calm" aria-pressed="${!!S.set.calm}"><span class="kstx"><b>크고 간편한 화면</b><small>글씨와 버튼을 크게, 핵심 숫자만 보여 드려요.</small></span><span class="kssw">${S.set.calm ? '켜짐' : '꺼짐'}</span></button>
   <div class="ksec">답 듣기</div>
   <div class="card">${row('목소리', '', voiceSel)}<div class="row"><span>속도 <b id="ratev">${S.set.rate.toFixed(2)}배</b></span><input type="range" id="rate" min="0.8" max="1.5" step="0.05" value="${S.set.rate}" aria-label="말하기 속도"></div><button class="btn g" style="width:100%;margin-top:6px" data-act="preview">미리 듣기</button></div>
   <div class="card">${row('글자로 물으면 소리 없이 답하기', '화면으로만 답하고, ‘소리로 듣기’를 누르면 읽어 줘요', tg(S.set.quietType !== false, 'opt', 'quietType'))}${NATIVE ? row('아이폰 무음 모드 따르기', (S.silent ? '지금 무음 모드예요 · ' : '') + '무음 모드면 키바도 소리 없이 글자로만 보여 줘요', tg(S.set.followSilent !== false, 'opt', 'followSilent')) : ''}</div>
