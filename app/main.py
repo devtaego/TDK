@@ -18,6 +18,7 @@ from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 import logging as _logging
+import time as _time
 import re as _re
 
 # 로그에 API 키가 남지 않게: 외부 호출 주소의 키 값(api_key=…, crtfc_key=… 등)은 가림 (팀 backend 브랜치의 키 노출 수정과 같은 목적)
@@ -148,8 +149,12 @@ def ui_version() -> str:
 @app.middleware("http")
 async def _no_cache_ui(request: Request, call_next):
     """화면 HTML·sw.js는 매번 서버에 확인 (아이폰 웹뷰가 예전 화면을 붙잡지 않게)."""
+    t0 = _time.monotonic()
     resp = await call_next(request)
     path = request.url.path
+    ms = int((_time.monotonic() - t0) * 1000)
+    if ms >= 800 and path.startswith("/v1/") and path not in ("/v1/stream", "/v1/chat", "/v1/tts", "/v1/stt/ask"):  # 느린 화면 요청 찾기 (12/10 '너무 느려')
+        _logging.getLogger("kiba.timing").warning("slow %s %dms", path, ms)
     if path.startswith("/app/") and (path.endswith("/") or path.endswith(".html") or path.endswith("sw.js")):
         resp.headers["Cache-Control"] = "no-cache"
     return resp

@@ -55,3 +55,18 @@ async def one_line(name: str, title: str, desc: str, key: str = "", timeout: flo
         return None
     _cache[k] = out
     return out
+
+
+_pending: dict[str, asyncio.Task] = {}
+
+
+def cached_or_start(name: str, title: str, desc: str, key: str = "") -> str | None:
+    """이미 만든 요약이면 바로 돌려주고, 없으면 뒤에서 만들기 시작하고 None (브리핑 응답을 붙잡지 않게)."""
+    k = key or title
+    if k in _cache:
+        return _cache[k]
+    if k not in _pending and settings.llm_enabled and desc:
+        t = asyncio.ensure_future(one_line(name, title, desc, k, timeout=8))
+        _pending[k] = t
+        t.add_done_callback(lambda _t: _pending.pop(k, None))
+    return None

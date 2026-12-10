@@ -462,8 +462,9 @@ async def build_briefing(user_id: str, slot: Slot | None = None, mark: bool = Tr
     # 뉴스: 제목 대신 '무슨 내용인지' 한 줄 (LLM, 3.5초·하루 상한 안에서만. 안 되면 제목 문장 그대로)
     nws = [i for i in items if i.kind == "news" and i.data.get("desc")]
     if nws:
-        from .news_sum import one_line
-        sums = await asyncio.gather(*(one_line(i.data["name"], i.data["title"], i.data["desc"], i.data.get("url") or i.key) for i in nws))
+        from .news_sum import cached_or_start
+        # 브리핑을 기다리게 하지 않음: 이미 만든 요약만 쓰고, 없으면 뒤에서 만들어 두고 이번엔 제목 문장 (12/10 '너무 느려')
+        sums = [cached_or_start(i.data["name"], i.data["title"], i.data["desc"], i.data.get("url") or i.key) for i in nws]
         for i, sm in zip(nws, sums):
             if sm:
                 i.speech = f"{i.data['name']} 소식이에요. {sm}"

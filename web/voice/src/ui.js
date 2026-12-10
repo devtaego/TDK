@@ -421,8 +421,10 @@ function askToken() {
 }
 async function apiFetch(url, opt) {
   const hd = () => Object.assign(apiH(), (opt && opt.headers) || {});
+  const t0 = Date.now();
   let r = await fetch(url, Object.assign({}, opt, { headers: hd() }));
   if (r.status === 401 && askToken()) r = await fetch(url, Object.assign({}, opt, { headers: hd() }));
+  const ms = Date.now() - t0; if (ms > 1500 && !/\/v1\/(chat|tts|stt|diag)/.test(url)) diag('slow api ' + String(url).split('?')[0] + ' ' + ms + 'ms');  // 폰에서 본 느린 요청 (네트워크 포함, 12/10)
   return r;
 }
 // 기기별 id: 모든 폰이 같은 데모 계정을 써도 대화 횟수 제한은 기기마다 따로
@@ -491,7 +493,8 @@ function audioUnlock() {
 /* 앱(NATIVE): 손으로 누르는 중이거나 방금(1.2초 안) 누른 뒤엔 마이크를 켜지 않고 잠깐 미룸.
    앱을 열거나 키바 화면에 들어온 직후 0.3~1초 뒤 마이크가 켜지면서(아이폰 오디오 전환) 그때 누른 홈·브리핑·설정 탭이 씹혔음 (12/10 맥 로그: 'app bg false' 0.5~2초 뒤 'ns state listening') */
 const PTR_T = { down: false, at: 0 };
-document.addEventListener('pointerdown', () => { PTR_T.down = true; PTR_T.at = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('pointerdown', e => { PTR_T.down = true; PTR_T.at = Date.now(); const t = e.target.closest && e.target.closest('.ktabs button,[data-ktab]'); if (t) diag('tap down ' + (t.dataset.ktab || t.dataset.go || '') + ' scr=' + S.screen + '/' + (S.ktab || '')); }, { capture: true, passive: true });
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.ktabs button,[data-ktab]'); if (t) diag('tap click ' + (t.dataset.ktab || t.dataset.go || '')); }, { capture: true, passive: true });  // 탭 씹힘 진단 (12/10): down만 있고 click이 없으면 누른 사이 화면이 바뀐 것
 ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => { PTR_T.down = false; PTR_T.at = Date.now(); }, { capture: true, passive: true }));
 function standbyOn() { if ((IOS || NATIVE) && (!micOk() || !/^(air|talk|call|setup)$/.test(S.screen))) return;
   if (NATIVE && (PTR_T.down || Date.now() - PTR_T.at < 1200)) { clearTimeout(standbyOn.t); standbyOn.t = setTimeout(standbyOn, PTR_T.down ? 400 : 1250 - (Date.now() - PTR_T.at)); return; } if (!S.contOn && !S.wakeOn && S.set.voiceBarge && S.sound && (SR || DICT) && S.screen !== 'order' && document.visibilityState !== 'hidden') contStart(); }
@@ -3041,7 +3044,8 @@ function useSnap(raw, save) {
   if (save) { try { localStorage.setItem('kiba-snap', JSON.stringify(o)); } catch (e) { } }
   render();
 }
-function render() { document.documentElement.classList.toggle('easy', isEasy()); document.documentElement.classList.toggle('scr-order', S.screen === 'order'); document.documentElement.classList.toggle('scr-talk', S.screen === 'talk'); renderPhone(); renderWatch(); renderDay(); renderRank(); renderEng(); snapStatus(); }
+function render() { const t0 = performance.now(); render0(); const ms = performance.now() - t0; if (ms > 120) diag('slow render ' + Math.round(ms) + 'ms ' + S.screen + '/' + (S.ktab || '')); }
+function render0() { document.documentElement.classList.toggle('easy', isEasy()); document.documentElement.classList.toggle('scr-order', S.screen === 'order'); document.documentElement.classList.toggle('scr-talk', S.screen === 'talk'); renderPhone(); renderWatch(); renderDay(); renderRank(); renderEng(); snapStatus(); }
 
 // ---------- 이벤트
 // 대화 화면에서 글을 읽는 동작이 있으면 자동 다시 듣기를 멈춤
