@@ -2197,7 +2197,8 @@ function listenSet(on, say) {
 }
 // 아이폰 앱이 화면 잠금·다른 앱으로 갈 때 알려 줌(앱 8판): 웹의 visibilitychange가 안 오는 경우까지 확실히 마이크를 놓음
 // '키바야' 준비 알림 (12/10 사용자: 준비될 때까지 알려 주는 장치, 아주 간단하게): 호출어 모델 올라옴 + 마이크 듣는 중 + 서버 연결이 다 맞는 순간 한 번만 글자로. 소리·진동 없음. 앱이 앞으로 돌아올 때마다 다시
-function readyCheck() { if (!NATIVE || S.readyShown || !S.mwOk || !S.nsOn || !API.on || !(S.wakeOn || S.contOn) || S.screen === 'order') return; S.readyShown = true; diag('ready shown'); kToast('“키바야” 준비됐어요'); }
+// 12/10 23:30 사용자: '가장 잘 알아들을 때' 알리기 → 모델·마이크·서버에 더해 키바가 말하지 않고, 오디오 전환(mode) 뒤 1.5초·듣기 시작 뒤 1초 지나 안정됐을 때만. 아니면 0.4초마다 다시 봄
+function readyCheck() { if (!NATIVE || S.readyShown || !S.mwOk || !S.nsOn || !API.on || !(S.wakeOn || S.contOn) || S.screen === 'order') return; const now = Date.now(), wait = whTalking() || S.listening || now - (S.modeAt || 0) < 1500 || now - (S.nsOnAt || 0) < 1000; if (wait) { clearTimeout(readyCheck.t); readyCheck.t = setTimeout(readyCheck, 400); return; } S.readyShown = true; diag('ready shown'); kToast('“키바야” 준비됐어요'); }
 window.kibaBg = bg => {
   diag('app bg ' + bg); if (bg) S.readyShown = false;
   // 백그라운드로 가는 순간 호출어 모델 준비가 실패함(iOS는 백그라운드에서 GPU 못 씀, 12/9 7번). 앞으로 돌아오면 바로 다시 받음
@@ -3020,7 +3021,7 @@ function nativeDict() {
       if (o.error === 'sr_denied') { window.KIBA_SR = 'denied'; window.kibaMic(window.KIBA_MIC); if (/^(air|talk|call|setup)$/.test(S.screen)) { S.micGuide = 'deny'; render(); } }  // 음성 인식 거절: 키바를 못 쓰고 설정으로 안내
       return;
     }
-    if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; S.nsOn = on; if (on) setTimeout(readyCheck, 300); if (on && S.mwOk === undefined && !S.mwAsk && NSTT) { S.mwAsk = true; setTimeout(() => { if (S.mwOk === undefined) { try { diag('ns wake model ask'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } } }, 4000); }  /* 앱이 웹보다 먼저 모델을 올려 'model ok'를 놓쳤으면 한 번 다시 받아서 준비 알림을 띄움 */ if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
+    if (o.type === 'state') { diag('ns state ' + o.state + (o.reason ? ' ' + o.reason : '')); on = o.state === 'listening'; if (on && !S.nsOn) S.nsOnAt = Date.now(); S.nsOn = on; if (on) setTimeout(readyCheck, 300); if (on && S.mwOk === undefined && !S.mwAsk && NSTT) { S.mwAsk = true; setTimeout(() => { if (S.mwOk === undefined) { try { diag('ns wake model ask'); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } } }, 4000); }  /* 앱이 웹보다 먼저 모델을 올려 'model ok'를 놓쳤으면 한 번 다시 받아서 준비 알림을 띄움 */ if (on && pend) { pend.res(); pend = null; } emit('s', { state: o.state, reason: o.reason }); return; }
     if (!on) return;
     if (S.wrec) { if (o.type === 'final') wrecTake(o); else if (o.type === 'partial') { S.wrec.heard = o.text; renderPhone(); } return; }  // 설정 › 호출어 녹음 중: 명령으로 처리하지 않음
     if (o.type === 'wake') { modelWake(+o.conf || 0); return; }
