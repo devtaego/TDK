@@ -34,3 +34,20 @@ def test_long_lived_failure_cached_longer():
     assert d["hist:TESTFAIL"][0] - d["quote:TESTFAIL"][0] > 60  # 일봉 실패는 2분, 시세 실패는 10초
     market.cache.drop("hist:TESTFAIL")
     market.cache.drop("quote:TESTFAIL")
+
+
+def test_cached_same_key_fetches_once():
+    """같은 키를 동시에 찾으면 키움에는 한 번만 묻는다 (대기열이 꽉 차지 않게)."""
+    calls = []
+
+    async def real():
+        calls.append(1)
+        await asyncio.sleep(0.05)
+        return [1]
+
+    async def run():
+        key = f"test:inflight:{id(calls)}"
+        return await asyncio.gather(*[market._cached(key, 60, real, []) for _ in range(8)])
+
+    res = asyncio.run(run())
+    assert calls == [1] and all(r == [1] for r in res)

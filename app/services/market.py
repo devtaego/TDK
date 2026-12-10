@@ -409,6 +409,19 @@ class MarketService:
                             pass
                     bg[key] = asyncio.create_task(refresh())
                 return good[1]
+        if real is None:
+            return empty
+        # 같은 값을 동시에 여러 곳에서 찾을 때(브리핑이 종목마다 지수를 찾는 등) 키움에 한 번만 묻고 결과를 나눠 씀.
+        # 예전엔 캐시가 비어 있으면 동시에 들어온 수만큼 줄을 서서 키움 대기열이 꽉 찼음 (12/10 로그: ka20001 대기 초과)
+        fl = self.__dict__.setdefault("_inflight", {})
+        t = fl.get(key)
+        if t is None or t.done():
+            t = asyncio.ensure_future(self._fetch(key, ttl, real, empty))
+            fl[key] = t
+            t.add_done_callback(lambda _t, k=key: fl.pop(k, None) if fl.get(k) is _t else None)
+        return await asyncio.shield(t)
+
+    async def _fetch(self, key: str, ttl: float, real, empty):
         value, failed = None, False
         if real is not None:
             try:
