@@ -2015,9 +2015,11 @@ function briefHero(slot, n) {
 }
 const KICON = { overseas: 'globe', market: 'chart', impact: 'pie', summary: 'pie', anomaly: 'chart', disclosure: 'grid', news: 'dots', macro: 'chart', schedule: 'bell', weekly: 'bell', watch: 'star' };
 /* 브리핑 탭 소식: 같은 꼬리표끼리 카드 하나로 묶고, 카드 머리에 아이콘·꼬리표, 줄을 누르면 그 줄만 듣기 */
+// 뉴스·공시 원문 보기 (12/10): 서버 브리핑 항목의 data.url. 아이폰 앱에선 링크를 누르면 Safari로 열림(앱 왼쪽 위 '◀ KIBA'로 돌아옴)
+const srcLink = it => { const u = it && it.data && it.data.url; if (!u || !/^https?:\/\//.test(u) || !/^(news|disclosure)$/.test(it.kind)) return ''; return `<a class="ksrcl" href="${esc(u)}"${NATIVE ? '' : ' target="_blank"'} rel="noopener noreferrer">${it.kind === 'disclosure' ? '공시 원문 보기' : '뉴스 원문 보기'} ${ki('cr', 13)}</a>`; };
 function briefGroups(items) {
   const gs = []; items.forEach((it, i) => { const tg = it.tag || KTAG[it.kind] || '소식', g = gs[gs.length - 1]; if (g && g.tg === tg) g.rows.push([it, i]); else gs.push({ tg, kind: it.kind, rows: [[it, i]] }); });
-  return gs.map(g => { const rows = g.rows.map(([it, i]) => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); const sp = String(it.speech || ''), more = sp.startsWith(String(it.title || '')) ? sp.slice(String(it.title || '').length).trim() : (sp && !sp.includes(ti) ? sp : ''); return ti.trim() ? `<button class="kbr" data-pv="brief:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}${more ? `<small>${esc(more)}</small>` : ''}</span><span class="pl">${ki('play', 14)}</span></button>` : ''; }).join('');
+  return gs.map(g => { const rows = g.rows.map(([it, i]) => { const ti = String(it.title || '').replace(/^\s*\[[^\]]{1,8}\]\s*/, '').replace(/눈여겨볼 종목부터 말씀드릴게요\.?\s*/, '').replace(/^(이어서|마지막으로|그리고|다음으로),?\s*/, ''); const sp = String(it.speech || ''), more = sp.startsWith(String(it.title || '')) ? sp.slice(String(it.title || '').length).trim() : (sp && !sp.includes(ti) ? sp : ''); return ti.trim() ? `<button class="kbr" data-pv="brief:${i}" aria-label="${esc(ti)} 듣기"><span class="t">${emNum(ti)}${more ? `<small>${esc(more)}</small>` : ''}</span><span class="pl">${ki('play', 14)}</span></button>${srcLink(it)}` : ''; }).join('');
     return rows ? `<section class="card kbg"><div class="kbgh"><span class="ic">${ki(KICON[g.kind] || 'dots', 15)}</span><b>${esc(g.tg)}</b></div>${rows}</section>` : ''; }).join('');
 }
 /* 브리핑 탭 맨 위 요약 두세 문장: 홈 계좌 카드와 같은 값 */
