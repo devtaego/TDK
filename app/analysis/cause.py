@@ -65,8 +65,7 @@ def _clean(title: str) -> str:
 
 def _label(d: NewsItem) -> str:
     """측정 유형이면 그 이름("잠정 실적"), 아니면 공시 제목."""
-    lm = importance.local_measured(d.title)
-    return dr.SPOKEN.get(d.reaction_type) or (lm[0] if lm else _clean(d.title))
+    return dr.SPOKEN.get(d.reaction_type or dr.event_type(d.title) or "") or _clean(d.title)
 
 
 def posted(item: NewsItem) -> datetime | None:

@@ -274,17 +274,18 @@ def test_anomaly_alert_carries_related_news(monkeypatch):
     assert "엔비디아 수주 소식에 급등" in a.speech and "상승 마감" not in a.speech
 
 
-def test_convertible_bond_is_measured_strong_but_others_stay_below_alert():
-    """12-10 자체 측정: 전환사채 발행만 배당(같은 방법 상한 1.40)보다 확실히 커서 strong. 교환사채·시설투자는 0.5 그대로,
-    분할·최대주주변경은 원래대로 회사 상태 사건 1.0."""
-    def score(title):
-        return importance.base_score(NewsItem(code="000660", source="disclosure", title=title, reaction_basis="unmeasured"))
-    assert score("주요사항보고서(전환사채권발행결정)") == 0.754
-    assert score("주요사항보고서(교환사채권발행결정)") == 0.5
-    assert score("신규시설투자등") == 0.5
-    assert score("주요사항보고서(회사분할결정)") == 1.0 and score("최대주주변경") == 1.0
-    d = NewsItem(code="000660", source="disclosure", title="주요사항보고서(전환사채권발행결정)")
-    assert cause._label(d) == "전환사채 발행"
+def test_new_measured_disclosure_types_follow_team_cells():
+    """12-10 데이터팀 측정 추가 (disclosure-v2, 위약 T-10 대비): 전환사채 1.51 (1.37~1.66) strong,
+    신규시설투자 1.30 (1.05~1.61) weak, 신주인수권부사채 1.34 (0.81~2.21) none. 분할·최대주주변경은 그대로 1.0."""
+    assert dr.event_type("주요사항보고서(전환사채권발행결정)") == "전환사채발행"
+    assert dr.event_type("주요사항보고서(신주인수권부사채권발행결정)") == "신주인수권부사채발행"
+    assert dr.event_type("신규시설투자등") == "신규시설투자"
+    assert [dr.level_of(1.510, 1.372), dr.level_of(1.296, 1.046), dr.level_of(1.335, 0.806)] == ["strong", "weak", "none"]
+    cb = NewsItem(code="000660", source="disclosure", title="주요사항보고서(전환사채권발행결정)",
+                  reaction_level="strong", typical=1.51, reaction_type="전환사채발행", reaction_basis="cell")
+    assert importance.base_score(cb) == 0.751 and cause._label(cb) == "전환사채 발행"
+    split = NewsItem(code="000660", source="disclosure", title="주요사항보고서(회사분할결정)", reaction_basis="unmeasured")
+    assert importance.base_score(split) == 1.0
 
 
 def test_related_news_skips_articles_without_a_reason():
