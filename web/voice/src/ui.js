@@ -563,14 +563,30 @@ window.kibaSilent = v => {
   if (!v) { S.silentHits = 0; S.silent = false; }
   else {
     if (!(window.KIBA_APPV >= 10) && (S.wakeOn || S.contOn || S.listening || S.awake)) { if (!S.silent) diag('silent skip mic'); return; }
-    if (S.speaking || (S.talk && S.talk.playing) || Date.now() - (S.spokeAt || 0) < 2000) { if (!S.silent) diag('silent skip tts'); return; }  // 키바 소리가 나는 중·직후 2초도 시스템 사운드가 바로 끝나 '무음'으로 잘못 나옴 (12/9 기록 6:1)
+    const gated = Date.now() - (say._chkAt || 0) < 1000;  // silentGate가 말하기 직전에 물은 확인: 아직 소리가 안 나는 때라 믿을 수 있음
+    if (!gated && (S.speaking || (S.talk && S.talk.playing) || Date.now() - (S.spokeAt || 0) < 2000)) { if (!S.silent) diag('silent skip tts'); return; }  // 키바 소리가 나는 중·직후 2초도 시스템 사운드가 바로 끝나 '무음'으로 잘못 나옴 (12/9 기록 6:1)
     S.silentHits = (S.silentHits || 0) + 1; if (S.silentHits >= 2 || was == null) S.silent = true;
   }
   if (was !== S.silent) { diag('silent ' + S.silent); renderPhone(); }
 };
 const silentNow = () => !!S.silent && S.set.followSilent !== false;
 const workNow = () => S.set.workQuiet && (API.on ? inWork(nowHM()) : inWork(S.clock.time));
+// 아이폰 무음 스위치 정리 (12/10). 판정 방식(무음 시스템 사운드가 바로 끝나면 무음)의 한계:
+//  - '무음 아님'(0.3초 재생됨)은 믿을 수 있음 → 한 번이면 바로 소리로 돌아감
+//  - '무음'은 키바 소리가 나는 중·직후엔 틀리게 나옴 → 그때 온 '무음'은 버림, 아닐 때 두 번 연속이면 무음으로
+// 그래서 새로 말을 시작하기 직전(직전 3초 동안 말하지 않았을 때)에 확인을 먼저 하고 읽음:
+//  - 켬 → 다음 말부터 글자로 (무음 답은 0.1초 안에 옴, 0.28초 기다림)
+//  - 끔 → 다음 말부터 소리로 (무음 아님 답은 0.3초 뒤에 와서, 무음 상태였으면 0.45초 기다림)
+//  - 말하는 도중에 켜면 그 말은 끝까지 읽음 (도중엔 판정이 틀려서), 다음 말부터 적용
+// 대상: '내 계좌 소리로 듣기'·브리핑 듣기·대답 등 모든 말하기 (예전엔 10초마다 확인만 해서 20~30초 늦던 것). 그 사이 멈춤(hush)이 오면 읽지 않음
+function silentGate(text, done) {
+  if (!NATIVE || !(window.KIBA_APPV >= 10) || S.set.followSilent === false || window.KIBA_MIC !== 'granted' || S.speaking) return false;
+  if (Date.now() - (S.spokeAt || 0) < 3000 || Date.now() - (say._chkAt || 0) < 2000) return false;
+  say._chkAt = Date.now(); const my = tok, wait = S.silent ? 450 : 280; silentCheckNow();
+  setTimeout(() => { if (my === tok) say(text, done); }, wait); return true;
+}
 function say(text, done) {
+  if (silentGate(text, done)) return;
   if (silentNow()) { const T = S.talk, br = T && T.playing && T.segs && T.segs.length; diag('tts silent'); if (!br || !T.i) tick(); if (!S.silentToast) { S.silentToast = 1; kToast('무음 모드라 소리 없이 글자로 보여 드려요'); } setTimeout(() => done && done(), br ? Math.min(9000, 800 + clean(String(text || '')).length * 110) : 0); return; }  // 브리핑은 읽을 시간만큼 기다렸다 다음 항목
   if (S.typedQuiet && S.set.quietType !== false) { setTimeout(() => done && done(), 0); return; }  // 글자로 물었을 때: 화면으로만 답함 (카드의 '듣기'로 읽기)
   if (S.listening || S.awake) diag('tts while listening');  // 듣는 중 키바가 말을 시작한 경우 (끊기가 막히던 상태) 추적용
