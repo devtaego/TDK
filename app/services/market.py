@@ -618,6 +618,11 @@ class MarketService:
             except Exception:
                 pass
 
+    async def cash(self) -> dict:
+        """예수금·D+2·주문 가능 금액 (원). 키 없거나 실패하면 빈 dict."""
+        real = self.kiwoom.cash if self.kiwoom else None
+        return await self._cached("cash", 10, real, {}) or {}
+
     async def quote(self, code: str) -> Quote | None:
         if is_us(code):
             iq = await self.us_quote(code)

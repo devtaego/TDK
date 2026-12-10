@@ -299,6 +299,23 @@ def _term_answer(message: str, mode: Mode) -> str | None:
     return None
 
 
+# 현금 질문: "예수금 얼마야", "주문 가능 금액", "현금 얼마 있어", "잔액 알려줘" ('현금흐름'은 용어라 뺌)
+CASH_Q = re.compile(r"예수금|주문\s?가능\s?(금액|현금|돈)|현금(?!\s?흐름)|잔액|살\s?수\s?있는\s?돈")
+
+
+def cash_line(c: dict) -> str:
+    """키움 예수금 조회값을 듣기 좋은 한두 문장으로 (숫자는 speech.krw)."""
+    parts = []
+    if "cash" in c:
+        parts.append(f"예수금은 {krw(c['cash'])}")
+    if "orderable" in c:
+        parts.append(f"주문 가능 금액은 {krw(c['orderable'])}")
+    msg = "지금 " + ", ".join(parts) + "이에요."
+    if "d2" in c and "cash" in c and abs(c["d2"] - c["cash"]) >= 1:
+        msg += f" 결제가 끝나는 이틀 뒤 기준으로는 {krw(c['d2'])}이에요."
+    return msg
+
+
 async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
     t0 = message.replace(" ", "")
     if re.search(r"목표가|목표주가|적정주가|적정가|얼마까지\s?(오를|갈|떨어)", t0):
@@ -382,8 +399,11 @@ async def rule_based(message: str, mode: Mode) -> tuple[str, list[str]]:
         return "관심 종목이에요. " + " ".join(f"{josa(q.name, '은는')} {krw(q.price)}, {move(q.change_rate)}." for q in qs[:4]), ["get_quote"]
     if re.search(r"(실적|배당|주총|주주총회|어닝).{0,8}(언제|일정|며칠|날짜)", message):
         return "회사별 실적·배당 날짜는 아직 키바가 불러오지 않아요. 영웅문 종목 화면에서 확인해 주세요. 경제 발표 일정은 '이번 주 일정 알려줘'라고 물어보시면 돼요.", ["get_schedule"]
-    if re.search(r"예수금|주문\s?가능\s?금액|현금\s?(얼마|잔고)", message):
-        return "예수금과 주문 가능 금액은 아직 키바가 불러오지 않아요. 영웅문 계좌 화면에서 확인해 주세요.", []
+    if CASH_Q.search(message) and not code:
+        c = await market.cash()
+        if "cash" not in c and "orderable" not in c:
+            return "예수금은 지금 불러오지 못했어요. 영웅문 계좌 화면에서 확인해 주세요.", ["get_cash"]
+        return cash_line(c), ["get_cash"]
     if code and re.search(r"시가총액|시총|per|pbr|52주|거래량|배당률", message.lower()) and not _TERM_Q.search(message):
         q = await market.quote(code)
         name = q.name if q else market.name_of(code)

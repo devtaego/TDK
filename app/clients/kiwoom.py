@@ -270,6 +270,17 @@ class KiwoomClient:
         d = await self._post("/api/dostk/acnt", "ka00001", {})
         return str(d.get("acctNo") or "").strip()
 
+    async def cash(self) -> dict:
+        """예수금: kt00001 예수금상세현황요청, POST /api/dostk/acnt (qry_tp 3 = 추정조회).
+        응답 entr(예수금), d2_entra(D+2 추정예수금), ord_alow_amt(주문가능금액). 필드가 하나도 없으면 빈 dict."""
+        d = await self._post("/api/dostk/acnt", "kt00001", {"qry_tp": "3"})
+        out = {}
+        for key, names in (("cash", ("entr",)), ("d2", ("d2_entra",)), ("orderable", ("ord_alow_amt",))):
+            v = next((d.get(n) for n in names if str(d.get(n) or "").strip() != ""), None)
+            if v is not None:
+                out[key] = abs(_num(v))
+        return out
+
     async def balance(self) -> list[Holding]:
         d = await self._post("/api/dostk/acnt", "kt00018", {"qry_tp": "1", "dmst_stex_tp": "KRX"})
         rows = d.get("acnt_evlt_remn_indv_tot", []) or []
