@@ -2335,7 +2335,12 @@ window.kibaSilent = v => {
     if (!(window.KIBA_APPV >= 10) && (S.wakeOn || S.contOn || S.listening || S.awake)) { if (!S.silent) diag('silent skip mic'); return; }
     const gated = Date.now() - (say._chkAt || 0) < 1000;  // silentGate가 말하기 직전에 물은 확인: 아직 소리가 안 나는 때라 믿을 수 있음
     if (!gated && (S.speaking || (S.talk && S.talk.playing) || Date.now() - (S.spokeAt || 0) < 2000)) { if (!S.silent) diag('silent skip tts'); return; }  // 키바 소리가 나는 중·직후 2초도 시스템 사운드가 바로 끝나 '무음'으로 잘못 나옴 (12/9 기록 6:1)
+    // 12/10 18:38 테슬라 답이 소리 없이 글자로만: 마이크→재생 오디오 세션 전환('ns mode') 0.09초 뒤 온 '무음'을 믿음 → 전환 뒤 0.8초 안의 '무음'은 버림
+    if (Date.now() - (S.modeAt || 0) < 800) { diag('silent skip mode'); return; }
+    if (Date.now() - (S.silentHitAt || 0) > 5000) S.silentHits = 0;  // 오래전 한 번과 지금 한 번을 '두 번 연속'으로 치지 않음
+    S.silentHitAt = Date.now();
     S.silentHits = (S.silentHits || 0) + 1; if (S.silentHits >= 2 || was == null) S.silent = true;
+    else if (gated) setTimeout(silentCheckNow, 300);  // 한 번만 '무음'이면 0.3초 뒤 다시 물어 두 번 다 무음일 때만 글자로
   }
   if (was !== S.silent) { diag('silent ' + S.silent); renderPhone(); }
 };
@@ -2907,6 +2912,7 @@ function nativeDict() {
     if (o.type === 'log') {
       diag('ns ' + o.text);
       // 호출어 모델을 못 올림(12/9 18:31 맥 저장 공간이 꽉 찼을 때 등): 30초 뒤 다시 받아 올림, 최대 5번
+      if (/^mode /.test(o.text)) S.modeAt = Date.now();  // 오디오 세션 전환: 직후 무음 판정은 틀림
       if (/wake model fail/.test(o.text)) S.mwFail = true;
       if (/wake model ok/.test(o.text)) { S.mwFail = false; S.mwRetry = 0; }
       if (/wake model fail/.test(o.text) && (S.mwRetry || 0) < 5) { S.mwRetry = (S.mwRetry || 0) + 1; setTimeout(() => { try { diag('ns wake model retry ' + S.mwRetry); NSTT.postMessage({ cmd: 'wake' }); } catch (e) { } }, 30000); }
@@ -4631,10 +4637,41 @@ async function oSend() {
     if (r.status === 403 && /비밀번호/.test(await r.clone().text())) { OTOK.t = ''; if (S.order === o) oAuth(oSend); return; }
     const j = await r.json().catch(() => ({}));
     if (S.order !== o) return;
-    if (r.ok) { o.ordNo = j.ord_no; o.msg = j.msg || '주문이 접수됐어요'; o.sheet = 'done'; setTimeout(() => { API.pfAt = 0; livePoll(); }, 1500); }
+    if (r.ok) { o.ordNo = j.ord_no; o.msg = j.msg || '주문이 접수됐어요'; o.sheet = 'done'; o.sent = { qty: o.qty, side: o.side, price: o.type === 'market' ? 0 : o.price, q0: oHeld(o.code) }; o.fill = 'wait'; const st = A.find(o.code); const line = `${st ? st.name : ''} ${o.qty}주 ${o.side === 'sell' ? '매도' : '매수'} 주문이 접수됐어요. 체결되면 알려 드릴게요.`; o.say = line; if (S.sound) say(line); oFillCheck(o, 0); }
     else { o.msg = (j && j.detail) || ('주문 실패 ' + r.status); if (/장\s?종료|장마감|장 마감/.test(o.msg)) o.msg = '지금은 장이 끝나 주문을 받지 않아요. 평일 9시부터 오후 3시 30분까지 주문할 수 있어요. (' + o.msg + ')'; o.sheet = 'fail'; }
   } catch (e) { if (S.order === o) { o.msg = '서버에 연결하지 못했어요'; o.sheet = 'fail'; } }
   renderPhone();
+}
+// 주문 결과 확인 (12/10): 접수 뒤 잔고를 다시 받아 보유 수량이 바뀌었는지로 체결을 확인 (키움 잔고 kt00018, 새 조회 없이). 3초 간격 최대 5번, 버튼으로 다시 확인
+function oHeld(code) { const h = A.find(code); return h && h.qty ? +h.qty : 0; }
+function oFillCheck(o, n) {
+  if (!o.sent || o.cancelled) return;
+  o.fillBusy = true; renderPhone();
+  setTimeout(() => {
+    if (S.order !== o) return;
+    API.pfAt = 0; livePoll();
+    setTimeout(() => {
+      if (S.order !== o || o.cancelled) return;
+      const now = oHeld(o.code), d = o.sent.side === 'sell' ? o.sent.q0 - now : now - o.sent.q0, was = o.fill;
+      o.fillNow = now; o.fillBusy = false;
+      o.fill = d >= o.sent.qty ? 'all' : d > 0 ? 'part' : 'wait'; o.fillQty = Math.max(0, Math.min(d, o.sent.qty));
+      if (o.fill !== was && o.fill !== 'wait') {
+        const st = A.find(o.code), nm = st ? st.name : '';
+        const line = o.fill === 'all' ? `${nm} ${o.sent.qty}주 ${o.sent.side === 'sell' ? '매도' : '매수'}가 체결됐어요. 지금 ${now}주 갖고 계세요.` : `${nm} ${o.sent.qty}주 중 ${o.fillQty}주가 체결됐어요.`;
+        o.say = line; if (S.sound && S.screen === 'order') say(line);
+      }
+      renderPhone();
+      if (o.fill !== 'all' && n < 4) oFillCheck(o, n + 1);
+    }, 2500);
+  }, n ? 3000 : 1500);
+}
+function oFillLine(o) {
+  if (!o.sent) return '';
+  const st = A.find(o.code), nm = st ? st.name : '', sd = o.sent.side === 'sell' ? '매도' : '매수';
+  const head = `${esc(nm)} · ${sd} · ${o.sent.qty}주 · ${o.sent.price ? owon(o.sent.price) + '원' : '시장가'}`;
+  const st2 = o.fillBusy && o.fill === 'wait' ? '체결 확인 중…' : o.fill === 'all' ? `체결됐어요 · 보유 ${o.sent.q0}주 → ${o.fillNow}주` : o.fill === 'part' ? `${o.fillQty}주 체결 · 나머지는 아직 미체결` : '아직 체결 전이에요 (미체결)';
+  const col = o.fill === 'all' ? '#22c55e' : o.fill === 'part' ? '#f59e0b' : 'inherit';
+  return `<div class="ofill" style="margin:10px 0 0;padding:10px 12px;border-radius:12px;background:rgba(127,127,127,.14);text-align:left;font-size:14px;line-height:1.5"><div style="opacity:.8">${head}</div><div style="font-weight:800;color:${col}" role="status">${st2}</div>${o.fill !== 'all' && !o.fillBusy ? '<button data-act="ofill" style="margin-top:6px;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font-weight:700">체결 다시 확인</button>' : ''}</div>`;
 }
 async function oCancel() {
   const o = S.order; if (!o || !o.ordNo) return; o.sheet = 'sending'; renderPhone();
@@ -4668,7 +4705,7 @@ function scrOrder() {
   const row = (x, kind) => `<button class="obk ${kind}${o.type === 'limit' && x.p === o.price ? ' sel' : ''}${x.p === px ? ' cur' : ''}" data-oprice="${x.p}"><i style="width:${Math.round(x.v / B.max * 100)}%"></i><span class="${cls(x.p - (px / (1 + c / 100)))}">${owon(x.p)}</span><em>${owon(x.v)}</em></button>`;
   return sb() + `<div class="body od" style="gap:10px">
   <div class="hd"><button class="ywic" data-act="oback" aria-label="뒤로">‹</button><h2 style="font-size:17px;flex:1">주식주문</h2><button class="omic ${S.listening ? 'on' : ''}" data-act="mic" aria-label="${S.listening ? '말하기 끝' : '말로 수량·가격 정하기'}">${MICSVG}<span>${S.listening ? '듣는 중' : '말로 입력'}</span></button></div>
-  ${S.listening || o.heard ? `<div class="ovoice">${S.listening ? `<span class="k">듣는 중…</span> ${esc(S.interim || '')}` : `<span class="k">들은 말</span> ${esc(o.heard)}${o.say ? `<br><b>${esc(o.say)}</b>` : ''}`}</div>` : `<div class="ovoice k">${S.set.easy ? '“3주”, “18만 원에”, “팔게요로”처럼 말해도 돼요. 마지막 확인은 직접 눌러 주세요.' : '“10주”, “5주 더”, “18만 5천 원”, “한 호가 올려”, “매도로”처럼 말해도 돼요. 말로는 지정가만 정하고, 주문은 확인 버튼을 직접 눌러야 나가요.'}</div>`}
+  ${S.listening || o.heard || o.say ? `<div class="ovoice">${S.listening ? `<span class="k">듣는 중…</span> ${esc(S.interim || '')}` : o.heard ? `<span class="k">들은 말</span> ${esc(o.heard)}` : ''}${o.say ? `${S.listening || o.heard ? '<br>' : ''}<span class="k">키바</span> <b>${esc(o.say)}</b>` : ''}</div>` : `<div class="ovoice k">${S.set.easy ? '“3주”, “18만 원에”, “팔게요로”처럼 말해도 돼요. 마지막 확인은 직접 눌러 주세요.' : '“10주”, “5주 더”, “18만 5천 원”, “한 호가 올려”, “매도로”처럼 말해도 돼요. 말로는 지정가만 정하고, 주문은 확인 버튼을 직접 눌러야 나가요.'}</div>`}
   <div class="ofrom"><img src="kiba-face.png" alt="" width="22" height="22"><span>키바에서 <b>${esc(s.name)}</b>${ojosa(s.name)} 불러왔어요 · 종목 검색 없이 바로 주문</span></div>
   ${S.set.easy ? `<div class="ezo">
   <div class="ezoh"><b>${esc(s.name)}</b><span class="${cls(c)}">${owon(px)}원 (${sign(c, v => v.toFixed(2) + '%')})</span></div>
@@ -4701,8 +4738,8 @@ function scrOrder() {
   ${S.pinS ? pinSheet() : ''}
   ${o.sheet === 'sending' ? `<div class="osheet"><div class="ocard" style="text-align:center"><h3>주문을 보내는 중…</h3></div></div>` : ''}
   ${o.sheet === 'fail' ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('osheetx')}<h3>주문하지 못했어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">${esc(o.msg || '')}</p><div class="obtns"><button data-act="osheetx">주문 화면</button></div></div></div>` : ''}
-  ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('ohome')}<h3>${o.cancelled ? '주문을 취소했어요' : '주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.</p>
-    <div class="obtns">${o.cancelled || o.type === 'market' ? '<button data-act="osheetx">주문 화면</button>' : '<button data-act="ocancel">미체결 취소</button>'}<button class="obtn" style="background:var(--p-acc)" data-act="ohome">키바 홈으로</button></div></div></div>` : ''}
+  ${o.sheet === 'done' && o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('ohome')}<h3>${o.cancelled ? '주문을 취소했어요' : '주문이 접수됐어요'}</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">주문번호 <b style="color:var(--p-ink)">${esc(o.ordNo)}</b> · ${esc(o.msg || '')}<br>접수는 체결과 달라요. 체결되면 보유 종목에 반영돼요.</p>${o.cancelled ? '' : oFillLine(o)}<div style="height:12px"></div>
+    <div class="obtns">${o.cancelled || o.type === 'market' || o.fill === 'all' ? '<button data-act="osheetx">주문 화면</button>' : '<button data-act="ocancel">미체결 취소</button>'}<button class="obtn" style="background:var(--p-acc)" data-act="ohome">키바 홈으로</button></div></div></div>` : ''}
   ${o.sheet === 'done' && !o.ordNo ? `<div class="osheet"><div class="ocard" role="dialog" aria-modal="true" style="text-align:center">${oX('ohome')}<h3>주문 확인까지 끝났어요</h3><p class="k" style="margin:6px 0 14px;line-height:1.5">실제 주문은 나가지 않았어요.</p>
     <div class="obtns"><button data-act="osheetx">주문 화면</button><button class="obtn" style="background:var(--p-acc)" data-act="ohome">키바 홈으로</button></div></div></div>` : ''}
   </div>`;
@@ -5001,6 +5038,7 @@ document.addEventListener('click', e => {
   else if (a === 'talknew') { if (S.talk) endTalk(); S.thread = null; openTalk(null); S.talk.cap = '듣고 있어요. 말씀하세요.'; listen(); }
   else if (a === 'wrec') { S.note = ''; wrecStart(b.dataset.lb); }
   else if (a === 'wrecstop') wrecStop();
+  else if (a === 'ofill') { const o = S.order; if (o && o.sent) oFillCheck(o, 4); }
   else if (a === 'ssub') { S.ssub = b.dataset.sub; S.note = ''; if (S.ssub === 'wake') wrecCount(); render(); const bd = $('scr').querySelector('.body'); if (bd) bd.scrollTop = 0; }
   else if (a === 'ssubx') { S.ssub = null; S.note = ''; render(); }
   else if (a === 'watchset') { S.note = '워치 설정은 애플워치의 KIBA 앱에서 바꿀 수 있어요.'; render(); }

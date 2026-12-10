@@ -192,6 +192,9 @@ def _ko_num(m: "re.Match[str]") -> str:
     s, text, end = m.group(0), m.string, m.end()
     raw = s.replace(",", "")
     after = text[end:end + 4]
+    # 주식 '주'는 스무 주까지 우리말(열 주, 세 주), 그 위는 한자어(백삼십삼 주): 증권사 상담 말투 (12/10 사용자)
+    if raw.isdigit() and 0 < int(raw) <= 20 and re.match(r"\s?주(?!식|문|주|년|요|의|간)", after):
+        return ko_native(int(raw))
     if _NATIVE_AFTER.match(after) and raw.isdigit() and 0 < int(raw) < 100:  # 고유어로 읽는 말: 세 시, 다섯 개, 두 명, 세 번째
         return ko_native(int(raw))
     if "." in raw:
