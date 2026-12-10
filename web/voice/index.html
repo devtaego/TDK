@@ -1499,7 +1499,10 @@ html.scr-talk .kstock .kspk{display:none}
       .replace(new RegExp(B + '팔\\s?(아|어)\\s?(조|죠|주라|줘요|줘라|줘봐|버려|버리자|치워|라)?' + END, 'g'), '팔아줘')
       .replace(/(매수|매도)\s?(좀\s?)?(해\s?줘|해\s?주세요|해\s?줄래요?|해\s?봐|해라|해요|하자|할게|할께|진행|부탁|좀|해)/g, '$1해')
       .replace(/(구매|구입|매입)\s?(좀\s?)?(해\s?줘|해|하자|할게|할께)/g, '매수해')
-      .replace(/(처분|매각)\s?(좀\s?)?(해\s?줘|해|하자|할게|할께)/g, '매도해');
+      .replace(/(처분|매각)\s?(좀\s?)?(해\s?줘|해|하자|할게|할께)/g, '매도해')
+      // '두 주 구매'·'10주 매수'처럼 수량 뒤 동사 없이 끝나는 말도 주문 (12/10 '삼성전자 얼마니' → '두주 구매')
+      .replace(/((?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?주\s?(?:만\s?)?)(구매|구입|매입|매수)\s*[.!?~]*$/, '$1매수해')
+      .replace(/((?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?주\s?(?:만\s?)?)(매도|처분|매각)\s*[.!?~]*$/, '$1매도해');
     if (!/(뉴스|공시|소식|내용|요약|브리핑|일정|정보|대화)/.test(t))  // '뉴스 다 정리해 줘'는 주문이 아님
       t = t.replace(/(전부|다|전량|몽땅|싹\s?다|싹|주식|\d+\s?주|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s?주)\s?(정리|털어)\s?(해\s?줘|해|줘|버려|하자)?/g, '$1 매도해');
     if (stock && !/(뉴스|공시|소식|내용|요약|브리핑|일정|정보|대화)/.test(t))
@@ -1526,7 +1529,8 @@ html.scr-talk .kstock .kspk{display:none}
       if (/자동\s?매매/.test(t)) return { say: '자동매매는 키바가 하지 않아요. 주문은 영웅문 화면에서 직접 해 주세요.', intent: 'order' };
       // 가격 조건 주문(…되면·떨어지면·넘으면 팔아줘)은 하지 않음: 지금 거는 지정가로 채우면 생각과 다르게 바로 체결될 수 있음
       if (/(되면|떨어지면|내려가면|빠지면|오르면|올라가면|넘으면|넘어가면|도달하면|닿으면|이하면|이상이면|밑으로|아래로\s?가면|예약|감시|스톱|손절|익절)/.test(t)) return { say: '가격 조건을 걸어 두는 주문은 키바가 하지 않아요. 지금 거는 지정가나 시장가 주문만 화면에 채워 드릴 수 있어요.', intent: 'order' };
-      var oh = findStock(t) || (st.last && st.last.ref && /(그거|그 종목|이거|이 종목|주문\s?(화면|창)|호가)/.test(t) ? findStock(st.last.ref) : null);  // 종목을 말하지 않았으면 '그거 사 줘·주문 화면'일 때만 앞 종목
+      // 종목을 말하지 않았으면 '그거 사 줘·주문 화면'이나 수량만 말한 '두 주 사 줘'일 때 바로 앞 대화의 종목 (12/10: '삼성전자 얼마니?' 뒤 '두 주 구매해 줘'가 종목을 몰랐음)
+      var oh = findStock(t) || (st.last && st.last.ref && /(그거|그 종목|이거|이 종목|주문\s?(화면|창)|호가|(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?주)/.test(t) ? findStock(st.last.ref) : null);
       if (oh && !oh.us) {
         var oc = orderCmd(t, { side: /(팔|매도)/.test(t) ? 'sell' : 'buy', type: 'limit', qty: 0, price: 0, hold: oh.s.qty || 0, tick: 1 });
         var fill = oc.patch.qty > 0;
@@ -3429,6 +3433,7 @@ async function submit(text, conf) {
   T.pendingResume = false;
   favLearn(r.fixed || text, r.intent);
   if (r.act === 'brief') { startBrief(API.on ? realSlot() : S.slot); return; }  // "오늘 브리핑 해줘" → 항목별로 끊어 읽는 브리핑으로
+  if (r.q && r.ref && r.intent !== 'mode' && r.intent !== 'order') T.last = { q: r.q, ref: r.ref };  // 서버가 답해도 '방금 말한 종목'은 기억 ('삼성전자 얼마니?' 뒤 '두 주 사 줘', 12/10)
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T); S.pendQ = { text, at: Date.now(), T };

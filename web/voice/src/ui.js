@@ -1670,6 +1670,7 @@ async function submit(text, conf) {
   T.pendingResume = false;
   favLearn(r.fixed || text, r.intent);
   if (r.act === 'brief') { startBrief(API.on ? realSlot() : S.slot); return; }  // "오늘 브리핑 해줘" → 항목별로 끊어 읽는 브리핑으로
+  if (r.q && r.ref && r.intent !== 'mode' && r.intent !== 'order') T.last = { q: r.q, ref: r.ref };  // 서버가 답해도 '방금 말한 종목'은 기억 ('삼성전자 얼마니?' 뒤 '두 주 사 줘', 12/10)
   if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T); S.pendQ = { text, at: Date.now(), T };

@@ -72,3 +72,21 @@ def test_chat_safety_net_returns_order_screen_view_only(monkeypatch):
     assert not called
     r = asyncio.run(chat.handle_chat(ChatRequest(user_id="ordw", message="제주항공 사도 돼?")))
     assert not (r.view and r.view.get("kind") == "order")
+
+
+def test_quantity_only_order_uses_last_stock():
+    """'삼성전자 얼마니?' 뒤 '두 주 구매해 줘'·'두주 구매': 바로 앞 종목으로 주문 화면 (12/10)."""
+    import json
+    import subprocess
+    from pathlib import Path
+    eng = Path(__file__).resolve().parents[1] / "web" / "voice" / "src" / "engine.js"
+    js = ("const A=require(%s);const r1=A.converse('삼성전자 얼마니?',{mode:'normal'});"
+          "console.log(JSON.stringify(['두 주 구매해 줘','두주 구매','열 주 매수'].map(t=>{const r=A.converse(t,{mode:'normal',last:{q:r1.q,ref:r1.ref}});return [r.act||null,r.code||null,r.fill&&r.fill.qty]})))") % json.dumps(str(eng))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [["order", "005930", 2], ["order", "005930", 2], ["order", "005930", 10]]
+
+
+def test_quantity_bare_verb_python():
+    from app import order_intent as o
+    assert o.wants_order("두주 구매") and o.side("세 주 매도") == "sell"
+    assert not o.wants_order("사업 구매 계획")
