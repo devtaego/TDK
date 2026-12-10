@@ -2162,13 +2162,17 @@ async function apiChat(text) {
   if (!r.ok) { const e = new Error('chat ' + r.status); e.status = r.status; throw e; }
   const j = await r.json(); API.sid = j.session_id; return j;
 }
+// 설정 › '브리핑에 넣을 내용' 스위치를 서버 브리핑에도 적용 (12/10: 서버 연결 땐 가상 엔진에만 쓰여서 눌러도 그대로였음)
+const INFO_KINDS = { overseas: ['overseas'], hold: ['impact', 'anomaly'], watch: ['watch'], news: ['news', 'disclosure'], sched: ['schedule'] };
+const infoOk = it => !Object.keys(INFO_KINDS).some(k => S.set.info[k] === false && INFO_KINDS[k].includes(it && it.kind));
+try { const v = JSON.parse(localStorage.getItem('kiba-info') || 'null'); if (v && typeof v === 'object') Object.keys(INFO_KINDS).forEach(k => { if (typeof v[k] === 'boolean') S.set.info[k] = v[k]; }); } catch (e) { }
 async function apiBrief(slot) {
   const ab = new AbortController(), to = setTimeout(() => ab.abort(), 20000);
   let r; try { r = await apiFetch('/v1/briefing?user_id=' + API.user + '&slot=' + API_SLOT[slot], { signal: ab.signal }); } finally { clearTimeout(to); }
   if (!r.ok) throw new Error('briefing ' + r.status);
   const j = await r.json();
   const KL = { summary: '자산', impact: '영향', anomaly: '이상 변동', disclosure: '공시', news: '뉴스', overseas: '미국 증시', macro: '지표', schedule: '일정', weekly: '이번 주', watch: '관심' };
-  return (j.items || []).map(it => ({ k: KL[it.kind] || '소식', t: it.speech }));
+  return (j.items || []).filter(infoOk).map(it => ({ k: KL[it.kind] || '소식', t: it.speech }));
 }
 function apiMode(m) {
   fetch('/v1/users/' + API.user + '/settings', { headers: apiH() }).then(r => r.ok ? r.json() : null).then(cur => {
@@ -2177,7 +2181,7 @@ function apiMode(m) {
   }).catch(() => { });
 }
 // 화면 표시 설정은 서버에도 저장: 주소(사이트)나 기기가 바뀌어도 간편모드·끊기 설정 등이 그대로
-const UI_KEYS = ['kiba-easy', 'kiba-premode', 'kiba-wh', 'kiba-bg', 'kiba-fav'];
+const UI_KEYS = ['kiba-easy', 'kiba-premode', 'kiba-wh', 'kiba-bg', 'kiba-fav', 'kiba-info'];
 function uiRestore(ui) {
   let ch = false;
   for (const k of UI_KEYS) { if (ui[k] == null) continue; try { if (localStorage.getItem(k) == null) { localStorage.setItem(k, ui[k]); ch = true; } } catch (e) { } }
@@ -3701,7 +3705,7 @@ function pvLoad(kind) {
     .finally(() => { if (S.screen === 'air') renderPhone(); });
 }
 function pvItems(kind) {
-  if (API.on) { pvLoad(kind); const c = PV[pvKey(kind)]; return c && c.items ? c.items.filter(x => x.kind !== 'summary' || kind === 'alert') : null; }
+  if (API.on) { pvLoad(kind); const c = PV[pvKey(kind)]; return c && c.items ? c.items.filter(x => (x.kind !== 'summary' || kind === 'alert') && (kind !== 'brief' || infoOk(x))) : null; }
   if (kind === 'brief') return A.briefing(pvSlot(), opts(), {}).segs.filter(g => g.k !== '인사').slice(0, 4).map(g => ({ kind: '', tag: g.k, title: String(g.t).split(/(?<=[.?!요])\s/)[0], speech: g.t }));
   const ch = A.sinceChanges(snap(), {}).filter(x => Math.abs(x.d) >= 2).slice(0, 3);
   return ch.map(x => ({ kind: 'anomaly', title: iga(x.s.name) + (x.d > 0 ? ' 크게 올랐어요' : ' 크게 떨어졌어요'), up: x.d > 0, sub: '오늘 ' + sign(x.d, v => v.toFixed(2) + '%') + myWon(x.s.code, x.d), speech: x.s.name + ' 오늘 ' + (x.d > 0 ? '올랐어요' : '떨어졌어요') + ', ' + Math.abs(x.d).toFixed(1) + '퍼센트예요.' }));
@@ -4779,7 +4783,7 @@ document.addEventListener('click', e => {
   if (d.aleo && S.alEdit) { S.alEdit[d.aleo] = !S.alEdit[d.aleo]; render(); return; }
   if (d.act === 'alesave' && S.alEdit) { const e = S.alEdit, al = S.set.alarms[e.k]; al.t = e.t; al.days = e.days.slice(); al.call = e.call; al.snooze = e.snooze; al.on = true; S.alEdit = null; S.note = SL[e.k].label + ' 알람을 ' + e.t + '로 저장했어요.'; render(); setTimeout(() => { S.note = ''; render(); }, 2500); return; }
   if (d.alon) { S.set.alarms[d.alon].on = !S.set.alarms[d.alon].on; render(); return; }
-  if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; render(); return; }
+  if (d.info) { S.set.info[d.info] = !S.set.info[d.info]; S.rows = null; try { localStorage.setItem('kiba-info', JSON.stringify(S.set.info)); } catch (x) { } uiSave(); render(); return; }
   if (d.opt) { S.set[d.opt] = !S.set[d.opt]; if (d.opt === 'aec') { try { localStorage.setItem('kiba-aec', S.set.aec ? '1' : '0'); } catch (x) { } } if (d.opt === 'bgListen') { try { localStorage.setItem('kiba-bg', S.set.bgListen ? '1' : '0'); } catch (x) { } uiSave(); } if (d.opt === 'voiceBarge' && !S.set.voiceBarge) contStop(); if (d.opt === 'voiceOnly') { try { const v = JSON.parse(localStorage.getItem('kiba-voice') || 'null'); if (v) { v.on = !!S.set.voiceOnly; localStorage.setItem('kiba-voice', JSON.stringify(v)); } } catch (x) { } } render(); return; }
   if (d.act === 'wledit') { S.wlEdit = !S.wlEdit; render(); return; }
   if (d.hx) { S.hx = S.hx === d.hx ? null : d.hx; render(); return; }
