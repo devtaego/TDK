@@ -1682,7 +1682,7 @@ async function submit(text, conf) {
   favLearn(r.fixed || text, r.intent);
   if (r.act === 'brief') { startBrief(API.on ? realSlot() : S.slot); return; }  // "오늘 브리핑 해줘" → 항목별로 끊어 읽는 브리핑으로
   if (r.q && r.ref && r.intent !== 'mode' && r.intent !== 'order') T.last = { q: r.q, ref: r.ref };  // 서버가 답해도 '방금 말한 종목'은 기억 ('삼성전자 얼마니?' 뒤 '두 주 사 줘', 12/10)
-  if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order)$/.test(r.intent)) {
+  if (API.on && !/^(resume|skip|pause|rate|mode|noresume|repeat|order|cheer)$/.test(r.intent)) {
     T.cap = '생각하는 중…'; render();
     const h = holdOn(T); S.pendQ = { text, at: Date.now(), T };
     apiChat.mode = S.modeOnce || null; S.modeOnce = null;
@@ -2472,7 +2472,7 @@ function scrCall() {
 }
 function topPick() { const r = (S.rows || A.rank(snap(), opts(), S.delivered)).filter(x => x.held)[0]; return r ? r.s : null; }
 // ---------- 자주 묻는 질문 학습: 물어본 질문을 이 기기에 세어 두고(2주마다 절반씩 잊음), 두 번 이상 물은 것을 추천 줄 맨 앞에 넣음
-const FAV_SKIP = /^(resume|skip|pause|rate|mode|noresume|repeat|end|unknown|order|nostock|greet|help|name|none)$/;
+const FAV_SKIP = /^(resume|skip|pause|rate|mode|noresume|repeat|end|unknown|order|nostock|greet|help|name|cheer|none)$/;
 let FAV = {}; try { FAV = JSON.parse(localStorage.getItem('kiba-fav') || '{}') || {}; } catch (e) { FAV = {}; }
 const favKey = t => String(t).replace(/[\s?!.,~]+/g, '').toLowerCase();
 function favLearn(text, intent) {

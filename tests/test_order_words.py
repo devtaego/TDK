@@ -168,3 +168,15 @@ def test_named_other_stock_not_previous():
           "console.log(JSON.stringify(['키움증권 5수 매수해줘','키움증권 한 주 매수해 줘','두 주 사 줘','세 주 18만 원에 사 줘','그거 한 주 사 줘'].map(q=>A.converse(q,st).code||null)))") % json.dumps(str(ENGINE))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == [None, None, "000660", "000660", "000660"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_cheer_line():
+    """시연 한마디: '우리 몇 등 할 것 같아?' → 1등이요 (앱·서버 같게). 종목 순위 질문은 제외 (12/10)."""
+    js = ("const A=require(%s);console.log(JSON.stringify(['키바야 몇등할거같아','우리 몇 등 할 것 같아?','삼성전자 시총 몇 등이야','삼성전자 몇 등 할 것 같아'].map(q=>A.converse(q,{mode:'normal'}).intent)))") % json.dumps(str(ENGINE))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out[:2] == ["cheer", "cheer"] and "cheer" not in out[2:]
+    r = asyncio.run(chat.handle_chat(ChatRequest(user_id="cheer", message="우리 몇 등 할 것 같아?")))
+    assert r.reply.startswith("1등이요")
+    r2 = asyncio.run(chat.handle_chat(ChatRequest(user_id="cheer", message="삼성전자 몇 등 할 것 같아")))
+    assert not r2.reply.startswith("1등이요")

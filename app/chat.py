@@ -760,6 +760,8 @@ def pick_text(raw: str) -> tuple[str, str | None]:
 # 증권과 상관없는 질문 (날씨·맛집·노래 등): "저는 증권 비서라 몰라요"로 가볍게 넘김. 주식·경제 말이 같이 있으면 넘기지 않음
 _OFF_TOPIC = re.compile(r"날씨|기온|비\s?(와|올|오나|온대)|눈\s?(와|올|오나)|미세\s?먼지|우산|맛집|점심\s?(뭐|메뉴)|저녁\s?(뭐|메뉴)|메뉴\s?추천|노래|음악|틀어\s?줘|영화|드라마|연예인|축구|야구|농구|경기\s?결과|운세|별자리|로또|번역|길\s?(찾|안내)|몇\s?시야|지금\s?몇\s?시")
 _FIN_WORD = re.compile(r"주식|주가|종목|증시|코스피|코스닥|나스닥|환율|금리|수익|계좌|공시|배당|시장|경제|투자|브리핑|관련주|테마")
+CHEER = re.compile(r"(몇\s?등|몇\s?위)\s?(이나|쯤|정도)?\s?(할|하겠|할까|될까|먹|예상|같아|것\s?같|거\s?같)")
+CHEER_REPLY = "1등이요. 제가 옆에서 응원할게요."
 OFF_TOPIC_REPLY = "저는 증권 비서 키바라서 그런 정보는 잘 몰라요. 내 종목이나 시장 소식이라면 바로 알려 드릴게요."
 
 
@@ -784,6 +786,8 @@ async def _handle_chat(req: ChatRequest) -> ChatResponse:
         _sessions.pop(session_id, None)
         return ChatResponse(session_id=session_id, reply=END_REPLY, end_conversation=True, tools_used=[], heard=heard)
     named = market.resolve_code(text, fuzzy=False) is not None  # 비슷한 발음 말고 이름이 그대로 있을 때만
+    if not named and CHEER.search(text):  # 시연 한마디 (12/10 사용자): '우리 몇 등 할 것 같아?' → 1등이요. 종목 순위 질문은 제외
+        return ChatResponse(session_id=session_id, reply=CHEER_REPLY, end_conversation=False, tools_used=[], heard=heard)
     if not named and _OFF_TOPIC.search(text) and not _FIN_WORD.search(text):  # 증권과 상관없는 질문: LLM 없이 가볍게 넘김 (12/10)
         return ChatResponse(session_id=session_id, reply=OFF_TOPIC_REPLY, end_conversation=False, tools_used=[], heard=heard)
     if _wants_order(text, named):
