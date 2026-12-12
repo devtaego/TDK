@@ -1,0 +1,13 @@
+.env
+*.db
+__pycache__/
+.pytest_cache/
+.venv/
+.coverage
+listed_names.json
+budget_usage.json*
+data/tts_cache/
+data/wake/
+tools/eval/result.json
+data/asr_eval.jsonl
+us_close.json

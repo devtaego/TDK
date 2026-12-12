@@ -1,0 +1,5 @@
+Secrets.xcconfig
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIR 마스코트 · iPhone / Apple Watch</title>
+<script src="air-mascot.js"></script>
+<style>
+  :root{--pink:#ff4f8b;--ink:#15122e}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:30px;padding:36px 16px 48px;
+    background:radial-gradient(1200px 600px at 50% -10%,#efe7fb,#e3dcef);font-family:-apple-system,"SF Pro Text","Apple SD Gothic Neo",system-ui,sans-serif;color:var(--ink)}
+  .stage{display:flex;gap:56px;align-items:center;flex-wrap:wrap;justify-content:center}
+
+  /* iPhone */
+  .iphone{width:320px;height:680px;border-radius:56px;padding:11px;background:linear-gradient(145deg,#3a3a40,#121216);
+    box-shadow:0 0 0 2px #55555c inset,0 30px 70px rgba(30,20,70,.35)}
+  .iphone .scr{position:relative;height:100%;border-radius:46px;overflow:hidden;color:#fff;
+    background:radial-gradient(420px 380px at 50% 38%,#4a3a9e 0%,#241b5e 45%,#0f0b2c 100%);display:flex;flex-direction:column;align-items:center}
+  .island{position:absolute;top:11px;left:50%;width:104px;height:30px;margin-left:-52px;border-radius:20px;background:#000}
+  .status{width:100%;display:flex;justify-content:space-between;padding:16px 30px 0;font-size:14px;font-weight:600}
+  .head{margin-top:34px;text-align:center}
+  .head b{display:block;font-size:17px;letter-spacing:.3px}
+  .head small{font-size:12px;opacity:.6}
+  .iphone air-mascot{margin-top:26px}
+  .cap{margin:6px 26px 0;min-height:58px;text-align:center;font-size:19px;line-height:1.45;font-weight:600;letter-spacing:-.2px}
+  .wave{display:flex;gap:4px;align-items:center;height:34px;margin-top:10px}
+  .wave i{width:4px;border-radius:4px;background:rgba(255,255,255,.85);height:4px;transition:height .08s}
+  .ctrls{margin-top:auto;margin-bottom:34px;display:flex;gap:34px;align-items:center}
+  .ctrls span{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);font-size:12px}
+  .ctrls .mic{width:72px;height:72px;background:var(--pink);box-shadow:0 8px 24px rgba(255,79,139,.5)}
+  .ctrls .end{background:#ff3b30}
+  .home{position:absolute;bottom:8px;left:50%;width:120px;height:5px;margin-left:-60px;border-radius:3px;background:rgba(255,255,255,.8)}
+
+  /* Apple Watch */
+  .watch{position:relative;display:flex;flex-direction:column;align-items:center}
+  .band{width:150px;height:70px;background:linear-gradient(#2c2a3a,#1d1b28);border-radius:14px 14px 0 0}
+  .band.b{border-radius:0 0 14px 14px}
+  .case{position:relative;width:212px;height:254px;border-radius:58px;padding:9px;background:linear-gradient(145deg,#4a4a52,#18181c);
+    box-shadow:0 0 0 2px #5c5c64 inset,0 24px 50px rgba(20,10,50,.4)}
+  .crown{position:absolute;right:-9px;top:62px;width:12px;height:42px;border-radius:5px;background:linear-gradient(90deg,#6a6a72,#2a2a30)}
+  .btn{position:absolute;right:-5px;top:124px;width:6px;height:46px;border-radius:3px;background:#3a3a40}
+  .wscr{height:100%;border-radius:48px;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;overflow:hidden;position:relative}
+  .wtop{width:100%;display:flex;justify-content:space-between;padding:12px 22px 0;font-size:13px;font-weight:600}
+  .wtop b{color:var(--pink)}
+  .watch air-mascot{margin-top:2px}
+  .wcap{font-size:13px;font-weight:600;text-align:center;margin:0 14px;line-height:1.3;min-height:34px}
+  .wmic{position:absolute;bottom:10px;width:40px;height:22px;border-radius:11px;background:var(--pink);opacity:.9}
+
+  .panel{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:720px}
+  button{border:0;border-radius:999px;padding:9px 16px;background:#fff;color:var(--ink);font:500 14px inherit;font-family:inherit;cursor:pointer;
+    box-shadow:0 1px 3px rgba(20,10,50,.12)}
+  button[aria-pressed=true]{background:var(--ink);color:#fff}
+  small{opacity:.55;font-size:12px}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="iphone"><div class="scr">
+    <div class="island"></div>
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="head"><b>AIR</b><small>키움 음성 비서</small></div>
+    <air-mascot id="m1" size="230"></air-mascot>
+    <div class="cap" id="cap1"></div>
+    <div class="wave" id="wave"></div>
+    <div class="ctrls"><span>자막</span><span class="mic"></span><span class="end">종료</span></div>
+    <div class="home"></div>
+  </div></div>
+
+  <div class="watch">
+    <div class="band"></div>
+    <div class="case"><div class="crown"></div><div class="btn"></div>
+      <div class="wscr">
+        <div class="wtop"><b>AIR</b><span>9:41</span></div>
+        <air-mascot id="m2" size="150"></air-mascot>
+        <div class="wcap" id="cap2"></div>
+        <div class="wmic"></div>
+      </div>
+    </div>
+    <div class="band b"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="row" id="states"></div>
+  <div class="row"><button id="demo" aria-pressed="true">자동 시나리오</button><button id="mic">내 마이크로 반응 보기</button></div>
+  <small>듣는 중·말하는 중에는 음량에 맞춰 고개를 끄덕이고 몸이 들썩입니다.</small>
+</div>
+
+<script>
+const ms = [m1, m2];
+const S = {
+  idle:     ['대기',     '무엇이든 물어보세요',             '물어보세요'],
+  greet:    ['인사',     '안녕하세요, AIR예요!',            '안녕하세요!'],
+  listening:['듣는 중',  '듣고 있어요…',                    '듣는 중…'],
+  thinking: ['생각 중',  '음… 잠시만요, 찾아볼게요',        '생각 중…'],
+  working:  ['조회 중',  '보유 종목 시세를 불러오고 있어요', '조회 중…'],
+  speaking: ['말하는 중','삼성전자는 지금 1.2% 올랐어요',    '삼성전자 +1.2%'],
+  alert:    ['알림',     '보유 종목에 새 공시가 있어요!',    '새 공시!'],
+  sleep:    ['잠자기',   '',                                 ''],
+};
+for (let i = 0; i < 22; i++) wave.append(document.createElement('i'));
+const bars = [...wave.children];
+
+function setState(s) {
+  ms.forEach(m => m.state = s);
+  cap1.textContent = S[s][1]; cap2.textContent = S[s][2];
+  document.querySelectorAll('#states button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === s));
+}
+for (const [s, [label]] of Object.entries(S)) {
+  const b = document.createElement('button'); b.textContent = label; b.dataset.s = s;
+  b.onclick = () => { stopDemo(); setState(s); }; states.append(b);
+}
+
+// 음량: 마이크 켜면 실제 값, 아니면 말하는 듯한 가짜 음절 리듬
+let analyser, buf, t = 0;
+function tick() {
+  t += 1 / 60;
+  let v;
+  if (analyser) { analyser.getByteTimeDomainData(buf); let m = 0; for (const x of buf) m = Math.max(m, Math.abs(x - 128)); v = Math.min(1, m / 50); }
+  else { const syl = Math.max(0, Math.sin(t * 7.5)) ** 0.6, phrase = Math.sin(t * 0.9) > -0.6 ? 1 : 0.1; v = syl * phrase * (0.55 + 0.45 * Math.sin(t * 2.3) ** 2); }
+  const live = ['listening', 'speaking'].includes(m1.state) ? v : 0;
+  ms.forEach(m => m.level = live);
+  bars.forEach((b, i) => b.style.height = `${4 + live * 30 * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + t * 6)))}px`);
+  requestAnimationFrame(tick);
+}
+tick();
+
+mic.onclick = async () => {
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new AudioContext(); analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+    ctx.createMediaStreamSource(st).connect(analyser); buf = new Uint8Array(analyser.fftSize);
+    mic.textContent = '마이크 켜짐'; stopDemo(); setState('listening');
+  } catch { mic.textContent = '마이크 권한 없음'; }
+};
+
+const SCRIPT = [['greet', 2600], ['listening', 3200], ['thinking', 2600], ['working', 2000], ['speaking', 3800],
+  ['idle', 4000], ['alert', 2200], ['speaking', 2600], ['idle', 2500], ['sleep', 4500]];
+let timer, step = 0;
+function stopDemo() { clearTimeout(timer); demo.setAttribute('aria-pressed', false); }
+function runDemo() {
+  demo.setAttribute('aria-pressed', true);
+  const [s, d] = SCRIPT[step++ % SCRIPT.length]; setState(s); timer = setTimeout(runDemo, d);
+}
+demo.onclick = () => { stopDemo(); step = 0; runDemo(); };
+runDemo();
+</script>
+</body>
+</html>
