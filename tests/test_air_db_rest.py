@@ -1,0 +1,73 @@
+"""팀 AIR DB를 Supabase REST로 읽을 때도 SQL 경로와 같은 모양으로 돌려주는지. GET만 쓰는지."""
+import asyncio
+import os
+from datetime import date
+
+import httpx
+
+os.environ.setdefault("DB_PATH", "test_air.db")
+
+from app.clients import air_db  # noqa: E402
+
+V1, V1_OLD, V2 = "v1", "v1-old", "v2"
+TABLES = {
+    "event_versions": [
+        {"event_version_id": V1, "event_id": "e1", "revision_no": 2, "title": "한국은행 기준금리 결정 (2027-01-14)",
+         "type_code": "MONETARY_POLICY.RATE_DECISION", "scheduled_date": "2027-01-14", "announced_date": None},
+        {"event_version_id": V1_OLD, "event_id": "e1", "revision_no": 1, "title": "옛 버전",
+         "type_code": "MONETARY_POLICY.RATE_DECISION", "scheduled_date": "2027-01-13", "announced_date": None},
+        {"event_version_id": V2, "event_id": "e2", "revision_no": 1, "title": "미국 고용",
+         "type_code": "MACRO_RELEASE.US", "scheduled_date": "2027-01-10", "announced_date": None},
+    ],
+    "events": [{"event_id": "e1", "case_key": "KR:BOK:RATE_DECISION:2027-01-14", "merged_into_event_id": None},
+               {"event_id": "e2", "case_key": "US:BLS:NFP:2027-01-10", "merged_into_event_id": None}],
+    "instruments": [{"instrument_id": "i1", "symbol": "039490"}],
+    "event_instrument_impacts": [{"event_version_id": V1, "instrument_id": "i1", "impact_score": 3,
+                                  "impact_basis": "sector", "profile_id": "p1"}],
+    "instrument_classifications": [{"instrument_id": "i1", "entity_id": "s1"}],
+    "entities": [{"entity_id": "s1", "name": "증권 (거래소)"}],
+    "event_sector_impact_profiles": [{"profile_id": "p1", "estimate_status": "ready", "sample_count": 12,
+                                      "relative_reaction": 2.83, "mean_signed_car_bps": 99.8}],
+    "economic_observations": [{"period_end": "2026-12-05", "value": 2.5}, {"period_end": "2026-11-28", "value": 2.5},
+                              {"period_end": "2026-10-01", "value": 2.75}],
+}
+
+
+def _install(monkeypatch, methods, denied=()):
+    def handler(req: httpx.Request):
+        methods.append(req.method)
+        table = req.url.path.rsplit("/", 1)[-1]
+        if table in denied:
+            return httpx.Response(403, json={"code": "42501"})
+        rows = TABLES.get(table, [])
+        if table == "event_versions" and req.url.params.get("stage") == "eq.scheduled":
+            rows = [r for r in rows if r["event_version_id"] != V1_OLD] + [r for r in rows if r["event_version_id"] == V1_OLD]
+        return httpx.Response(200, json=rows)
+
+    monkeypatch.setattr(air_db, "_rest_client", lambda: httpx.AsyncClient(
+        base_url="https://x.supabase.co/rest/v1", transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(air_db, "_anomaly_denied", False)
+
+
+def test_rest_upcoming_keeps_latest_kr_version_with_sector(monkeypatch):
+    methods = []
+    _install(monkeypatch, methods)
+    evs = asyncio.run(air_db.upcoming_events("", ["039490"], date(2027, 1, 1), date(2027, 1, 31)))
+    assert [e["title"] for e in evs] == ["한국은행 기준금리 결정"]  # 옛 버전, 미국 일정 제외
+    imp = evs[0]["impacts"][0]
+    assert imp["code"] == "039490" and imp["sector"] == "증권" and imp["stars"] == 3 and imp["reaction"] == 2.83
+    assert set(methods) == {"GET"}
+
+
+def test_rest_base_rate_matches_sql_shape(monkeypatch):
+    _install(monkeypatch, [])
+    b = asyncio.run(air_db.base_rate(""))
+    assert b == {"rate": 2.5, "asof": date(2026, 12, 5), "before": 2.75, "since": date(2026, 11, 28)}
+
+
+def test_rest_anomalies_without_grant_is_empty_not_error(monkeypatch):
+    methods = []
+    _install(monkeypatch, methods, denied={"anomaly_signals"})
+    assert asyncio.run(air_db.anomalies("", ["039490"], date(2026, 12, 1))) == []
+    assert asyncio.run(air_db.anomalies("", ["039490"], date(2026, 12, 1))) == []  # 두 번째는 묻지도 않는다
+    assert methods.count("GET") == 2 and set(methods) == {"GET"}
